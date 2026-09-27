@@ -15,7 +15,8 @@ import {
   Tile,
 } from "@/components/app-ui";
 import { supabase } from "@/integrations/supabase/client";
-import { currentMonthLabel, rupees, shortDate } from "@/lib/format";
+import { currentMonthLabel, fyLabel, fyStartOf, rupees, shortDate } from "@/lib/format";
+import { type FundSummary, loadFund } from "@/lib/fund";
 import { downloadReceipt } from "@/lib/receipt";
 import { createResidentLogin } from "@/lib/residents.functions";
 
@@ -45,6 +46,7 @@ type Account = {
   mobile: string;
   resident_user_id: string | null;
   outstanding: number;
+  current_month_amount: number;
   status: string;
 };
 
@@ -78,6 +80,7 @@ function Dashboard() {
 
   const [collected, setCollected] = useState(0);
   const [spent, setSpent] = useState(0);
+  const [fund, setFund] = useState<FundSummary | null>(null);
 
   const load = useCallback(async () => {
     const now = new Date();
@@ -95,8 +98,9 @@ function Dashboard() {
           .eq("status", "confirmed")
           .gte("paid_on", start)
           .lt("paid_on", next),
-        supabase.from("expenses").select("amount").gte("expense_date", start).lt("expense_date", next),
+        supabase.from("expenses").select("amount").eq("expense_month", start.slice(0, 7)),
       ]);
+    setFund(await loadFund(fyStartOf()));
     setAccounts((accs as Account[]) ?? []);
     setPending((pend as Payment[]) ?? []);
     if (s?.[0]) setSettings(s[0]);
@@ -141,6 +145,10 @@ function Dashboard() {
   const totalFlats = accounts.length;
   const paidCount = accounts.filter((a) => a.status === "paid").length;
   const pendingCount = totalFlats - paidCount;
+  const monthOutstanding = accounts.reduce(
+    (sum, a) => sum + Math.min(Number(a.outstanding), Number(a.current_month_amount ?? 1500)),
+    0,
+  );
   const totalOutstanding = accounts.reduce((sum, a) => sum + Number(a.outstanding), 0);
 
   return (
@@ -156,12 +164,15 @@ function Dashboard() {
           <div className="flex flex-wrap gap-2">
             <ClayButton onClick={() => setAddOpen(true)}>Add flat</ClayButton>
             <QuietButton onClick={() => navigate({ to: "/expenses" })}>Monthly expenses</QuietButton>
+            <QuietButton onClick={() => navigate({ to: "/fund" })}>Corporate Fund</QuietButton>
             <QuietButton onClick={signOut}>Sign out</QuietButton>
           </div>
         </header>
 
         <section className="mt-8">
-          <Eyebrow>{currentMonthLabel()}</Eyebrow>
+          <Eyebrow>
+            {currentMonthLabel()} · {fyLabel(fyStartOf())} (April–March)
+          </Eyebrow>
           <div className="mt-3 grid grid-cols-2 gap-4 lg:grid-cols-4">
             <Tile label="Total flats" value={String(totalFlats)} />
             <Tile label="Paid this month" value={String(paidCount)} tone="sage" />
@@ -170,8 +181,11 @@ function Dashboard() {
           </div>
           <div className="mt-4 grid grid-cols-2 gap-4 lg:grid-cols-3">
             <Tile label="Maintenance collected this month" value={rupees(collected)} tone="sage" />
+            <Tile label="Outstanding this month" value={rupees(monthOutstanding)} tone="clay" />
             <Tile label="Expenses this month" value={rupees(spent)} tone="clay" />
-            <Tile label="Net balance" value={rupees(collected - spent)} />
+            <Tile label="Current financial year" value={fyLabel(fyStartOf())} />
+            <Tile label="Corporate Fund opening balance" value={rupees(fund?.opening ?? 0)} />
+            <Tile label="Corporate Fund balance now" value={rupees(fund?.balance ?? 0)} tone="sage" />
           </div>
         </section>
 
