@@ -179,6 +179,10 @@ export default function MyFlat() {
             <p className="mt-3 text-center text-xs text-muted-foreground">
               Pay by UPI, then enter the reference number so the committee can confirm it.
             </p>
+            <p className="mt-2 text-center text-xs text-muted-foreground">
+              Prefer cash? You can also pay the Secretary or Treasurer in cash. They will record
+              it and your receipt will appear here.
+            </p>
           </Panel>
 
           <Panel>
