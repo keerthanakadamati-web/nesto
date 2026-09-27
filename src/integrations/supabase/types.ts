@@ -14,6 +14,45 @@ export type Database = {
   }
   public: {
     Tables: {
+      expenses: {
+        Row: {
+          amount: number
+          category: string
+          created_at: string
+          description: string
+          expense_date: string
+          id: string
+          method: string
+          notes: string | null
+          paid_by: string
+          recorded_by: string | null
+        }
+        Insert: {
+          amount: number
+          category: string
+          created_at?: string
+          description?: string
+          expense_date?: string
+          id?: string
+          method?: string
+          notes?: string | null
+          paid_by?: string
+          recorded_by?: string | null
+        }
+        Update: {
+          amount?: number
+          category?: string
+          created_at?: string
+          description?: string
+          expense_date?: string
+          id?: string
+          method?: string
+          notes?: string | null
+          paid_by?: string
+          recorded_by?: string | null
+        }
+        Relationships: []
+      }
       flats: {
         Row: {
           billing_start: string
