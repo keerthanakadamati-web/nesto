@@ -1,0 +1,339 @@
+import { createFileRoute, useNavigate } from "@tanstack/react-router";
+import { useCallback, useEffect, useState } from "react";
+
+import {
+  Eyebrow,
+  Field,
+  Modal,
+  Notice,
+  Panel,
+  PrimaryButton,
+  QuietButton,
+  StatusPill,
+} from "@/components/app-ui";
+import { supabase } from "@/integrations/supabase/client";
+import { currentMonthLabel, rupees, shortDate } from "@/lib/format";
+import { downloadReceipt } from "@/lib/receipt";
+
+export const Route = createFileRoute("/_authenticated/my-flat")({
+  head: () => ({
+    meta: [
+      { title: "My flat — Labanya Enclave Accounts" },
+      {
+        name: "description",
+        content: "See your flat's maintenance amount, dues, payments and receipts.",
+      },
+      { property: "og:title", content: "My flat — Labanya Enclave Accounts" },
+      { property: "og:description", content: "Your maintenance dues, payments and receipts." },
+    ],
+  }),
+  component: MyFlat,
+});
+
+type Account = {
+  id: string;
+  flat_number: string;
+  resident_name: string;
+  mobile: string;
+  outstanding: number;
+  previous_outstanding: number;
+  current_month_amount: number;
+  status: string;
+};
+
+type Payment = {
+  id: string;
+  amount: number;
+  method: string;
+  status: string;
+  paid_on: string;
+  month_covered: string;
+  reference: string | null;
+  receipt_no: string;
+};
+
+export default function MyFlat() {
+  const navigate = useNavigate();
+  const [account, setAccount] = useState<Account | null>(null);
+  const [payments, setPayments] = useState<Payment[]>([]);
+  const [settings, setSettings] = useState<{ upi_id: string; payee_name: string } | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [payOpen, setPayOpen] = useState(false);
+
+  const load = useCallback(async () => {
+    const { data: accounts } = await supabase.from("flat_accounts").select("*").limit(1);
+    const acc = (accounts?.[0] as Account | undefined) ?? null;
+    setAccount(acc);
+    if (acc) {
+      const { data: pays } = await supabase
+        .from("payments")
+        .select("id, amount, method, status, paid_on, month_covered, reference, receipt_no")
+        .eq("flat_id", acc.id)
+        .order("paid_on", { ascending: false });
+      setPayments((pays as Payment[]) ?? []);
+    }
+    const { data: s } = await supabase
+      .from("society_settings")
+      .select("upi_id, payee_name")
+      .limit(1);
+    setSettings(s?.[0] ?? null);
+    setLoading(false);
+  }, []);
+
+  useEffect(() => {
+    load();
+  }, [load]);
+
+  async function signOut() {
+    await supabase.auth.signOut();
+    navigate({ to: "/auth", replace: true });
+  }
+
+  if (loading) {
+    return <main className="p-10 text-muted-foreground">Loading your flat…</main>;
+  }
+
+  if (!account) {
+    return (
+      <main className="px-4 py-12 md:px-10">
+        <div className="mx-auto max-w-xl">
+          <Panel>
+            <h1 className="font-display text-2xl font-bold">No flat linked yet</h1>
+            <p className="mt-2 text-muted-foreground">
+              Your login is not linked to a flat yet. Please ask the committee to link it.
+            </p>
+            <QuietButton className="mt-5" onClick={signOut}>
+              Sign out
+            </QuietButton>
+          </Panel>
+        </div>
+      </main>
+    );
+  }
+
+  return (
+    <main className="min-h-screen px-4 py-8 md:px-10">
+      <div className="mx-auto max-w-6xl">
+        <header className="flex flex-wrap items-end justify-between gap-4">
+          <div>
+            <Eyebrow>Society accounts</Eyebrow>
+            <h1 className="font-display text-4xl font-bold tracking-tight md:text-5xl">
+              Labanya Enclave
+            </h1>
+          </div>
+          <QuietButton onClick={signOut}>Sign out</QuietButton>
+        </header>
+
+        <section className="mt-8 grid gap-6 lg:grid-cols-[1fr_0.95fr]">
+          <Panel>
+            <div className="flex items-start justify-between gap-4">
+              <div>
+                <p className="font-display text-3xl font-bold tracking-tight">
+                  Flat {account.flat_number}
+                </p>
+                <p className="mt-1 text-sm text-muted-foreground">
+                  {account.resident_name} · {account.mobile}
+                </p>
+              </div>
+              <StatusPill status={account.status} />
+            </div>
+
+            <div className="mt-6 rounded-3xl bg-muted p-6 text-center ring-1 ring-border">
+              <p className="text-sm text-muted-foreground">
+                Maintenance for {currentMonthLabel()}
+              </p>
+              <p className="font-display text-6xl font-bold tracking-tight text-clay-deep">
+                {rupees(account.current_month_amount)}
+              </p>
+            </div>
+
+            <div className="mt-5 space-y-3 text-sm">
+              <div className="flex items-center justify-between">
+                <span className="text-muted-foreground">Current maintenance</span>
+                <span className="font-mono font-medium">
+                  {rupees(account.current_month_amount)}
+                </span>
+              </div>
+              <div className="flex items-center justify-between">
+                <span className="text-muted-foreground">Previous outstanding</span>
+                <span className="font-mono font-medium">
+                  {rupees(account.previous_outstanding)}
+                </span>
+              </div>
+              <div className="h-px bg-border" />
+              <div className="flex items-center justify-between text-base font-semibold">
+                <span>Total amount due</span>
+                <span className="font-mono">{rupees(account.outstanding)}</span>
+              </div>
+            </div>
+
+            <PrimaryButton
+              className="mt-6 w-full py-5 text-lg"
+              disabled={Number(account.outstanding) <= 0}
+              onClick={() => setPayOpen(true)}
+            >
+              {Number(account.outstanding) > 0
+                ? `Pay Maintenance · ${rupees(account.outstanding)}`
+                : "Nothing due right now"}
+            </PrimaryButton>
+            <p className="mt-3 text-center text-xs text-muted-foreground">
+              Pay by UPI, then enter the reference number so the committee can confirm it.
+            </p>
+          </Panel>
+
+          <Panel>
+            <p className="font-display text-xl font-semibold tracking-tight">Payment history</p>
+            {payments.length === 0 ? (
+              <p className="mt-4 text-sm text-muted-foreground">No payments yet.</p>
+            ) : (
+              <ul className="ledger mt-4 divide-y divide-border">
+                {payments.map((p) => (
+                  <li key={p.id} className="flex items-center justify-between gap-3 py-3 pl-11">
+                    <div>
+                      <p className="font-medium">{p.month_covered}</p>
+                      <p className="text-xs text-muted-foreground">
+                        {p.method === "upi" ? "UPI" : "Cash"} · {shortDate(p.paid_on)} ·{" "}
+                        {p.status === "confirmed"
+                          ? "Confirmed"
+                          : p.status === "pending"
+                            ? "Waiting for committee"
+                            : "Not accepted"}
+                      </p>
+                    </div>
+                    <div className="flex items-center gap-3">
+                      <span className="font-mono text-sm">{rupees(p.amount)}</span>
+                      {p.status === "confirmed" ? (
+                        <button
+                          onClick={() =>
+                            downloadReceipt({
+                              receiptNo: p.receipt_no,
+                              flatNumber: account.flat_number,
+                              residentName: account.resident_name,
+                              amount: p.amount,
+                              method: p.method,
+                              paidOn: p.paid_on,
+                              monthCovered: p.month_covered,
+                              reference: p.reference,
+                            })
+                          }
+                          className="rounded-full bg-muted px-3 py-1.5 text-xs font-semibold text-clay-deep ring-1 ring-border"
+                        >
+                          Receipt
+                        </button>
+                      ) : null}
+                    </div>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </Panel>
+        </section>
+      </div>
+
+      {payOpen ? (
+        <PayModal
+          account={account}
+          settings={settings}
+          onClose={() => setPayOpen(false)}
+          onDone={async () => {
+            setPayOpen(false);
+            await load();
+          }}
+        />
+      ) : null}
+    </main>
+  );
+}
+
+function PayModal({
+  account,
+  settings,
+  onClose,
+  onDone,
+}: {
+  account: Account;
+  settings: { upi_id: string; payee_name: string } | null;
+  onClose: () => void;
+  onDone: () => void;
+}) {
+  const [amount, setAmount] = useState(String(Number(account.outstanding)));
+  const [reference, setReference] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+
+  const upiId = settings?.upi_id?.trim() || "";
+  const upiLink = upiId
+    ? `upi://pay?pa=${encodeURIComponent(upiId)}&pn=${encodeURIComponent(
+        settings?.payee_name || "Labanya Enclave",
+      )}&am=${encodeURIComponent(amount)}&cu=INR&tn=${encodeURIComponent(
+        `Maintenance ${account.flat_number}`,
+      )}`
+    : "";
+
+  async function submit(e: React.FormEvent) {
+    e.preventDefault();
+    setBusy(true);
+    setError("");
+    const { error: insertError } = await supabase.from("payments").insert({
+      flat_id: account.id,
+      amount: Number(amount),
+      method: "upi",
+      status: "pending",
+      reference: reference.trim(),
+      month_covered: currentMonthLabel(),
+    });
+    setBusy(false);
+    if (insertError) {
+      setError(insertError.message);
+      return;
+    }
+    onDone();
+  }
+
+  return (
+    <Modal title="Pay maintenance" onClose={onClose}>
+      {upiId ? (
+        <div className="rounded-2xl bg-muted p-4 ring-1 ring-border">
+          <p className="text-sm text-muted-foreground">Pay to this UPI ID</p>
+          <p className="font-mono text-lg font-semibold">{upiId}</p>
+          <a
+            href={upiLink}
+            className="mt-3 inline-flex rounded-2xl bg-secondary px-4 py-2.5 text-sm font-semibold text-secondary-foreground"
+          >
+            Open UPI app
+          </a>
+        </div>
+      ) : (
+        <Notice tone="error">
+          The committee has not added a UPI ID yet. Please pay in cash for now.
+        </Notice>
+      )}
+
+      <form onSubmit={submit} className="mt-5 space-y-4">
+        <Field
+          label="Amount you paid"
+          type="number"
+          min={1}
+          step="1"
+          value={amount}
+          required
+          onChange={(e) => setAmount(e.target.value)}
+        />
+        <Field
+          label="UPI reference / transaction number"
+          value={reference}
+          required
+          placeholder="e.g. 418273649201"
+          onChange={(e) => setReference(e.target.value)}
+        />
+        {error ? <Notice tone="error">{error}</Notice> : null}
+        <PrimaryButton type="submit" className="w-full" disabled={busy}>
+          {busy ? "Saving…" : "I have paid — send for confirmation"}
+        </PrimaryButton>
+        <p className="text-xs text-muted-foreground">
+          If the payment failed or was cancelled, just try again.
+        </p>
+      </form>
+    </Modal>
+  );
+}
