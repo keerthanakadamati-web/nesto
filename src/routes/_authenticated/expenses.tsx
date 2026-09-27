@@ -13,7 +13,7 @@ import {
   Tile,
 } from "@/components/app-ui";
 import { supabase } from "@/integrations/supabase/client";
-import { rupees, shortDate } from "@/lib/format";
+import { fyLabel, fyMonths, fyStartOf, monthName, rupees, shortDate } from "@/lib/format";
 
 export const Route = createFileRoute("/_authenticated/expenses")({
   head: () => ({
@@ -38,6 +38,7 @@ export type Expense = {
   paid_by: string;
   method: string;
   notes: string | null;
+  expense_month: string | null;
 };
 
 export function monthRange(month: string) {
@@ -50,20 +51,19 @@ export function monthRange(month: string) {
 function ExpensesPage() {
   const navigate = useNavigate();
   const [ready, setReady] = useState(false);
+  const [fy, setFy] = useState(fyStartOf());
   const [month, setMonth] = useState(new Date().toISOString().slice(0, 7));
-  const [items, setItems] = useState<Expense[]>([]);
+  const [all, setAll] = useState<Expense[]>([]);
   const [editing, setEditing] = useState<Expense | "new" | null>(null);
 
   const load = useCallback(async () => {
-    const { start, next } = monthRange(month);
     const { data } = await supabase
       .from("expenses")
       .select("*")
-      .gte("expense_date", start)
-      .lt("expense_date", next)
+      .in("expense_month", fyMonths(fy))
       .order("expense_date", { ascending: false });
-    setItems((data as Expense[]) ?? []);
-  }, [month]);
+    setAll((data as Expense[]) ?? []);
+  }, [fy]);
 
   useEffect(() => {
     let active = true;
@@ -91,7 +91,11 @@ function ExpensesPage() {
 
   if (!ready) return <main className="p-10 text-muted-foreground">Loading expenses…</main>;
 
-  const total = items.reduce((s, e) => s + Number(e.amount), 0);
+  const months = fyMonths(fy);
+  const monthTotal = (m: string) =>
+    all.filter((e) => e.expense_month === m).reduce((s, e) => s + Number(e.amount), 0);
+  const yearTotal = all.reduce((s, e) => s + Number(e.amount), 0);
+  const items = all.filter((e) => e.expense_month === month);
 
   return (
     <main className="min-h-screen px-4 py-8 md:px-10">
@@ -109,21 +113,40 @@ function ExpensesPage() {
           </div>
         </header>
 
-        <div className="mt-6 flex flex-wrap items-end gap-4">
-          <div className="w-56">
-            <Field
-              label="Month"
-              type="month"
-              value={month}
-              onChange={(e) => setMonth(e.target.value)}
-            />
-          </div>
-          <div className="w-64">
-            <Tile label="Total expenses this month" value={rupees(total)} tone="clay" />
-          </div>
+        <div className="mt-6 flex flex-wrap items-center gap-3">
+          <QuietButton onClick={() => { setFy(fy - 1); setMonth(fyMonths(fy - 1)[0]!); }}>‹ Previous year</QuietButton>
+          <p className="font-display text-xl font-semibold">{fyLabel(fy)}</p>
+          <QuietButton onClick={() => { setFy(fy + 1); setMonth(fyMonths(fy + 1)[0]!); }}>Next year ›</QuietButton>
         </div>
 
+        <div className="mt-4 grid grid-cols-2 gap-4 md:grid-cols-3">
+          <Tile label={`Total expenses ${fyLabel(fy)}`} value={rupees(yearTotal)} tone="clay" />
+          <Tile label={`Total for ${monthName(month)}`} value={rupees(monthTotal(month))} />
+        </div>
+
+        <Panel className="mt-6">
+          <Eyebrow>Month-wise totals (April to March)</Eyebrow>
+          <div className="mt-3 grid grid-cols-2 gap-2 sm:grid-cols-3 md:grid-cols-4">
+            {months.map((m) => (
+              <button
+                key={m}
+                type="button"
+                onClick={() => setMonth(m)}
+                className={`rounded-xl border px-3 py-2 text-left text-sm ${
+                  month === m ? "border-primary bg-primary text-primary-foreground" : "border-border bg-card"
+                }`}
+              >
+                <span className="block font-medium">{monthName(m)}</span>
+                <span className="font-mono">{rupees(monthTotal(m))}</span>
+              </button>
+            ))}
+          </div>
+        </Panel>
+
         <Panel className="mt-6 overflow-hidden p-0 md:p-0">
+          <p className="border-b border-border px-5 py-4 font-display text-lg font-semibold">
+            {monthName(month)}
+          </p>
           <div className="divide-y divide-border">
             {items.length === 0 ? (
               <p className="px-5 py-6 text-sm text-muted-foreground">
@@ -169,6 +192,7 @@ function ExpensesPage() {
       {editing ? (
         <ExpenseForm
           expense={editing === "new" ? undefined : editing}
+          defaultMonth={month}
           onClose={() => setEditing(null)}
           onSaved={async () => {
             setEditing(null);
@@ -182,14 +206,17 @@ function ExpensesPage() {
 
 function ExpenseForm({
   expense,
+  defaultMonth,
   onClose,
   onSaved,
 }: {
   expense?: Expense | undefined;
+  defaultMonth: string;
   onClose: () => void;
   onSaved: () => Promise<void>;
 }) {
   const [date, setDate] = useState(expense?.expense_date ?? new Date().toISOString().slice(0, 10));
+  const [expMonth, setExpMonth] = useState(expense?.expense_month ?? defaultMonth);
   const [category, setCategory] = useState(expense?.category ?? "");
   const [description, setDescription] = useState(expense?.description ?? "");
   const [amount, setAmount] = useState(expense ? String(expense.amount) : "");
@@ -205,6 +232,7 @@ function ExpenseForm({
     setError("");
     const values = {
       expense_date: date,
+      expense_month: expMonth,
       category: category.trim(),
       description: description.trim(),
       amount: Number(amount),
@@ -233,6 +261,14 @@ function ExpenseForm({
     <Modal title={expense ? "Edit expense" : "Add expense"} onClose={onClose}>
       <form onSubmit={submit} className="space-y-4">
         <Field label="Expense date" type="date" value={date} required onChange={(e) => setDate(e.target.value)} />
+        <Field
+          label="Month"
+          type="month"
+          value={expMonth}
+          required
+          hint="The month this expense belongs to."
+          onChange={(e) => setExpMonth(e.target.value)}
+        />
         <Field
           label="Category"
           value={category}
