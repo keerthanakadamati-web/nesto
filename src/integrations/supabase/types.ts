@@ -14,16 +14,177 @@ export type Database = {
   }
   public: {
     Tables: {
-      [_ in never]: never
+      flats: {
+        Row: {
+          billing_start: string
+          created_at: string
+          flat_number: string
+          id: string
+          mobile: string
+          resident_name: string
+          resident_user_id: string | null
+        }
+        Insert: {
+          billing_start?: string
+          created_at?: string
+          flat_number: string
+          id?: string
+          mobile: string
+          resident_name: string
+          resident_user_id?: string | null
+        }
+        Update: {
+          billing_start?: string
+          created_at?: string
+          flat_number?: string
+          id?: string
+          mobile?: string
+          resident_name?: string
+          resident_user_id?: string | null
+        }
+        Relationships: []
+      }
+      payments: {
+        Row: {
+          amount: number
+          created_at: string
+          flat_id: string
+          id: string
+          method: string
+          month_covered: string
+          notes: string | null
+          paid_on: string
+          receipt_no: string
+          recorded_by: string | null
+          reference: string | null
+          status: string
+        }
+        Insert: {
+          amount: number
+          created_at?: string
+          flat_id: string
+          id?: string
+          method: string
+          month_covered?: string
+          notes?: string | null
+          paid_on?: string
+          receipt_no?: string
+          recorded_by?: string | null
+          reference?: string | null
+          status?: string
+        }
+        Update: {
+          amount?: number
+          created_at?: string
+          flat_id?: string
+          id?: string
+          method?: string
+          month_covered?: string
+          notes?: string | null
+          paid_on?: string
+          receipt_no?: string
+          recorded_by?: string | null
+          reference?: string | null
+          status?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "payments_flat_id_fkey"
+            columns: ["flat_id"]
+            isOneToOne: false
+            referencedRelation: "flat_accounts"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "payments_flat_id_fkey"
+            columns: ["flat_id"]
+            isOneToOne: false
+            referencedRelation: "flats"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      society_settings: {
+        Row: {
+          id: boolean
+          monthly_amount: number
+          payee_name: string
+          society_name: string
+          updated_at: string
+          upi_id: string
+        }
+        Insert: {
+          id?: boolean
+          monthly_amount?: number
+          payee_name?: string
+          society_name?: string
+          updated_at?: string
+          upi_id?: string
+        }
+        Update: {
+          id?: boolean
+          monthly_amount?: number
+          payee_name?: string
+          society_name?: string
+          updated_at?: string
+          upi_id?: string
+        }
+        Relationships: []
+      }
+      user_roles: {
+        Row: {
+          created_at: string
+          id: string
+          role: Database["public"]["Enums"]["app_role"]
+          user_id: string
+        }
+        Insert: {
+          created_at?: string
+          id?: string
+          role: Database["public"]["Enums"]["app_role"]
+          user_id: string
+        }
+        Update: {
+          created_at?: string
+          id?: string
+          role?: Database["public"]["Enums"]["app_role"]
+          user_id?: string
+        }
+        Relationships: []
+      }
     }
     Views: {
-      [_ in never]: never
+      flat_accounts: {
+        Row: {
+          billing_start: string | null
+          current_month_amount: number | null
+          flat_number: string | null
+          id: string | null
+          mobile: string | null
+          months_billed: number | null
+          outstanding: number | null
+          previous_outstanding: number | null
+          resident_name: string | null
+          resident_user_id: string | null
+          status: string | null
+          total_charged: number | null
+          total_paid: number | null
+        }
+        Relationships: []
+      }
     }
     Functions: {
-      [_ in never]: never
+      claim_first_admin: { Args: never; Returns: boolean }
+      has_role: {
+        Args: {
+          _role: Database["public"]["Enums"]["app_role"]
+          _user_id: string
+        }
+        Returns: boolean
+      }
     }
     Enums: {
-      [_ in never]: never
+      app_role: "admin" | "resident"
     }
     CompositeTypes: {
       [_ in never]: never
@@ -150,6 +311,8 @@ export type CompositeTypes<
 
 export const Constants = {
   public: {
-    Enums: {},
+    Enums: {
+      app_role: ["admin", "resident"],
+    },
   },
 } as const
