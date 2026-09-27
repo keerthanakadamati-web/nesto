@@ -21,6 +21,7 @@ export type Database = {
           created_at: string
           description: string
           expense_date: string
+          expense_month: string | null
           id: string
           method: string
           notes: string | null
@@ -33,6 +34,7 @@ export type Database = {
           created_at?: string
           description?: string
           expense_date?: string
+          expense_month?: string | null
           id?: string
           method?: string
           notes?: string | null
@@ -45,6 +47,7 @@ export type Database = {
           created_at?: string
           description?: string
           expense_date?: string
+          expense_month?: string | null
           id?: string
           method?: string
           notes?: string | null
@@ -80,6 +83,24 @@ export type Database = {
           mobile?: string
           resident_name?: string
           resident_user_id?: string | null
+        }
+        Relationships: []
+      }
+      fund_years: {
+        Row: {
+          fy_start: number
+          opening_balance: number
+          updated_at: string
+        }
+        Insert: {
+          fy_start: number
+          opening_balance?: number
+          updated_at?: string
+        }
+        Update: {
+          fy_start?: number
+          opening_balance?: number
+          updated_at?: string
         }
         Relationships: []
       }
