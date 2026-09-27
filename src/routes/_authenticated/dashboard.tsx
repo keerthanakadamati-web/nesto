@@ -76,15 +76,32 @@ function Dashboard() {
   const [loginFor, setLoginFor] = useState<Account | null>(null);
   const [historyFor, setHistoryFor] = useState<Account | null>(null);
 
+  const [collected, setCollected] = useState(0);
+  const [spent, setSpent] = useState(0);
+
   const load = useCallback(async () => {
-    const [{ data: accs }, { data: pend }, { data: s }] = await Promise.all([
-      supabase.from("flat_accounts").select("*").order("flat_number"),
-      supabase.from("payments").select("*").eq("status", "pending").order("created_at"),
-      supabase.from("society_settings").select("upi_id, payee_name").limit(1),
-    ]);
+    const now = new Date();
+    const start = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-01`;
+    const nx = new Date(now.getFullYear(), now.getMonth() + 1, 1);
+    const next = `${nx.getFullYear()}-${String(nx.getMonth() + 1).padStart(2, "0")}-01`;
+    const [{ data: accs }, { data: pend }, { data: s }, { data: pays }, { data: exps }] =
+      await Promise.all([
+        supabase.from("flat_accounts").select("*").order("flat_number"),
+        supabase.from("payments").select("*").eq("status", "pending").order("created_at"),
+        supabase.from("society_settings").select("upi_id, payee_name").limit(1),
+        supabase
+          .from("payments")
+          .select("amount")
+          .eq("status", "confirmed")
+          .gte("paid_on", start)
+          .lt("paid_on", next),
+        supabase.from("expenses").select("amount").gte("expense_date", start).lt("expense_date", next),
+      ]);
     setAccounts((accs as Account[]) ?? []);
     setPending((pend as Payment[]) ?? []);
     if (s?.[0]) setSettings(s[0]);
+    setCollected((pays ?? []).reduce((t, p) => t + Number(p.amount), 0));
+    setSpent((exps ?? []).reduce((t, e) => t + Number(e.amount), 0));
   }, []);
 
   useEffect(() => {
@@ -136,8 +153,9 @@ function Dashboard() {
               Labanya Enclave
             </h1>
           </div>
-          <div className="flex gap-2">
+          <div className="flex flex-wrap gap-2">
             <ClayButton onClick={() => setAddOpen(true)}>Add flat</ClayButton>
+            <QuietButton onClick={() => navigate({ to: "/expenses" })}>Monthly expenses</QuietButton>
             <QuietButton onClick={signOut}>Sign out</QuietButton>
           </div>
         </header>
@@ -149,6 +167,11 @@ function Dashboard() {
             <Tile label="Paid this month" value={String(paidCount)} tone="sage" />
             <Tile label="Pending this month" value={String(pendingCount)} tone="clay" />
             <Tile label="Total outstanding" value={rupees(totalOutstanding)} />
+          </div>
+          <div className="mt-4 grid grid-cols-2 gap-4 lg:grid-cols-3">
+            <Tile label="Maintenance collected this month" value={rupees(collected)} tone="sage" />
+            <Tile label="Expenses this month" value={rupees(spent)} tone="clay" />
+            <Tile label="Net balance" value={rupees(collected - spent)} />
           </div>
         </section>
 
