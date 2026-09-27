@@ -32,7 +32,18 @@ export const createResidentLogin = createServerFn({ method: "POST" })
     });
 
     if (createError || !created?.user) {
-      throw new Error(createError?.message || "Could not create the resident login.");
+      const msg = createError?.message ?? "";
+      if (/weak|easy to guess|pwned/i.test(msg)) {
+        return {
+          ok: false as const,
+          error:
+            "This password is too common. Please use a stronger one, e.g. mix of letters, numbers and a symbol like Flat#A101-2026.",
+        };
+      }
+      if (/already/i.test(msg)) {
+        return { ok: false as const, error: "This email already has a login. Use a different email." };
+      }
+      return { ok: false as const, error: msg || "Could not create the resident login." };
     }
 
     const residentId = created.user.id;

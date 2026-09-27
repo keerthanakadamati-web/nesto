@@ -530,7 +530,11 @@ function LoginForm({
     setBusy(true);
     setError("");
     try {
-      await create({ data: { flatId: flat.id, email: email.trim(), password } });
+      const res = await create({ data: { flatId: flat.id, email: email.trim(), password } });
+      if (!res.ok) {
+        setError(res.error);
+        return;
+      }
       await onSaved();
     } catch (err) {
       setError(err instanceof Error ? err.message : "Could not create the login.");
