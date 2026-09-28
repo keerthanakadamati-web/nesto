@@ -3,8 +3,9 @@
 @import "tw-animate-css";
 
 /*
- * Labanya Enclave design system — "soft civic ledger".
- * Warm paper surfaces, clay and sage accents, Fraunces display type.
+ * Labanya Enclave design system — "Modern Professional".
+ * Clean white cards on a light blue-gray canvas, royal blue primary,
+ * green = paid, red = outstanding, Inter throughout.
  * All colours are oklch tokens. Never hardcode colours in components.
  */
 
@@ -12,14 +13,14 @@
   --radius-sm: calc(var(--radius) - 4px);
   --radius-md: calc(var(--radius) - 2px);
   --radius-lg: var(--radius);
-  --radius-xl: calc(var(--radius) + 4px);
-  --radius-2xl: calc(var(--radius) + 8px);
-  --radius-3xl: calc(var(--radius) + 12px);
-  --radius-4xl: calc(var(--radius) + 16px);
+  --radius-xl: calc(var(--radius) + 2px);
+  --radius-2xl: calc(var(--radius) + 4px);
+  --radius-3xl: calc(var(--radius) + 6px);
+  --radius-4xl: calc(var(--radius) + 8px);
 
-  --font-display: "Fraunces", Georgia, serif;
-  --font-sans: "DM Sans", system-ui, sans-serif;
-  --font-mono: "JetBrains Mono", ui-monospace, monospace;
+  --font-display: "Inter", system-ui, sans-serif;
+  --font-sans: "Inter", system-ui, sans-serif;
+  --font-mono: "Inter", system-ui, sans-serif;
 
   --color-background: var(--background);
   --color-foreground: var(--foreground);
@@ -51,42 +52,45 @@
   --color-ink: var(--ink);
   --color-ash: var(--ash);
 
-  --shadow-card: 0 20px 40px -24px oklch(0.289 0.023 66.7 / 0.45);
-  --shadow-tile: 0 14px 28px -20px oklch(0.289 0.023 66.7 / 0.5);
-  --shadow-pill: 0 6px 16px -8px oklch(0.289 0.023 66.7 / 0.35);
+  --shadow-card: 0 12px 32px -16px oklch(0.35 0.04 260 / 0.25);
+  --shadow-tile: 0 8px 20px -12px oklch(0.35 0.04 260 / 0.22);
+  --shadow-pill: 0 4px 12px -6px oklch(0.35 0.04 260 / 0.28);
 }
 
 :root {
-  --radius: 1.25rem;
+  --radius: 0.75rem;
 
-  --cream: oklch(0.951 0.015 80.7);
-  --paper: oklch(0.977 0.01 81.8);
-  --clay: oklch(0.689 0.089 47);
-  --clay-deep: oklch(0.586 0.092 45.9);
-  --sage: oklch(0.704 0.051 140.4);
-  --sage-deep: oklch(0.497 0.059 142.2);
-  --ink: oklch(0.289 0.023 66.7);
-  --ash: oklch(0.538 0.03 67.1);
+  /* brand accents: sage = paid/good (green), clay = due/attention (red) */
+  --sage: oklch(0.918 0.06 155);
+  --sage-deep: oklch(0.596 0.15 155);
+  --clay: oklch(0.93 0.033 25);
+  --clay-deep: oklch(0.577 0.21 27);
 
-  --background: var(--cream);
+  /* kept for compatibility with older class names */
+  --cream: oklch(0.973 0.005 250);
+  --paper: oklch(1 0 0);
+  --ink: oklch(0.28 0.03 255);
+  --ash: oklch(0.55 0.02 255);
+
+  --background: oklch(0.973 0.005 250);
   --foreground: var(--ink);
-  --card: var(--paper);
+  --card: oklch(1 0 0);
   --card-foreground: var(--ink);
-  --popover: var(--paper);
+  --popover: oklch(1 0 0);
   --popover-foreground: var(--ink);
-  --primary: var(--sage-deep);
-  --primary-foreground: var(--paper);
-  --secondary: var(--clay);
-  --secondary-foreground: var(--paper);
-  --muted: var(--cream);
+  --primary: oklch(0.546 0.215 262.9);
+  --primary-foreground: oklch(1 0 0);
+  --secondary: oklch(0.951 0.018 255);
+  --secondary-foreground: oklch(0.42 0.17 262);
+  --muted: oklch(0.961 0.005 250);
   --muted-foreground: var(--ash);
-  --accent: var(--clay-deep);
-  --accent-foreground: var(--paper);
-  --destructive: oklch(0.55 0.17 27);
-  --destructive-foreground: var(--paper);
-  --border: oklch(0.289 0.023 66.7 / 0.12);
-  --input: oklch(0.289 0.023 66.7 / 0.16);
-  --ring: var(--sage-deep);
+  --accent: oklch(0.901 0.03 258);
+  --accent-foreground: oklch(0.42 0.17 262);
+  --destructive: oklch(0.577 0.21 27);
+  --destructive-foreground: oklch(1 0 0);
+  --border: oklch(0.55 0.02 255 / 0.16);
+  --input: oklch(0.55 0.02 255 / 0.22);
+  --ring: var(--primary);
 }
 
 @layer base {
@@ -103,29 +107,19 @@
 
 @utility rise {
   opacity: 0;
-  animation: rise 0.6s cubic-bezier(0.32, 0.72, 0, 1) both;
+  animation: rise 0.5s cubic-bezier(0.32, 0.72, 0, 1) both;
 }
 
 @utility ledger {
-  background-color: var(--paper);
-  background-image:
-    repeating-linear-gradient(
-      to bottom,
-      transparent 0 37px,
-      oklch(0.289 0.023 66.7 / 0.06) 37px 38px
-    ),
-    linear-gradient(
-      to right,
-      transparent 0 40px,
-      oklch(0.289 0.023 66.7 / 0.12) 40px 41px,
-      transparent 41px
-    );
+  background-color: var(--color-card);
+  border: 1px solid var(--color-border);
+  border-radius: calc(var(--radius) + 4px);
 }
 
 @keyframes rise {
   from {
     opacity: 0;
-    transform: translateY(12px);
+    transform: translateY(8px);
   }
   to {
     opacity: 1;
