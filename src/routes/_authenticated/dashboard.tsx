@@ -244,13 +244,10 @@ function Dashboard() {
         ) : null}
 
         <Panel className="mt-6 overflow-hidden p-0 md:p-0">
-          <div className="grid grid-cols-[1fr_auto] items-center gap-4 border-b border-border px-5 py-4 md:grid-cols-[1.4fr_1fr_1fr_auto]">
-            <Eyebrow>Flat · Resident</Eyebrow>
+          <div className="grid grid-cols-[1fr_auto] items-center gap-4 border-b border-border px-5 py-4 md:grid-cols-[0.6fr_1.4fr_auto]">
+            <Eyebrow>Flat number</Eyebrow>
             <div className="hidden md:block">
-              <Eyebrow>Due</Eyebrow>
-            </div>
-            <div className="hidden md:block">
-              <Eyebrow>Status</Eyebrow>
+              <Eyebrow>Owner name</Eyebrow>
             </div>
             <Eyebrow>Action</Eyebrow>
           </div>
@@ -263,20 +260,10 @@ function Dashboard() {
             {accounts.map((a) => (
               <div
                 key={a.id}
-                className="grid grid-cols-1 items-center gap-3 px-5 py-4 md:grid-cols-[1.4fr_1fr_1fr_auto]"
+                className="grid grid-cols-1 items-center gap-3 px-5 py-4 md:grid-cols-[0.6fr_1.4fr_auto]"
               >
-                <div>
-                  <p className="font-semibold">
-                    {a.flat_number} · {a.resident_name}
-                  </p>
-                  <p className="text-xs text-muted-foreground">
-                    {a.mobile} · {a.resident_user_id ? "Login created" : "No login yet"}
-                  </p>
-                </div>
-                <p className="font-mono text-sm">{rupees(a.outstanding)}</p>
-                <div>
-                  <StatusPill status={a.status} />
-                </div>
+                <p className="font-semibold">{a.flat_number}</p>
+                <p>{a.resident_name}</p>
                 <div className="flex flex-wrap gap-2 md:justify-end">
                   <PrimaryButton className="px-4 py-2.5 text-sm" onClick={() => setCashFor(a)}>
                     Record cash
@@ -419,17 +406,48 @@ function FlatForm({
   const [flatNumber, setFlatNumber] = useState(flat?.flat_number ?? "");
   const [name, setName] = useState(flat?.resident_name ?? "");
   const [mobile, setMobile] = useState(flat?.mobile ?? "");
+  const [occupancy, setOccupancy] = useState<"owner" | "rented">("owner");
+  const [tName, setTName] = useState("");
+  const [tPhone, setTPhone] = useState("");
+  const [tEmail, setTEmail] = useState("");
+  const [tStart, setTStart] = useState("");
+  const [tEnd, setTEnd] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+
+  useEffect(() => {
+    if (!flat) return;
+    supabase
+      .from("flats")
+      .select("occupancy, tenant_name, tenant_phone, tenant_email, tenant_start, tenant_end")
+      .eq("id", flat.id)
+      .maybeSingle()
+      .then(({ data }) => {
+        if (!data) return;
+        setOccupancy(data.occupancy === "rented" ? "rented" : "owner");
+        setTName(data.tenant_name ?? "");
+        setTPhone(data.tenant_phone ?? "");
+        setTEmail(data.tenant_email ?? "");
+        setTStart(data.tenant_start ?? "");
+        setTEnd(data.tenant_end ?? "");
+      });
+  }, [flat]);
 
   async function submit(e: React.FormEvent) {
     e.preventDefault();
     setBusy(true);
     setError("");
+    const rented = occupancy === "rented";
     const values = {
       flat_number: flatNumber.trim(),
       resident_name: name.trim(),
       mobile: mobile.trim(),
+      occupancy,
+      tenant_name: rented ? tName.trim() || null : null,
+      tenant_phone: rented ? tPhone.trim() || null : null,
+      tenant_email: rented ? tEmail.trim() || null : null,
+      tenant_start: rented ? tStart || null : null,
+      tenant_end: rented ? tEnd || null : null,
     };
     const { error: saveError } = flat
       ? await supabase.from("flats").update(values).eq("id", flat.id)
@@ -452,17 +470,48 @@ function FlatForm({
           onChange={(e) => setFlatNumber(e.target.value)}
         />
         <Field
-          label="Resident name"
+          label="Owner name"
           value={name}
           required
           onChange={(e) => setName(e.target.value)}
         />
         <Field
-          label="Mobile number"
+          label="Owner mobile number"
           value={mobile}
           required
           onChange={(e) => setMobile(e.target.value)}
         />
+        <div>
+          <p className="mb-2 text-sm font-medium">Occupancy</p>
+          <div className="flex gap-4 text-sm">
+            <label className="flex items-center gap-2">
+              <input
+                type="radio"
+                checked={occupancy === "owner"}
+                onChange={() => setOccupancy("owner")}
+              />
+              Owner Occupied
+            </label>
+            <label className="flex items-center gap-2">
+              <input
+                type="radio"
+                checked={occupancy === "rented"}
+                onChange={() => setOccupancy("rented")}
+              />
+              Rented
+            </label>
+          </div>
+        </div>
+        {occupancy === "rented" ? (
+          <div className="space-y-4 rounded-2xl bg-muted p-4 ring-1 ring-border">
+            <p className="text-sm font-semibold">Tenant details</p>
+            <Field label="Tenant name" value={tName} required onChange={(e) => setTName(e.target.value)} />
+            <Field label="Tenant phone" value={tPhone} required onChange={(e) => setTPhone(e.target.value)} />
+            <Field label="Tenant email" type="email" value={tEmail} onChange={(e) => setTEmail(e.target.value)} />
+            <Field label="Tenant start date" type="date" value={tStart} onChange={(e) => setTStart(e.target.value)} />
+            <Field label="Tenant end date" type="date" value={tEnd} onChange={(e) => setTEnd(e.target.value)} />
+          </div>
+        ) : null}
         {error ? <Notice tone="error">{error}</Notice> : null}
         <PrimaryButton type="submit" className="w-full" disabled={busy}>
           {busy ? "Saving…" : "Save"}

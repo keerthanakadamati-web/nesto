@@ -63,8 +63,14 @@ export type Database = {
           flat_number: string
           id: string
           mobile: string
+          occupancy: string
           resident_name: string
           resident_user_id: string | null
+          tenant_email: string | null
+          tenant_end: string | null
+          tenant_name: string | null
+          tenant_phone: string | null
+          tenant_start: string | null
         }
         Insert: {
           billing_start?: string
@@ -72,8 +78,14 @@ export type Database = {
           flat_number: string
           id?: string
           mobile: string
+          occupancy?: string
           resident_name: string
           resident_user_id?: string | null
+          tenant_email?: string | null
+          tenant_end?: string | null
+          tenant_name?: string | null
+          tenant_phone?: string | null
+          tenant_start?: string | null
         }
         Update: {
           billing_start?: string
@@ -81,8 +93,14 @@ export type Database = {
           flat_number?: string
           id?: string
           mobile?: string
+          occupancy?: string
           resident_name?: string
           resident_user_id?: string | null
+          tenant_email?: string | null
+          tenant_end?: string | null
+          tenant_name?: string | null
+          tenant_phone?: string | null
+          tenant_start?: string | null
         }
         Relationships: []
       }
