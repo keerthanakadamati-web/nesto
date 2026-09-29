@@ -260,6 +260,16 @@ export type Database = {
         }
         Returns: boolean
       }
+      update_my_flat_tenant: {
+        Args: {
+          _flat_id: string
+          _occupancy: string
+          _tenant_email: string
+          _tenant_name: string
+          _tenant_phone: string
+        }
+        Returns: undefined
+      }
       update_my_tenant: {
         Args: {
           _occupancy: string
