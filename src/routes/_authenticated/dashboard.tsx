@@ -658,8 +658,15 @@ function LoginForm({
 
 function FlatHistory({ flat, onClose }: { flat: Account; onClose: () => void }) {
   const [payments, setPayments] = useState<Payment[]>([]);
+  const [tenant, setTenant] = useState<{ occupancy: string; tenant_name: string | null; tenant_phone: string | null; tenant_email: string | null } | null>(null);
 
   useEffect(() => {
+    supabase
+      .from("flats")
+      .select("occupancy, tenant_name, tenant_phone, tenant_email")
+      .eq("id", flat.id)
+      .maybeSingle()
+      .then(({ data }) => setTenant(data));
     supabase
       .from("payments")
       .select("*")
@@ -671,7 +678,12 @@ function FlatHistory({ flat, onClose }: { flat: Account; onClose: () => void }) 
   return (
     <Modal title={`Flat ${flat.flat_number}`} onClose={onClose}>
       <p className="text-sm text-muted-foreground">
-        {flat.resident_name} · {flat.mobile}
+        Owner: {flat.resident_name} · {flat.mobile}
+      </p>
+      <p className="mt-1 text-sm text-muted-foreground">
+        {tenant?.occupancy === "rented"
+          ? `Rented · Tenant: ${tenant.tenant_name ?? "-"} · ${tenant.tenant_phone ?? "-"}${tenant.tenant_email ? ` · ${tenant.tenant_email}` : ""}`
+          : "Owner Occupied"}
       </p>
       <p className="mt-2 text-sm">
         Amount due now: <span className="font-mono font-semibold">{rupees(flat.outstanding)}</span>
