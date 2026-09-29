@@ -24,33 +24,45 @@ export const createResidentLogin = createServerFn({ method: "POST" })
     }
 
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    const email = data.email.trim().toLowerCase();
 
-    const { data: created, error: createError } = await supabaseAdmin.auth.admin.createUser({
-      email: data.email,
-      password: data.password,
-      email_confirm: true,
-    });
-
-    if (createError || !created?.user) {
-      const msg = createError?.message ?? "";
-      if (/weak|easy to guess|pwned/i.test(msg)) {
-        return {
-          ok: false as const,
-          error:
-            "This password is too common. Please use a stronger one, e.g. mix of letters, numbers and a symbol like Flat#A101-2026.",
-        };
-      }
-      if (/already/i.test(msg)) {
-        return { ok: false as const, error: "This email already has a login. Use a different email." };
-      }
-      return { ok: false as const, error: msg || "Could not create the resident login." };
+    // If this owner already has a login, link this flat to the same login.
+    let residentId: string | null = null;
+    for (let page = 1; page <= 20 && !residentId; page++) {
+      const { data: list, error } = await supabaseAdmin.auth.admin.listUsers({ page, perPage: 200 });
+      if (error) throw new Error(error.message);
+      const found = list.users.find((u) => (u.email ?? "").toLowerCase() === email);
+      if (found) residentId = found.id;
+      if (list.users.length < 200) break;
     }
 
-    const residentId = created.user.id;
+    let linkedExisting = false;
+    if (residentId) {
+      linkedExisting = true;
+    } else {
+      const { data: created, error: createError } = await supabaseAdmin.auth.admin.createUser({
+        email,
+        password: data.password,
+        email_confirm: true,
+      });
+
+      if (createError || !created?.user) {
+        const msg = createError?.message ?? "";
+        if (/weak|easy to guess|pwned/i.test(msg)) {
+          return {
+            ok: false as const,
+            error:
+              "This password is too common. Please use a stronger one, e.g. mix of letters, numbers and a symbol like Flat#A101-2026.",
+          };
+        }
+        return { ok: false as const, error: msg || "Could not create the resident login." };
+      }
+      residentId = created.user.id;
+    }
 
     const { error: roleError } = await supabaseAdmin
       .from("user_roles")
-      .insert({ user_id: residentId, role: "resident" });
+      .upsert({ user_id: residentId, role: "resident" }, { onConflict: "user_id,role", ignoreDuplicates: true });
     if (roleError) throw new Error(roleError.message);
 
     const { error: linkError } = await supabaseAdmin
@@ -59,5 +71,5 @@ export const createResidentLogin = createServerFn({ method: "POST" })
       .eq("id", data.flatId);
     if (linkError) throw new Error(linkError.message);
 
-    return { ok: true, email: data.email };
+    return { ok: true as const, email, linkedExisting };
   });
