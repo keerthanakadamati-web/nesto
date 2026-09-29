@@ -343,3 +343,77 @@ function PayModal({
     </Modal>
   );
 }
+
+function TenantPanel({ flatId }: { flatId: string }) {
+  const [occupancy, setOccupancy] = useState<"owner" | "rented">("owner");
+  const [name, setName] = useState("");
+  const [phone, setPhone] = useState("");
+  const [email, setEmail] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const [ok, setOk] = useState("");
+
+  useEffect(() => {
+    supabase
+      .from("flats")
+      .select("occupancy, tenant_name, tenant_phone, tenant_email")
+      .eq("id", flatId)
+      .maybeSingle()
+      .then(({ data }) => {
+        if (!data) return;
+        setOccupancy(data.occupancy === "rented" ? "rented" : "owner");
+        setName(data.tenant_name ?? "");
+        setPhone(data.tenant_phone ?? "");
+        setEmail(data.tenant_email ?? "");
+      });
+  }, [flatId]);
+
+  async function save(e: React.FormEvent) {
+    e.preventDefault();
+    setBusy(true);
+    setError("");
+    setOk("");
+    const { error: rpcError } = await supabase.rpc("update_my_tenant", {
+      _occupancy: occupancy,
+      _tenant_name: name,
+      _tenant_phone: phone,
+      _tenant_email: email,
+    });
+    setBusy(false);
+    if (rpcError) setError(rpcError.message);
+    else setOk("Saved.");
+  }
+
+  return (
+    <Panel>
+      <p className="font-display text-xl font-semibold tracking-tight">Tenant Details</p>
+      <p className="mt-1 text-sm text-muted-foreground">
+        Tell the committee if your flat is rented. Tenants do not get a login.
+      </p>
+      <form onSubmit={save} className="mt-4 space-y-4">
+        <div className="flex flex-wrap gap-4 text-sm">
+          <label className="flex items-center gap-2">
+            <input type="radio" checked={occupancy === "owner"} onChange={() => setOccupancy("owner")} />
+            Owner Occupied
+          </label>
+          <label className="flex items-center gap-2">
+            <input type="radio" checked={occupancy === "rented"} onChange={() => setOccupancy("rented")} />
+            Rented
+          </label>
+        </div>
+        {occupancy === "rented" ? (
+          <>
+            <Field label="Tenant name" value={name} required onChange={(e) => setName(e.target.value)} />
+            <Field label="Tenant mobile number" type="tel" value={phone} required onChange={(e) => setPhone(e.target.value)} />
+            <Field label="Tenant email (optional)" type="email" value={email} onChange={(e) => setEmail(e.target.value)} />
+          </>
+        ) : null}
+        {error ? <Notice tone="error">{error}</Notice> : null}
+        {ok ? <Notice tone="ok">{ok}</Notice> : null}
+        <PrimaryButton type="submit" className="w-full" disabled={busy}>
+          {busy ? "Saving…" : "Save tenant details"}
+        </PrimaryButton>
+      </form>
+    </Panel>
+  );
+}
