@@ -231,6 +231,8 @@ export default function MyFlat() {
               </ul>
             )}
           </Panel>
+
+          <TenantPanel flatId={account.id} />
         </section>
       </div>
 
