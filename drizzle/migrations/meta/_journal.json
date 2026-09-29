@@ -29,6 +29,13 @@
       "when": 1790581836566,
       "tag": "0003_flat_occupancy_tenant",
       "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "7",
+      "when": 1790672359226,
+      "tag": "0004_owner_update_tenant",
+      "breakpoints": true
     }
   ]
 }
