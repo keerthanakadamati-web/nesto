@@ -644,7 +644,7 @@ function LoginForm({
           value={password}
           required
           minLength={6}
-          hint="Share this with the resident. They can use it to sign in."
+          hint="Share this with the resident. If this owner already has a login for another flat, use the same email — this flat will be added to that login and the old password stays."
           onChange={(e) => setPassword(e.target.value)}
         />
         {error ? <Notice tone="error">{error}</Notice> : null}
