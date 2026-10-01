@@ -54,24 +54,25 @@ type Payment = {
 
 export default function MyFlat() {
   const navigate = useNavigate();
-  const [account, setAccount] = useState<Account | null>(null);
+  const [accounts, setAccounts] = useState<Account[]>([]);
+  const [occupancyById, setOccupancyById] = useState<Record<string, string>>({});
+  const [selectedId, setSelectedId] = useState<string | null>(null);
   const [payments, setPayments] = useState<Payment[]>([]);
   const [settings, setSettings] = useState<{ upi_id: string; payee_name: string } | null>(null);
   const [loading, setLoading] = useState(true);
   const [payOpen, setPayOpen] = useState(false);
 
+  const account = accounts.find((a) => a.id === selectedId) ?? accounts[0] ?? null;
+
   const load = useCallback(async () => {
-    const { data: accounts } = await supabase.from("flat_accounts").select("*").limit(1);
-    const acc = (accounts?.[0] as Account | undefined) ?? null;
-    setAccount(acc);
-    if (acc) {
-      const { data: pays } = await supabase
-        .from("payments")
-        .select("id, amount, method, status, paid_on, month_covered, reference, receipt_no")
-        .eq("flat_id", acc.id)
-        .order("paid_on", { ascending: false });
-      setPayments((pays as Payment[]) ?? []);
-    }
+    const { data: accs } = await supabase
+      .from("flat_accounts")
+      .select("*")
+      .order("flat_number");
+    const list = (accs as Account[] | null) ?? [];
+    setAccounts(list);
+    const { data: fl } = await supabase.from("flats").select("id, occupancy");
+    setOccupancyById(Object.fromEntries((fl ?? []).map((f) => [f.id, f.occupancy])));
     const { data: s } = await supabase
       .from("society_settings")
       .select("upi_id, payee_name")
@@ -80,9 +81,22 @@ export default function MyFlat() {
     setLoading(false);
   }, []);
 
+  const loadPayments = useCallback(async (flatId: string) => {
+    const { data: pays } = await supabase
+      .from("payments")
+      .select("id, amount, method, status, paid_on, month_covered, reference, receipt_no")
+      .eq("flat_id", flatId)
+      .order("paid_on", { ascending: false });
+    setPayments((pays as Payment[]) ?? []);
+  }, []);
+
   useEffect(() => {
     load();
   }, [load]);
+
+  useEffect(() => {
+    if (account) loadPayments(account.id);
+  }, [account?.id, loadPayments]);
 
   async function signOut() {
     await supabase.auth.signOut();
