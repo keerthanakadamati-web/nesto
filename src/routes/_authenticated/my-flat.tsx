@@ -54,24 +54,25 @@ type Payment = {
 
 export default function MyFlat() {
   const navigate = useNavigate();
-  const [account, setAccount] = useState<Account | null>(null);
+  const [accounts, setAccounts] = useState<Account[]>([]);
+  const [occupancyById, setOccupancyById] = useState<Record<string, string>>({});
+  const [selectedId, setSelectedId] = useState<string | null>(null);
   const [payments, setPayments] = useState<Payment[]>([]);
   const [settings, setSettings] = useState<{ upi_id: string; payee_name: string } | null>(null);
   const [loading, setLoading] = useState(true);
   const [payOpen, setPayOpen] = useState(false);
 
+  const account = accounts.find((a) => a.id === selectedId) ?? accounts[0] ?? null;
+
   const load = useCallback(async () => {
-    const { data: accounts } = await supabase.from("flat_accounts").select("*").limit(1);
-    const acc = (accounts?.[0] as Account | undefined) ?? null;
-    setAccount(acc);
-    if (acc) {
-      const { data: pays } = await supabase
-        .from("payments")
-        .select("id, amount, method, status, paid_on, month_covered, reference, receipt_no")
-        .eq("flat_id", acc.id)
-        .order("paid_on", { ascending: false });
-      setPayments((pays as Payment[]) ?? []);
-    }
+    const { data: accs } = await supabase
+      .from("flat_accounts")
+      .select("*")
+      .order("flat_number");
+    const list = (accs as Account[] | null) ?? [];
+    setAccounts(list);
+    const { data: fl } = await supabase.from("flats").select("id, occupancy");
+    setOccupancyById(Object.fromEntries((fl ?? []).map((f) => [f.id, f.occupancy])));
     const { data: s } = await supabase
       .from("society_settings")
       .select("upi_id, payee_name")
@@ -80,9 +81,22 @@ export default function MyFlat() {
     setLoading(false);
   }, []);
 
+  const loadPayments = useCallback(async (flatId: string) => {
+    const { data: pays } = await supabase
+      .from("payments")
+      .select("id, amount, method, status, paid_on, month_covered, reference, receipt_no")
+      .eq("flat_id", flatId)
+      .order("paid_on", { ascending: false });
+    setPayments((pays as Payment[]) ?? []);
+  }, []);
+
   useEffect(() => {
     load();
   }, [load]);
+
+  useEffect(() => {
+    if (account) loadPayments(account.id);
+  }, [account?.id, loadPayments]);
 
   async function signOut() {
     await supabase.auth.signOut();
@@ -124,7 +138,32 @@ export default function MyFlat() {
           <QuietButton onClick={signOut}>Sign out</QuietButton>
         </header>
 
-        <section className="mt-8 grid gap-6 lg:grid-cols-[1fr_0.95fr]">
+        <Panel className="mt-8">
+          <p className="font-display text-xl font-semibold tracking-tight">My flats</p>
+          <p className="mt-1 text-sm text-muted-foreground">Tap a flat to see its details.</p>
+          <ul className="mt-4 divide-y divide-border">
+            {accounts.map((a) => (
+              <li key={a.id}>
+                <button
+                  onClick={() => setSelectedId(a.id)}
+                  className={`flex w-full items-center justify-between gap-3 rounded-xl px-3 py-3 text-left ${
+                    a.id === account.id ? "bg-muted" : ""
+                  }`}
+                >
+                  <div>
+                    <p className="font-semibold">Flat {a.flat_number}</p>
+                    <p className="text-xs text-muted-foreground">
+                      {occupancyById[a.id] === "rented" ? "Rented" : "Owner Occupied"}
+                    </p>
+                  </div>
+                  <StatusPill status={a.status} />
+                </button>
+              </li>
+            ))}
+          </ul>
+        </Panel>
+
+        <section className="mt-6 grid gap-6 lg:grid-cols-[1fr_0.95fr]">
           <Panel>
             <div className="flex items-start justify-between gap-4">
               <div>
@@ -232,7 +271,7 @@ export default function MyFlat() {
             )}
           </Panel>
 
-          <TenantPanel flatId={account.id} />
+          <TenantPanel key={account.id} flatId={account.id} onSaved={load} />
         </section>
       </div>
 
@@ -344,7 +383,7 @@ function PayModal({
   );
 }
 
-function TenantPanel({ flatId }: { flatId: string }) {
+function TenantPanel({ flatId, onSaved }: { flatId: string; onSaved: () => void }) {
   const [occupancy, setOccupancy] = useState<"owner" | "rented">("owner");
   const [name, setName] = useState("");
   const [phone, setPhone] = useState("");
@@ -373,7 +412,8 @@ function TenantPanel({ flatId }: { flatId: string }) {
     setBusy(true);
     setError("");
     setOk("");
-    const { error: rpcError } = await supabase.rpc("update_my_tenant", {
+    const { error: rpcError } = await supabase.rpc("update_my_flat_tenant", {
+      _flat_id: flatId,
       _occupancy: occupancy,
       _tenant_name: name,
       _tenant_phone: phone,
@@ -381,7 +421,10 @@ function TenantPanel({ flatId }: { flatId: string }) {
     });
     setBusy(false);
     if (rpcError) setError(rpcError.message);
-    else setOk("Saved.");
+    else {
+      setOk("Saved.");
+      onSaved();
+    }
   }
 
   return (
