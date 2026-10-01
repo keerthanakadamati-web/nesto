@@ -383,7 +383,7 @@ function PayModal({
   );
 }
 
-function TenantPanel({ flatId }: { flatId: string }) {
+function TenantPanel({ flatId, onSaved }: { flatId: string; onSaved: () => void }) {
   const [occupancy, setOccupancy] = useState<"owner" | "rented">("owner");
   const [name, setName] = useState("");
   const [phone, setPhone] = useState("");
@@ -412,7 +412,8 @@ function TenantPanel({ flatId }: { flatId: string }) {
     setBusy(true);
     setError("");
     setOk("");
-    const { error: rpcError } = await supabase.rpc("update_my_tenant", {
+    const { error: rpcError } = await supabase.rpc("update_my_flat_tenant", {
+      _flat_id: flatId,
       _occupancy: occupancy,
       _tenant_name: name,
       _tenant_phone: phone,
@@ -420,7 +421,10 @@ function TenantPanel({ flatId }: { flatId: string }) {
     });
     setBusy(false);
     if (rpcError) setError(rpcError.message);
-    else setOk("Saved.");
+    else {
+      setOk("Saved.");
+      onSaved();
+    }
   }
 
   return (
