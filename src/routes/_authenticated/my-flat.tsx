@@ -138,7 +138,32 @@ export default function MyFlat() {
           <QuietButton onClick={signOut}>Sign out</QuietButton>
         </header>
 
-        <section className="mt-8 grid gap-6 lg:grid-cols-[1fr_0.95fr]">
+        <Panel className="mt-8">
+          <p className="font-display text-xl font-semibold tracking-tight">My flats</p>
+          <p className="mt-1 text-sm text-muted-foreground">Tap a flat to see its details.</p>
+          <ul className="mt-4 divide-y divide-border">
+            {accounts.map((a) => (
+              <li key={a.id}>
+                <button
+                  onClick={() => setSelectedId(a.id)}
+                  className={`flex w-full items-center justify-between gap-3 rounded-xl px-3 py-3 text-left ${
+                    a.id === account.id ? "bg-muted" : ""
+                  }`}
+                >
+                  <div>
+                    <p className="font-semibold">Flat {a.flat_number}</p>
+                    <p className="text-xs text-muted-foreground">
+                      {occupancyById[a.id] === "rented" ? "Rented" : "Owner Occupied"}
+                    </p>
+                  </div>
+                  <StatusPill status={a.status} />
+                </button>
+              </li>
+            ))}
+          </ul>
+        </Panel>
+
+        <section className="mt-6 grid gap-6 lg:grid-cols-[1fr_0.95fr]">
           <Panel>
             <div className="flex items-start justify-between gap-4">
               <div>
@@ -246,7 +271,7 @@ export default function MyFlat() {
             )}
           </Panel>
 
-          <TenantPanel flatId={account.id} />
+          <TenantPanel key={account.id} flatId={account.id} onSaved={load} />
         </section>
       </div>
 
