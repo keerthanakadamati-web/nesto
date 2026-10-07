@@ -1,0 +1,93 @@
+import { Link, useLocation, useNavigate } from "@tanstack/react-router";
+import { useEffect, useState, type ReactNode } from "react";
+import { Building2, LayoutDashboard, Users, DoorOpen, UserRound, Megaphone, Wrench, CreditCard, Receipt, MessageSquare, Files, ChartNoAxesCombined, LogOut, Menu, X, PanelLeftClose, PanelLeftOpen, type LucideIcon } from "lucide-react";
+
+import { Button } from "@/components/ui/button";
+import { Sidebar, SidebarContent, SidebarFooter, SidebarHeader, SidebarMenu, SidebarMenuButton, SidebarMenuItem, SidebarProvider, useSidebar } from "@/components/ui/sidebar";
+import { useSessionRole, signOutEverything } from "@/lib/session";
+
+type Destination = "/dashboard" | "/my-flat" | "/expenses";
+type MenuItem = { label: string; icon: LucideIcon; to?: Destination };
+
+function Navigation() {
+  const { role, loading } = useSessionRole();
+  const { pathname } = useLocation();
+  const navigate = useNavigate();
+  const { state, isMobile, setOpenMobile, toggleSidebar } = useSidebar();
+  const [loggingOut, setLoggingOut] = useState(false);
+  const home: Destination = role === "admin" ? "/dashboard" : "/my-flat";
+  const items: MenuItem[] = role === "admin" ? [
+    { label: "Dashboard", icon: LayoutDashboard, to: home },
+    { label: "Owners", icon: Users },
+    { label: "Flats", icon: DoorOpen },
+    { label: "Tenants", icon: UserRound },
+    { label: "Announcements", icon: Megaphone },
+    { label: "Maintenance", icon: Wrench },
+    { label: "Payments", icon: CreditCard },
+    { label: "Expenses", icon: Receipt, to: "/expenses" },
+    { label: "Complaints", icon: MessageSquare },
+    { label: "Documents", icon: Files },
+    { label: "Reports", icon: ChartNoAxesCombined },
+    { label: "Profile", icon: UserRound },
+  ] : [
+    { label: "Dashboard", icon: LayoutDashboard, to: home },
+    { label: "Maintenance", icon: Wrench },
+    { label: "Payments", icon: CreditCard },
+    { label: "Profile", icon: UserRound },
+  ];
+
+  useEffect(() => { setOpenMobile(false); }, [pathname, setOpenMobile]);
+
+  async function logout() {
+    setLoggingOut(true);
+    try {
+      await signOutEverything();
+      setOpenMobile(false);
+      await navigate({ to: "/auth", replace: true });
+    } finally { setLoggingOut(false); }
+  }
+
+  return (
+    <Sidebar collapsible="icon" aria-label="Main navigation">
+      <SidebarHeader className="border-b border-sidebar-border px-2 py-4">
+        <div className="flex min-h-10 items-center gap-2 px-1 group-data-[collapsible=icon]:px-0">
+          <Building2 className="size-6 shrink-0 text-primary" aria-hidden="true" />
+          <span className="text-sm font-bold leading-5 group-data-[collapsible=icon]:hidden">LABANYA<br />ENCLAVE</span>
+          {isMobile && <Button variant="ghost" size="icon" className="ml-auto" aria-label="Close menu" onClick={() => setOpenMobile(false)}><X /></Button>}
+        </div>
+      </SidebarHeader>
+      <SidebarContent className="px-2 py-3">
+        <nav aria-label="Pages">
+          <SidebarMenu>
+            {!loading && items.map(({ label, icon: Icon, to }) => (
+              <SidebarMenuItem key={label}>
+                {to ? (
+                  <SidebarMenuButton asChild isActive={pathname === to} tooltip={label} className="h-10">
+                    <Link to={to} aria-current={pathname === to ? "page" : undefined} onClick={() => setOpenMobile(false)}><Icon /><span>{label}</span></Link>
+                  </SidebarMenuButton>
+                ) : (
+                  <SidebarMenuButton disabled tooltip={label} className="h-10"><Icon /><span>{label}</span></SidebarMenuButton>
+                )}
+              </SidebarMenuItem>
+            ))}
+          </SidebarMenu>
+        </nav>
+      </SidebarContent>
+      <SidebarFooter className="border-t border-sidebar-border p-2">
+        <SidebarMenu>
+          <SidebarMenuItem><SidebarMenuButton onClick={logout} disabled={loggingOut} tooltip="Logout" className="h-10"><LogOut /><span>{loggingOut ? "Signing out…" : "Logout"}</span></SidebarMenuButton></SidebarMenuItem>
+          {!isMobile && <SidebarMenuItem><SidebarMenuButton onClick={toggleSidebar} tooltip={state === "expanded" ? "Collapse menu" : "Expand menu"} aria-label={state === "expanded" ? "Collapse menu" : "Expand menu"} className="h-10">{state === "expanded" ? <PanelLeftClose /> : <PanelLeftOpen />}<span>Collapse menu</span></SidebarMenuButton></SidebarMenuItem>}
+        </SidebarMenu>
+      </SidebarFooter>
+    </Sidebar>
+  );
+}
+
+function MobileMenu() {
+  const { toggleSidebar, openMobile } = useSidebar();
+  return <header className="sticky top-0 z-20 flex h-14 items-center gap-3 border-b border-border bg-card px-4 md:hidden"><Button variant="ghost" size="icon" aria-label="Open menu" aria-expanded={openMobile} onClick={toggleSidebar}><Menu /></Button><span className="text-sm font-bold">LABANYA ENCLAVE</span></header>;
+}
+
+export function AppSidebarLayout({ children }: { children: ReactNode }) {
+  return <SidebarProvider className="app-navigation"><Navigation /><div className="min-w-0 flex-1"><MobileMenu />{children}</div></SidebarProvider>;
+}
