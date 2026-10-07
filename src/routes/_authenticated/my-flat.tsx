@@ -25,6 +25,8 @@ export const Route = createFileRoute("/_authenticated/my-flat")({
       },
       { property: "og:title", content: "My flat — Labanya Enclave Accounts" },
       { property: "og:description", content: "Your maintenance dues, payments and receipts." },
+      { property: "og:type", content: "website" },
+      { name: "twitter:card", content: "summary" },
     ],
   }),
   component: MyFlat,
