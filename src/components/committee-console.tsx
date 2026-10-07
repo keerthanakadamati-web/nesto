@@ -1,0 +1,706 @@
+import { useNavigate } from "@tanstack/react-router";
+import { useServerFn } from "@tanstack/react-start";
+import { useCallback, useEffect, useState } from "react";
+
+import {
+  ClayButton,
+  Eyebrow,
+  Field,
+  Modal,
+  Notice,
+  Panel,
+  PrimaryButton,
+  QuietButton,
+  StatusPill,
+  Tile,
+} from "@/components/app-ui";
+import { supabase } from "@/integrations/supabase/client";
+import { currentMonthLabel, fyLabel, fyStartOf, rupees, shortDate } from "@/lib/format";
+import { type FundSummary, loadFund } from "@/lib/fund";
+import { downloadReceipt } from "@/lib/receipt";
+import { createResidentLogin } from "@/lib/residents.functions";
+
+type Account = {
+  id: string;
+  flat_number: string;
+  resident_name: string;
+  mobile: string;
+  resident_user_id: string | null;
+  outstanding: number;
+  current_month_amount: number;
+  status: string;
+};
+
+type Payment = {
+  id: string;
+  flat_id: string;
+  amount: number;
+  method: string;
+  status: string;
+  paid_on: string;
+  month_covered: string;
+  reference: string | null;
+  notes: string | null;
+  receipt_no: string;
+};
+
+export function CommitteeConsole({ view }: { view: "overview" | "flats" }) {
+  const navigate = useNavigate();
+  const [ready, setReady] = useState(false);
+  const [accounts, setAccounts] = useState<Account[]>([]);
+  const [pending, setPending] = useState<Payment[]>([]);
+  const [settings, setSettings] = useState<{ upi_id: string; payee_name: string }>({
+    upi_id: "",
+    payee_name: "Labanya Enclave",
+  });
+  const [addOpen, setAddOpen] = useState(false);
+  const [cashFor, setCashFor] = useState<Account | null>(null);
+  const [editFlat, setEditFlat] = useState<Account | null>(null);
+  const [loginFor, setLoginFor] = useState<Account | null>(null);
+  const [historyFor, setHistoryFor] = useState<Account | null>(null);
+
+  const [collected, setCollected] = useState(0);
+  const [spent, setSpent] = useState(0);
+  const [fund, setFund] = useState<FundSummary | null>(null);
+
+  const load = useCallback(async () => {
+    const now = new Date();
+    const start = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-01`;
+    const nx = new Date(now.getFullYear(), now.getMonth() + 1, 1);
+    const next = `${nx.getFullYear()}-${String(nx.getMonth() + 1).padStart(2, "0")}-01`;
+    const [{ data: accs }, { data: pend }, { data: s }, { data: pays }, { data: exps }] =
+      await Promise.all([
+        supabase.from("flat_accounts").select("*").order("flat_number"),
+        supabase.from("payments").select("*").eq("status", "pending").order("created_at"),
+        supabase.from("society_settings").select("upi_id, payee_name").limit(1),
+        supabase
+          .from("payments")
+          .select("amount")
+          .eq("status", "confirmed")
+          .gte("paid_on", start)
+          .lt("paid_on", next),
+        supabase.from("expenses").select("amount").eq("expense_month", start.slice(0, 7)),
+      ]);
+    setFund(await loadFund(fyStartOf()));
+    setAccounts((accs as Account[]) ?? []);
+    setPending((pend as Payment[]) ?? []);
+    if (s?.[0]) setSettings(s[0]);
+    setCollected((pays ?? []).reduce((t, p) => t + Number(p.amount), 0));
+    setSpent((exps ?? []).reduce((t, e) => t + Number(e.amount), 0));
+  }, []);
+
+  useEffect(() => {
+    let active = true;
+    async function guard() {
+      const { data } = await supabase.auth.getSession();
+      const uid = data.session?.user.id;
+      if (!uid) return;
+      const { data: roles } = await supabase
+        .from("user_roles")
+        .select("role")
+        .eq("user_id", uid)
+        .eq("role", "admin");
+      if (!active) return;
+      if (!roles || roles.length === 0) {
+        navigate({ to: "/my-flat", replace: true });
+        return;
+      }
+      await load();
+      if (active) setReady(true);
+    }
+    guard();
+    return () => {
+      active = false;
+    };
+  }, [load, navigate]);
+
+  if (!ready) {
+    return <main className="p-10 text-muted-foreground">Loading dashboard…</main>;
+  }
+
+  const totalFlats = accounts.length;
+  const paidCount = accounts.filter((a) => a.status === "paid").length;
+  const pendingCount = totalFlats - paidCount;
+  const monthOutstanding = accounts.reduce(
+    (sum, a) => sum + Math.min(Number(a.outstanding), Number(a.current_month_amount ?? 1500)),
+    0,
+  );
+  const totalOutstanding = accounts.reduce((sum, a) => sum + Number(a.outstanding), 0);
+
+  return (
+    <main className="min-h-screen px-4 py-8 md:px-10">
+      <div className="mx-auto max-w-6xl">
+        <header className="flex flex-wrap items-end justify-between gap-4">
+          <div>
+            <Eyebrow>{view === "flats" ? "Flats" : "Secretary console"}</Eyebrow>
+            <h1 className="font-display text-4xl font-bold tracking-tight md:text-5xl">
+              Labanya Enclave
+            </h1>
+          </div>
+          {view === "flats" ? <ClayButton onClick={() => setAddOpen(true)}>Add flat</ClayButton> : null}
+        </header>
+
+        {view === "overview" ? <section className="mt-8">
+          <Eyebrow>
+            {currentMonthLabel()} · {fyLabel(fyStartOf())} (April–March)
+          </Eyebrow>
+          <div className="mt-3 grid grid-cols-2 gap-4 lg:grid-cols-4">
+            <Tile label="Total flats" value={String(totalFlats)} />
+            <Tile label="Paid this month" value={String(paidCount)} tone="sage" />
+            <Tile label="Pending this month" value={String(pendingCount)} tone="clay" />
+            <Tile label="Total outstanding" value={rupees(totalOutstanding)} />
+          </div>
+          <div className="mt-4 grid grid-cols-2 gap-4 lg:grid-cols-3">
+            <Tile label="Maintenance collected this month" value={rupees(collected)} tone="sage" />
+            <Tile label="Outstanding this month" value={rupees(monthOutstanding)} tone="clay" />
+            <Tile label="Expenses this month" value={rupees(spent)} tone="clay" />
+            <Tile label="Current financial year" value={fyLabel(fyStartOf())} />
+            <Tile label="Corporate Fund opening balance" value={rupees(fund?.opening ?? 0)} />
+            <Tile label="Corporate Fund balance now" value={rupees(fund?.balance ?? 0)} tone="sage" />
+          </div>
+        </section> : null}
+
+        {view === "overview" && pending.length > 0 ? (
+          <Panel className="mt-6">
+            <p className="font-display text-xl font-semibold tracking-tight">
+              UPI payments to confirm
+            </p>
+            <ul className="mt-4 divide-y divide-border">
+              {pending.map((p) => {
+                const flat = accounts.find((a) => a.id === p.flat_id);
+                return (
+                  <li
+                    key={p.id}
+                    className="flex flex-wrap items-center justify-between gap-3 py-3"
+                  >
+                    <div>
+                      <p className="font-semibold">
+                        {flat ? `${flat.flat_number} · ${flat.resident_name}` : "Flat"} ·{" "}
+                        {rupees(p.amount)}
+                      </p>
+                      <p className="text-xs text-muted-foreground">
+                        Reference {p.reference || "—"} · {shortDate(p.paid_on)}
+                      </p>
+                    </div>
+                    <div className="flex gap-2">
+                      <PrimaryButton
+                        className="px-4 py-2.5 text-sm"
+                        onClick={async () => {
+                          await supabase
+                            .from("payments")
+                            .update({ status: "confirmed" })
+                            .eq("id", p.id);
+                          await load();
+                        }}
+                      >
+                        Confirm
+                      </PrimaryButton>
+                      <QuietButton
+                        onClick={async () => {
+                          await supabase
+                            .from("payments")
+                            .update({ status: "rejected" })
+                            .eq("id", p.id);
+                          await load();
+                        }}
+                      >
+                        Not received
+                      </QuietButton>
+                    </div>
+                  </li>
+                );
+              })}
+            </ul>
+          </Panel>
+        ) : null}
+
+        {view === "flats" ? <>
+        <Panel className="mt-6 overflow-hidden p-0 md:p-0">
+          <div className="grid grid-cols-[1fr_auto] items-center gap-4 border-b border-border px-5 py-4 md:grid-cols-[0.6fr_1.4fr_auto]">
+            <Eyebrow>Flat number</Eyebrow>
+            <div className="hidden md:block">
+              <Eyebrow>Owner name</Eyebrow>
+            </div>
+            <Eyebrow>Action</Eyebrow>
+          </div>
+          <div className="divide-y divide-border">
+            {accounts.length === 0 ? (
+              <p className="px-5 py-6 text-sm text-muted-foreground">
+                No flats yet. Use “Add flat” to start.
+              </p>
+            ) : null}
+            {accounts.map((a) => (
+              <div
+                key={a.id}
+                className="grid grid-cols-1 items-center gap-3 px-5 py-4 md:grid-cols-[0.6fr_1.4fr_auto]"
+              >
+                <p className="font-semibold">{a.flat_number}</p>
+                <p>{a.resident_name}</p>
+                <div className="flex flex-wrap gap-2 md:justify-end">
+                  <PrimaryButton className="px-4 py-2.5 text-sm" onClick={() => setCashFor(a)}>
+                    Record cash
+                  </PrimaryButton>
+                  <QuietButton onClick={() => setHistoryFor(a)}>Details</QuietButton>
+                  <QuietButton onClick={() => setEditFlat(a)}>Edit</QuietButton>
+                  {a.resident_user_id ? null : (
+                    <QuietButton onClick={() => setLoginFor(a)}>Create login</QuietButton>
+                  )}
+                </div>
+              </div>
+            ))}
+          </div>
+        </Panel>
+
+        <Panel className="mt-6">
+          <p className="font-display text-xl font-semibold tracking-tight">Society UPI details</p>
+          <p className="mt-1 text-sm text-muted-foreground">
+            Residents pay to this UPI ID from their own screen.
+          </p>
+          <SettingsForm settings={settings} onSaved={load} />
+        </Panel>
+        </> : null}
+      </div>
+
+      {addOpen ? (
+        <FlatForm
+          title="Add flat"
+          onClose={() => setAddOpen(false)}
+          onSaved={async () => {
+            setAddOpen(false);
+            await load();
+          }}
+        />
+      ) : null}
+
+      {editFlat ? (
+        <FlatForm
+          title={`Edit flat ${editFlat.flat_number}`}
+          flat={editFlat}
+          onClose={() => setEditFlat(null)}
+          onSaved={async () => {
+            setEditFlat(null);
+            await load();
+          }}
+        />
+      ) : null}
+
+      {cashFor ? (
+        <CashForm
+          flat={cashFor}
+          onClose={() => setCashFor(null)}
+          onSaved={async () => {
+            setCashFor(null);
+            await load();
+          }}
+        />
+      ) : null}
+
+      {loginFor ? (
+        <LoginForm
+          flat={loginFor}
+          onClose={() => setLoginFor(null)}
+          onSaved={async () => {
+            setLoginFor(null);
+            await load();
+          }}
+        />
+      ) : null}
+
+      {historyFor ? (
+        <FlatHistory flat={historyFor} onClose={() => setHistoryFor(null)} />
+      ) : null}
+    </main>
+  );
+}
+
+function SettingsForm({
+  settings,
+  onSaved,
+}: {
+  settings: { upi_id: string; payee_name: string };
+  onSaved: () => Promise<void>;
+}) {
+  const [upiId, setUpiId] = useState(settings.upi_id);
+  const [payee, setPayee] = useState(settings.payee_name);
+  const [busy, setBusy] = useState(false);
+  const [ok, setOk] = useState("");
+  const [error, setError] = useState("");
+
+  return (
+    <form
+      className="mt-5 grid gap-4 md:grid-cols-2"
+      onSubmit={async (e) => {
+        e.preventDefault();
+        setBusy(true);
+        setOk("");
+        setError("");
+        const { error: updateError } = await supabase
+          .from("society_settings")
+          .update({ upi_id: upiId.trim(), payee_name: payee.trim() })
+          .eq("id", true);
+        setBusy(false);
+        if (updateError) {
+          setError(updateError.message);
+          return;
+        }
+        setOk("Saved.");
+        await onSaved();
+      }}
+    >
+      <Field
+        label="UPI ID"
+        value={upiId}
+        placeholder="society@bank"
+        onChange={(e) => setUpiId(e.target.value)}
+      />
+      <Field label="Name shown to residents" value={payee} onChange={(e) => setPayee(e.target.value)} />
+      <div className="md:col-span-2 flex flex-wrap items-center gap-3">
+        <ClayButton type="submit" disabled={busy}>
+          {busy ? "Saving…" : "Save UPI details"}
+        </ClayButton>
+        {ok ? <Notice tone="ok">{ok}</Notice> : null}
+        {error ? <Notice tone="error">{error}</Notice> : null}
+      </div>
+    </form>
+  );
+}
+
+function FlatForm({
+  title,
+  flat,
+  onClose,
+  onSaved,
+}: {
+  title: string;
+  flat?: Account;
+  onClose: () => void;
+  onSaved: () => Promise<void>;
+}) {
+  const [flatNumber, setFlatNumber] = useState(flat?.flat_number ?? "");
+  const [name, setName] = useState(flat?.resident_name ?? "");
+  const [mobile, setMobile] = useState(flat?.mobile ?? "");
+  const [occupancy, setOccupancy] = useState<"owner" | "rented">("owner");
+  const [tName, setTName] = useState("");
+  const [tPhone, setTPhone] = useState("");
+  const [tEmail, setTEmail] = useState("");
+  const [tStart, setTStart] = useState("");
+  const [tEnd, setTEnd] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+
+  useEffect(() => {
+    if (!flat) return;
+    supabase
+      .from("flats")
+      .select("occupancy, tenant_name, tenant_phone, tenant_email, tenant_start, tenant_end")
+      .eq("id", flat.id)
+      .maybeSingle()
+      .then(({ data }) => {
+        if (!data) return;
+        setOccupancy(data.occupancy === "rented" ? "rented" : "owner");
+        setTName(data.tenant_name ?? "");
+        setTPhone(data.tenant_phone ?? "");
+        setTEmail(data.tenant_email ?? "");
+        setTStart(data.tenant_start ?? "");
+        setTEnd(data.tenant_end ?? "");
+      });
+  }, [flat]);
+
+  async function submit(e: React.FormEvent) {
+    e.preventDefault();
+    setBusy(true);
+    setError("");
+    const rented = occupancy === "rented";
+    const values = {
+      flat_number: flatNumber.trim(),
+      resident_name: name.trim(),
+      mobile: mobile.trim(),
+      occupancy,
+      tenant_name: rented ? tName.trim() || null : null,
+      tenant_phone: rented ? tPhone.trim() || null : null,
+      tenant_email: rented ? tEmail.trim() || null : null,
+      tenant_start: rented ? tStart || null : null,
+      tenant_end: rented ? tEnd || null : null,
+    };
+    const { error: saveError } = flat
+      ? await supabase.from("flats").update(values).eq("id", flat.id)
+      : await supabase.from("flats").insert(values);
+    setBusy(false);
+    if (saveError) {
+      setError(saveError.message);
+      return;
+    }
+    await onSaved();
+  }
+
+  return (
+    <Modal title={title} onClose={onClose}>
+      <form onSubmit={submit} className="space-y-4">
+        <Field
+          label="Flat number"
+          value={flatNumber}
+          required
+          onChange={(e) => setFlatNumber(e.target.value)}
+        />
+        <Field
+          label="Owner name"
+          value={name}
+          required
+          onChange={(e) => setName(e.target.value)}
+        />
+        <Field
+          label="Owner mobile number"
+          value={mobile}
+          required
+          onChange={(e) => setMobile(e.target.value)}
+        />
+        <div>
+          <p className="mb-2 text-sm font-medium">Occupancy</p>
+          <div className="flex gap-4 text-sm">
+            <label className="flex items-center gap-2">
+              <input
+                type="radio"
+                checked={occupancy === "owner"}
+                onChange={() => setOccupancy("owner")}
+              />
+              Owner Occupied
+            </label>
+            <label className="flex items-center gap-2">
+              <input
+                type="radio"
+                checked={occupancy === "rented"}
+                onChange={() => setOccupancy("rented")}
+              />
+              Rented
+            </label>
+          </div>
+        </div>
+        {occupancy === "rented" ? (
+          <div className="space-y-4 rounded-2xl bg-muted p-4 ring-1 ring-border">
+            <p className="text-sm font-semibold">Tenant details</p>
+            <Field label="Tenant name" value={tName} required onChange={(e) => setTName(e.target.value)} />
+            <Field label="Tenant phone" value={tPhone} required onChange={(e) => setTPhone(e.target.value)} />
+            <Field label="Tenant email" type="email" value={tEmail} onChange={(e) => setTEmail(e.target.value)} />
+            <Field label="Tenant start date" type="date" value={tStart} onChange={(e) => setTStart(e.target.value)} />
+            <Field label="Tenant end date" type="date" value={tEnd} onChange={(e) => setTEnd(e.target.value)} />
+          </div>
+        ) : null}
+        {error ? <Notice tone="error">{error}</Notice> : null}
+        <PrimaryButton type="submit" className="w-full" disabled={busy}>
+          {busy ? "Saving…" : "Save"}
+        </PrimaryButton>
+      </form>
+    </Modal>
+  );
+}
+
+function CashForm({
+  flat,
+  onClose,
+  onSaved,
+}: {
+  flat: Account;
+  onClose: () => void;
+  onSaved: () => Promise<void>;
+}) {
+  const [amount, setAmount] = useState(String(Number(flat.outstanding) || 1500));
+  const [paidOn, setPaidOn] = useState(new Date().toISOString().slice(0, 10));
+  const [month, setMonth] = useState(currentMonthLabel());
+  const [notes, setNotes] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+
+  async function submit(e: React.FormEvent) {
+    e.preventDefault();
+    setBusy(true);
+    setError("");
+    const { data: session } = await supabase.auth.getSession();
+    const { error: insertError } = await supabase.from("payments").insert({
+      flat_id: flat.id,
+      amount: Number(amount),
+      method: "cash",
+      status: "confirmed",
+      paid_on: paidOn,
+      month_covered: month,
+      notes: notes.trim() || null,
+      recorded_by: session.session?.user.id ?? null,
+    });
+    setBusy(false);
+    if (insertError) {
+      setError(insertError.message);
+      return;
+    }
+    await onSaved();
+  }
+
+  return (
+    <Modal title={`Record cash payment · ${flat.flat_number}`} onClose={onClose}>
+      <form onSubmit={submit} className="space-y-4">
+        <Field
+          label="Amount received"
+          type="number"
+          min={1}
+          step="1"
+          value={amount}
+          required
+          hint="Part payments are allowed."
+          onChange={(e) => setAmount(e.target.value)}
+        />
+        <Field
+          label="Date"
+          type="date"
+          value={paidOn}
+          required
+          onChange={(e) => setPaidOn(e.target.value)}
+        />
+        <Field
+          label="Month covered"
+          value={month}
+          required
+          onChange={(e) => setMonth(e.target.value)}
+        />
+        <Field label="Notes" value={notes} onChange={(e) => setNotes(e.target.value)} />
+        {error ? <Notice tone="error">{error}</Notice> : null}
+        <PrimaryButton type="submit" className="w-full" disabled={busy}>
+          {busy ? "Saving…" : "Save payment"}
+        </PrimaryButton>
+      </form>
+    </Modal>
+  );
+}
+
+function LoginForm({
+  flat,
+  onClose,
+  onSaved,
+}: {
+  flat: Account;
+  onClose: () => void;
+  onSaved: () => Promise<void>;
+}) {
+  const create = useServerFn(createResidentLogin);
+  const [email, setEmail] = useState("");
+  const [password, setPassword] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+
+  async function submit(e: React.FormEvent) {
+    e.preventDefault();
+    setBusy(true);
+    setError("");
+    try {
+      const res = await create({ data: { flatId: flat.id, email: email.trim(), password } });
+      if (!res.ok) {
+        setError(res.error);
+        return;
+      }
+      await onSaved();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Could not create the login.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <Modal title={`Create login · ${flat.flat_number}`} onClose={onClose}>
+      <form onSubmit={submit} className="space-y-4">
+        <Field
+          label="Resident email"
+          type="email"
+          value={email}
+          required
+          onChange={(e) => setEmail(e.target.value)}
+        />
+        <Field
+          label="Temporary password"
+          value={password}
+          required
+          minLength={6}
+          hint="Share this with the resident. If this owner already has a login for another flat, use the same email — this flat will be added to that login and the old password stays."
+          onChange={(e) => setPassword(e.target.value)}
+        />
+        {error ? <Notice tone="error">{error}</Notice> : null}
+        <PrimaryButton type="submit" className="w-full" disabled={busy}>
+          {busy ? "Creating…" : "Create login"}
+        </PrimaryButton>
+      </form>
+    </Modal>
+  );
+}
+
+function FlatHistory({ flat, onClose }: { flat: Account; onClose: () => void }) {
+  const [payments, setPayments] = useState<Payment[]>([]);
+  const [tenant, setTenant] = useState<{ occupancy: string; tenant_name: string | null; tenant_phone: string | null; tenant_email: string | null } | null>(null);
+
+  useEffect(() => {
+    supabase
+      .from("flats")
+      .select("occupancy, tenant_name, tenant_phone, tenant_email")
+      .eq("id", flat.id)
+      .maybeSingle()
+      .then(({ data }) => setTenant(data));
+    supabase
+      .from("payments")
+      .select("*")
+      .eq("flat_id", flat.id)
+      .order("paid_on", { ascending: false })
+      .then(({ data }) => setPayments((data as Payment[]) ?? []));
+  }, [flat.id]);
+
+  return (
+    <Modal title={`Flat ${flat.flat_number}`} onClose={onClose}>
+      <p className="text-sm text-muted-foreground">
+        Owner: {flat.resident_name} · {flat.mobile}
+      </p>
+      <p className="mt-1 text-sm text-muted-foreground">
+        {tenant?.occupancy === "rented"
+          ? `Rented · Tenant: ${tenant.tenant_name ?? "-"} · ${tenant.tenant_phone ?? "-"}${tenant.tenant_email ? ` · ${tenant.tenant_email}` : ""}`
+          : "Owner Occupied"}
+      </p>
+      <p className="mt-2 text-sm">
+        Amount due now: <span className="font-mono font-semibold">{rupees(flat.outstanding)}</span>
+      </p>
+      <ul className="mt-4 divide-y divide-border">
+        {payments.length === 0 ? (
+          <p className="py-3 text-sm text-muted-foreground">No payments yet.</p>
+        ) : null}
+        {payments.map((p) => (
+          <li key={p.id} className="flex items-center justify-between gap-3 py-3">
+            <div>
+              <p className="font-medium">
+                {rupees(p.amount)} · {p.month_covered}
+              </p>
+              <p className="text-xs text-muted-foreground">
+                {p.method === "upi" ? "UPI" : "Cash"} · {shortDate(p.paid_on)} ·{" "}
+                {p.status === "confirmed"
+                  ? "Confirmed"
+                  : p.status === "pending"
+                    ? "Waiting"
+                    : "Not accepted"}
+              </p>
+            </div>
+            {p.status === "confirmed" ? (
+              <QuietButton
+                onClick={() =>
+                  downloadReceipt({
+                    receiptNo: p.receipt_no,
+                    flatNumber: flat.flat_number,
+                    residentName: flat.resident_name,
+                    amount: p.amount,
+                    method: p.method,
+                    paidOn: p.paid_on,
+                    monthCovered: p.month_covered,
+                    reference: p.reference,
+                  })
+                }
+              >
+                Receipt
+              </QuietButton>
+            ) : null}
+          </li>
+        ))}
+      </ul>
+    </Modal>
+  );
+}
