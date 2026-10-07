@@ -1,12 +1,12 @@
 import { Link, useLocation, useNavigate } from "@tanstack/react-router";
 import { useEffect, useState, type ReactNode } from "react";
-import { Building2, LayoutDashboard, Users, DoorOpen, UserRound, Megaphone, Wrench, CreditCard, Receipt, MessageSquare, Files, ChartNoAxesCombined, LogOut, Menu, X, PanelLeftClose, PanelLeftOpen, type LucideIcon } from "lucide-react";
+import { Building2, LayoutDashboard, Users, DoorOpen, UserRound, Megaphone, Wrench, CreditCard, Receipt, MessageSquare, Files, ChartNoAxesCombined, LogOut, Menu, X, Landmark, History, Settings, PanelLeftClose, PanelLeftOpen, type LucideIcon } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
 import { Sidebar, SidebarContent, SidebarFooter, SidebarHeader, SidebarMenu, SidebarMenuButton, SidebarMenuItem, SidebarProvider, useSidebar } from "@/components/ui/sidebar";
 import { useSessionRole, signOutEverything } from "@/lib/session";
 
-type Destination = "/dashboard" | "/my-flat" | "/expenses";
+type Destination = "/dashboard" | "/my-flat" | "/expenses" | "/flats" | "/fund";
 type MenuItem = { label: string; icon: LucideIcon; to?: Destination };
 
 function Navigation() {
@@ -19,16 +19,17 @@ function Navigation() {
   const items: MenuItem[] = role === "admin" ? [
     { label: "Dashboard", icon: LayoutDashboard, to: home },
     { label: "Owners", icon: Users },
-    { label: "Flats", icon: DoorOpen },
+    { label: "Flats", icon: DoorOpen, to: "/flats" },
     { label: "Tenants", icon: UserRound },
     { label: "Announcements", icon: Megaphone },
     { label: "Maintenance", icon: Wrench },
     { label: "Payments", icon: CreditCard },
     { label: "Expenses", icon: Receipt, to: "/expenses" },
+    { label: "Corporate Fund", icon: Landmark, to: "/fund" },
     { label: "Complaints", icon: MessageSquare },
     { label: "Documents", icon: Files },
-    { label: "Reports", icon: ChartNoAxesCombined },
-    { label: "Profile", icon: UserRound },
+    { label: "Audit / History", icon: History },
+    { label: "Settings", icon: Settings },
   ] : [
     { label: "Dashboard", icon: LayoutDashboard, to: home },
     { label: "Maintenance", icon: Wrench },
@@ -75,7 +76,7 @@ function Navigation() {
       </SidebarContent>
       <SidebarFooter className="border-t border-sidebar-border p-2">
         <SidebarMenu>
-          <SidebarMenuItem><SidebarMenuButton onClick={logout} disabled={loggingOut} tooltip="Logout" className="h-10"><LogOut /><span>{loggingOut ? "Signing out…" : "Logout"}</span></SidebarMenuButton></SidebarMenuItem>
+          <SidebarMenuItem><SidebarMenuButton onClick={logout} disabled={loggingOut} tooltip="Sign out" className="h-10"><LogOut /><span>{loggingOut ? "Signing out…" : "Sign out"}</span></SidebarMenuButton></SidebarMenuItem>
           {!isMobile && <SidebarMenuItem><SidebarMenuButton onClick={toggleSidebar} tooltip={state === "expanded" ? "Collapse menu" : "Expand menu"} aria-label={state === "expanded" ? "Collapse menu" : "Expand menu"} className="h-10">{state === "expanded" ? <PanelLeftClose /> : <PanelLeftOpen />}<span>Collapse menu</span></SidebarMenuButton></SidebarMenuItem>}
         </SidebarMenu>
       </SidebarFooter>
