@@ -1,4 +1,4 @@
-import { useNavigate } from "@tanstack/react-router";
+import { Link, useNavigate } from "@tanstack/react-router";
 import { useCallback, useEffect, useState } from "react";
 
 import {
@@ -138,7 +138,16 @@ export function OwnerPortal({ view }: { view: OwnerView }) {
             </div>
           </Panel>
         ) : (<>
-        <Panel className="mt-8">
+        {view === "dashboard" ? (
+          <>
+            <AccountOverview accounts={accounts} occupancyById={occupancyById} ownerName={account.resident_name} />
+            <Panel className="mt-6">
+              <p className="font-display text-xl font-semibold tracking-tight">Latest announcement</p>
+              <p className="mt-2 text-sm text-muted-foreground">No announcements yet.</p>
+            </Panel>
+          </>
+        ) : null}
+        <Panel className={view === "dashboard" ? "mt-6" : "mt-8"}>
           <p className="font-display text-xl font-semibold tracking-tight">My flats</p>
           <p className="mt-1 text-sm text-muted-foreground">Tap a flat to see its details.</p>
           <ul className="mt-4 divide-y divide-border">
