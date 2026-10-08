@@ -1,4 +1,4 @@
-import { useNavigate } from "@tanstack/react-router";
+import { Link, useNavigate } from "@tanstack/react-router";
 import { useCallback, useEffect, useState } from "react";
 
 import {
@@ -138,7 +138,16 @@ export function OwnerPortal({ view }: { view: OwnerView }) {
             </div>
           </Panel>
         ) : (<>
-        <Panel className="mt-8">
+        {view === "dashboard" ? (
+          <>
+            <AccountOverview accounts={accounts} occupancyById={occupancyById} ownerName={account.resident_name} />
+            <Panel className="mt-6">
+              <p className="font-display text-xl font-semibold tracking-tight">Latest announcement</p>
+              <p className="mt-2 text-sm text-muted-foreground">No announcements yet.</p>
+            </Panel>
+          </>
+        ) : null}
+        <Panel className={view === "dashboard" ? "mt-6" : "mt-8"}>
           <p className="font-display text-xl font-semibold tracking-tight">My flats</p>
           <p className="mt-1 text-sm text-muted-foreground">Tap a flat to see its details.</p>
           <ul className="mt-4 divide-y divide-border">
@@ -288,6 +297,92 @@ export function OwnerPortal({ view }: { view: OwnerView }) {
         />
       ) : null}
     </main>
+  );
+}
+
+const quickLink =
+  "inline-flex items-center rounded-2xl bg-muted px-4 py-2.5 text-sm font-semibold text-foreground ring-1 ring-border hover:bg-accent";
+
+function AccountOverview({
+  accounts,
+  occupancyById,
+  ownerName,
+}: {
+  accounts: Account[];
+  occupancyById: Record<string, string>;
+  ownerName: string;
+}) {
+  const total = accounts.length;
+  const rented = accounts.filter((a) => occupancyById[a.id] === "rented").length;
+  const ownerOccupied = total - rented;
+  const paid = accounts.filter((a) => a.status === "paid").length;
+  const pending = total - paid;
+  const outstanding = accounts.reduce((sum, a) => sum + Number(a.outstanding ?? 0), 0);
+  const pendingFlats = accounts.filter((a) => a.status !== "paid").length;
+
+  const stats: { label: string; value: string; tone?: "sage" | "clay" | undefined }[] = [
+    { label: "Total flats", value: String(total) },
+    { label: "Owner occupied", value: String(ownerOccupied) },
+    { label: "Rented", value: String(rented) },
+    { label: "Maintenance paid", value: String(paid), tone: "sage" },
+    { label: "Maintenance pending", value: String(pending), tone: pending > 0 ? "clay" : undefined },
+    {
+      label: "Total outstanding",
+      value: rupees(outstanding),
+      tone: outstanding > 0 ? "clay" : "sage",
+    },
+  ];
+
+  return (
+    <Panel>
+      <p className="font-mono text-[11px] uppercase tracking-[0.2em] text-muted-foreground">
+        Account overview
+      </p>
+      <h2 className="mt-1 font-display text-2xl font-bold tracking-tight md:text-3xl">
+        Welcome, {ownerName}
+      </h2>
+
+      <div className="mt-5 grid grid-cols-2 gap-x-6 gap-y-4 sm:grid-cols-3 lg:grid-cols-6">
+        {stats.map((s) => (
+          <div key={s.label}>
+            <p className="text-xs text-muted-foreground">{s.label}</p>
+            <p
+              className={`font-display text-2xl font-bold tracking-tight ${
+                s.tone === "sage" ? "text-sage-deep" : s.tone === "clay" ? "text-clay-deep" : ""
+              }`}
+            >
+              {s.value}
+            </p>
+          </div>
+        ))}
+      </div>
+
+      {outstanding > 0 ? (
+        <div className="mt-5 flex flex-wrap items-center justify-between gap-3 rounded-2xl bg-clay/20 px-4 py-3 text-sm font-medium text-clay-deep">
+          <span>
+            {pendingFlats} flat{pendingFlats === 1 ? " has" : "s have"} outstanding maintenance.
+          </span>
+          <Link to="/my-maintenance" className="font-semibold underline underline-offset-2">
+            View Maintenance
+          </Link>
+        </div>
+      ) : null}
+
+      <div className="mt-5 flex flex-wrap gap-3">
+        <Link to="/my-maintenance" className={quickLink}>
+          View Maintenance
+        </Link>
+        <Link to="/my-payments" className={quickLink}>
+          View Payments
+        </Link>
+        <Link to="/my-tenants" className={quickLink}>
+          Manage Tenants
+        </Link>
+        <Link to="/announcements" className={quickLink}>
+          View Announcements
+        </Link>
+      </div>
+    </Panel>
   );
 }
 
