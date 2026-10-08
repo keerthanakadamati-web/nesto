@@ -6,7 +6,7 @@ import { Button } from "@/components/ui/button";
 import { Sidebar, SidebarContent, SidebarFooter, SidebarHeader, SidebarMenu, SidebarMenuButton, SidebarMenuItem, SidebarProvider, useSidebar } from "@/components/ui/sidebar";
 import { useSessionRole, signOutEverything } from "@/lib/session";
 
-type Destination = "/dashboard" | "/my-flat" | "/expenses" | "/flats" | "/fund";
+type Destination = "/dashboard" | "/my-flat" | "/expenses" | "/flats" | "/fund" | "/my-maintenance" | "/my-payments" | "/my-tenants" | "/announcements" | "/profile";
 type MenuItem = { label: string; icon: LucideIcon; to?: Destination };
 
 function Navigation() {
@@ -32,9 +32,11 @@ function Navigation() {
     { label: "Settings", icon: Settings },
   ] : [
     { label: "Dashboard", icon: LayoutDashboard, to: home },
-    { label: "Maintenance", icon: Wrench },
-    { label: "Payments", icon: CreditCard },
-    { label: "Profile", icon: UserRound },
+    { label: "Maintenance", icon: Wrench, to: "/my-maintenance" },
+    { label: "Payments", icon: CreditCard, to: "/my-payments" },
+    { label: "Announcements", icon: Megaphone, to: "/announcements" },
+    { label: "Tenants", icon: Users, to: "/my-tenants" },
+    { label: "Profile", icon: UserRound, to: "/profile" },
   ];
 
   useEffect(() => { setOpenMobile(false); }, [pathname, setOpenMobile]);
