@@ -320,7 +320,7 @@ function AccountOverview({
   const outstanding = accounts.reduce((sum, a) => sum + Number(a.outstanding ?? 0), 0);
   const pendingFlats = accounts.filter((a) => a.status !== "paid").length;
 
-  const stats: { label: string; value: string; tone?: "sage" | "clay" }[] = [
+  const stats: { label: string; value: string; tone?: "sage" | "clay" | undefined }[] = [
     { label: "Total flats", value: String(total) },
     { label: "Owner occupied", value: String(ownerOccupied) },
     { label: "Rented", value: String(rented) },
