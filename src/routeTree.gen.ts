@@ -12,11 +12,16 @@ import { Route as rootRouteImport } from './routes/__root'
 import { Route as IndexRouteImport } from './routes/index'
 import { Route as AuthenticatedRouteRouteImport } from './routes/_authenticated/route'
 import { Route as AuthRouteImport } from './routes/auth'
+import { Route as AuthenticatedAnnouncementsRouteImport } from './routes/_authenticated/announcements'
 import { Route as AuthenticatedDashboardRouteImport } from './routes/_authenticated/dashboard'
 import { Route as AuthenticatedExpensesRouteImport } from './routes/_authenticated/expenses'
 import { Route as AuthenticatedFlatsRouteImport } from './routes/_authenticated/flats'
 import { Route as AuthenticatedFundRouteImport } from './routes/_authenticated/fund'
 import { Route as AuthenticatedMyFlatRouteImport } from './routes/_authenticated/my-flat'
+import { Route as AuthenticatedMyMaintenanceRouteImport } from './routes/_authenticated/my-maintenance'
+import { Route as AuthenticatedMyPaymentsRouteImport } from './routes/_authenticated/my-payments'
+import { Route as AuthenticatedMyTenantsRouteImport } from './routes/_authenticated/my-tenants'
+import { Route as AuthenticatedProfileRouteImport } from './routes/_authenticated/profile'
 
 const IndexRoute = IndexRouteImport.update({
   id: '/',
@@ -32,6 +37,12 @@ const AuthRoute = AuthRouteImport.update({
   path: '/auth',
   getParentRoute: () => rootRouteImport,
 } as any)
+const AuthenticatedAnnouncementsRoute =
+  AuthenticatedAnnouncementsRouteImport.update({
+    id: '/announcements',
+    path: '/announcements',
+    getParentRoute: () => AuthenticatedRouteRoute,
+  } as any)
 const AuthenticatedDashboardRoute = AuthenticatedDashboardRouteImport.update({
   id: '/dashboard',
   path: '/dashboard',
@@ -57,53 +68,116 @@ const AuthenticatedMyFlatRoute = AuthenticatedMyFlatRouteImport.update({
   path: '/my-flat',
   getParentRoute: () => AuthenticatedRouteRoute,
 } as any)
+const AuthenticatedMyMaintenanceRoute =
+  AuthenticatedMyMaintenanceRouteImport.update({
+    id: '/my-maintenance',
+    path: '/my-maintenance',
+    getParentRoute: () => AuthenticatedRouteRoute,
+  } as any)
+const AuthenticatedMyPaymentsRoute = AuthenticatedMyPaymentsRouteImport.update({
+  id: '/my-payments',
+  path: '/my-payments',
+  getParentRoute: () => AuthenticatedRouteRoute,
+} as any)
+const AuthenticatedMyTenantsRoute = AuthenticatedMyTenantsRouteImport.update({
+  id: '/my-tenants',
+  path: '/my-tenants',
+  getParentRoute: () => AuthenticatedRouteRoute,
+} as any)
+const AuthenticatedProfileRoute = AuthenticatedProfileRouteImport.update({
+  id: '/profile',
+  path: '/profile',
+  getParentRoute: () => AuthenticatedRouteRoute,
+} as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
   '/auth': typeof AuthRoute
+  '/announcements': typeof AuthenticatedAnnouncementsRoute
   '/dashboard': typeof AuthenticatedDashboardRoute
   '/expenses': typeof AuthenticatedExpensesRoute
   '/flats': typeof AuthenticatedFlatsRoute
   '/fund': typeof AuthenticatedFundRoute
   '/my-flat': typeof AuthenticatedMyFlatRoute
+  '/my-maintenance': typeof AuthenticatedMyMaintenanceRoute
+  '/my-payments': typeof AuthenticatedMyPaymentsRoute
+  '/my-tenants': typeof AuthenticatedMyTenantsRoute
+  '/profile': typeof AuthenticatedProfileRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
   '/auth': typeof AuthRoute
+  '/announcements': typeof AuthenticatedAnnouncementsRoute
   '/dashboard': typeof AuthenticatedDashboardRoute
   '/expenses': typeof AuthenticatedExpensesRoute
   '/flats': typeof AuthenticatedFlatsRoute
   '/fund': typeof AuthenticatedFundRoute
   '/my-flat': typeof AuthenticatedMyFlatRoute
+  '/my-maintenance': typeof AuthenticatedMyMaintenanceRoute
+  '/my-payments': typeof AuthenticatedMyPaymentsRoute
+  '/my-tenants': typeof AuthenticatedMyTenantsRoute
+  '/profile': typeof AuthenticatedProfileRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/': typeof IndexRoute
   '/_authenticated': typeof AuthenticatedRouteRouteWithChildren
   '/auth': typeof AuthRoute
+  '/_authenticated/announcements': typeof AuthenticatedAnnouncementsRoute
   '/_authenticated/dashboard': typeof AuthenticatedDashboardRoute
   '/_authenticated/expenses': typeof AuthenticatedExpensesRoute
   '/_authenticated/flats': typeof AuthenticatedFlatsRoute
   '/_authenticated/fund': typeof AuthenticatedFundRoute
   '/_authenticated/my-flat': typeof AuthenticatedMyFlatRoute
+  '/_authenticated/my-maintenance': typeof AuthenticatedMyMaintenanceRoute
+  '/_authenticated/my-payments': typeof AuthenticatedMyPaymentsRoute
+  '/_authenticated/my-tenants': typeof AuthenticatedMyTenantsRoute
+  '/_authenticated/profile': typeof AuthenticatedProfileRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
   fullPaths:
-    '/' | '/auth' | '/dashboard' | '/expenses' | '/flats' | '/fund' | '/my-flat'
+    | '/'
+    | '/auth'
+    | '/announcements'
+    | '/dashboard'
+    | '/expenses'
+    | '/flats'
+    | '/fund'
+    | '/my-flat'
+    | '/my-maintenance'
+    | '/my-payments'
+    | '/my-tenants'
+    | '/profile'
   fileRoutesByTo: FileRoutesByTo
   to:
-    '/' | '/auth' | '/dashboard' | '/expenses' | '/flats' | '/fund' | '/my-flat'
+    | '/'
+    | '/auth'
+    | '/announcements'
+    | '/dashboard'
+    | '/expenses'
+    | '/flats'
+    | '/fund'
+    | '/my-flat'
+    | '/my-maintenance'
+    | '/my-payments'
+    | '/my-tenants'
+    | '/profile'
   id:
     | '__root__'
     | '/'
     | '/_authenticated'
     | '/auth'
+    | '/_authenticated/announcements'
     | '/_authenticated/dashboard'
     | '/_authenticated/expenses'
     | '/_authenticated/flats'
     | '/_authenticated/fund'
     | '/_authenticated/my-flat'
+    | '/_authenticated/my-maintenance'
+    | '/_authenticated/my-payments'
+    | '/_authenticated/my-tenants'
+    | '/_authenticated/profile'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
@@ -134,6 +208,13 @@ declare module '@tanstack/react-router' {
       fullPath: '/auth'
       preLoaderRoute: typeof AuthRouteImport
       parentRoute: typeof rootRouteImport
+    }
+    '/_authenticated/announcements': {
+      id: '/_authenticated/announcements'
+      path: '/announcements'
+      fullPath: '/announcements'
+      preLoaderRoute: typeof AuthenticatedAnnouncementsRouteImport
+      parentRoute: typeof AuthenticatedRouteRoute
     }
     '/_authenticated/dashboard': {
       id: '/_authenticated/dashboard'
@@ -170,23 +251,61 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthenticatedMyFlatRouteImport
       parentRoute: typeof AuthenticatedRouteRoute
     }
+    '/_authenticated/my-maintenance': {
+      id: '/_authenticated/my-maintenance'
+      path: '/my-maintenance'
+      fullPath: '/my-maintenance'
+      preLoaderRoute: typeof AuthenticatedMyMaintenanceRouteImport
+      parentRoute: typeof AuthenticatedRouteRoute
+    }
+    '/_authenticated/my-payments': {
+      id: '/_authenticated/my-payments'
+      path: '/my-payments'
+      fullPath: '/my-payments'
+      preLoaderRoute: typeof AuthenticatedMyPaymentsRouteImport
+      parentRoute: typeof AuthenticatedRouteRoute
+    }
+    '/_authenticated/my-tenants': {
+      id: '/_authenticated/my-tenants'
+      path: '/my-tenants'
+      fullPath: '/my-tenants'
+      preLoaderRoute: typeof AuthenticatedMyTenantsRouteImport
+      parentRoute: typeof AuthenticatedRouteRoute
+    }
+    '/_authenticated/profile': {
+      id: '/_authenticated/profile'
+      path: '/profile'
+      fullPath: '/profile'
+      preLoaderRoute: typeof AuthenticatedProfileRouteImport
+      parentRoute: typeof AuthenticatedRouteRoute
+    }
   }
 }
 
 interface AuthenticatedRouteRouteChildren {
+  AuthenticatedAnnouncementsRoute: typeof AuthenticatedAnnouncementsRoute
   AuthenticatedDashboardRoute: typeof AuthenticatedDashboardRoute
   AuthenticatedExpensesRoute: typeof AuthenticatedExpensesRoute
   AuthenticatedFlatsRoute: typeof AuthenticatedFlatsRoute
   AuthenticatedFundRoute: typeof AuthenticatedFundRoute
   AuthenticatedMyFlatRoute: typeof AuthenticatedMyFlatRoute
+  AuthenticatedMyMaintenanceRoute: typeof AuthenticatedMyMaintenanceRoute
+  AuthenticatedMyPaymentsRoute: typeof AuthenticatedMyPaymentsRoute
+  AuthenticatedMyTenantsRoute: typeof AuthenticatedMyTenantsRoute
+  AuthenticatedProfileRoute: typeof AuthenticatedProfileRoute
 }
 
 const AuthenticatedRouteRouteChildren: AuthenticatedRouteRouteChildren = {
+  AuthenticatedAnnouncementsRoute: AuthenticatedAnnouncementsRoute,
   AuthenticatedDashboardRoute: AuthenticatedDashboardRoute,
   AuthenticatedExpensesRoute: AuthenticatedExpensesRoute,
   AuthenticatedFlatsRoute: AuthenticatedFlatsRoute,
   AuthenticatedFundRoute: AuthenticatedFundRoute,
   AuthenticatedMyFlatRoute: AuthenticatedMyFlatRoute,
+  AuthenticatedMyMaintenanceRoute: AuthenticatedMyMaintenanceRoute,
+  AuthenticatedMyPaymentsRoute: AuthenticatedMyPaymentsRoute,
+  AuthenticatedMyTenantsRoute: AuthenticatedMyTenantsRoute,
+  AuthenticatedProfileRoute: AuthenticatedProfileRoute,
 }
 
 const AuthenticatedRouteRouteWithChildren =
