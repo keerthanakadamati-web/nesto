@@ -147,7 +147,8 @@ export function OwnerPortal({ view }: { view: OwnerView }) {
             </Panel>
           </>
         ) : null}
-        <Panel className={view === "dashboard" ? "mt-6" : "mt-8"}>
+        {view !== "dashboard" && (<>
+        <Panel className="mt-8">
           <p className="font-display text-xl font-semibold tracking-tight">My flats</p>
           <p className="mt-1 text-sm text-muted-foreground">Tap a flat to see its details.</p>
           <ul className="mt-4 divide-y divide-border">
@@ -358,30 +359,10 @@ function AccountOverview({
       </div>
 
       {outstanding > 0 ? (
-        <div className="mt-5 flex flex-wrap items-center justify-between gap-3 rounded-2xl bg-clay/20 px-4 py-3 text-sm font-medium text-clay-deep">
-          <span>
-            {pendingFlats} flat{pendingFlats === 1 ? " has" : "s have"} outstanding maintenance.
-          </span>
-          <Link to="/my-maintenance" className="font-semibold underline underline-offset-2">
-            View Maintenance
-          </Link>
+        <div className="mt-5 rounded-2xl bg-clay/20 px-4 py-3 text-sm font-medium text-clay-deep">
+          {pendingFlats} flat{pendingFlats === 1 ? " has" : "s have"} outstanding maintenance.
         </div>
       ) : null}
-
-      <div className="mt-5 flex flex-wrap gap-3">
-        <Link to="/my-maintenance" className={quickLink}>
-          View Maintenance
-        </Link>
-        <Link to="/my-payments" className={quickLink}>
-          View Payments
-        </Link>
-        <Link to="/my-tenants" className={quickLink}>
-          Manage Tenants
-        </Link>
-        <Link to="/announcements" className={quickLink}>
-          View Announcements
-        </Link>
-      </div>
     </Panel>
   );
 }
