@@ -14,6 +14,51 @@ export type Database = {
   }
   public: {
     Tables: {
+      announcements: {
+        Row: {
+          category: string
+          created_at: string
+          created_by: string | null
+          description: string
+          event_date: string
+          event_time: string | null
+          expires_on: string | null
+          id: string
+          location: string | null
+          published: boolean
+          title: string
+          updated_at: string
+        }
+        Insert: {
+          category: string
+          created_at?: string
+          created_by?: string | null
+          description?: string
+          event_date?: string
+          event_time?: string | null
+          expires_on?: string | null
+          id?: string
+          location?: string | null
+          published?: boolean
+          title: string
+          updated_at?: string
+        }
+        Update: {
+          category?: string
+          created_at?: string
+          created_by?: string | null
+          description?: string
+          event_date?: string
+          event_time?: string | null
+          expires_on?: string | null
+          id?: string
+          location?: string | null
+          published?: boolean
+          title?: string
+          updated_at?: string
+        }
+        Relationships: []
+      }
       expenses: {
         Row: {
           amount: number
