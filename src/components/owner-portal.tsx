@@ -174,7 +174,7 @@ export function OwnerPortal({ view }: { view: OwnerView }) {
         </Panel>
 
         <section className="mt-6 grid gap-6 lg:grid-cols-[1fr_0.95fr]">
-          {(view === "dashboard" || view === "maintenance") && <Panel>
+          {view === "maintenance" && <Panel>
             <div className="flex items-start justify-between gap-4">
               <div>
                 <p className="font-display text-3xl font-bold tracking-tight">
@@ -234,7 +234,7 @@ export function OwnerPortal({ view }: { view: OwnerView }) {
             </p>
           </Panel>}
 
-          {(view === "dashboard" || view === "payments") && <Panel>
+          {view === "payments" && <Panel>
             <p className="font-display text-xl font-semibold tracking-tight">Payment history</p>
             {payments.length === 0 ? (
               <p className="mt-4 text-sm text-muted-foreground">No payments yet.</p>
