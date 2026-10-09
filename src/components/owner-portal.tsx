@@ -284,6 +284,7 @@ export function OwnerPortal({ view }: { view: OwnerView }) {
           {view === "tenants" && <TenantPanel key={account.id} flatId={account.id} onSaved={load} />}
         </section>
         </>)}
+        </>)}
       </div>
 
       {payOpen ? (
