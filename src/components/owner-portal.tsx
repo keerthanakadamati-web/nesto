@@ -15,6 +15,31 @@ import { supabase } from "@/integrations/supabase/client";
 import { currentMonthLabel, rupees, shortDate } from "@/lib/format";
 import { downloadReceipt } from "@/lib/receipt";
 import { useSessionRole } from "@/lib/session";
+import { AnnouncementCard, loadAnnouncements, type Announcement } from "@/components/announcements-ui";
+
+function LatestAnnouncement() {
+  const [latest, setLatest] = useState<Announcement | null | undefined>(undefined);
+  useEffect(() => {
+    loadAnnouncements(true, 1).then((rows) => setLatest(rows[0] ?? null));
+  }, []);
+  return (
+    <Panel className="mt-6">
+      <p className="font-display text-xl font-semibold tracking-tight">Latest announcement</p>
+      <div className="mt-3">
+        {latest ? (
+          <>
+            <AnnouncementCard a={latest} />
+            <Link to="/announcements" className="mt-3 inline-block text-sm font-semibold text-primary">
+              View all announcements
+            </Link>
+          </>
+        ) : latest === null ? (
+          <p className="text-sm text-muted-foreground">No announcements yet.</p>
+        ) : null}
+      </div>
+    </Panel>
+  );
+}
 
 type Account = {
   id: string;
@@ -141,10 +166,7 @@ export function OwnerPortal({ view }: { view: OwnerView }) {
         {view === "dashboard" ? (
           <>
             <AccountOverview accounts={accounts} occupancyById={occupancyById} ownerName={account.resident_name} />
-            <Panel className="mt-6">
-              <p className="font-display text-xl font-semibold tracking-tight">Latest announcement</p>
-              <p className="mt-2 text-sm text-muted-foreground">No announcements yet.</p>
-            </Panel>
+            <LatestAnnouncement />
           </>
         ) : null}
         {view !== "dashboard" && (<>

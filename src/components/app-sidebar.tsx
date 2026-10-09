@@ -21,7 +21,7 @@ function Navigation() {
     { label: "Owners", icon: Users },
     { label: "Flats", icon: DoorOpen, to: "/flats" },
     { label: "Tenants", icon: UserRound },
-    { label: "Announcements", icon: Megaphone },
+    { label: "Announcements", icon: Megaphone, to: "/announcements" },
     { label: "Maintenance", icon: Wrench },
     { label: "Payments", icon: CreditCard },
     { label: "Expenses", icon: Receipt, to: "/expenses" },
