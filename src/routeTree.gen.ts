@@ -22,6 +22,8 @@ import { Route as AuthenticatedMyMaintenanceRouteImport } from './routes/_authen
 import { Route as AuthenticatedMyPaymentsRouteImport } from './routes/_authenticated/my-payments'
 import { Route as AuthenticatedMyTenantsRouteImport } from './routes/_authenticated/my-tenants'
 import { Route as AuthenticatedProfileRouteImport } from './routes/_authenticated/profile'
+import { Route as ApiPublicHooksPaymentEmailRouteImport } from './routes/api/public/hooks/payment-email'
+import { Route as ApiPublicHooksReminderEmailsRouteImport } from './routes/api/public/hooks/reminder-emails'
 
 const IndexRoute = IndexRouteImport.update({
   id: '/',
@@ -89,6 +91,18 @@ const AuthenticatedProfileRoute = AuthenticatedProfileRouteImport.update({
   path: '/profile',
   getParentRoute: () => AuthenticatedRouteRoute,
 } as any)
+const ApiPublicHooksPaymentEmailRoute =
+  ApiPublicHooksPaymentEmailRouteImport.update({
+    id: '/api/public/hooks/payment-email',
+    path: '/api/public/hooks/payment-email',
+    getParentRoute: () => rootRouteImport,
+  } as any)
+const ApiPublicHooksReminderEmailsRoute =
+  ApiPublicHooksReminderEmailsRouteImport.update({
+    id: '/api/public/hooks/reminder-emails',
+    path: '/api/public/hooks/reminder-emails',
+    getParentRoute: () => rootRouteImport,
+  } as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
@@ -103,6 +117,8 @@ export interface FileRoutesByFullPath {
   '/my-payments': typeof AuthenticatedMyPaymentsRoute
   '/my-tenants': typeof AuthenticatedMyTenantsRoute
   '/profile': typeof AuthenticatedProfileRoute
+  '/api/public/hooks/payment-email': typeof ApiPublicHooksPaymentEmailRoute
+  '/api/public/hooks/reminder-emails': typeof ApiPublicHooksReminderEmailsRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
@@ -117,6 +133,8 @@ export interface FileRoutesByTo {
   '/my-payments': typeof AuthenticatedMyPaymentsRoute
   '/my-tenants': typeof AuthenticatedMyTenantsRoute
   '/profile': typeof AuthenticatedProfileRoute
+  '/api/public/hooks/payment-email': typeof ApiPublicHooksPaymentEmailRoute
+  '/api/public/hooks/reminder-emails': typeof ApiPublicHooksReminderEmailsRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
@@ -133,6 +151,8 @@ export interface FileRoutesById {
   '/_authenticated/my-payments': typeof AuthenticatedMyPaymentsRoute
   '/_authenticated/my-tenants': typeof AuthenticatedMyTenantsRoute
   '/_authenticated/profile': typeof AuthenticatedProfileRoute
+  '/api/public/hooks/payment-email': typeof ApiPublicHooksPaymentEmailRoute
+  '/api/public/hooks/reminder-emails': typeof ApiPublicHooksReminderEmailsRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
@@ -149,6 +169,8 @@ export interface FileRouteTypes {
     | '/my-payments'
     | '/my-tenants'
     | '/profile'
+    | '/api/public/hooks/payment-email'
+    | '/api/public/hooks/reminder-emails'
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/'
@@ -163,6 +185,8 @@ export interface FileRouteTypes {
     | '/my-payments'
     | '/my-tenants'
     | '/profile'
+    | '/api/public/hooks/payment-email'
+    | '/api/public/hooks/reminder-emails'
   id:
     | '__root__'
     | '/'
@@ -178,12 +202,16 @@ export interface FileRouteTypes {
     | '/_authenticated/my-payments'
     | '/_authenticated/my-tenants'
     | '/_authenticated/profile'
+    | '/api/public/hooks/payment-email'
+    | '/api/public/hooks/reminder-emails'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
   AuthenticatedRouteRoute: typeof AuthenticatedRouteRouteWithChildren
   AuthRoute: typeof AuthRoute
+  ApiPublicHooksPaymentEmailRoute: typeof ApiPublicHooksPaymentEmailRoute
+  ApiPublicHooksReminderEmailsRoute: typeof ApiPublicHooksReminderEmailsRoute
 }
 
 declare module '@tanstack/react-router' {
@@ -279,6 +307,20 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthenticatedProfileRouteImport
       parentRoute: typeof AuthenticatedRouteRoute
     }
+    '/api/public/hooks/payment-email': {
+      id: '/api/public/hooks/payment-email'
+      path: '/api/public/hooks/payment-email'
+      fullPath: '/api/public/hooks/payment-email'
+      preLoaderRoute: typeof ApiPublicHooksPaymentEmailRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/public/hooks/reminder-emails': {
+      id: '/api/public/hooks/reminder-emails'
+      path: '/api/public/hooks/reminder-emails'
+      fullPath: '/api/public/hooks/reminder-emails'
+      preLoaderRoute: typeof ApiPublicHooksReminderEmailsRouteImport
+      parentRoute: typeof rootRouteImport
+    }
   }
 }
 
@@ -315,6 +357,8 @@ const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
   AuthenticatedRouteRoute: AuthenticatedRouteRouteWithChildren,
   AuthRoute: AuthRoute,
+  ApiPublicHooksPaymentEmailRoute: ApiPublicHooksPaymentEmailRoute,
+  ApiPublicHooksReminderEmailsRoute: ApiPublicHooksReminderEmailsRoute,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)
