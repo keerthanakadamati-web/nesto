@@ -50,6 +50,13 @@
       "when": 1791532414301,
       "tag": "0006_announcements",
       "breakpoints": true
+    },
+    {
+      "idx": 7,
+      "version": "7",
+      "when": 1791636202200,
+      "tag": "0007_maintenance_reminders",
+      "breakpoints": true
     }
   ]
 }

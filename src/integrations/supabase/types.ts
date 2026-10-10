@@ -167,6 +167,48 @@ export type Database = {
         }
         Relationships: []
       }
+      maintenance_reminders: {
+        Row: {
+          amount_due: number
+          created_at: string
+          flat_id: string
+          id: string
+          reminder_date: string
+          status: string
+        }
+        Insert: {
+          amount_due: number
+          created_at?: string
+          flat_id: string
+          id?: string
+          reminder_date: string
+          status?: string
+        }
+        Update: {
+          amount_due?: number
+          created_at?: string
+          flat_id?: string
+          id?: string
+          reminder_date?: string
+          status?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "maintenance_reminders_flat_id_fkey"
+            columns: ["flat_id"]
+            isOneToOne: false
+            referencedRelation: "flat_accounts"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "maintenance_reminders_flat_id_fkey"
+            columns: ["flat_id"]
+            isOneToOne: false
+            referencedRelation: "flats"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       payments: {
         Row: {
           amount: number
@@ -305,6 +347,7 @@ export type Database = {
         }
         Returns: boolean
       }
+      record_maintenance_reminders: { Args: never; Returns: number }
       update_my_flat_tenant: {
         Args: {
           _flat_id: string
