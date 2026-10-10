@@ -167,10 +167,29 @@ export type Database = {
         }
         Relationships: []
       }
+      internal_tokens: {
+        Row: {
+          name: string
+          token: string
+        }
+        Insert: {
+          name: string
+          token: string
+        }
+        Update: {
+          name?: string
+          token?: string
+        }
+        Relationships: []
+      }
       maintenance_reminders: {
         Row: {
           amount_due: number
           created_at: string
+          email_error: string | null
+          email_sent_at: string | null
+          email_status: string | null
+          email_to: string | null
           flat_id: string
           id: string
           reminder_date: string
@@ -179,6 +198,10 @@ export type Database = {
         Insert: {
           amount_due: number
           created_at?: string
+          email_error?: string | null
+          email_sent_at?: string | null
+          email_status?: string | null
+          email_to?: string | null
           flat_id: string
           id?: string
           reminder_date: string
@@ -187,6 +210,10 @@ export type Database = {
         Update: {
           amount_due?: number
           created_at?: string
+          email_error?: string | null
+          email_sent_at?: string | null
+          email_status?: string | null
+          email_to?: string | null
           flat_id?: string
           id?: string
           reminder_date?: string
@@ -205,6 +232,41 @@ export type Database = {
             columns: ["flat_id"]
             isOneToOne: false
             referencedRelation: "flats"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      payment_emails: {
+        Row: {
+          created_at: string
+          email_error: string | null
+          email_sent_at: string | null
+          email_status: string
+          email_to: string | null
+          payment_id: string
+        }
+        Insert: {
+          created_at?: string
+          email_error?: string | null
+          email_sent_at?: string | null
+          email_status?: string
+          email_to?: string | null
+          payment_id: string
+        }
+        Update: {
+          created_at?: string
+          email_error?: string | null
+          email_sent_at?: string | null
+          email_status?: string
+          email_to?: string | null
+          payment_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "payment_emails_payment_id_fkey"
+            columns: ["payment_id"]
+            isOneToOne: true
+            referencedRelation: "payments"
             referencedColumns: ["id"]
           },
         ]
