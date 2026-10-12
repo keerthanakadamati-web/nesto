@@ -64,6 +64,13 @@
       "when": 1791636704874,
       "tag": "0008_reminder_emails",
       "breakpoints": true
+    },
+    {
+      "idx": 9,
+      "version": "7",
+      "when": 1791798058370,
+      "tag": "0009_reminder_emails_daily",
+      "breakpoints": true
     }
   ]
 }
