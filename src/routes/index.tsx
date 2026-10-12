@@ -1,5 +1,6 @@
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { useEffect } from "react";
+import { ArrowRight, Building2, ShieldCheck } from "lucide-react";
 
 import { Eyebrow, Panel } from "@/components/app-ui";
 import { supabase } from "@/integrations/supabase/client";
@@ -45,28 +46,41 @@ function Index() {
   }, [navigate]);
 
   return (
-    <main className="min-h-screen px-4 py-16 md:px-10">
-      <div className="mx-auto max-w-2xl">
-        <Eyebrow>Society accounts</Eyebrow>
-        <h1 className="mt-1 font-display text-4xl font-bold tracking-tight md:text-5xl">
-          Labanya Enclave
-        </h1>
-        <Panel className="mt-8">
-          <p className="text-lg">
-            Monthly maintenance is ₹1,500 per flat, due on the 1st of every month.
-          </p>
-          <p className="mt-3 text-muted-foreground">
-            Residents can sign in to see their own dues, pay by UPI, and download receipts.
-            Committee members can add flats, record cash payments, and see who has paid.
-          </p>
-          <Link
-            to="/auth"
-            className="mt-6 inline-flex items-center justify-center rounded-2xl bg-primary px-6 py-4 text-base font-semibold text-primary-foreground shadow-pill transition hover:-translate-y-0.5"
-          >
-            Sign in
-          </Link>
-        </Panel>
-      </div>
+    <main className="flex min-h-screen items-center justify-center bg-background px-4 py-12 md:px-6 md:py-20">
+      <Panel className="w-full max-w-md px-7 py-10 text-center md:px-12 md:py-14">
+        <Eyebrow>Welcome home</Eyebrow>
+
+        <div className="mt-5 flex items-center justify-center gap-2.5">
+          <Building2 className="size-6 shrink-0 text-primary" aria-hidden="true" />
+          <h1 className="font-display text-2xl font-bold tracking-tight md:text-3xl">
+            Labanya Enclave
+          </h1>
+        </div>
+        <p className="mt-2 font-mono text-[10px] uppercase tracking-[0.24em] text-muted-foreground">
+          Society accounts
+        </p>
+
+        <h2 className="mt-9 text-balance font-display text-3xl font-bold tracking-tight md:text-4xl">
+          Your community, managed simply.
+        </h2>
+        <p className="mx-auto mt-4 max-w-sm text-base leading-relaxed text-muted-foreground">
+          See your flat's maintenance dues, pay by UPI, and download receipts — monthly
+          maintenance is ₹1,500, due on the 1st.
+        </p>
+
+        <Link
+          to="/auth"
+          className="mt-8 inline-flex w-full items-center justify-center gap-2 rounded-2xl bg-primary px-6 py-4 text-base font-semibold text-primary-foreground shadow-pill transition hover:-translate-y-0.5 hover:bg-primary/90 active:translate-y-0 sm:w-auto"
+        >
+          Sign in
+          <ArrowRight className="size-5" aria-hidden="true" />
+        </Link>
+
+        <p className="mt-6 flex items-center justify-center gap-2 text-xs text-muted-foreground">
+          <ShieldCheck className="size-4 shrink-0 text-primary" aria-hidden="true" />
+          Each resident sees only their own flat.
+        </p>
+      </Panel>
     </main>
   );
 }
