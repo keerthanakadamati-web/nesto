@@ -409,6 +409,7 @@ export type Database = {
         }
         Returns: boolean
       }
+      record_and_email_reminders: { Args: never; Returns: number }
       record_maintenance_reminders: { Args: never; Returns: number }
       update_my_flat_tenant: {
         Args: {
