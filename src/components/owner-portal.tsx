@@ -441,12 +441,23 @@ function PayModal({
         <div className="rounded-2xl bg-muted p-4 ring-1 ring-border">
           <p className="text-sm text-muted-foreground">Pay to this UPI ID</p>
           <p className="font-mono text-lg font-semibold">{upiId}</p>
-          <a
-            href={upiLink}
-            className="mt-3 inline-flex rounded-2xl bg-secondary px-4 py-2.5 text-sm font-semibold text-secondary-foreground"
-          >
-            Open UPI app
-          </a>
+          <div className="mt-3 flex flex-wrap gap-2">
+            <a
+              href={upiLink}
+              className="inline-flex rounded-2xl bg-secondary px-4 py-2.5 text-sm font-semibold text-secondary-foreground"
+            >
+              Open UPI app
+            </a>
+            <a
+              href={upiLink.replace(/^upi:\/\/pay/, "phonepe://pay")}
+              className="inline-flex rounded-2xl bg-primary px-4 py-2.5 text-sm font-semibold text-primary-foreground"
+            >
+              Pay with PhonePe
+            </a>
+          </div>
+          <p className="mt-2 text-xs text-muted-foreground">
+            After paying, come back and enter the reference number below.
+          </p>
         </div>
       ) : (
         <Notice tone="error">
