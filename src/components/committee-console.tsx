@@ -117,14 +117,14 @@ export function CommitteeConsole({ view }: { view: "overview" | "flats" }) {
         navigate({ to: "/my-flat", replace: true });
         return;
       }
-      await load();
+      await load(ym);
       if (active) setReady(true);
     }
     guard();
     return () => {
       active = false;
     };
-  }, [load, navigate]);
+  }, [load, navigate, ym]);
 
   if (!ready) {
     return <main className="p-10 text-muted-foreground">Loading dashboard…</main>;
