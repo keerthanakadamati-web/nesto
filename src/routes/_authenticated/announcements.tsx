@@ -9,9 +9,9 @@ import { useSessionRole } from "@/lib/session";
 export const Route = createFileRoute("/_authenticated/announcements")({
   head: () => ({
     meta: [
-      { title: "Announcements — Labanya Enclave Accounts" },
+      { title: "Announcements — NestLedger" },
       { name: "description", content: "Notices from the Labanya Enclave committee." },
-      { property: "og:title", content: "Announcements — Labanya Enclave Accounts" },
+      { property: "og:title", content: "Announcements — NestLedger" },
       { property: "og:description", content: "Notices from the Labanya Enclave committee." },
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary" },

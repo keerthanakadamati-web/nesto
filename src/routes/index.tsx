@@ -8,13 +8,13 @@ import { supabase } from "@/integrations/supabase/client";
 export const Route = createFileRoute("/")({
   head: () => ({
     meta: [
-      { title: "Labanya Enclave Accounts — Maintenance made simple" },
+      { title: "NestLedger — Maintenance made simple" },
       {
         name: "description",
         content:
           "Residents of Labanya Enclave can check their maintenance dues and pay online. The committee records cash payments and issues receipts.",
       },
-      { property: "og:title", content: "Labanya Enclave Accounts" },
+      { property: "og:title", content: "NestLedger" },
       {
         property: "og:description",
         content: "Check your flat's maintenance dues, pay online, and download receipts.",
@@ -53,7 +53,7 @@ function Index() {
         <div className="mt-5 flex items-center justify-center gap-2.5">
           <Building2 className="size-6 shrink-0 text-primary" aria-hidden="true" />
           <h1 className="font-display text-2xl font-bold tracking-tight md:text-3xl">
-            Labanya Enclave
+            NestLedger
           </h1>
         </div>
         <p className="mt-2 font-mono text-[10px] uppercase tracking-[0.24em] text-muted-foreground">

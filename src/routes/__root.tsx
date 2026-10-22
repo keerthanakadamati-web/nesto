@@ -77,12 +77,12 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
     meta: [
       { charSet: "utf-8" },
       { name: "viewport", content: "width=device-width, initial-scale=1" },
-      { title: "Labanya Enclave Accounts" },
+      { title: "NestLedger" },
       {
         name: "description",
         content: "Maintenance accounts for Labanya Enclave residents and committee.",
       },
-      { property: "og:title", content: "Labanya Enclave Accounts" },
+      { property: "og:title", content: "NestLedger" },
       {
         property: "og:description",
         content: "Maintenance accounts for Labanya Enclave residents and committee.",

@@ -5,13 +5,13 @@ import { CommitteeConsole } from "@/components/committee-console";
 export const Route = createFileRoute("/_authenticated/dashboard")({
   head: () => ({
     meta: [
-      { title: "Committee dashboard — Labanya Enclave Accounts" },
+      { title: "Committee dashboard — NestLedger" },
       {
         name: "description",
         content:
           "See paid and pending flats, add residents, record cash payments and issue receipts.",
       },
-      { property: "og:title", content: "Committee dashboard — Labanya Enclave Accounts" },
+      { property: "og:title", content: "Committee dashboard — NestLedger" },
       {
         property: "og:description",
         content: "Maintenance collection overview for the Labanya Enclave committee.",

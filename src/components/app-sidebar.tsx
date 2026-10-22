@@ -55,7 +55,7 @@ function Navigation() {
       <SidebarHeader className="border-b border-sidebar-border px-2 py-4">
         <div className="flex min-h-10 items-center gap-2 px-1 group-data-[collapsible=icon]:px-0">
           <Building2 className="size-6 shrink-0 text-primary" aria-hidden="true" />
-          <span className="text-sm font-bold leading-5 group-data-[collapsible=icon]:hidden">LABANYA<br />ENCLAVE</span>
+          <span className="text-sm font-bold leading-5 group-data-[collapsible=icon]:hidden">NestLedger</span>
           {isMobile && <Button variant="ghost" size="icon" className="ml-auto" aria-label="Close menu" onClick={() => setOpenMobile(false)}><X /></Button>}
         </div>
       </SidebarHeader>
@@ -88,7 +88,7 @@ function Navigation() {
 
 function MobileMenu() {
   const { toggleSidebar, openMobile } = useSidebar();
-  return <header className="sticky top-0 z-20 flex h-14 items-center gap-3 border-b border-border bg-card px-4 md:hidden"><Button variant="ghost" size="icon" aria-label="Open menu" aria-expanded={openMobile} onClick={toggleSidebar}><Menu /></Button><span className="text-sm font-bold">LABANYA ENCLAVE</span></header>;
+  return <header className="sticky top-0 z-20 flex h-14 items-center gap-3 border-b border-border bg-card px-4 md:hidden"><Button variant="ghost" size="icon" aria-label="Open menu" aria-expanded={openMobile} onClick={toggleSidebar}><Menu /></Button><span className="text-sm font-bold">NestLedger</span></header>;
 }
 
 export function AppSidebarLayout({ children }: { children: ReactNode }) {
