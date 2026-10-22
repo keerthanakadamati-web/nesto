@@ -1,5 +1,6 @@
 import { useNavigate } from "@tanstack/react-router";
 import { useServerFn } from "@tanstack/react-start";
+import { ChevronLeft, ChevronRight } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
 
 import {
@@ -15,7 +16,7 @@ import {
   Tile,
 } from "@/components/app-ui";
 import { supabase } from "@/integrations/supabase/client";
-import { currentMonthLabel, fyLabel, fyStartOf, rupees, shortDate } from "@/lib/format";
+import { currentMonthLabel, fyLabel, fyStartOf, monthName, rupees, shortDate } from "@/lib/format";
 import { type FundSummary, loadFund } from "@/lib/fund";
 import { downloadReceipt } from "@/lib/receipt";
 import { createResidentLogin } from "@/lib/residents.functions";
@@ -26,6 +27,7 @@ type Account = {
   resident_name: string;
   mobile: string;
   resident_user_id: string | null;
+  billing_start: string;
   outstanding: number;
   current_month_amount: number;
   status: string;
@@ -62,11 +64,18 @@ export function CommitteeConsole({ view }: { view: "overview" | "flats" }) {
   const [collected, setCollected] = useState(0);
   const [spent, setSpent] = useState(0);
   const [fund, setFund] = useState<FundSummary | null>(null);
+  const [paysAll, setPaysAll] = useState<{ flat_id: string; amount: number; paid_on: string }[]>(
+    [],
+  );
+  const [ym, setYm] = useState(() => {
+    const n = new Date();
+    return `${n.getFullYear()}-${String(n.getMonth() + 1).padStart(2, "0")}`;
+  });
 
-  const load = useCallback(async () => {
-    const now = new Date();
-    const start = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-01`;
-    const nx = new Date(now.getFullYear(), now.getMonth() + 1, 1);
+  const load = useCallback(async (month: string) => {
+    const [y, m] = month.split("-").map(Number);
+    const start = `${month}-01`;
+    const nx = new Date(y ?? 2026, m ?? 1, 1);
     const next = `${nx.getFullYear()}-${String(nx.getMonth() + 1).padStart(2, "0")}-01`;
     const [{ data: accs }, { data: pend }, { data: s }, { data: pays }, { data: exps }] =
       await Promise.all([
@@ -75,17 +84,20 @@ export function CommitteeConsole({ view }: { view: "overview" | "flats" }) {
         supabase.from("society_settings").select("upi_id, payee_name").limit(1),
         supabase
           .from("payments")
-          .select("amount")
-          .eq("status", "confirmed")
-          .gte("paid_on", start)
-          .lt("paid_on", next),
-        supabase.from("expenses").select("amount").eq("expense_month", start.slice(0, 7)),
+          .select("flat_id, amount, paid_on")
+          .eq("status", "confirmed"),
+        supabase.from("expenses").select("amount").eq("expense_month", month),
       ]);
-    setFund(await loadFund(fyStartOf()));
+    setFund(await loadFund(fyStartOf(new Date(y ?? 2026, (m ?? 1) - 1, 1))));
     setAccounts((accs as Account[]) ?? []);
     setPending((pend as Payment[]) ?? []);
     if (s?.[0]) setSettings(s[0]);
-    setCollected((pays ?? []).reduce((t, p) => t + Number(p.amount), 0));
+    setPaysAll(pays ?? []);
+    setCollected(
+      (pays ?? [])
+        .filter((p) => p.paid_on >= start && p.paid_on < next)
+        .reduce((t, p) => t + Number(p.amount), 0),
+    );
     setSpent((exps ?? []).reduce((t, e) => t + Number(e.amount), 0));
   }, []);
 
@@ -105,27 +117,50 @@ export function CommitteeConsole({ view }: { view: "overview" | "flats" }) {
         navigate({ to: "/my-flat", replace: true });
         return;
       }
-      await load();
+      await load(ym);
       if (active) setReady(true);
     }
     guard();
     return () => {
       active = false;
     };
-  }, [load, navigate]);
+  }, [load, navigate, ym]);
 
   if (!ready) {
     return <main className="p-10 text-muted-foreground">Loading dashboard…</main>;
   }
 
-  const totalFlats = accounts.length;
-  const paidCount = accounts.filter((a) => a.status === "paid").length;
+  const [selY, selM] = ym.split("-").map(Number);
+  const selNext = new Date(selY ?? 2026, selM ?? 1, 1);
+  const selNextStr = `${selNext.getFullYear()}-${String(selNext.getMonth() + 1).padStart(2, "0")}-01`;
+  // Same formula as the flat_accounts view, evaluated at the selected month.
+  const monthAccounts = accounts.map((a) => {
+    const bs = new Date(a.billing_start);
+    const monthsBilled = Math.max(
+      ((selY ?? 2026) - bs.getFullYear()) * 12 + ((selM ?? 1) - (bs.getMonth() + 1)) + 1,
+      0,
+    );
+    const totalPaid = paysAll
+      .filter((p) => p.flat_id === a.id && p.paid_on < selNextStr)
+      .reduce((t, p) => t + Number(p.amount), 0);
+    const outstanding = Math.max(monthsBilled * 1500 - totalPaid, 0);
+    const status =
+      outstanding === 0 ? "paid" : outstanding % 1500 !== 0 ? "partial" : "outstanding";
+    return { ...a, outstanding, status };
+  });
+  const totalFlats = monthAccounts.length;
+  const paidCount = monthAccounts.filter((a) => a.status === "paid").length;
   const pendingCount = totalFlats - paidCount;
-  const monthOutstanding = accounts.reduce(
+  const monthOutstanding = monthAccounts.reduce(
     (sum, a) => sum + Math.min(Number(a.outstanding), Number(a.current_month_amount ?? 1500)),
     0,
   );
-  const totalOutstanding = accounts.reduce((sum, a) => sum + Number(a.outstanding), 0);
+  const totalOutstanding = monthAccounts.reduce((sum, a) => sum + Number(a.outstanding), 0);
+
+  function shiftMonth(delta: number) {
+    const d = new Date(selY ?? 2026, (selM ?? 1) - 1 + delta, 1);
+    setYm(`${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`);
+  }
 
   return (
     <main className="min-h-screen px-4 py-8 md:px-10">
@@ -141,9 +176,28 @@ export function CommitteeConsole({ view }: { view: "overview" | "flats" }) {
         </header>
 
         {view === "overview" ? <section className="mt-8">
-          <Eyebrow>
-            {currentMonthLabel()} · {fyLabel(fyStartOf())} (April–March)
-          </Eyebrow>
+          <div className="flex flex-wrap items-center gap-3">
+            <Eyebrow>
+              {monthName(ym)} · {fyLabel(fyStartOf(new Date(selY ?? 2026, (selM ?? 1) - 1, 1)))} (April–March)
+            </Eyebrow>
+            <div className="flex items-center gap-2">
+              <QuietButton aria-label="Previous month" onClick={() => shiftMonth(-1)}>
+                <ChevronLeft className="h-4 w-4" />
+              </QuietButton>
+              <input
+                type="month"
+                aria-label="Select month and year"
+                value={ym}
+                onChange={(e) => {
+                  if (e.target.value) setYm(e.target.value);
+                }}
+                className="rounded-xl border border-border bg-card px-3 py-2 text-sm shadow-sm"
+              />
+              <QuietButton aria-label="Next month" onClick={() => shiftMonth(1)}>
+                <ChevronRight className="h-4 w-4" />
+              </QuietButton>
+            </div>
+          </div>
           <div className="mt-3 grid grid-cols-2 gap-4 lg:grid-cols-4">
             <Tile label="Total flats" value={String(totalFlats)} />
             <Tile label="Paid this month" value={String(paidCount)} tone="sage" />
@@ -154,7 +208,7 @@ export function CommitteeConsole({ view }: { view: "overview" | "flats" }) {
             <Tile label="Maintenance collected this month" value={rupees(collected)} tone="sage" />
             <Tile label="Outstanding this month" value={rupees(monthOutstanding)} tone="clay" />
             <Tile label="Expenses this month" value={rupees(spent)} tone="clay" />
-            <Tile label="Current financial year" value={fyLabel(fyStartOf())} />
+            <Tile label="Current financial year" value={fyLabel(fyStartOf(new Date(selY ?? 2026, (selM ?? 1) - 1, 1)))} />
             <Tile label="Corporate Fund opening balance" value={rupees(fund?.opening ?? 0)} />
             <Tile label="Corporate Fund balance now" value={rupees(fund?.balance ?? 0)} tone="sage" />
           </div>
@@ -190,7 +244,7 @@ export function CommitteeConsole({ view }: { view: "overview" | "flats" }) {
                             .from("payments")
                             .update({ status: "confirmed" })
                             .eq("id", p.id);
-                          await load();
+                          await load(ym);
                         }}
                       >
                         Confirm
@@ -201,7 +255,7 @@ export function CommitteeConsole({ view }: { view: "overview" | "flats" }) {
                             .from("payments")
                             .update({ status: "rejected" })
                             .eq("id", p.id);
-                          await load();
+                          await load(ym);
                         }}
                       >
                         Not received
@@ -256,7 +310,7 @@ export function CommitteeConsole({ view }: { view: "overview" | "flats" }) {
           <p className="mt-1 text-sm text-muted-foreground">
             Residents pay to this UPI ID from their own screen.
           </p>
-          <SettingsForm settings={settings} onSaved={load} />
+          <SettingsForm settings={settings} onSaved={() => load(ym)} />
         </Panel>
         </> : null}
       </div>
@@ -267,7 +321,7 @@ export function CommitteeConsole({ view }: { view: "overview" | "flats" }) {
           onClose={() => setAddOpen(false)}
           onSaved={async () => {
             setAddOpen(false);
-            await load();
+            await load(ym);
           }}
         />
       ) : null}
@@ -279,7 +333,7 @@ export function CommitteeConsole({ view }: { view: "overview" | "flats" }) {
           onClose={() => setEditFlat(null)}
           onSaved={async () => {
             setEditFlat(null);
-            await load();
+            await load(ym);
           }}
         />
       ) : null}
@@ -290,7 +344,7 @@ export function CommitteeConsole({ view }: { view: "overview" | "flats" }) {
           onClose={() => setCashFor(null)}
           onSaved={async () => {
             setCashFor(null);
-            await load();
+            await load(ym);
           }}
         />
       ) : null}
@@ -301,7 +355,7 @@ export function CommitteeConsole({ view }: { view: "overview" | "flats" }) {
           onClose={() => setLoginFor(null)}
           onSaved={async () => {
             setLoginFor(null);
-            await load();
+            await load(ym);
           }}
         />
       ) : null}
