@@ -130,14 +130,37 @@ export function CommitteeConsole({ view }: { view: "overview" | "flats" }) {
     return <main className="p-10 text-muted-foreground">Loading dashboard…</main>;
   }
 
-  const totalFlats = accounts.length;
-  const paidCount = accounts.filter((a) => a.status === "paid").length;
+  const [selY, selM] = ym.split("-").map(Number);
+  const selNext = new Date(selY ?? 2026, selM ?? 1, 1);
+  const selNextStr = `${selNext.getFullYear()}-${String(selNext.getMonth() + 1).padStart(2, "0")}-01`;
+  // Same formula as the flat_accounts view, evaluated at the selected month.
+  const monthAccounts = accounts.map((a) => {
+    const bs = new Date(a.billing_start);
+    const monthsBilled = Math.max(
+      ((selY ?? 2026) - bs.getFullYear()) * 12 + ((selM ?? 1) - (bs.getMonth() + 1)) + 1,
+      0,
+    );
+    const totalPaid = paysAll
+      .filter((p) => p.flat_id === a.id && p.paid_on < selNextStr)
+      .reduce((t, p) => t + Number(p.amount), 0);
+    const outstanding = Math.max(monthsBilled * 1500 - totalPaid, 0);
+    const status =
+      outstanding === 0 ? "paid" : outstanding % 1500 !== 0 ? "partial" : "outstanding";
+    return { ...a, outstanding, status };
+  });
+  const totalFlats = monthAccounts.length;
+  const paidCount = monthAccounts.filter((a) => a.status === "paid").length;
   const pendingCount = totalFlats - paidCount;
-  const monthOutstanding = accounts.reduce(
+  const monthOutstanding = monthAccounts.reduce(
     (sum, a) => sum + Math.min(Number(a.outstanding), Number(a.current_month_amount ?? 1500)),
     0,
   );
-  const totalOutstanding = accounts.reduce((sum, a) => sum + Number(a.outstanding), 0);
+  const totalOutstanding = monthAccounts.reduce((sum, a) => sum + Number(a.outstanding), 0);
+
+  function shiftMonth(delta: number) {
+    const d = new Date(selY ?? 2026, (selM ?? 1) - 1 + delta, 1);
+    setYm(`${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`);
+  }
 
   return (
     <main className="min-h-screen px-4 py-8 md:px-10">
@@ -153,9 +176,28 @@ export function CommitteeConsole({ view }: { view: "overview" | "flats" }) {
         </header>
 
         {view === "overview" ? <section className="mt-8">
-          <Eyebrow>
-            {currentMonthLabel()} · {fyLabel(fyStartOf())} (April–March)
-          </Eyebrow>
+          <div className="flex flex-wrap items-center gap-3">
+            <Eyebrow>
+              {monthName(ym)} · {fyLabel(fyStartOf(new Date(selY ?? 2026, (selM ?? 1) - 1, 1)))} (April–March)
+            </Eyebrow>
+            <div className="flex items-center gap-2">
+              <QuietButton aria-label="Previous month" onClick={() => shiftMonth(-1)}>
+                <ChevronLeft className="h-4 w-4" />
+              </QuietButton>
+              <input
+                type="month"
+                aria-label="Select month and year"
+                value={ym}
+                onChange={(e) => {
+                  if (e.target.value) setYm(e.target.value);
+                }}
+                className="rounded-xl border border-border bg-card px-3 py-2 text-sm shadow-sm"
+              />
+              <QuietButton aria-label="Next month" onClick={() => shiftMonth(1)}>
+                <ChevronRight className="h-4 w-4" />
+              </QuietButton>
+            </div>
+          </div>
           <div className="mt-3 grid grid-cols-2 gap-4 lg:grid-cols-4">
             <Tile label="Total flats" value={String(totalFlats)} />
             <Tile label="Paid this month" value={String(paidCount)} tone="sage" />
