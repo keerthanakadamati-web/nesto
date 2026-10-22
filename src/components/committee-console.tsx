@@ -208,7 +208,7 @@ export function CommitteeConsole({ view }: { view: "overview" | "flats" }) {
             <Tile label="Maintenance collected this month" value={rupees(collected)} tone="sage" />
             <Tile label="Outstanding this month" value={rupees(monthOutstanding)} tone="clay" />
             <Tile label="Expenses this month" value={rupees(spent)} tone="clay" />
-            <Tile label="Current financial year" value={fyLabel(fyStartOf())} />
+            <Tile label="Current financial year" value={fyLabel(fyStartOf(new Date(selY ?? 2026, (selM ?? 1) - 1, 1)))} />
             <Tile label="Corporate Fund opening balance" value={rupees(fund?.opening ?? 0)} />
             <Tile label="Corporate Fund balance now" value={rupees(fund?.balance ?? 0)} tone="sage" />
           </div>
@@ -244,7 +244,7 @@ export function CommitteeConsole({ view }: { view: "overview" | "flats" }) {
                             .from("payments")
                             .update({ status: "confirmed" })
                             .eq("id", p.id);
-                          await load();
+                          await load(ym);
                         }}
                       >
                         Confirm
@@ -255,7 +255,7 @@ export function CommitteeConsole({ view }: { view: "overview" | "flats" }) {
                             .from("payments")
                             .update({ status: "rejected" })
                             .eq("id", p.id);
-                          await load();
+                          await load(ym);
                         }}
                       >
                         Not received
@@ -310,7 +310,7 @@ export function CommitteeConsole({ view }: { view: "overview" | "flats" }) {
           <p className="mt-1 text-sm text-muted-foreground">
             Residents pay to this UPI ID from their own screen.
           </p>
-          <SettingsForm settings={settings} onSaved={load} />
+          <SettingsForm settings={settings} onSaved={() => load(ym)} />
         </Panel>
         </> : null}
       </div>
@@ -321,7 +321,7 @@ export function CommitteeConsole({ view }: { view: "overview" | "flats" }) {
           onClose={() => setAddOpen(false)}
           onSaved={async () => {
             setAddOpen(false);
-            await load();
+            await load(ym);
           }}
         />
       ) : null}
@@ -333,7 +333,7 @@ export function CommitteeConsole({ view }: { view: "overview" | "flats" }) {
           onClose={() => setEditFlat(null)}
           onSaved={async () => {
             setEditFlat(null);
-            await load();
+            await load(ym);
           }}
         />
       ) : null}
@@ -344,7 +344,7 @@ export function CommitteeConsole({ view }: { view: "overview" | "flats" }) {
           onClose={() => setCashFor(null)}
           onSaved={async () => {
             setCashFor(null);
-            await load();
+            await load(ym);
           }}
         />
       ) : null}
@@ -355,7 +355,7 @@ export function CommitteeConsole({ view }: { view: "overview" | "flats" }) {
           onClose={() => setLoginFor(null)}
           onSaved={async () => {
             setLoginFor(null);
-            await load();
+            await load(ym);
           }}
         />
       ) : null}
