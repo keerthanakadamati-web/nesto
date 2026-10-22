@@ -16,7 +16,7 @@ import {
   Tile,
 } from "@/components/app-ui";
 import { supabase } from "@/integrations/supabase/client";
-import { fyLabel, fyStartOf, monthName, rupees, shortDate } from "@/lib/format";
+import { currentMonthLabel, fyLabel, fyStartOf, monthName, rupees, shortDate } from "@/lib/format";
 import { type FundSummary, loadFund } from "@/lib/fund";
 import { downloadReceipt } from "@/lib/receipt";
 import { createResidentLogin } from "@/lib/residents.functions";
