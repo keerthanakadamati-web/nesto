@@ -1,5 +1,6 @@
 import { useNavigate } from "@tanstack/react-router";
 import { useServerFn } from "@tanstack/react-start";
+import { ChevronLeft, ChevronRight } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
 
 import {
@@ -15,7 +16,7 @@ import {
   Tile,
 } from "@/components/app-ui";
 import { supabase } from "@/integrations/supabase/client";
-import { currentMonthLabel, fyLabel, fyStartOf, rupees, shortDate } from "@/lib/format";
+import { fyLabel, fyStartOf, monthName, rupees, shortDate } from "@/lib/format";
 import { type FundSummary, loadFund } from "@/lib/fund";
 import { downloadReceipt } from "@/lib/receipt";
 import { createResidentLogin } from "@/lib/residents.functions";
@@ -26,6 +27,7 @@ type Account = {
   resident_name: string;
   mobile: string;
   resident_user_id: string | null;
+  billing_start: string;
   outstanding: number;
   current_month_amount: number;
   status: string;
