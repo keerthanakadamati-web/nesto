@@ -5,9 +5,9 @@ import { OwnerPortal } from "@/components/owner-portal";
 export const Route = createFileRoute("/_authenticated/profile")({
   head: () => ({
     meta: [
-      { title: "My profile — Labanya Enclave Accounts" },
+      { title: "My profile — NestLedger" },
       { name: "description", content: "Your email, name and mobile number." },
-      { property: "og:title", content: "My profile — Labanya Enclave Accounts" },
+      { property: "og:title", content: "My profile — NestLedger" },
       { property: "og:description", content: "Your email, name and mobile number." },
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary" },

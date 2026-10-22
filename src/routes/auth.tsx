@@ -8,12 +8,12 @@ export const Route = createFileRoute("/auth")({
   ssr: false,
   head: () => ({
     meta: [
-      { title: "Sign in — Labanya Enclave Accounts" },
+      { title: "Sign in — NestLedger" },
       {
         name: "description",
         content: "Sign in to see your flat's maintenance dues or to open the committee dashboard.",
       },
-      { property: "og:title", content: "Sign in — Labanya Enclave Accounts" },
+      { property: "og:title", content: "Sign in — NestLedger" },
       { property: "og:description", content: "Sign in to Labanya Enclave maintenance accounts." },
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary" },
@@ -82,7 +82,7 @@ function AuthPage() {
   return (
     <main className="flex min-h-screen items-center justify-center px-4 py-12">
       <div className="w-full max-w-md">
-        <Eyebrow>Labanya Enclave</Eyebrow>
+        <Eyebrow>NestLedger</Eyebrow>
         <h1 className="mt-1 font-display text-3xl font-bold tracking-tight">
           {mode === "signin" ? "Sign in" : "Create committee account"}
         </h1>

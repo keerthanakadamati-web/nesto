@@ -18,9 +18,9 @@ import { fyLabel, fyMonths, fyStartOf, monthName, rupees, shortDate } from "@/li
 export const Route = createFileRoute("/_authenticated/expenses")({
   head: () => ({
     meta: [
-      { title: "Monthly expenses — Labanya Enclave Accounts" },
+      { title: "Monthly expenses — NestLedger" },
       { name: "description", content: "Add, edit and review the society's monthly expenses." },
-      { property: "og:title", content: "Monthly expenses — Labanya Enclave Accounts" },
+      { property: "og:title", content: "Monthly expenses — NestLedger" },
       { property: "og:description", content: "Society expense list for the committee." },
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary" },

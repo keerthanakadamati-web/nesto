@@ -17,9 +17,9 @@ import { type FundSummary, loadFund } from "@/lib/fund";
 export const Route = createFileRoute("/_authenticated/fund")({
   head: () => ({
     meta: [
-      { title: "Corporate Fund — Labanya Enclave Accounts" },
+      { title: "Corporate Fund — NestLedger" },
       { name: "description", content: "Opening balance, money received, money spent and current balance." },
-      { property: "og:title", content: "Corporate Fund — Labanya Enclave Accounts" },
+      { property: "og:title", content: "Corporate Fund — NestLedger" },
       { property: "og:description", content: "Society fund balance for the committee." },
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary" },

@@ -146,7 +146,7 @@ export function OwnerPortal({ view }: { view: OwnerView }) {
           <div>
             <Eyebrow>Society accounts</Eyebrow>
             <h1 className="font-display text-4xl font-bold tracking-tight md:text-5xl">
-              Labanya Enclave
+              LABANYA ENCLAVE
             </h1>
           </div>
         </header>

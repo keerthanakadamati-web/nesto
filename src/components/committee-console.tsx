@@ -134,7 +134,7 @@ export function CommitteeConsole({ view }: { view: "overview" | "flats" }) {
           <div>
             <Eyebrow>{view === "flats" ? "Flats" : "Secretary console"}</Eyebrow>
             <h1 className="font-display text-4xl font-bold tracking-tight md:text-5xl">
-              Labanya Enclave
+              LABANYA ENCLAVE
             </h1>
           </div>
           {view === "flats" ? <ClayButton onClick={() => setAddOpen(true)}>Add flat</ClayButton> : null}
