@@ -78,6 +78,13 @@
       "when": 1792728670476,
       "tag": "0010_extend_committee_role_enum",
       "breakpoints": true
+    },
+    {
+      "idx": 11,
+      "version": "7",
+      "when": 1792728717690,
+      "tag": "0011_committee_permission_foundation",
+      "breakpoints": true
     }
   ]
 }

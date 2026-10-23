@@ -224,6 +224,13 @@ export type Database = {
             foreignKeyName: "maintenance_reminders_flat_id_fkey"
             columns: ["flat_id"]
             isOneToOne: false
+            referencedRelation: "finance_accounts"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "maintenance_reminders_flat_id_fkey"
+            columns: ["flat_id"]
+            isOneToOne: false
             referencedRelation: "flat_accounts"
             referencedColumns: ["id"]
           },
@@ -319,6 +326,13 @@ export type Database = {
             foreignKeyName: "payments_flat_id_fkey"
             columns: ["flat_id"]
             isOneToOne: false
+            referencedRelation: "finance_accounts"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "payments_flat_id_fkey"
+            columns: ["flat_id"]
+            isOneToOne: false
             referencedRelation: "flat_accounts"
             referencedColumns: ["id"]
           },
@@ -381,6 +395,18 @@ export type Database = {
       }
     }
     Views: {
+      finance_accounts: {
+        Row: {
+          billing_start: string | null
+          current_month_amount: number | null
+          flat_number: string | null
+          id: string | null
+          outstanding: number | null
+          resident_name: string | null
+          status: string | null
+        }
+        Relationships: []
+      }
       flat_accounts: {
         Row: {
           billing_start: string | null
@@ -402,6 +428,7 @@ export type Database = {
     }
     Functions: {
       claim_first_admin: { Args: never; Returns: boolean }
+      has_permission: { Args: { _permission: string }; Returns: boolean }
       has_role: {
         Args: {
           _role: Database["public"]["Enums"]["app_role"]
@@ -411,6 +438,13 @@ export type Database = {
       }
       record_and_email_reminders: { Args: never; Returns: number }
       record_maintenance_reminders: { Args: never; Returns: number }
+      set_committee_role: {
+        Args: {
+          _role: Database["public"]["Enums"]["app_role"]
+          _user_id: string
+        }
+        Returns: undefined
+      }
       update_my_flat_tenant: {
         Args: {
           _flat_id: string
