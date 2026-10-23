@@ -1,11 +1,11 @@
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { useState } from "react";
+import { Building2, Lock, Mail } from "lucide-react";
 
-import { Eyebrow, Field, Notice, Panel, PrimaryButton, QuietButton } from "@/components/app-ui";
+import { Notice, PrimaryButton, QuietButton } from "@/components/app-ui";
 import { supabase } from "@/integrations/supabase/client";
 import { isCommittee, primaryRole } from "@/lib/permissions";
 import { PasswordField } from "@/components/password-field";
-import { Button } from "@/components/ui/button";
 
 export const Route = createFileRoute("/auth")({
   ssr: false,
@@ -25,9 +25,57 @@ export const Route = createFileRoute("/auth")({
   component: AuthPage,
 });
 
+/* Subtle apartment-building illustration drawn with inline SVG (no image files). */
+function SkylineIllustration() {
+  return (
+    <svg
+      aria-hidden="true"
+      viewBox="0 0 1440 320"
+      preserveAspectRatio="xMidYMax slice"
+      className="pointer-events-none absolute inset-x-0 bottom-0 h-56 w-full text-primary/10 sm:h-72"
+      fill="none"
+    >
+      <g stroke="currentColor" strokeWidth="2.5">
+        {/* left tower */}
+        <rect x="60" y="90" width="140" height="230" rx="6" />
+        <path d="M100 90v-30h60v30" />
+        <rect x="85" y="120" width="24" height="24" rx="3" />
+        <rect x="151" y="120" width="24" height="24" rx="3" />
+        <rect x="85" y="170" width="24" height="24" rx="3" />
+        <rect x="151" y="170" width="24" height="24" rx="3" />
+        <rect x="85" y="220" width="24" height="24" rx="3" />
+        <rect x="151" y="220" width="24" height="24" rx="3" />
+        {/* mid tower */}
+        <rect x="620" y="40" width="200" height="280" rx="6" />
+        <path d="M660 40v-26h120v26" />
+        <rect x="650" y="80" width="30" height="30" rx="3" />
+        <rect x="705" y="80" width="30" height="30" rx="3" />
+        <rect x="760" y="80" width="30" height="30" rx="3" />
+        <rect x="650" y="140" width="30" height="30" rx="3" />
+        <rect x="705" y="140" width="30" height="30" rx="3" />
+        <rect x="760" y="140" width="30" height="30" rx="3" />
+        <rect x="650" y="200" width="30" height="30" rx="3" />
+        <rect x="760" y="200" width="30" height="30" rx="3" />
+        {/* right tower */}
+        <rect x="1240" y="120" width="150" height="200" rx="6" />
+        <rect x="1268" y="150" width="24" height="24" rx="3" />
+        <rect x="1338" y="150" width="24" height="24" rx="3" />
+        <rect x="1268" y="205" width="24" height="24" rx="3" />
+        <rect x="1338" y="205" width="24" height="24" rx="3" />
+        <path d="M1290 120v-24h50v24" />
+      </g>
+      <path
+        d="M0 320h1440"
+        stroke="currentColor"
+        strokeWidth="2.5"
+      />
+    </svg>
+  );
+}
+
 function AuthPage() {
   const navigate = useNavigate();
-  const [mode, setMode] = useState<"signin" | "signup" | "forgot">("signin");
+  const [mode, setMode] = useState<"signin" | "forgot">("signin");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [busy, setBusy] = useState(false);
@@ -57,25 +105,6 @@ function AuthPage() {
         setOk("If this email is registered, you’ll receive a password-reset link. Please check your inbox and spam folder.");
         return;
       }
-      if (mode === "signup") {
-        const { data, error: signUpError } = await supabase.auth.signUp({ email, password });
-        if (signUpError) throw signUpError;
-        if (!data.session) {
-          setOk("Account created. Please sign in.");
-          setMode("signin");
-          return;
-        }
-        const { data: claimed } = await supabase.rpc("claim_first_admin");
-        if (!claimed) {
-          setError(
-            "A committee account already exists. Ask the secretary to create your resident login.",
-          );
-          await supabase.auth.signOut();
-          return;
-        }
-        await routeByRole(data.session.user.id);
-        return;
-      }
 
       const { data, error: signInError } = await supabase.auth.signInWithPassword({
         email,
@@ -91,53 +120,73 @@ function AuthPage() {
   }
 
   return (
-    <main className="flex min-h-screen items-center justify-center px-4 py-12">
-      <div className="w-full max-w-md">
-        <Eyebrow>NestLedger</Eyebrow>
-        <h1 className="mt-1 font-display text-3xl font-bold tracking-tight">
-          {mode === "forgot" ? "Forgot password" : mode === "signin" ? "Sign in" : "Create committee account"}
-        </h1>
-        <Panel className="mt-6">
-          <form onSubmit={submit} className="space-y-4">
-            <Field
-              label="Email"
-              type="email"
-              value={email}
-              autoComplete="email"
-              required
-              onChange={(e) => setEmail(e.target.value)}
-            />
-            {mode !== "forgot" && <PasswordField
-              label="Password"
-              value={password}
-              autoComplete={mode === "signin" ? "current-password" : "new-password"}
-              required
-              minLength={6}
-              onChange={(e) => setPassword(e.target.value)}
-            />}
-            {mode === "signin" && <Button type="button" variant="link" className="h-auto px-0" onClick={() => { setMode("forgot"); setPassword(""); setError(""); setOk(""); }}>Forgot password?</Button>}
+    <main className="relative flex min-h-screen items-center justify-center overflow-hidden bg-background px-4 py-12">
+      <SkylineIllustration />
+      <div className="relative z-10 w-full max-w-md">
+        <div className="flex flex-col items-center text-center">
+          <div className="grid size-14 place-items-center rounded-2xl bg-primary text-primary-foreground shadow-pill">
+            <Building2 className="size-7" aria-hidden="true" />
+          </div>
+          <h1 className="mt-4 font-display text-3xl font-bold tracking-tight">NestLedger</h1>
+          <p className="mt-1.5 font-mono text-[10px] uppercase tracking-[0.24em] text-muted-foreground">
+            Apartment Community Management
+          </p>
+        </div>
+
+        <div className="mt-7 rounded-3xl bg-card p-6 shadow-card ring-1 ring-border sm:p-8">
+          <h2 className="font-display text-xl font-bold tracking-tight">
+            {mode === "forgot" ? "Forgot password" : "Sign in to your account"}
+          </h2>
+          <form onSubmit={submit} className="mt-5 space-y-4">
+            <label className="block">
+              <span className="text-sm font-medium text-muted-foreground">Email</span>
+              <div className="relative mt-1.5">
+                <Mail
+                  className="pointer-events-none absolute left-3.5 top-1/2 size-4 -translate-y-1/2 text-muted-foreground"
+                  aria-hidden="true"
+                />
+                <input
+                  type="email"
+                  value={email}
+                  autoComplete="email"
+                  required
+                  aria-label="Email"
+                  onChange={(e) => setEmail(e.target.value)}
+                  className="w-full rounded-2xl bg-muted py-3 pl-11 pr-4 text-base text-foreground ring-1 ring-input outline-none placeholder:text-muted-foreground focus:ring-2 focus:ring-ring"
+                />
+              </div>
+            </label>
+            {mode === "signin" && <PasswordField label="Password" value={password} autoComplete="current-password" required onChange={(e) => setPassword(e.target.value)} />}
+            {mode === "signin" && (
+              <div className="flex justify-end">
+                <button
+                  type="button"
+                  onClick={() => { setMode("forgot"); setPassword(""); setError(""); setOk(""); }}
+                  className="text-sm font-semibold text-primary underline-offset-4 hover:underline"
+                >
+                  Forgot password?
+                </button>
+              </div>
+            )}
             {error ? <Notice tone="error">{error}</Notice> : null}
             {ok ? <Notice tone="ok">{ok}</Notice> : null}
             <PrimaryButton type="submit" className="w-full" disabled={busy}>
-              {busy ? "Please wait…" : mode === "forgot" ? "Send reset email" : mode === "signin" ? "Sign in" : "Create account"}
+              {busy ? "Please wait…" : mode === "forgot" ? "Send reset email" : "Sign in"}
             </PrimaryButton>
           </form>
-          <div className="mt-5 flex flex-col gap-2 text-sm text-muted-foreground">
-            {mode === "forgot" ? <QuietButton onClick={() => { setMode("signin"); setError(""); setOk(""); }}>Back to Login</QuietButton> : mode === "signin" ? (
-              <>
-                <p>Residents: use the email and password given by the committee.</p>
-                <QuietButton onClick={() => setMode("signup")}>
-                  First time setup — create committee account
-                </QuietButton>
-              </>
-            ) : (
-              <>
-                <p>Only the first committee account can be created here.</p>
-                <QuietButton onClick={() => setMode("signin")}>Back to sign in</QuietButton>
-              </>
-            )}
-          </div>
-        </Panel>
+          {mode === "forgot" && (
+            <div className="mt-5">
+              <QuietButton onClick={() => { setMode("signin"); setError(""); setOk(""); }}>
+                Back to Login
+              </QuietButton>
+            </div>
+          )}
+          {mode === "signin" && (
+            <p className="mt-5 text-sm text-muted-foreground">
+              Residents: use the email and password given by the committee.
+            </p>
+          )}
+        </div>
       </div>
     </main>
   );
