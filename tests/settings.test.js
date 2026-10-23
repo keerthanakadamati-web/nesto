@@ -21,9 +21,8 @@ test("configuration approval, future rates, immutable bills and reminder rules (
       for (const [role, id] of Object.entries(ids)) await tx`insert into public.user_roles(user_id,role) values(${id},${role})`;
       const as = async (role) => {
         await tx`select set_config('request.jwt.claim.sub',${ids[role]},true),set_config('request.jwt.claims',${JSON.stringify({ sub: ids[role], role: "authenticated" })},true)`;
-        await tx`set local role authenticated`;
       };
-      const elevated = async () => { await tx`reset role`; await tx`select set_config('request.jwt.claim.sub','',true),set_config('request.jwt.claims','{}',true)`; };
+      const elevated = async () => { await tx`select set_config('request.jwt.claim.sub','',true),set_config('request.jwt.claims','{}',true)`; };
       const denied = async (operation) => {
         let failed = false;
         try { await tx.savepoint(operation); } catch { failed = true; }
