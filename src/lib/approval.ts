@@ -4,7 +4,7 @@ import type { Json } from "@/integrations/supabase/types";
 export type ApprovalModule = "flats" | "payments" | "expenses" | "announcements" | "fund_years" | "society_settings" | "user_roles";
 export type ApprovalAction = "create" | "update" | "delete" | "create_login" | "set_role";
 export async function saveAdministrativeChange(
-  change: { module: ApprovalModule; action: ApprovalAction; key?: string; values: Record<string, Json | undefined> },
+  change: { module: ApprovalModule; action: ApprovalAction; key?: string | undefined; values: Record<string, Json | undefined> },
   live: () => PromiseLike<{ error: { message: string } | null }>,
 ) {
   const { data: user } = await supabase.auth.getUser();
@@ -13,7 +13,7 @@ export async function saveAdministrativeChange(
   if (error) return { error, pending: false };
   if (secretary) {
     const values = { ...change.values };
-    delete values.updated_at; delete values.recorded_by; delete values.created_by;
+    delete values['updated_at']; delete values['recorded_by']; delete values['created_by'];
     const result = await supabase.rpc("submit_change", { _module: change.module, _action: change.action, _key: change.key ?? "", _values: values });
     if (!result.error) window.dispatchEvent(new Event("approvals-changed"));
     return { error: result.error, pending: true };

@@ -12,8 +12,8 @@ export const approveOwnerLogin = createServerFn({ method: "POST" })
     const { data: proposal, error } = await context.supabase.from("change_proposals").select("*").eq("id", data.id).single();
     if (error || !proposal || proposal.status !== "pending" || proposal.action !== "create_login" || proposal.submitted_by === context.userId) return { ok: false, error: "This login request cannot be approved." };
     const values = proposal.proposed_values;
-    if (!values || typeof values !== "object" || Array.isArray(values) || typeof values.email !== "string") return { ok: false, error: "Missing requested email." };
-    const email = values.email.trim().toLowerCase();
+    if (!values || typeof values !== "object" || Array.isArray(values) || typeof values['email'] !== "string") return { ok: false, error: "Missing requested email." };
+    const email = values['email'].trim().toLowerCase();
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
     let userId: string | undefined;
     let createdId: string | undefined;

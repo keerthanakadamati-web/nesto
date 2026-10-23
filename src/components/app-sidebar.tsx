@@ -9,7 +9,7 @@ import { isCommittee } from "@/lib/permissions";
 import { ApprovalNotification } from "@/components/approval-notification";
 
 type Destination = "/approvals" | "/dashboard" | "/my-flat" | "/expenses" | "/flats" | "/fund" | "/my-maintenance" | "/my-payments" | "/my-tenants" | "/announcements" | "/profile";
-type MenuItem = { label: string; icon: LucideIcon; to?: Destination };
+type MenuItem = { label: string; icon: LucideIcon; to?: Destination | undefined };
 
 function Navigation() {
   const { role, loading } = useSessionRole();
