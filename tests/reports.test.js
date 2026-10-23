@@ -80,7 +80,7 @@ test("actual-record monthly/yearly totals, report states and isolated-role downl
     expect((await clients.resident.rpc("financial_report_snapshot",{ _start:monthlyStart,_end:monthlyEnd })).error).not.toBeNull();
     expect((await clients.secretary.rpc("prepare_financial_report",{ _type:"monthly",_start:monthlyStart })).error).not.toBeNull();
     const path = `/tmp/browser/report-sessions-${runId}.json`;
-    await Bun.write(path,JSON.stringify({ sessions, reportIds, storageKey:`sb-${process.env.VITE_SUPABASE_PROJECT_ID}-auth-token` }));
+    await Bun.write(path,JSON.stringify({ sessions, reportIds, storageKey:`sb-${new URL(process.env.SUPABASE_URL).hostname.split('.')[0]}-auth-token` }));
     const browserScript = "/tmp/browser/reports/check_report_downloads.py";
     await Bun.write(browserScript, await Bun.file("tests/report-browser.py").text());
     const browser = Bun.spawn(["python3",browserScript,path],{ stdout:"inherit",stderr:"inherit" });
