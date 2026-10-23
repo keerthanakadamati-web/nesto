@@ -60,7 +60,8 @@ test("actual-record monthly/yearly totals, report states and isolated-role downl
       expect(s.expenseCategories.reduce((n,r)=>n+Number(r.amount),0)).toBeCloseTo(sum(e),6);
       expect(reportCsv(row)).toContain(String(s.maintenanceCollected));
       for (const role of ["president","secretary","resident"]) expect((await clients[role].from("financial_reports").select("id").eq("id",row.id)).data).toEqual([]);
-      expect((await clients.treasurer.from("financial_reports").update({ status:"approved" }).eq("id",row.id)).error).not.toBeNull();
+      await clients.treasurer.from("financial_reports").update({ status:"approved" }).eq("id",row.id);
+      expect((await clients.treasurer.from("financial_reports").select("status").eq("id",row.id).single()).data.status).toBe("prepared");
       expect((await clients.treasurer.rpc("transition_financial_report",{ _id:row.id,_action:"approve" })).error).not.toBeNull();
       expect((await clients.secretary.rpc("transition_financial_report",{ _id:row.id,_action:"submit" })).error).not.toBeNull();
       // Leave monthly prepared for the browser to submit; yearly submitted through the actual RPC.
