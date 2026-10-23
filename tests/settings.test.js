@@ -68,7 +68,7 @@ test("settings approvals, future bills, reminder time, paid stopping and duplica
     expect((await admin.from("flat_accounts").select("outstanding").eq("id",flat).single()).data.outstanding).toBe(0);
     mkdirSync("/tmp/browser/settings", { recursive: true });
     writeFileSync("/tmp/browser/settings/state.json", JSON.stringify({ sessions, ids, original, proposals, storageKey: `sb-${new URL(url).hostname.split('.')[0]}-auth-token` }), { mode: 0o600 });
-    const browser = Bun.spawn(["python3", "/tmp/browser/settings/check_settings.py"], { stdout: "inherit", stderr: "inherit" });
+    const browser = Bun.spawn(["python3", "tests/settings-browser.py"], { stdout: "inherit", stderr: "inherit" });
     expect(await browser.exited).toBe(0);
   } finally {
     await ok(admin.from("society_settings").update({ reminders_enabled: original.reminders_enabled, reminder_start_day: original.reminder_start_day, reminder_time: original.reminder_time, reminder_timezone: original.reminder_timezone, payment_notifications: original.payment_notifications }).eq("id",true));
@@ -82,3 +82,26 @@ test("settings approvals, future bills, reminder time, paid stopping and duplica
     await db.end(); try { unlinkSync("/tmp/browser/settings/state.json"); } catch {}
   }
 }, 240000);
+
+test("approved future billing configuration creates a rate without changing historical bills (rollback)", async () => {
+  if (!process.env.SUPABASE_DB_URL) throw new Error("Transactional test access required");
+  const db = postgres(process.env.SUPABASE_DB_URL, { prepare: false, max: 1 });
+  let verified = false;
+  try {
+    await db.begin(async tx => {
+      const before = await tx`select id::text,amount::text,due_date::text from public.maintenance_bills order by id`;
+      const ratesBefore = await tx`select id::text from public.maintenance_rates order by id`;
+      const period = (await tx`select (date_trunc('month',now() at time zone 'Asia/Kolkata')+interval '24 months')::date::text as period`)[0].period;
+      await tx`update public.society_settings set monthly_amount=2000,effective_month=${period}::date,due_day=31 where id=true`;
+      const rate = (await tx`select monthly_amount::text,due_day from public.maintenance_rates where effective_month=${period}::date`)[0];
+      expect(Number(rate.monthly_amount)).toBe(2000);
+      expect(rate.due_day).toBe(31);
+      expect(await tx`select id::text,amount::text,due_date::text from public.maintenance_bills order by id`).toEqual(before);
+      expect((await tx`select count(*) as total from public.maintenance_rates`)[0].total).toBe(ratesBefore.length+1);
+      verified = true;
+      throw new Error("ROLLBACK_TEST_BILLING");
+    });
+  } catch (error) { if (error.message !== "ROLLBACK_TEST_BILLING") throw error; }
+  finally { await db.end(); }
+  expect(verified).toBe(true);
+}, 30000);
