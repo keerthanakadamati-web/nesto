@@ -127,6 +127,13 @@
       "when": 1792736502611,
       "tag": "0017_effective_maintenance_and_reminder_settings",
       "breakpoints": true
+    },
+    {
+      "idx": 18,
+      "version": "7",
+      "when": 1792736625619,
+      "tag": "0018_effective_rate_report_totals",
+      "breakpoints": true
     }
   ]
 }

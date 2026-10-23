@@ -741,6 +741,10 @@ export type Database = {
         Args: { _end: string; _start: string }
         Returns: Json
       }
+      financial_report_snapshot_legacy: {
+        Args: { _end: string; _start: string }
+        Returns: Json
+      }
       freeze_monthly_bills: { Args: never; Returns: number }
       has_permission: { Args: { _permission: string }; Returns: boolean }
       has_role: {
