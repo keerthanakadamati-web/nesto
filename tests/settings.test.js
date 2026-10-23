@@ -85,7 +85,7 @@ test("configuration approval, future rates, immutable bills and reminder rules (
       throw new Error("ROLLBACK_VERIFIED_SETTINGS");
     });
   } catch (error) {
-    if (error.message !== "ROLLBACK_VERIFIED_SETTINGS") throw new Error("Settings test failed after " + assertions + " assertions: " + (error.code ?? "assertion"));
+    if (error.message !== "ROLLBACK_VERIFIED_SETTINGS") throw new Error("Settings test failed after " + assertions + " assertions: " + (error.code ?? "assertion") + " " + error.message);
   } finally { await db.end(); for (const id of Object.values(ids)) { const result = await admin.auth.admin.deleteUser(id); if (result.error) throw new Error("Test account cleanup failed"); } }
   expect(assertions).toBeGreaterThanOrEqual(29);
 }, 120000);
