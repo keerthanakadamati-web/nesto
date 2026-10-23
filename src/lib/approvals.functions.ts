@@ -32,7 +32,18 @@ export const approveOwnerLogin = createServerFn({ method: "POST" })
     }
     const result = await context.supabase.rpc("decide_change", { _id: data.id, _approve: true, _comment: data.comment, _resolved_user: userId });
     if (result.error) {
-      if (createdId) await supabaseAdmin.auth.admin.deleteUser(createdId);
+      if (createdId) {
+        // A concurrent approval may already have linked the new account. Never
+        // remove an account now referenced by an approved proposal/live record.
+        const [flatLinks, roleLinks, decision] = await Promise.all([
+          supabaseAdmin.from("flats").select("id").eq("resident_user_id", createdId).limit(1),
+          supabaseAdmin.from("user_roles").select("id").eq("user_id", createdId).limit(1),
+          supabaseAdmin.from("change_proposals").select("status").eq("id", data.id).single(),
+        ]);
+        if (!flatLinks.error && !roleLinks.error && !decision.error && !flatLinks.data.length && !roleLinks.data.length && decision.data.status !== "approved") {
+          await supabaseAdmin.auth.admin.deleteUser(createdId);
+        }
+      }
       return { ok: false, error: result.error.message };
     }
     return { ok: true, error: "" };

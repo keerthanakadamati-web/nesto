@@ -1,5 +1,5 @@
 # Sidebar update
-- [ ] Implement and test Secretary proposals, President decisions, conflict protection, notifications and searchable audit history across existing administrative modules.
+- [x] Implement Secretary proposals, President decisions, conflict protection, notifications and searchable audit history across existing administrative modules; 83 approval assertions, 55 permission assertions and signed-in create/edit/delete/approve/reject/login/search browser flows passed with temporary fixtures removed.
 - [x] Add and verify President, Secretary and Treasurer permission foundation without changing existing users or records; database and signed-in browser tests pass.
 - [ ] Assign real committee roles — waiting for user to identify the President, Secretary and Treasurer accounts.
 - [x] Add shared role-aware fixed navigation and mobile menu without changing existing page actions.
