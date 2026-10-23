@@ -14,6 +14,8 @@ import { downloadReceipt } from "@/lib/receipt";
 import { MaintenanceSettings } from "@/components/maintenance-settings";
 import { loadBillingConfiguration, type SocietyConfiguration } from "@/lib/configuration";
 import type { MaintenanceRate, MaintenanceBill } from "@/lib/billing-config";
+import { useServerFn } from "@tanstack/react-start";
+import { assignRoleByEmail } from "@/lib/role-assignment.functions";
 
 type Page = "owners" | "flats" | "tenants" | "maintenance" | "payments" | "settings";
 type Flat = Account & { occupancy: string; tenant_start?: string | null; tenant_end?: string | null };
@@ -144,9 +146,10 @@ function GeneralSettings({ settings, rates, onSaved, writable, role }: { setting
 
 function RoleSettings() {
   const { role } = useSessionRole();
+  const assignRole = useServerFn(assignRoleByEmail);
   const [user, setUser] = useState("");
   const [chosenRole, setChosenRole] = useState<"resident" | "secretary" | "treasurer" | "president">("resident");
   const [message, setMessage] = useState("");
   const [busy, setBusy] = useState(false);
-  return <section className="mt-8 border-t border-border pt-6"><h2 className="text-xl font-semibold">User roles</h2><form className="mt-4 grid items-end gap-4 md:grid-cols-3" onSubmit={async (e) => { e.preventDefault(); setBusy(true); if (role === "secretary") { const result = await saveAdministrativeChange({ module: "user_roles", action: "set_role", key: user.trim(), values: { role: chosenRole } }, async () => ({ error: null })); setMessage(result.error?.message ?? "Submitted for President approval."); } else { const result = await supabase.rpc("set_committee_role", { _user_id: user.trim(), _role: chosenRole }); setMessage(result.error ? "Could not change this role. Check the account and your access." : "User role updated."); } setBusy(false); }}><Field label="User account ID" value={user} required onChange={(e) => setUser(e.target.value)} /><Selector label="Role" value={chosenRole} onChange={(v) => { if (v === "resident" || v === "secretary" || v === "treasurer" || v === "president") setChosenRole(v); }} options={[{ value: "resident", label: "Owner" }, { value: "secretary", label: "Secretary" }, { value: "treasurer", label: "Treasurer" }, { value: "president", label: "President" }]} /><Button type="submit" disabled={busy}>{role === "secretary" ? "Propose role change" : "Save role"}</Button></form>{message && <p className="mt-3 text-sm">{message}</p>}{role === "secretary" && <Link to="/approvals" className="mt-3 inline-block text-sm text-primary">View proposed changes</Link>}</section>;
+  return <section className="mt-8 border-t border-border pt-6"><h2 className="text-xl font-semibold">User roles</h2><form className="mt-4 grid items-end gap-4 md:grid-cols-3" onSubmit={async (e) => { e.preventDefault(); setBusy(true); setMessage(""); try { const result = await assignRole({ data: { email: user.trim(), role: chosenRole } }); setMessage(result.ok ? result.pending ? "Submitted for President approval." : "User role updated." : result.error); if (result.ok && result.pending) window.dispatchEvent(new Event("approvals-changed")); } catch { setMessage("Could not change this role. Please try again."); } finally { setBusy(false); } }}><Field label="Email Address" type="email" autoComplete="email" value={user} required onChange={(e) => setUser(e.target.value)} /><Selector label="Role" value={chosenRole} onChange={(v) => { if (v === "resident" || v === "secretary" || v === "treasurer" || v === "president") setChosenRole(v); }} options={[{ value: "resident", label: "Resident" }, { value: "secretary", label: "Secretary" }, { value: "treasurer", label: "Treasurer" }, { value: "president", label: "President" }]} /><Button type="submit" disabled={busy}>{role === "secretary" ? "Propose role change" : "Save role"}</Button></form>{message && <p className="mt-3 text-sm">{message}</p>}{role === "secretary" && <Link to="/approvals" className="mt-3 inline-block text-sm text-primary">View proposed changes</Link>}</section>;
 }
