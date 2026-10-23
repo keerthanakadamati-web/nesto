@@ -11,6 +11,9 @@ import { saveAdministrativeChange } from "@/lib/approval";
 import { fyLabel, fyStartOf, monthName, rupees, shortDate } from "@/lib/format";
 import { maintenanceStatement, monthBounds } from "@/lib/maintenance";
 import { downloadReceipt } from "@/lib/receipt";
+import { MaintenanceSettings } from "@/components/maintenance-settings";
+import { loadBillingConfiguration, type SocietyConfiguration } from "@/lib/configuration";
+import type { MaintenanceRate, MaintenanceBill } from "@/lib/billing-config";
 
 type Page = "owners" | "flats" | "tenants" | "maintenance" | "payments" | "settings";
 type Flat = Account & { occupancy: string; tenant_start?: string | null; tenant_end?: string | null };
@@ -21,8 +24,8 @@ function Selector({ label, value, onChange, options }: { label: string; value: s
 function receipt(payment: Payment, flat: Account) {
   downloadReceipt({ receiptNo: payment.receipt_no, flatNumber: flat.flat_number, residentName: flat.resident_name, amount: payment.amount, method: payment.method, paidOn: payment.paid_on, monthCovered: payment.month_covered, reference: payment.reference });
 }
-function statementPdf(flat: Flat, payments: Payment[], month: string) {
-  const s = maintenanceStatement(flat, payments, month);
+function statementPdf(flat: Flat, payments: Payment[], month: string, rates: MaintenanceRate[], bills: MaintenanceBill[]) {
+  const s = maintenanceStatement(flat, payments, month, rates, bills);
   const doc = new jsPDF();
   doc.setFontSize(18); doc.text("LABANYA ENCLAVE", 20, 22);
   doc.setFontSize(12);
@@ -41,7 +44,9 @@ export function AdministrativePage({ page }: { page: Page }) {
   const [message, setMessage] = useState("");
   const [flats, setFlats] = useState<Flat[]>([]);
   const [payments, setPayments] = useState<Payment[]>([]);
-  const [settings, setSettings] = useState({ society_name: "", monthly_amount: 1500, upi_id: "", payee_name: "" });
+  const [settings, setSettings] = useState<SocietyConfiguration | null>(null);
+  const [rates, setRates] = useState<MaintenanceRate[]>([]);
+  const [bills, setBills] = useState<MaintenanceBill[]>([]);
   const [month, setMonth] = useState(new Date().toISOString().slice(0, 7));
   const [search, setSearch] = useState("");
   const [status, setStatus] = useState("all");
@@ -54,6 +59,8 @@ export function AdministrativePage({ page }: { page: Page }) {
   const load = useCallback(async () => {
     setError("");
     try {
+      const configuration = await loadBillingConfiguration();
+      setRates(configuration.rates); setBills(configuration.bills);
       if (page !== "settings") {
         const result = role === "treasurer" ? await supabase.from("finance_accounts").select("*").order("flat_number") : finance ? await supabase.from("flat_accounts").select("*").order("flat_number") : await supabase.from("flats").select("*").order("flat_number");
         if (result.error) throw result.error;
@@ -65,7 +72,7 @@ export function AdministrativePage({ page }: { page: Page }) {
         setPayments((result.data ?? []) as Payment[]);
       }
       if (page === "settings" || page === "payments") {
-        const result = await supabase.from("society_settings").select("society_name, monthly_amount, upi_id, payee_name").eq("id", true).single();
+        const result = await supabase.from("society_settings").select("*").eq("id", true).single();
         if (result.error) throw result.error;
         setSettings(result.data);
       }
@@ -92,7 +99,7 @@ export function AdministrativePage({ page }: { page: Page }) {
   }
   if (!ready) return <main className="p-10 text-muted-foreground">Loading {page}…</main>;
   const { start, next } = monthBounds(month);
-  const rows = flats.map((f) => ({ ...f, flat_number: f.flat_number.trim(), ...maintenanceStatement(f, payments, month) })).filter((f) => `${f.flat_number} ${finance && role === "treasurer" ? "" : f.resident_name}`.toLowerCase().includes(search.toLowerCase()) && (page !== "maintenance" || status === "all" || f.status === status));
+  const rows = flats.map((f) => ({ ...f, flat_number: f.flat_number.trim(), ...maintenanceStatement(f, payments, month, rates, bills) })).filter((f) => `${f.flat_number} ${finance && role === "treasurer" ? "" : f.resident_name}`.toLowerCase().includes(search.toLowerCase()) && (page !== "maintenance" || status === "all" || f.status === status));
   const transactions = payments.filter((p) => (!month || p.paid_on >= start && p.paid_on < next) && (flatId === "all" || p.flat_id === flatId) && (status === "all" || p.status === status));
   const selectedFlat = details && "flat_number" in details ? details : undefined;
   const selectedPayment = details && "flat_id" in details ? details : undefined;
@@ -101,7 +108,7 @@ export function AdministrativePage({ page }: { page: Page }) {
   return <main className="min-h-screen px-4 py-8 md:px-10"><div className="mx-auto max-w-6xl">
     <header className="flex flex-wrap items-end justify-between gap-4"><div><p className="text-sm text-muted-foreground">LABANYA ENCLAVE</p><h1 className="mt-1 font-display text-4xl font-bold capitalize">{page}</h1></div>{page === "flats" && <Button disabled={!writable} onClick={() => setEditing("new")}>Add flat</Button>}{page === "payments" && <Selector label="Record cash for flat" value="" onChange={(id) => setCash(flats.find((f) => f.id === id) ?? null)} options={[{ value: "", label: "Select flat" }, ...(writable ? flats.map((f) => ({ value: f.id, label: f.flat_number })) : [])]} />}</header>
     {error && <div className="mt-4"><Notice tone="error">{error}</Notice><Button variant="outline" onClick={load}>Retry</Button></div>}{message && <div className="mt-4"><Notice tone="ok">{message}</Notice></div>}
-    {page === "settings" ? <GeneralSettings settings={settings} onSaved={load} writable={writable} role={role} /> : <>
+    {page === "settings" ? settings && <GeneralSettings settings={settings} rates={rates} onSaved={load} writable={writable} role={role} /> : <>
       <div className="mt-6 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
         {finance && <Field label="Month and year" type="month" value={month} onChange={(e) => { if (e.target.value) setMonth(e.target.value); }} />}
         {page !== "payments" && <Field label="Search flat or owner" value={search} onChange={(e) => setSearch(e.target.value)} />}
@@ -111,26 +118,26 @@ export function AdministrativePage({ page }: { page: Page }) {
       {page === "maintenance" && <div className="mt-6 grid gap-4 sm:grid-cols-3"><Tile label="Monthly bills" value={rupees(rows.reduce((t, f) => t + f.billed, 0))} /><Tile label="Carried-forward dues remaining" value={rupees(rows.reduce((t, f) => t + f.previous, 0))} /><Tile label="Outstanding" value={rupees(rows.reduce((t, f) => t + f.outstanding, 0))} tone="clay" /></div>}
       {page === "payments" ? <>
         <h2 className="mt-8 text-xl font-semibold">Payment transactions</h2><div className="mt-3 overflow-x-auto"><table className="w-full text-left text-sm"><thead className="border-b border-border"><tr>{["Flat / owner", "Date", "Amount", "Method", "Status", "Actions"].map((h) => <th key={h} className="p-3">{h}</th>)}</tr></thead><tbody>{transactions.map((p) => { const f = flats.find((f) => f.id === p.flat_id); return <tr key={p.id} className="border-b border-border"><td className="p-3">{f?.flat_number ?? "—"}{role !== "treasurer" && <span className="block text-muted-foreground">{f?.resident_name}</span>}</td><td className="p-3 whitespace-nowrap">{shortDate(p.paid_on)}</td><td className="p-3 whitespace-nowrap">{rupees(p.amount)}</td><td className="p-3">{p.method === "upi" ? "UPI / PhonePe" : "Cash"}</td><td className="p-3">{p.status === "confirmed" ? "Confirmed" : p.status === "pending" ? "Pending confirmation" : "Not received"}</td><td className="p-3"><div className="flex flex-wrap gap-2"><Button variant="outline" onClick={() => setDetails(p)}>Details</Button>{p.status === "confirmed" && f && <Button variant="outline" onClick={() => receipt(p, f)}>Receipt</Button>}{p.status === "pending" && writable && <><Button disabled={busy} onClick={() => decide(p, true)}>Confirm</Button><Button variant="outline" disabled={busy} onClick={() => decide(p, false)}>Not received</Button></>}</div></td></tr>; })}</tbody></table>{!transactions.length && <p className="py-6 text-muted-foreground">No payments for this selection.</p>}</div>
-        <section className="mt-8 border-t border-border pt-6"><h2 className="text-xl font-semibold">Payment configuration</h2>{writable ? <SettingsForm settings={settings} onSaved={load} /> : <p className="mt-3 text-muted-foreground">{settings.upi_id || "UPI not configured"}</p>}</section>
+        <section className="mt-8 border-t border-border pt-6"><h2 className="text-xl font-semibold">Payment configuration</h2>{settings && (writable ? <SettingsForm settings={settings} onSaved={load} /> : <p className="mt-3 text-muted-foreground">{settings.upi_id || "UPI not configured"}</p>)}</section>
       </> : <div className="mt-6 divide-y divide-border border-t border-border">{!rows.length && <p className="py-6 text-muted-foreground">No matching flats.</p>}{rows.map((f) => <article key={f.id} className="grid items-start gap-4 py-5 md:grid-cols-[0.6fr_1.4fr_auto]"><p className="font-semibold">{f.flat_number}</p><div>
         {page === "tenants" ? <><p className="font-semibold">{f.occupancy === "rented" ? f.tenant_name || "No tenant recorded" : "Owner Occupied"}</p>{f.occupancy === "rented" && <><p className="break-words text-sm text-muted-foreground">{f.tenant_phone || "—"} · {f.tenant_email || "—"}</p><p className="text-sm text-muted-foreground">{shortDate(f.tenant_start)} – {shortDate(f.tenant_end)}</p></>}</> : <>{role !== "treasurer" && <p className="font-semibold">{f.resident_name}</p>}{page === "owners" && <p className="text-sm text-muted-foreground">{f.mobile} · {f.resident_user_id ? "Owner login linked" : "No login linked"}</p>}{page === "flats" && <p className="text-sm text-muted-foreground">{f.occupancy === "rented" ? "Rented" : "Owner Occupied"}</p>}{page === "maintenance" && <><p className="mt-1 text-sm">Bill {rupees(f.billed)} · Due {shortDate(f.dueDate)}</p><p className="text-sm">Carried forward {rupees(f.previous)} · Outstanding {rupees(f.outstanding)}</p><div className="mt-2"><StatusPill status={f.status} /></div></>}</>}
-      </div><div className="flex flex-wrap gap-2">{page === "maintenance" ? <><Button variant="outline" onClick={() => setDetails(f)}>Statement / history</Button><Button variant="outline" onClick={() => statementPdf(f, payments, month)}>Download statement</Button></> : <>{writable && <Button variant="outline" onClick={() => setEditing(f)}>Edit</Button>}{page === "owners" && !f.resident_user_id && <Button variant="outline" disabled={!writable} onClick={() => setLogin(f)}>Create login</Button>}{page === "tenants" && f.occupancy === "rented" && writable && <Button variant="outline" onClick={async () => { if (!confirm("Remove tenant details and mark this flat Owner Occupied?")) return; const values = { occupancy: "owner", tenant_name: null, tenant_phone: null, tenant_email: null, tenant_start: null, tenant_end: null }; const result = await saveAdministrativeChange({ module: "flats", action: "update", key: f.id, values }, () => supabase.from("flats").update(values).eq("id", f.id)); if (result.error) setError(result.error.message); else { setMessage(result.pending ? "Submitted for President approval." : "Tenant details removed."); await load(); } }}>Remove tenant</Button>}</>}</div></article>)}</div>}
+      </div><div className="flex flex-wrap gap-2">{page === "maintenance" ? <><Button variant="outline" onClick={() => setDetails(f)}>Statement / history</Button><Button variant="outline" onClick={() => statementPdf(f, payments, month, rates, bills)}>Download statement</Button></> : <>{writable && <Button variant="outline" onClick={() => setEditing(f)}>Edit</Button>}{page === "owners" && !f.resident_user_id && <Button variant="outline" disabled={!writable} onClick={() => setLogin(f)}>Create login</Button>}{page === "tenants" && f.occupancy === "rented" && writable && <Button variant="outline" onClick={async () => { if (!confirm("Remove tenant details and mark this flat Owner Occupied?")) return; const values = { occupancy: "owner", tenant_name: null, tenant_phone: null, tenant_email: null, tenant_start: null, tenant_end: null }; const result = await saveAdministrativeChange({ module: "flats", action: "update", key: f.id, values }, () => supabase.from("flats").update(values).eq("id", f.id)); if (result.error) setError(result.error.message); else { setMessage(result.pending ? "Submitted for President approval." : "Tenant details removed."); await load(); } }}>Remove tenant</Button>}</>}</div></article>)}</div>}
     </>}
   </div>
   {editing && <FlatForm title={editing === "new" ? "Add flat" : `Edit ${page === "tenants" ? "tenant" : page === "owners" ? "owner" : "flat"} · ${editing.flat_number}`} scope={page === "tenants" ? "tenant" : page === "owners" ? "owner" : "flat"} flat={editing === "new" ? undefined : editing} onClose={() => setEditing(null)} onSaved={saved} />}
   {cash && <CashForm flat={cash} onClose={() => setCash(null)} onSaved={saved} />}{login && <LoginForm flat={login} onClose={() => setLogin(null)} onSaved={saved} />}
-  {selectedFlat && <Modal title={`Maintenance · ${selectedFlat.flat_number}`} onClose={() => setDetails(null)}><p>{monthName(month)} · Outstanding {rupees(maintenanceStatement(selectedFlat, payments, month).outstanding)}</p><h4 className="mt-4 font-semibold">Payment history</h4><ul className="divide-y divide-border">{payments.filter((p) => p.flat_id === selectedFlat.id && p.paid_on < next).map((p) => <li key={p.id} className="flex flex-wrap justify-between gap-2 py-3"><span>{shortDate(p.paid_on)} · {rupees(p.amount)} · {p.status}</span>{p.status === "confirmed" && <QuietButton onClick={() => receipt(p, selectedFlat)}>Receipt</QuietButton>}</li>)}</ul></Modal>}
+  {selectedFlat && <Modal title={`Maintenance · ${selectedFlat.flat_number}`} onClose={() => setDetails(null)}><p>{monthName(month)} · Outstanding {rupees(maintenanceStatement(selectedFlat, payments, month, rates, bills).outstanding)}</p><h4 className="mt-4 font-semibold">Payment history</h4><ul className="divide-y divide-border">{payments.filter((p) => p.flat_id === selectedFlat.id && p.paid_on < next).map((p) => <li key={p.id} className="flex flex-wrap justify-between gap-2 py-3"><span>{shortDate(p.paid_on)} · {rupees(p.amount)} · {p.status}</span>{p.status === "confirmed" && <QuietButton onClick={() => receipt(p, selectedFlat)}>Receipt</QuietButton>}</li>)}</ul></Modal>}
   {selectedPayment && <Modal title="Payment details" onClose={() => setDetails(null)}><dl className="space-y-3 text-sm">{[["Flat", paymentFlat?.flat_number], ["Date", shortDate(selectedPayment.paid_on)], ["Amount", rupees(selectedPayment.amount)], ["Method", selectedPayment.method], ["Status", selectedPayment.status], ["Month covered", selectedPayment.month_covered], ["Reference", selectedPayment.reference], ["Receipt number", selectedPayment.status === "confirmed" ? selectedPayment.receipt_no : "Not issued"], ["Notes", selectedPayment.notes]].map(([label, value]) => <div key={label}><dt className="text-muted-foreground">{label}</dt><dd className="break-words">{value || "—"}</dd></div>)}</dl></Modal>}
   </main>;
 }
 
-function GeneralSettings({ settings, onSaved, writable, role }: { settings: { society_name: string; monthly_amount: number }; onSaved: () => Promise<void>; writable: boolean; role: string | null }) {
+function GeneralSettings({ settings, rates, onSaved, writable, role }: { settings: SocietyConfiguration; rates: MaintenanceRate[]; onSaved: () => Promise<void>; writable: boolean; role: string | null }) {
   const [name, setName] = useState(settings.society_name);
   const [message, setMessage] = useState("");
   const [busy, setBusy] = useState(false);
   return <>
     <section className="mt-8 border-t border-border pt-6"><h2 className="text-xl font-semibold">Apartment configuration</h2><form className="mt-4 flex flex-wrap items-end gap-4" onSubmit={async (e) => { e.preventDefault(); setBusy(true); const values = { society_name: name.trim() }; const result = await saveAdministrativeChange({ module: "society_settings", action: "update", key: "true", values }, () => supabase.from("society_settings").update(values).eq("id", true)); setBusy(false); setMessage(result.error?.message ?? (result.pending ? "Submitted for President approval." : "Apartment name saved.")); await onSaved(); }}><div className="w-full max-w-md"><Field label="Apartment name" value={name} required disabled={!writable} onChange={(e) => setName(e.target.value)} /></div>{writable && <Button disabled={busy} type="submit">Save apartment name</Button>}</form>{message && <p className="mt-3 text-sm">{message}</p>}</section>
-    <section className="mt-8 border-t border-border pt-6"><h2 className="text-xl font-semibold">Maintenance configuration</h2><dl className="mt-4 space-y-3 text-sm"><div><dt className="text-muted-foreground">Monthly maintenance</dt><dd>₹1,500 per flat</dd></div><div><dt className="text-muted-foreground">Due date</dt><dd>1st of every month</dd></div><div><dt className="text-muted-foreground">Financial year</dt><dd>{fyLabel(fyStartOf())} · April to March</dd></div></dl></section>
+    <MaintenanceSettings settings={settings} rates={rates} onSaved={onSaved} writable={writable} />
     {(role === "admin" || role === "president" || role === "secretary") && <RoleSettings />}
   </>;
 }
