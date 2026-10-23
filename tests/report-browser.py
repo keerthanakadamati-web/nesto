@@ -22,7 +22,7 @@ async def main():
                 print('Owner report access denied')
                 await context.close(); continue
             await page.get_by_role('heading',name='Financial reports',exact=True).wait_for()
-            row=page.locator('tr').filter(has_text=config['sessions']['treasurer']['user']['email']).first
+            row=page.locator('tr').filter(has_text=config['sessions']['treasurer']['user']['email']).filter(has_text='Monthly').first
             await row.get_by_role('button',name='View',exact=True).click()
             if role=='treasurer':
                 assert await page.get_by_role('link',name='Flats',exact=True).count()==0
