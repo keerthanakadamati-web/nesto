@@ -14,6 +14,8 @@ import {
 } from "@/components/app-ui";
 import { supabase } from "@/integrations/supabase/client";
 import { fyLabel, fyMonths, fyStartOf, monthName, rupees, shortDate } from "@/lib/format";
+import { useSessionRole } from "@/lib/session";
+import { canWriteLive } from "@/lib/permissions";
 
 export const Route = createFileRoute("/_authenticated/expenses")({
   head: () => ({
@@ -50,6 +52,8 @@ export function monthRange(month: string) {
 
 function ExpensesPage() {
   const navigate = useNavigate();
+  const { role } = useSessionRole();
+  const writable = canWriteLive(role);
   const [ready, setReady] = useState(false);
   const [fy, setFy] = useState(fyStartOf());
   const [month, setMonth] = useState(new Date().toISOString().slice(0, 7));
@@ -71,13 +75,9 @@ function ExpensesPage() {
       const { data } = await supabase.auth.getSession();
       const uid = data.session?.user.id;
       if (!uid) return;
-      const { data: roles } = await supabase
-        .from("user_roles")
-        .select("role")
-        .eq("user_id", uid)
-        .eq("role", "admin");
+      const { data: allowed } = await supabase.rpc("has_permission", { _permission: "finance.read" });
       if (!active) return;
-      if (!roles || roles.length === 0) {
+      if (!allowed) {
         navigate({ to: "/my-flat", replace: true });
         return;
       }
@@ -106,7 +106,7 @@ function ExpensesPage() {
             <h1 className="font-display text-4xl font-bold tracking-tight">Monthly expenses</h1>
           </div>
           <div className="flex gap-2">
-            <ClayButton onClick={() => setEditing("new")}>Add expense</ClayButton>
+            <ClayButton disabled={!writable} onClick={() => setEditing("new")}>Add expense</ClayButton>
             <Link to="/dashboard">
               <QuietButton>Back to dashboard</QuietButton>
             </Link>
@@ -172,8 +172,9 @@ function ExpensesPage() {
                 </div>
                 <p className="font-mono text-sm">{rupees(e.amount)}</p>
                 <div className="flex gap-2 md:justify-end">
-                  <QuietButton onClick={() => setEditing(e)}>Edit</QuietButton>
+                  <QuietButton disabled={!writable} onClick={() => setEditing(e)}>Edit</QuietButton>
                   <QuietButton
+                    disabled={!writable}
                     onClick={async () => {
                       if (!confirm("Delete this expense?")) return;
                       await supabase.from("expenses").delete().eq("id", e.id);

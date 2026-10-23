@@ -3,6 +3,7 @@ import { useState } from "react";
 
 import { Eyebrow, Field, Notice, Panel, PrimaryButton, QuietButton } from "@/components/app-ui";
 import { supabase } from "@/integrations/supabase/client";
+import { isCommittee, primaryRole } from "@/lib/permissions";
 
 export const Route = createFileRoute("/auth")({
   ssr: false,
@@ -36,7 +37,7 @@ function AuthPage() {
       .from("user_roles")
       .select("role")
       .eq("user_id", userId);
-    const isAdmin = (roles ?? []).some((r) => r.role === "admin");
+    const isAdmin = isCommittee(primaryRole(roles ?? []));
     navigate({ to: isAdmin ? "/dashboard" : "/my-flat", replace: true });
   }
 

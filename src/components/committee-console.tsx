@@ -20,6 +20,8 @@ import { currentMonthLabel, fyLabel, fyStartOf, monthName, rupees, shortDate } f
 import { type FundSummary, loadFund } from "@/lib/fund";
 import { downloadReceipt } from "@/lib/receipt";
 import { createResidentLogin } from "@/lib/residents.functions";
+import { useSessionRole } from "@/lib/session";
+import { canWriteLive } from "@/lib/permissions";
 
 type Account = {
   id: string;
@@ -48,6 +50,8 @@ type Payment = {
 
 export function CommitteeConsole({ view }: { view: "overview" | "flats" }) {
   const navigate = useNavigate();
+  const { role, loading: roleLoading } = useSessionRole();
+  const writable = canWriteLive(role);
   const [ready, setReady] = useState(false);
   const [accounts, setAccounts] = useState<Account[]>([]);
   const [pending, setPending] = useState<Payment[]>([]);
@@ -79,7 +83,9 @@ export function CommitteeConsole({ view }: { view: "overview" | "flats" }) {
     const next = `${nx.getFullYear()}-${String(nx.getMonth() + 1).padStart(2, "0")}-01`;
     const [{ data: accs }, { data: pend }, { data: s }, { data: pays }, { data: exps }] =
       await Promise.all([
-        supabase.from("flat_accounts").select("*").order("flat_number"),
+        role === "treasurer"
+          ? supabase.from("finance_accounts").select("*").order("flat_number")
+          : supabase.from("flat_accounts").select("*").order("flat_number"),
         supabase.from("payments").select("*").eq("status", "pending").order("created_at"),
         supabase.from("society_settings").select("upi_id, payee_name").limit(1),
         supabase
@@ -99,21 +105,17 @@ export function CommitteeConsole({ view }: { view: "overview" | "flats" }) {
         .reduce((t, p) => t + Number(p.amount), 0),
     );
     setSpent((exps ?? []).reduce((t, e) => t + Number(e.amount), 0));
-  }, []);
+  }, [role]);
 
   useEffect(() => {
     let active = true;
     async function guard() {
-      const { data } = await supabase.auth.getSession();
-      const uid = data.session?.user.id;
-      if (!uid) return;
-      const { data: roles } = await supabase
-        .from("user_roles")
-        .select("role")
-        .eq("user_id", uid)
-        .eq("role", "admin");
+      if (roleLoading) return;
+      const { data: allowed } = await supabase.rpc("has_permission", {
+        _permission: view === "flats" ? "admin.read" : "finance.read",
+      });
       if (!active) return;
-      if (!roles || roles.length === 0) {
+      if (!allowed) {
         navigate({ to: "/my-flat", replace: true });
         return;
       }
@@ -124,7 +126,7 @@ export function CommitteeConsole({ view }: { view: "overview" | "flats" }) {
     return () => {
       active = false;
     };
-  }, [load, navigate, ym]);
+  }, [load, navigate, ym, view, roleLoading]);
 
   if (!ready) {
     return <main className="p-10 text-muted-foreground">Loading dashboard…</main>;
@@ -172,7 +174,7 @@ export function CommitteeConsole({ view }: { view: "overview" | "flats" }) {
               LABANYA ENCLAVE
             </h1>
           </div>
-          {view === "flats" ? <ClayButton onClick={() => setAddOpen(true)}>Add flat</ClayButton> : null}
+          {view === "flats" ? <ClayButton disabled={!writable} onClick={() => setAddOpen(true)}>Add flat</ClayButton> : null}
         </header>
 
         {view === "overview" ? <section className="mt-8">
@@ -238,6 +240,7 @@ export function CommitteeConsole({ view }: { view: "overview" | "flats" }) {
                     </div>
                     <div className="flex gap-2">
                       <PrimaryButton
+                        disabled={!writable}
                         className="px-4 py-2.5 text-sm"
                         onClick={async () => {
                           await supabase
@@ -250,6 +253,7 @@ export function CommitteeConsole({ view }: { view: "overview" | "flats" }) {
                         Confirm
                       </PrimaryButton>
                       <QuietButton
+                        disabled={!writable}
                         onClick={async () => {
                           await supabase
                             .from("payments")
@@ -291,13 +295,13 @@ export function CommitteeConsole({ view }: { view: "overview" | "flats" }) {
                 <p className="font-semibold">{a.flat_number}</p>
                 <p>{a.resident_name}</p>
                 <div className="flex flex-wrap gap-2 md:justify-end">
-                  <PrimaryButton className="px-4 py-2.5 text-sm" onClick={() => setCashFor(a)}>
+                  <PrimaryButton disabled={!writable} className="px-4 py-2.5 text-sm" onClick={() => setCashFor(a)}>
                     Record cash
                   </PrimaryButton>
                   <QuietButton onClick={() => setHistoryFor(a)}>Details</QuietButton>
-                  <QuietButton onClick={() => setEditFlat(a)}>Edit</QuietButton>
+                  <QuietButton disabled={!writable} onClick={() => setEditFlat(a)}>Edit</QuietButton>
                   {a.resident_user_id ? null : (
-                    <QuietButton onClick={() => setLoginFor(a)}>Create login</QuietButton>
+                    <QuietButton disabled={!writable} onClick={() => setLoginFor(a)}>Create login</QuietButton>
                   )}
                 </div>
               </div>
@@ -310,7 +314,7 @@ export function CommitteeConsole({ view }: { view: "overview" | "flats" }) {
           <p className="mt-1 text-sm text-muted-foreground">
             Residents pay to this UPI ID from their own screen.
           </p>
-          <SettingsForm settings={settings} onSaved={() => load(ym)} />
+          {writable ? <SettingsForm settings={settings} onSaved={() => load(ym)} /> : <p className="mt-3 text-sm">{settings.upi_id || "Not configured"}</p>}
         </Panel>
         </> : null}
       </div>

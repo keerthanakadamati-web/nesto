@@ -71,6 +71,34 @@
       "when": 1791798058370,
       "tag": "0009_reminder_emails_daily",
       "breakpoints": true
+    },
+    {
+      "idx": 10,
+      "version": "7",
+      "when": 1792728670476,
+      "tag": "0010_extend_committee_role_enum",
+      "breakpoints": true
+    },
+    {
+      "idx": 11,
+      "version": "7",
+      "when": 1792728717690,
+      "tag": "0011_committee_permission_foundation",
+      "breakpoints": true
+    },
+    {
+      "idx": 12,
+      "version": "7",
+      "when": 1792728918377,
+      "tag": "0012_finance_summary_read_boundary",
+      "breakpoints": true
+    },
+    {
+      "idx": 13,
+      "version": "7",
+      "when": 1792729091989,
+      "tag": "0013_enforce_treasurer_finance_only_reads",
+      "breakpoints": true
     }
   ]
 }

@@ -1,8 +1,8 @@
 import { useEffect, useState } from "react";
 
 import { supabase } from "@/integrations/supabase/client";
-
-export type Role = "admin" | "resident" | null;
+import { primaryRole, type Role } from "@/lib/permissions";
+export type { Role } from "@/lib/permissions";
 
 export function useSessionRole() {
   const [loading, setLoading] = useState(true);
@@ -25,8 +25,7 @@ export function useSessionRole() {
           .select("role")
           .eq("user_id", session.user.id);
         if (!active) return;
-        const isAdmin = (roles ?? []).some((r) => r.role === "admin");
-        setRole(isAdmin ? "admin" : "resident");
+        setRole(primaryRole(roles ?? []));
       } else {
         setRole(null);
       }
