@@ -8,7 +8,7 @@ import { useSessionRole, signOutEverything } from "@/lib/session";
 import { isCommittee } from "@/lib/permissions";
 import { ApprovalNotification } from "@/components/approval-notification";
 
-type Destination = "/approvals" | "/dashboard" | "/my-flat" | "/expenses" | "/flats" | "/fund" | "/my-maintenance" | "/my-payments" | "/my-tenants" | "/announcements" | "/profile";
+type Destination = "/reports" | "/approvals" | "/dashboard" | "/my-flat" | "/expenses" | "/flats" | "/fund" | "/my-maintenance" | "/my-payments" | "/my-tenants" | "/announcements" | "/profile";
 type MenuItem = { label: string; icon: LucideIcon; to?: Destination | undefined };
 
 function Navigation() {
@@ -22,6 +22,7 @@ function Navigation() {
     { label: "Dashboard", icon: LayoutDashboard, to: home },
     { label: "Expenses", icon: Receipt, to: "/expenses" },
     { label: "Corporate Fund", icon: Landmark, to: "/fund" },
+    { label: "Reports", icon: ChartNoAxesCombined, to: "/reports" },
   ] : isCommittee(role) ? [
     { label: "Dashboard", icon: LayoutDashboard, to: home },
     { label: "Owners", icon: Users },
@@ -34,6 +35,7 @@ function Navigation() {
     { label: "Corporate Fund", icon: Landmark, to: "/fund" },
     { label: "Complaints", icon: MessageSquare },
     { label: "Documents", icon: Files },
+    { label: "Reports", icon: ChartNoAxesCombined, to: "/reports" },
     { label: role === "president" ? "Pending Approvals" : "Proposals / History", icon: History, to: role === "president" || role === "secretary" ? "/approvals" : undefined },
     { label: "Settings", icon: Settings },
   ] : [

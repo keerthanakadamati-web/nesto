@@ -23,6 +23,7 @@ import { Route as AuthenticatedMyMaintenanceRouteImport } from './routes/_authen
 import { Route as AuthenticatedMyPaymentsRouteImport } from './routes/_authenticated/my-payments'
 import { Route as AuthenticatedMyTenantsRouteImport } from './routes/_authenticated/my-tenants'
 import { Route as AuthenticatedProfileRouteImport } from './routes/_authenticated/profile'
+import { Route as AuthenticatedReportsRouteImport } from './routes/_authenticated/reports'
 import { Route as ApiPublicHooksPaymentEmailRouteImport } from './routes/api/public/hooks/payment-email'
 import { Route as ApiPublicHooksReminderEmailsRouteImport } from './routes/api/public/hooks/reminder-emails'
 
@@ -97,6 +98,11 @@ const AuthenticatedProfileRoute = AuthenticatedProfileRouteImport.update({
   path: '/profile',
   getParentRoute: () => AuthenticatedRouteRoute,
 } as any)
+const AuthenticatedReportsRoute = AuthenticatedReportsRouteImport.update({
+  id: '/reports',
+  path: '/reports',
+  getParentRoute: () => AuthenticatedRouteRoute,
+} as any)
 const ApiPublicHooksPaymentEmailRoute =
   ApiPublicHooksPaymentEmailRouteImport.update({
     id: '/api/public/hooks/payment-email',
@@ -124,6 +130,7 @@ export interface FileRoutesByFullPath {
   '/my-payments': typeof AuthenticatedMyPaymentsRoute
   '/my-tenants': typeof AuthenticatedMyTenantsRoute
   '/profile': typeof AuthenticatedProfileRoute
+  '/reports': typeof AuthenticatedReportsRoute
   '/api/public/hooks/payment-email': typeof ApiPublicHooksPaymentEmailRoute
   '/api/public/hooks/reminder-emails': typeof ApiPublicHooksReminderEmailsRoute
 }
@@ -141,6 +148,7 @@ export interface FileRoutesByTo {
   '/my-payments': typeof AuthenticatedMyPaymentsRoute
   '/my-tenants': typeof AuthenticatedMyTenantsRoute
   '/profile': typeof AuthenticatedProfileRoute
+  '/reports': typeof AuthenticatedReportsRoute
   '/api/public/hooks/payment-email': typeof ApiPublicHooksPaymentEmailRoute
   '/api/public/hooks/reminder-emails': typeof ApiPublicHooksReminderEmailsRoute
 }
@@ -160,6 +168,7 @@ export interface FileRoutesById {
   '/_authenticated/my-payments': typeof AuthenticatedMyPaymentsRoute
   '/_authenticated/my-tenants': typeof AuthenticatedMyTenantsRoute
   '/_authenticated/profile': typeof AuthenticatedProfileRoute
+  '/_authenticated/reports': typeof AuthenticatedReportsRoute
   '/api/public/hooks/payment-email': typeof ApiPublicHooksPaymentEmailRoute
   '/api/public/hooks/reminder-emails': typeof ApiPublicHooksReminderEmailsRoute
 }
@@ -179,6 +188,7 @@ export interface FileRouteTypes {
     | '/my-payments'
     | '/my-tenants'
     | '/profile'
+    | '/reports'
     | '/api/public/hooks/payment-email'
     | '/api/public/hooks/reminder-emails'
   fileRoutesByTo: FileRoutesByTo
@@ -196,6 +206,7 @@ export interface FileRouteTypes {
     | '/my-payments'
     | '/my-tenants'
     | '/profile'
+    | '/reports'
     | '/api/public/hooks/payment-email'
     | '/api/public/hooks/reminder-emails'
   id:
@@ -214,6 +225,7 @@ export interface FileRouteTypes {
     | '/_authenticated/my-payments'
     | '/_authenticated/my-tenants'
     | '/_authenticated/profile'
+    | '/_authenticated/reports'
     | '/api/public/hooks/payment-email'
     | '/api/public/hooks/reminder-emails'
   fileRoutesById: FileRoutesById
@@ -326,6 +338,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthenticatedProfileRouteImport
       parentRoute: typeof AuthenticatedRouteRoute
     }
+    '/_authenticated/reports': {
+      id: '/_authenticated/reports'
+      path: '/reports'
+      fullPath: '/reports'
+      preLoaderRoute: typeof AuthenticatedReportsRouteImport
+      parentRoute: typeof AuthenticatedRouteRoute
+    }
     '/api/public/hooks/payment-email': {
       id: '/api/public/hooks/payment-email'
       path: '/api/public/hooks/payment-email'
@@ -355,6 +374,7 @@ interface AuthenticatedRouteRouteChildren {
   AuthenticatedMyPaymentsRoute: typeof AuthenticatedMyPaymentsRoute
   AuthenticatedMyTenantsRoute: typeof AuthenticatedMyTenantsRoute
   AuthenticatedProfileRoute: typeof AuthenticatedProfileRoute
+  AuthenticatedReportsRoute: typeof AuthenticatedReportsRoute
 }
 
 const AuthenticatedRouteRouteChildren: AuthenticatedRouteRouteChildren = {
@@ -369,6 +389,7 @@ const AuthenticatedRouteRouteChildren: AuthenticatedRouteRouteChildren = {
   AuthenticatedMyPaymentsRoute: AuthenticatedMyPaymentsRoute,
   AuthenticatedMyTenantsRoute: AuthenticatedMyTenantsRoute,
   AuthenticatedProfileRoute: AuthenticatedProfileRoute,
+  AuthenticatedReportsRoute: AuthenticatedReportsRoute,
 }
 
 const AuthenticatedRouteRouteWithChildren =
