@@ -4,6 +4,8 @@ import { useState } from "react";
 import { Eyebrow, Field, Notice, Panel, PrimaryButton, QuietButton } from "@/components/app-ui";
 import { supabase } from "@/integrations/supabase/client";
 import { isCommittee, primaryRole } from "@/lib/permissions";
+import { PasswordField } from "@/components/password-field";
+import { Button } from "@/components/ui/button";
 
 export const Route = createFileRoute("/auth")({
   ssr: false,
@@ -25,7 +27,7 @@ export const Route = createFileRoute("/auth")({
 
 function AuthPage() {
   const navigate = useNavigate();
-  const [mode, setMode] = useState<"signin" | "signup">("signin");
+  const [mode, setMode] = useState<"signin" | "signup" | "forgot">("signin");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [busy, setBusy] = useState(false);
@@ -47,6 +49,14 @@ function AuthPage() {
     setError("");
     setOk("");
     try {
+      if (mode === "forgot") {
+        const result = await supabase.auth.resetPasswordForEmail(email.trim(), {
+          redirectTo: `${window.location.origin}/reset-password`,
+        });
+        if (result.error) throw result.error;
+        setOk("If this email is registered, you’ll receive a password-reset link. Please check your inbox and spam folder.");
+        return;
+      }
       if (mode === "signup") {
         const { data, error: signUpError } = await supabase.auth.signUp({ email, password });
         if (signUpError) throw signUpError;
@@ -85,7 +95,7 @@ function AuthPage() {
       <div className="w-full max-w-md">
         <Eyebrow>NestLedger</Eyebrow>
         <h1 className="mt-1 font-display text-3xl font-bold tracking-tight">
-          {mode === "signin" ? "Sign in" : "Create committee account"}
+          {mode === "forgot" ? "Forgot password" : mode === "signin" ? "Sign in" : "Create committee account"}
         </h1>
         <Panel className="mt-6">
           <form onSubmit={submit} className="space-y-4">
@@ -97,23 +107,23 @@ function AuthPage() {
               required
               onChange={(e) => setEmail(e.target.value)}
             />
-            <Field
+            {mode !== "forgot" && <PasswordField
               label="Password"
-              type="password"
               value={password}
               autoComplete={mode === "signin" ? "current-password" : "new-password"}
               required
               minLength={6}
               onChange={(e) => setPassword(e.target.value)}
-            />
+            />}
+            {mode === "signin" && <Button type="button" variant="link" className="h-auto px-0" onClick={() => { setMode("forgot"); setPassword(""); setError(""); setOk(""); }}>Forgot password?</Button>}
             {error ? <Notice tone="error">{error}</Notice> : null}
             {ok ? <Notice tone="ok">{ok}</Notice> : null}
             <PrimaryButton type="submit" className="w-full" disabled={busy}>
-              {busy ? "Please wait…" : mode === "signin" ? "Sign in" : "Create account"}
+              {busy ? "Please wait…" : mode === "forgot" ? "Send reset email" : mode === "signin" ? "Sign in" : "Create account"}
             </PrimaryButton>
           </form>
           <div className="mt-5 flex flex-col gap-2 text-sm text-muted-foreground">
-            {mode === "signin" ? (
+            {mode === "forgot" ? <QuietButton onClick={() => { setMode("signin"); setError(""); setOk(""); }}>Back to Login</QuietButton> : mode === "signin" ? (
               <>
                 <p>Residents: use the email and password given by the committee.</p>
                 <QuietButton onClick={() => setMode("signup")}>

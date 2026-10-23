@@ -11,6 +11,7 @@ import { type ApprovalAction, type ApprovalModule, saveAdministrativeChange } fr
 import { listApprovalHistory } from "@/lib/approval-list.functions";
 import { approveOwnerLogin } from "@/lib/approvals.functions";
 import type { Json } from "@/integrations/supabase/types";
+import { assignRoleByEmail } from "@/lib/role-assignment.functions";
 
 const options = queryOptions({ queryKey: ["approval-history"], queryFn: () => listApprovalHistory() });
 export const Route = createFileRoute("/_authenticated/approvals")({
@@ -80,6 +81,7 @@ function Approvals() {
 }
 
 function ProposalForm({ onClose, onSaved }: { onClose: () => void; onSaved: () => Promise<void> }) {
+  const assignRole = useServerFn(assignRoleByEmail);
   const [module, setModule] = useState<ApprovalModule>("flats");
   const [action, setAction] = useState<ApprovalAction>("update");
   const [key, setKey] = useState("");
@@ -91,6 +93,13 @@ function ProposalForm({ onClose, onSaved }: { onClose: () => void; onSaved: () =
   const selectClass = "mt-1.5 w-full rounded-xl border border-input bg-muted px-4 py-3 text-foreground";
   return <Modal title="Propose a change" onClose={onClose}><form className="space-y-4" onSubmit={async (e) => {
     e.preventDefault(); setBusy(true); setError("");
+    if (module === "user_roles") {
+      const chosen = values['role'];
+      if (chosen !== "resident" && chosen !== "secretary" && chosen !== "treasurer" && chosen !== "president") { setError("Select a role."); setBusy(false); return; }
+      try { const result = await assignRole({ data: { email: key.trim(), role: chosen } }); if (!result.ok) { setError(result.error); return; } window.dispatchEvent(new Event("approvals-changed")); await onSaved(); }
+      catch { setError("Could not submit this role change. Please try again."); } finally { setBusy(false); }
+      return;
+    }
     const proposed: Record<string, Json> = {};
     for (const f of fields) if (values[f.key] !== undefined) {
       const value = values[f.key] ?? "";
@@ -101,7 +110,7 @@ function ProposalForm({ onClose, onSaved }: { onClose: () => void; onSaved: () =
   }}>
     <label className="block text-sm font-medium">Section<select className={selectClass} value={module} onChange={(e) => { const m = e.target.value as ApprovalModule; setModule(m); setAction(m === "user_roles" ? "set_role" : "update"); setValues({}); setKey(""); }}>{approvalModules.map((m) => <option key={m.value} value={m.value}>{m.label}</option>)}</select></label>
     {module !== "user_roles" ? <label className="block text-sm font-medium">Change<select className={selectClass} value={action} onChange={(e) => { setAction(e.target.value as ApprovalAction); setValues({}); }}>{["create", "update", "delete", ...(module === "flats" ? ["create_login"] : [])].map((a) => <option key={a} value={a}>{a.replaceAll("_", " ")}</option>)}</select></label> : null}
-    {(action !== "create" || module === "fund_years") && module !== "society_settings" ? <Field label={module === "fund_years" ? "Financial year starting year" : module === "user_roles" ? "User account ID" : "Record ID"} value={key} required onChange={(e) => setKey(e.target.value)} /> : null}
+    {(action !== "create" || module === "fund_years") && module !== "society_settings" ? <Field label={module === "fund_years" ? "Financial year starting year" : module === "user_roles" ? "Email Address" : "Record ID"} type={module === "user_roles" ? "email" : "text"} value={key} required onChange={(e) => setKey(e.target.value)} /> : null}
     {action !== "delete" ? fields.map((f) => <div key={f.key}>{f.options ? <label className="block text-sm font-medium">{f.label}<select className={selectClass} value={values[f.key] ?? ""} onChange={(e) => setValues({ ...values, [f.key]: e.target.value })}><option value="">Unchanged</option>{f.options.map((o) => <option key={o} value={o}>{o}</option>)}</select></label> : <Field label={f.label} type={f.type ?? "text"} value={values[f.key] ?? ""} onChange={(e) => setValues({ ...values, [f.key]: e.target.value })} />}</div>) : null}
     {error ? <Notice tone="error">{error}</Notice> : null}<PrimaryButton type="submit" className="w-full" disabled={busy}>{busy ? "Submitting…" : "Submit for President approval"}</PrimaryButton>
   </form></Modal>;
