@@ -15,7 +15,8 @@ import {
 import { supabase } from "@/integrations/supabase/client";
 import { fyLabel, fyMonths, fyStartOf, monthName, rupees, shortDate } from "@/lib/format";
 import { useSessionRole } from "@/lib/session";
-import { canWriteLive } from "@/lib/permissions";
+import { canSubmitChanges } from "@/lib/permissions";
+import { saveAdministrativeChange } from "@/lib/approval";
 
 export const Route = createFileRoute("/_authenticated/expenses")({
   head: () => ({
@@ -53,7 +54,8 @@ export function monthRange(month: string) {
 function ExpensesPage() {
   const navigate = useNavigate();
   const { role } = useSessionRole();
-  const writable = canWriteLive(role);
+  const writable = canSubmitChanges(role);
+  const [message, setMessage] = useState("");
   const [ready, setReady] = useState(false);
   const [fy, setFy] = useState(fyStartOf());
   const [month, setMonth] = useState(new Date().toISOString().slice(0, 7));
@@ -112,11 +114,12 @@ function ExpensesPage() {
             </Link>
           </div>
         </header>
+        {message ? <Notice tone="ok">{message}</Notice> : null}
 
         <div className="mt-6 flex flex-wrap items-center gap-3">
-          <QuietButton onClick={() => { setFy(fy - 1); setMonth(fyMonths(fy - 1)[0]!); }}>‹ Previous year</QuietButton>
+          <QuietButton onClick={() => { setFy(fy - 1); setMonth(fyMonths(fy - 1)[0] ?? ""); }}>‹ Previous year</QuietButton>
           <p className="font-display text-xl font-semibold">{fyLabel(fy)}</p>
-          <QuietButton onClick={() => { setFy(fy + 1); setMonth(fyMonths(fy + 1)[0]!); }}>Next year ›</QuietButton>
+          <QuietButton onClick={() => { setFy(fy + 1); setMonth(fyMonths(fy + 1)[0] ?? ""); }}>Next year ›</QuietButton>
         </div>
 
         <div className="mt-4 grid grid-cols-2 gap-4 md:grid-cols-3">
@@ -177,7 +180,8 @@ function ExpensesPage() {
                     disabled={!writable}
                     onClick={async () => {
                       if (!confirm("Delete this expense?")) return;
-                      await supabase.from("expenses").delete().eq("id", e.id);
+                      const result = await saveAdministrativeChange({ module: "expenses", action: "delete", key: e.id, values: {} }, () => supabase.from("expenses").delete().eq("id", e.id));
+                      setMessage(result.error?.message ?? (result.pending ? "Deletion submitted for President approval." : "Expense deleted."));
                       await load();
                     }}
                   >
@@ -241,15 +245,10 @@ function ExpenseForm({
       method,
       notes: notes.trim() || null,
     };
-    let err;
-    if (expense) {
-      ({ error: err } = await supabase.from("expenses").update(values).eq("id", expense.id));
-    } else {
-      const { data: s } = await supabase.auth.getSession();
-      ({ error: err } = await supabase
-        .from("expenses")
-        .insert({ ...values, recorded_by: s.session?.user.id ?? null }));
-    }
+    const { data: s } = await supabase.auth.getSession();
+    const { error: err } = await saveAdministrativeChange({ module: "expenses", action: expense ? "update" : "create", key: expense?.id, values }, () => expense
+      ? supabase.from("expenses").update(values).eq("id", expense.id)
+      : supabase.from("expenses").insert({ ...values, recorded_by: s.session?.user.id ?? null }));
     setBusy(false);
     if (err) {
       setError("Could not save. Please check the details and try again.");

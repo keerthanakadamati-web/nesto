@@ -6,9 +6,10 @@ import { Button } from "@/components/ui/button";
 import { Sidebar, SidebarContent, SidebarFooter, SidebarHeader, SidebarMenu, SidebarMenuButton, SidebarMenuItem, SidebarProvider, useSidebar } from "@/components/ui/sidebar";
 import { useSessionRole, signOutEverything } from "@/lib/session";
 import { isCommittee } from "@/lib/permissions";
+import { ApprovalNotification } from "@/components/approval-notification";
 
-type Destination = "/dashboard" | "/my-flat" | "/expenses" | "/flats" | "/fund" | "/my-maintenance" | "/my-payments" | "/my-tenants" | "/announcements" | "/profile";
-type MenuItem = { label: string; icon: LucideIcon; to?: Destination };
+type Destination = "/approvals" | "/dashboard" | "/my-flat" | "/expenses" | "/flats" | "/fund" | "/my-maintenance" | "/my-payments" | "/my-tenants" | "/announcements" | "/profile";
+type MenuItem = { label: string; icon: LucideIcon; to?: Destination | undefined };
 
 function Navigation() {
   const { role, loading } = useSessionRole();
@@ -33,7 +34,7 @@ function Navigation() {
     { label: "Corporate Fund", icon: Landmark, to: "/fund" },
     { label: "Complaints", icon: MessageSquare },
     { label: "Documents", icon: Files },
-    { label: "Audit / History", icon: History },
+    { label: role === "president" ? "Pending Approvals" : "Proposals / History", icon: History, to: role === "president" || role === "secretary" ? "/approvals" : undefined },
     { label: "Settings", icon: Settings },
   ] : [
     { label: "Dashboard", icon: LayoutDashboard, to: home },
@@ -97,5 +98,5 @@ function MobileMenu() {
 }
 
 export function AppSidebarLayout({ children }: { children: ReactNode }) {
-  return <SidebarProvider className="app-navigation"><Navigation /><div className="min-w-0 flex-1"><MobileMenu />{children}</div></SidebarProvider>;
+  return <SidebarProvider className="app-navigation"><Navigation /><div className="min-w-0 flex-1"><MobileMenu /><ApprovalNotification />{children}</div></SidebarProvider>;
 }

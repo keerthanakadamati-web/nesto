@@ -99,6 +99,13 @@
       "when": 1792729091989,
       "tag": "0013_enforce_treasurer_finance_only_reads",
       "breakpoints": true
+    },
+    {
+      "idx": 14,
+      "version": "7",
+      "when": 1792729713024,
+      "tag": "0014_mandatory_president_approval",
+      "breakpoints": true
     }
   ]
 }

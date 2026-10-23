@@ -14,7 +14,8 @@ import { supabase } from "@/integrations/supabase/client";
 import { fyLabel, fyStartOf, rupees } from "@/lib/format";
 import { type FundSummary, loadFund } from "@/lib/fund";
 import { useSessionRole } from "@/lib/session";
-import { canWriteLive } from "@/lib/permissions";
+import { canSubmitChanges } from "@/lib/permissions";
+import { saveAdministrativeChange } from "@/lib/approval";
 
 export const Route = createFileRoute("/_authenticated/fund")({
   head: () => ({
@@ -33,7 +34,7 @@ export const Route = createFileRoute("/_authenticated/fund")({
 function FundPage() {
   const navigate = useNavigate();
   const { role } = useSessionRole();
-  const writable = canWriteLive(role);
+  const writable = canSubmitChanges(role);
   const [ready, setReady] = useState(false);
   const [fy, setFy] = useState(fyStartOf());
   const [fund, setFund] = useState<FundSummary | null>(null);
@@ -73,15 +74,16 @@ function FundPage() {
     e.preventDefault();
     setBusy(true);
     setMsg(null);
-    const { error } = await supabase
+    const { data: existing } = await supabase.from("fund_years").select("fy_start").eq("fy_start", fy).maybeSingle();
+    const { error, pending } = await saveAdministrativeChange({ module: "fund_years", action: existing ? "update" : "create", key: String(fy), values: { opening_balance: Number(opening) || 0 } }, () => supabase
       .from("fund_years")
-      .upsert({ fy_start: fy, opening_balance: Number(opening) || 0, updated_at: new Date().toISOString() });
+      .upsert({ fy_start: fy, opening_balance: Number(opening) || 0, updated_at: new Date().toISOString() }));
     setBusy(false);
     if (error) {
       setMsg({ tone: "error", text: "Could not save. Please try again." });
       return;
     }
-    setMsg({ tone: "ok", text: "Opening balance saved." });
+    setMsg({ tone: "ok", text: pending ? "Submitted for President approval." : "Opening balance saved." });
     await load();
   }
 

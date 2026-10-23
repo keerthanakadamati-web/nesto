@@ -11,5 +11,8 @@
 
 - Shared signed-in navigation lives in the authenticated layout using the existing sidebar primitives; all signed-in pages inherit it without altering their actions or guards.
 - Navigation uses the existing session role only for display and links only to existing destinations; unavailable pages stay disabled to avoid introducing functionality.
-- Database has_permission is the authority for committee access; UI helpers only mirror it. Legacy admin and President can write live records; Secretary and Treasurer remain read-only until approved-change execution is implemented.
+- Database has_permission is the authority for committee access; UI helpers only mirror it. Legacy admin and President can write live records; Secretary changes use saveAdministrativeChange and database submit_change/decide_change; Treasurer remains finance-only and read-only.
+- Every administrative mutation must use the shared approval adapter or explicitly authorize privileged operations before loading the admin client; registered module/field allowlists and current-row snapshots keep proposal application bounded and conflict-safe.
+- President-only database decisions atomically apply proposals and append immutable audit events; future public tables receive a fail-closed Secretary write guard and require explicit module registration before supporting proposals.
+- Owner-login proposals contain only email; the President supplies a temporary password at approval, and the authenticated server function creates/reuses the account with compensating cleanup on failure so secrets never enter proposal history.
 - Treasurer account summaries use the narrowly projected finance_accounts view, not full flat/tenant rows, to preserve finance-only access.

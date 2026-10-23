@@ -59,6 +59,98 @@ export type Database = {
         }
         Relationships: []
       }
+      change_audit: {
+        Row: {
+          actor_id: string
+          comment: string | null
+          event: string
+          id: string
+          occurred_at: string
+          previous_values: Json | null
+          proposal_id: string
+          proposed_values: Json | null
+        }
+        Insert: {
+          actor_id: string
+          comment?: string | null
+          event: string
+          id?: string
+          occurred_at?: string
+          previous_values?: Json | null
+          proposal_id: string
+          proposed_values?: Json | null
+        }
+        Update: {
+          actor_id?: string
+          comment?: string | null
+          event?: string
+          id?: string
+          occurred_at?: string
+          previous_values?: Json | null
+          proposal_id?: string
+          proposed_values?: Json | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "change_audit_proposal_id_fkey"
+            columns: ["proposal_id"]
+            isOneToOne: false
+            referencedRelation: "change_proposals"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      change_proposals: {
+        Row: {
+          action: string
+          applied_values: Json | null
+          id: string
+          module: string
+          previous_values: Json | null
+          proposed_values: Json
+          record_key: string
+          review_comment: string | null
+          reviewed_at: string | null
+          reviewed_by: string | null
+          status: string
+          submitted_at: string
+          submitted_by: string
+          submitted_email: string
+        }
+        Insert: {
+          action: string
+          applied_values?: Json | null
+          id?: string
+          module: string
+          previous_values?: Json | null
+          proposed_values?: Json
+          record_key: string
+          review_comment?: string | null
+          reviewed_at?: string | null
+          reviewed_by?: string | null
+          status?: string
+          submitted_at?: string
+          submitted_by: string
+          submitted_email: string
+        }
+        Update: {
+          action?: string
+          applied_values?: Json | null
+          id?: string
+          module?: string
+          previous_values?: Json | null
+          proposed_values?: Json
+          record_key?: string
+          review_comment?: string | null
+          reviewed_at?: string | null
+          reviewed_by?: string | null
+          status?: string
+          submitted_at?: string
+          submitted_by?: string
+          submitted_email?: string
+        }
+        Relationships: []
+      }
       expenses: {
         Row: {
           amount: number
@@ -427,7 +519,17 @@ export type Database = {
       }
     }
     Functions: {
+      approval_fields: { Args: { _module: string }; Returns: string[] }
       claim_first_admin: { Args: never; Returns: boolean }
+      decide_change: {
+        Args: {
+          _approve: boolean
+          _comment?: string
+          _id: string
+          _resolved_user?: string
+        }
+        Returns: undefined
+      }
       has_permission: { Args: { _permission: string }; Returns: boolean }
       has_role: {
         Args: {
@@ -435,6 +537,10 @@ export type Database = {
           _user_id: string
         }
         Returns: boolean
+      }
+      proposal_snapshot: {
+        Args: { _key: string; _module: string }
+        Returns: Json
       }
       record_and_email_reminders: { Args: never; Returns: number }
       record_maintenance_reminders: { Args: never; Returns: number }
@@ -444,6 +550,10 @@ export type Database = {
           _user_id: string
         }
         Returns: undefined
+      }
+      submit_change: {
+        Args: { _action: string; _key: string; _module: string; _values?: Json }
+        Returns: string
       }
       update_my_flat_tenant: {
         Args: {
