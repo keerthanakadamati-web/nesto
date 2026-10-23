@@ -5,7 +5,7 @@ from playwright.async_api import async_playwright
 async def main():
     config = json.loads(Path(sys.argv[1]).read_text())
     out = Path('/tmp/browser/sidebar-access'); out.mkdir(parents=True, exist_ok=True)
-    admin_links = {'Dashboard':'/dashboard','Owners':'/owners','Flats':'/flats','Tenants':'/tenants','Announcements':'/announcements','Maintenance':'/maintenance','Payments':'/payments','Expenses':'/expenses','Corporate Fund':'/fund','Reports':'/reports','Proposals / History':'/approvals','Settings':'/settings'}
+    admin_links = {'Dashboard':'/dashboard','Owners':'/owners','Flats':'/flats','Tenants':'/tenants','Announcements':'/announcements','Maintenance':'/maintenance','Payments':'/payments','Expenses':'/expenses','Corporate Fund':'/fund','Reports':'/reports','Proposals / History':'/approvals','Settings':'/settings','Documents':'/documents'}
     async with async_playwright() as p:
         browser = await p.chromium.launch(headless=True)
         for role in ['admin','president','secretary','treasurer','resident']:
@@ -23,18 +23,59 @@ async def main():
                     await link.click(); await page.wait_for_url('**'+path); await page.wait_for_load_state('networkidle')
                     await page.get_by_text('Loading dashboard…',exact=True).wait_for(state='detached')
                     if path == '/settings':
-                        await page.get_by_text('Society UPI details',exact=True).wait_for()
+                        await page.get_by_role('heading',name='Apartment configuration',exact=True).wait_for()
+                        assert await page.get_by_role('textbox',name='UPI ID',exact=True).count() == 0
+                    if path == '/documents':
+                        await page.screenshot(path=str(out/'documents-debug.png'))
+                        async with page.expect_download() as event:
+                            await page.get_by_role('button',name='Download PDF',exact=True).first.click()
+                        assert (await (await event.value).path()).stat().st_size > 100
                     assert await page.locator('main').count() > 0
                     assert await nav.locator('[aria-current="page"]').count() == 1
                     assert await page.get_by_text('Administrative access is required',exact=False).count() == 0
-                    if path in ['/owners','/tenants','/maintenance','/payments']:
+                    if path in ['/owners','/tenants','/maintenance']:
                         await page.get_by_text(config['flatNumber'],exact=True).wait_for()
                 assert await nav.get_by_role('button',name='Complaints',exact=True).is_disabled()
-                assert await nav.get_by_role('button',name='Documents',exact=True).is_disabled()
+                assert await nav.get_by_role('link',name='Documents',exact=True).count() == 1
+                for path in ['/owners','/flats','/tenants','/maintenance','/payments','/settings']:
+                    await page.goto('http://localhost:8080'+path,wait_until='networkidle')
+                    main = page.locator('main')
+                    assert await main.get_by_role('textbox',name='UPI ID',exact=True).count() == (1 if path == '/payments' else 0)
+                    if path == '/payments':
+                        await page.screenshot(path=str(out/'payment-debug.png'))
+                        await page.get_by_label('Flat',exact=True).select_option(config['flatId'])
+                        await page.get_by_text('Pending confirmation',exact=True).last.wait_for()
+                        await page.get_by_role('button',name='Details',exact=True).click()
+                        await page.get_by_role('heading',name='Payment details',exact=True).wait_for()
+                        await page.get_by_role('button',name='Close',exact=True).click()
+                    if path == '/maintenance':
+                        await page.get_by_label('Search flat or owner',exact=True).fill(config['flatNumber'])
+                        await page.get_by_label('Month and year',exact=True).fill('2026-02')
+                        async with page.expect_download() as event:
+                            await page.get_by_role('button',name='Download statement',exact=True).click()
+                        download = await event.value
+                        assert (await download.path()).stat().st_size > 100
+                        await page.screenshot(path=str(out/f'{role}-maintenance.png'))
+                    if path == '/tenants':
+                        row = page.locator('article').filter(has=page.get_by_text(config['flatNumber'],exact=True))
+                        await row.get_by_role('button',name='Edit',exact=True).click()
+                        assert await page.get_by_role('textbox',name='Owner name',exact=True).count() == 0
+                        await page.get_by_role('button',name='Close',exact=True).click()
+                    if path == '/owners':
+                        row = page.locator('article').filter(has=page.get_by_text(config['flatNumber'],exact=True))
+                        await row.get_by_role('button',name='Edit',exact=True).click()
+                        assert await page.get_by_role('textbox',name='Tenant name',exact=True).count() == 0
+                        await page.get_by_role('button',name='Close',exact=True).click()
+                await page.goto('http://localhost:8080/payments',wait_until='networkidle')
                 await page.screenshot(path=str(out/f'{role}.png'))
                 if role == 'secretary':
+                    await nav.get_by_role('link',name='Payments',exact=True).click()
+                    await page.get_by_label('Record cash for flat',exact=True).select_option(config['flatId'])
+                    await page.get_by_role('spinbutton',name='Amount received',exact=False).fill('250')
+                    await page.get_by_role('button',name='Save payment',exact=True).click()
+                    await page.get_by_role('button',name='Save payment',exact=True).wait_for(state='detached')
                     await nav.get_by_role('link',name='Tenants',exact=True).click()
-                    row = page.locator('div.grid').filter(has=page.get_by_text(config['flatNumber'],exact=True)).last
+                    row = page.locator('article').filter(has=page.get_by_text(config['flatNumber'],exact=True))
                     await row.get_by_role('button',name='Edit',exact=True).click()
                     await page.get_by_role('textbox',name='Tenant name',exact=True).fill('Proposed tenant')
                     await page.get_by_role('button',name='Save',exact=True).click()
@@ -54,10 +95,19 @@ async def main():
                 for path in ['/owners','/flats','/tenants','/settings','/approvals']:
                     assert await nav.locator('a[href="'+path+'"]').count() == 0
                 if role == 'treasurer':
+                    await nav.get_by_role('link',name='Documents',exact=True).click()
+                    async with page.expect_download() as event:
+                        await page.get_by_role('button',name='Download spreadsheet',exact=True).first.click()
+                    assert (await (await event.value).path()).stat().st_size > 100
                     for name in ['Maintenance','Payments']:
                         await nav.get_by_role('link',name=name,exact=True).click()
-                        await page.get_by_text(config['flatNumber'],exact=True).wait_for()
-                    assert await page.get_by_role('button',name='Record cash',exact=True).first.is_disabled()
+                        if name == 'Maintenance':
+                            await page.get_by_text(config['flatNumber'],exact=True).wait_for()
+                        else:
+                            await page.screenshot(path=str(out/'payment-debug.png'))
+                            await page.get_by_label('Flat',exact=True).select_option(config['flatId'])
+                            await page.get_by_text('Pending confirmation',exact=True).last.wait_for()
+                        assert await page.get_by_role('button',name='Confirm',exact=True).count() == 0
                 for path in ['/owners','/tenants','/settings','/flats']:
                     await page.goto('http://localhost:8080'+path,wait_until='networkidle')
                     await page.wait_for_url('**/my-flat')

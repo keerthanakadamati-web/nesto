@@ -1,6 +1,6 @@
 import { createFileRoute } from "@tanstack/react-router";
 
-import { CommitteeConsole } from "@/components/committee-console";
+import { AdministrativePage } from "@/components/administrative-pages";
 
 export const Route = createFileRoute("/_authenticated/flats")({
   head: () => ({
@@ -9,12 +9,12 @@ export const Route = createFileRoute("/_authenticated/flats")({
       {
         name: "description",
         content:
-          "See paid and pending flats, add residents, record cash payments and issue receipts.",
+          "Flat details, occupancy and linked owners for Labanya Enclave.",
       },
       { property: "og:title", content: "Flats — NestLedger" },
       {
         property: "og:description",
-        content: "Maintenance collection overview for the Labanya Enclave committee.",
+        content: "Labanya Enclave flat records and occupancy.",
       },
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary" },
@@ -24,5 +24,5 @@ export const Route = createFileRoute("/_authenticated/flats")({
 });
 
 function Flats() {
-  return <CommitteeConsole view="flats" />;
+  return <AdministrativePage page="flats" />;
 }

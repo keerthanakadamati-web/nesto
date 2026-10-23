@@ -11,7 +11,7 @@ import {
   Tile,
 } from "@/components/app-ui";
 import { supabase } from "@/integrations/supabase/client";
-import { fyLabel, fyStartOf, rupees } from "@/lib/format";
+import { fyLabel, fyStartOf, fyRange, fyMonths, rupees, shortDate } from "@/lib/format";
 import { type FundSummary, loadFund } from "@/lib/fund";
 import { useSessionRole } from "@/lib/session";
 import { canSubmitChanges } from "@/lib/permissions";
@@ -39,6 +39,7 @@ function FundPage() {
   const [fy, setFy] = useState(fyStartOf());
   const [fund, setFund] = useState<FundSummary | null>(null);
   const [opening, setOpening] = useState("");
+  const [transactions, setTransactions] = useState<{ id: string; date: string; description: string; amount: number; kind: string }[]>([]);
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState<{ tone: "ok" | "error"; text: string } | null>(null);
 
@@ -46,6 +47,15 @@ function FundPage() {
     const f = await loadFund(fy);
     setFund(f);
     setOpening(String(f.opening));
+    const { from, to } = fyRange(fy);
+    const [pays, exps] = await Promise.all([
+      supabase.from("payments").select("id,paid_on,amount,month_covered,receipt_no").eq("status", "confirmed").gte("paid_on", from).lt("paid_on", to),
+      supabase.from("expenses").select("id,expense_date,amount,category,description").in("expense_month", fyMonths(fy)),
+    ]);
+    setTransactions([
+      ...(pays.data ?? []).map((p) => ({ id: p.id, date: p.paid_on, description: `${p.receipt_no} · ${p.month_covered}`, amount: Number(p.amount), kind: "Maintenance receipt" })),
+      ...(exps.data ?? []).map((e) => ({ id: e.id, date: e.expense_date, description: `${e.category}${e.description ? ` · ${e.description}` : ""}`, amount: Number(e.amount), kind: "Expense" })),
+    ].sort((a, b) => b.date.localeCompare(a.date)));
   }, [fy]);
 
   useEffect(() => {
@@ -138,6 +148,7 @@ function FundPage() {
             {msg ? <Notice tone={msg.tone}>{msg.text}</Notice> : null}
           </form>
         </Panel> : null}
+        <section className="mt-8 border-t border-border pt-6"><h2 className="text-xl font-semibold">Fund transaction history</h2><div className="mt-3 overflow-x-auto"><table className="w-full text-left text-sm"><thead className="border-b border-border"><tr>{["Date", "Type", "Description", "Received", "Spent"].map((h) => <th className="p-3" key={h}>{h}</th>)}</tr></thead><tbody>{transactions.map((t) => <tr key={t.id} className="border-b border-border"><td className="p-3 whitespace-nowrap">{shortDate(t.date)}</td><td className="p-3">{t.kind}</td><td className="p-3">{t.description}</td><td className="p-3 whitespace-nowrap">{t.kind === "Maintenance receipt" ? rupees(t.amount) : "—"}</td><td className="p-3 whitespace-nowrap">{t.kind === "Expense" ? rupees(t.amount) : "—"}</td></tr>)}</tbody></table>{!transactions.length && <p className="py-6 text-muted-foreground">No transactions for this financial year.</p>}</div></section>
       </div>
     </main>
   );
