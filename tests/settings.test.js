@@ -1,19 +1,24 @@
 import { expect, test } from "bun:test";
 import postgres from "postgres";
+import { createClient } from "@supabase/supabase-js";
 
 test("configuration approval, future rates, immutable bills and reminder rules (rolled back)", async () => {
   if (!process.env.SUPABASE_DB_URL) throw new Error("Transactional test access required");
   const db = postgres(process.env.SUPABASE_DB_URL, { max: 1, prepare: false });
+  const admin = createClient(process.env.SUPABASE_URL, process.env.SUPABASE_SERVICE_ROLE_KEY, { auth: { persistSession: false } });
+  const ids = {};
   let assertions = 0;
   try {
+    for (const role of ["president", "secretary", "admin", "resident", "treasurer"]) {
+      const result = await admin.auth.admin.createUser({ email: `settings-${crypto.randomUUID()}@example.com`, password: `X!${crypto.randomUUID()}a9`, email_confirm: true });
+      if (result.error || !result.data.user) throw new Error("Test account setup failed");
+      ids[role] = result.data.user.id;
+    }
     await db.begin(async (tx) => {
       const rows = await tx`select * from public.society_settings where id=true`;
       const settings = rows[0];
-      const ids = { president: crypto.randomUUID(), secretary: crypto.randomUUID(), admin: crypto.randomUUID(), resident: crypto.randomUUID(), treasurer: crypto.randomUUID() };
-      // Plain role UUIDs suffice for database authorization tests; all fixtures roll back.
-      await tx`set local session_replication_role=replica`;
+      // Role assignments and every financial/configuration change roll back.
       for (const [role, id] of Object.entries(ids)) await tx`insert into public.user_roles(user_id,role) values(${id},${role})`;
-      await tx`set local session_replication_role=origin`;
       const as = async (role) => {
         await tx`select set_config('request.jwt.claim.sub',${ids[role]},true),set_config('request.jwt.claims',${JSON.stringify({ sub: ids[role], role: "authenticated" })},true)`;
         await tx`set local role authenticated`;
@@ -82,6 +87,6 @@ test("configuration approval, future rates, immutable bills and reminder rules (
     });
   } catch (error) {
     if (error.message !== "ROLLBACK_VERIFIED_SETTINGS") throw new Error("Settings test failed after " + assertions + " assertions: " + (error.code ?? "assertion"));
-  } finally { await db.end(); }
+  } finally { await db.end(); for (const id of Object.values(ids)) { const result = await admin.auth.admin.deleteUser(id); if (result.error) throw new Error("Test account cleanup failed"); } }
   expect(assertions).toBeGreaterThanOrEqual(29);
 }, 120000);
