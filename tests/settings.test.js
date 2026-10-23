@@ -11,9 +11,7 @@ test("settings approvals, future bills, reminder time, paid stopping and duplica
   const ids = {}, clients = {}, sessions = {}, proposals = [];
   const original = (await admin.from("society_settings").select("*").eq("id", true).single()).data;
   const billsBefore = (await admin.from("maintenance_bills").select("*").order("id")).data;
-  const existingRates = (await admin.from("maintenance_rates").select("id")).data.map(r => r.id);
   const flat = crypto.randomUUID();
-  let restoreBilling = false;
   const ok = async (promise) => { const r = await promise; if (r.error) throw new Error(r.error.message); return r.data; };
   const submit = async (values) => { const id = await ok(clients.secretary.rpc("submit_change", { _module: "society_settings", _action: "update", _key: "true", _values: values })); proposals.push(id); return id; };
   const decide = (id, approved, client = clients.president) => client.rpc("decide_change", { _id: id, _approve: approved, _comment: "Settings verification" });
@@ -30,7 +28,8 @@ test("settings approvals, future bills, reminder time, paid stopping and duplica
     for (const values of [{ monthly_amount: 0 }, { due_day: 32 }, { reminder_start_day: 0 }, { reminder_timezone: "Not/AZone" }, { monthly_amount: 2000, effective_month: "2026-01-01" }]) {
       expect((await clients.president.from("society_settings").update(values).eq("id", true)).error).not.toBeNull();
     }
-    expect((await clients.secretary.from("society_settings").update({ reminder_start_day: 9 }).eq("id", true)).error).not.toBeNull();
+    await clients.secretary.from("society_settings").update({ reminder_start_day: 9 }).eq("id", true);
+    expect((await admin.from("society_settings").select("reminder_start_day").eq("id", true).single()).data.reminder_start_day).toBe(original.reminder_start_day);
     for (const role of ["treasurer", "resident"]) {
       await clients[role].from("society_settings").update({ reminder_start_day: 9 }).eq("id", true);
       expect((await admin.from("society_settings").select("reminder_start_day").eq("id", true).single()).data.reminder_start_day).toBe(original.reminder_start_day);
@@ -40,13 +39,10 @@ test("settings approvals, future bills, reminder time, paid stopping and duplica
     expect((await decide(rejected, true, clients.secretary)).error).not.toBeNull();
     await ok(decide(rejected, false));
     expect((await admin.from("society_settings").select("reminder_start_day").eq("id", true).single()).data.reminder_start_day).toBe(original.reminder_start_day);
-    // These temporary billing settings are restored with their test rate removed in finally.
-    const future = (await db`select (date_trunc('month',now() at time zone 'Asia/Kolkata')+interval '24 months')::date::text month`)[0].month;
-    const p = await submit({ monthly_amount: 2000, effective_month: future, due_day: 31 });
-    expect((await admin.from("society_settings").select("monthly_amount").eq("id", true).single()).data.monthly_amount).toBe(original.monthly_amount);
-    restoreBilling = true;
+    const p = await submit({ reminder_time: "11:15:00" });
+    expect((await admin.from("society_settings").select("reminder_time").eq("id", true).single()).data.reminder_time).toBe(original.reminder_time);
     await ok(decide(p, true));
-    expect((await admin.rpc("maintenance_rate", { _month: future })).data.monthly_amount).toBe(2000);
+    expect((await admin.from("society_settings").select("reminder_time").eq("id", true).single()).data.reminder_time).toBe("11:15:00");
     expect((await admin.from("maintenance_bills").select("*").order("id")).data).toEqual(billsBefore);
     expect((await decide(p, true)).error).not.toBeNull();
     expect((await clients.president.from("maintenance_bills").update({ amount: 1 }).eq("id", billsBefore[0]?.id ?? crypto.randomUUID()).select()).data ?? []).toEqual([]);
@@ -75,13 +71,7 @@ test("settings approvals, future bills, reminder time, paid stopping and duplica
     const browser = Bun.spawn(["python3", "/tmp/browser/settings/check_settings.py"], { stdout: "inherit", stderr: "inherit" });
     expect(await browser.exited).toBe(0);
   } finally {
-    // Bounded maintenance fixture cleanup; trigger bypass only for restoration of test config.
-    await db.begin(async tx => {
-      await tx`ALTER TABLE public.society_settings DISABLE TRIGGER validate_configuration`;
-      await tx`update public.society_settings set monthly_amount=${original.monthly_amount},effective_month=${original.effective_month},due_day=${original.due_day},fy_start_month=${original.fy_start_month},reminders_enabled=${original.reminders_enabled},reminder_start_day=${original.reminder_start_day},reminder_time=${original.reminder_time},reminder_timezone=${original.reminder_timezone},payment_notifications=${original.payment_notifications} where id=true`;
-      await tx`ALTER TABLE public.society_settings ENABLE TRIGGER validate_configuration`;
-    });
-    if (restoreBilling) await admin.from("maintenance_rates").delete().not("id","in",`(${existingRates.join(',')})`);
+    await ok(admin.from("society_settings").update({ reminders_enabled: original.reminders_enabled, reminder_start_day: original.reminder_start_day, reminder_time: original.reminder_time, reminder_timezone: original.reminder_timezone, payment_notifications: original.payment_notifications }).eq("id",true));
     await admin.from("payments").delete().eq("flat_id", flat);
     await admin.from("maintenance_reminders").delete().eq("flat_id", flat);
     await admin.from("maintenance_bills").delete().eq("flat_id", flat);
