@@ -28,7 +28,7 @@ export function MaintenanceSettings({ settings, rates, writable, onSaved }: { se
   async function save(section: "maintenance" | "reminder") {
     setError(""); setMessage("");
     const keys: (keyof SocietyConfiguration)[] = section === "maintenance" ? ["monthly_amount", "effective_month", "due_day", "fy_start_month"] : ["reminders_enabled", "reminder_start_day", "reminder_time", "reminder_timezone", "payment_notifications"];
-    const values = Object.fromEntries(keys.filter((key) => draft[key] !== settings[key]).map((key) => [key, draft[key]]));
+    const values: Partial<SocietyConfiguration> = Object.fromEntries(keys.filter((key) => draft[key] !== settings[key]).map((key) => [key, draft[key]]));
     if (!Object.keys(values).length) { setMessage("No changes to save."); return; }
     if (section === "maintenance") {
       if (!Number.isFinite(draft.monthly_amount) || draft.monthly_amount <= 0 || draft.monthly_amount > 100000000) { setError("Enter a positive maintenance amount."); return; }

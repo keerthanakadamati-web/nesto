@@ -23,6 +23,9 @@ import { createResidentLogin } from "@/lib/residents.functions";
 import { useSessionRole } from "@/lib/session";
 import { canSubmitChanges } from "@/lib/permissions";
 import { saveAdministrativeChange } from "@/lib/approval";
+import { loadBillingConfiguration } from "@/lib/configuration";
+import { maintenanceStatement } from "@/lib/maintenance";
+import { rateForMonth, type MaintenanceRate, type MaintenanceBill } from "@/lib/billing-config";
 
 export type Account = {
   id: string;
@@ -73,6 +76,8 @@ export function CommitteeConsole({ view }: { view: "overview" | "flats" | "owner
 
   const [collected, setCollected] = useState(0);
   const [spent, setSpent] = useState(0);
+  const [rates, setRates] = useState<MaintenanceRate[]>([]);
+  const [bills, setBills] = useState<MaintenanceBill[]>([]);
   const [fund, setFund] = useState<FundSummary | null>(null);
   const [paysAll, setPaysAll] = useState<{ flat_id: string; amount: number; paid_on: string }[]>(
     [],
@@ -100,7 +105,9 @@ export function CommitteeConsole({ view }: { view: "overview" | "flats" | "owner
           .eq("status", "confirmed"),
         supabase.from("expenses").select("amount").eq("expense_month", month),
       ]);
-    setFund(await loadFund(fyStartOf(new Date(y ?? 2026, (m ?? 1) - 1, 1))));
+    const config = await loadBillingConfiguration(); setRates(config.rates); setBills(config.bills);
+    const fyMonth = rateForMonth(config.rates, month).fy_start_month;
+    setFund(await loadFund(fyStartOf(new Date(y ?? 2026, (m ?? 1) - 1, 1), fyMonth), fyMonth));
     if (view === "tenants") {
       const { data: tenants } = await supabase.from("flats").select("id, occupancy, tenant_name, tenant_phone, tenant_email");
       setAccounts(((accs as Account[]) ?? []).map((a) => ({ ...a, ...tenants?.find((t) => t.id === a.id) })));
@@ -142,22 +149,11 @@ export function CommitteeConsole({ view }: { view: "overview" | "flats" | "owner
   }
 
   const [selY, selM] = ym.split("-").map(Number);
-  const selNext = new Date(selY ?? 2026, selM ?? 1, 1);
-  const selNextStr = `${selNext.getFullYear()}-${String(selNext.getMonth() + 1).padStart(2, "0")}-01`;
-  // Same formula as the flat_accounts view, evaluated at the selected month.
+  const fyMonth = rateForMonth(rates, ym).fy_start_month;
+  // Same issued charges and approved rates as the account views, at the selected month.
   const monthAccounts = accounts.map((a) => {
-    const bs = new Date(a.billing_start);
-    const monthsBilled = Math.max(
-      ((selY ?? 2026) - bs.getFullYear()) * 12 + ((selM ?? 1) - (bs.getMonth() + 1)) + 1,
-      0,
-    );
-    const totalPaid = paysAll
-      .filter((p) => p.flat_id === a.id && p.paid_on < selNextStr)
-      .reduce((t, p) => t + Number(p.amount), 0);
-    const outstanding = Math.max(monthsBilled * 1500 - totalPaid, 0);
-    const status =
-      outstanding === 0 ? "paid" : outstanding % 1500 !== 0 ? "partial" : "outstanding";
-    return { ...a, outstanding, status };
+    const statement = maintenanceStatement(a, paysAll.map((p) => ({ ...p, status: "confirmed" })), ym, rates, bills);
+    return { ...a, ...statement, current_month_amount: statement.billed };
   });
   const totalFlats = monthAccounts.length;
   const paidCount = monthAccounts.filter((a) => a.status === "paid").length;
@@ -190,7 +186,7 @@ export function CommitteeConsole({ view }: { view: "overview" | "flats" | "owner
         {view === "overview" ? <section className="mt-8">
           <div className="flex flex-wrap items-center gap-3">
             <Eyebrow>
-              {monthName(ym)} · {fyLabel(fyStartOf(new Date(selY ?? 2026, (selM ?? 1) - 1, 1)))} (April–March)
+              {monthName(ym)} · {fyLabel(fyStartOf(new Date(selY ?? 2026, (selM ?? 1) - 1, 1), fyMonth))}
             </Eyebrow>
             <div className="flex items-center gap-2">
               <QuietButton aria-label="Previous month" onClick={() => shiftMonth(-1)}>
@@ -220,7 +216,7 @@ export function CommitteeConsole({ view }: { view: "overview" | "flats" | "owner
             <Tile label="Maintenance collected this month" value={rupees(collected)} tone="sage" />
             <Tile label="Outstanding this month" value={rupees(monthOutstanding)} tone="clay" />
             <Tile label="Expenses this month" value={rupees(spent)} tone="clay" />
-            <Tile label="Current financial year" value={fyLabel(fyStartOf(new Date(selY ?? 2026, (selM ?? 1) - 1, 1)))} />
+            <Tile label="Current financial year" value={fyLabel(fyStartOf(new Date(selY ?? 2026, (selM ?? 1) - 1, 1), fyMonth))} />
             <Tile label="Corporate Fund opening balance" value={rupees(fund?.opening ?? 0)} />
             <Tile label="Corporate Fund balance now" value={rupees(fund?.balance ?? 0)} tone="sage" />
           </div>

@@ -20,8 +20,8 @@ export const STATUS_LABEL: Record<string, string> = {
 };
 
 /** Indian financial year: April 1 – March 31. Returns the starting year. */
-export function fyStartOf(date: Date = new Date()): number {
-  return date.getMonth() >= 3 ? date.getFullYear() : date.getFullYear() - 1;
+export function fyStartOf(date: Date = new Date(), startMonth = 4): number {
+  return date.getMonth() >= startMonth - 1 ? date.getFullYear() : date.getFullYear() - 1;
 }
 
 export function fyLabel(start: number): string {
@@ -29,16 +29,17 @@ export function fyLabel(start: number): string {
 }
 
 /** The 12 months of a financial year as "YYYY-MM", April first. */
-export function fyMonths(start: number): string[] {
+export function fyMonths(start: number, startMonth = 4): string[] {
   return Array.from({ length: 12 }, (_, i) => {
-    const m = ((3 + i) % 12) + 1;
-    const y = i < 9 ? start : start + 1;
+    const m = ((startMonth - 1 + i) % 12) + 1;
+    const y = startMonth - 1 + i < 12 ? start : start + 1;
     return `${y}-${String(m).padStart(2, "0")}`;
   });
 }
 
-export function fyRange(start: number) {
-  return { from: `${start}-04-01`, to: `${start + 1}-04-01` };
+export function fyRange(start: number, startMonth = 4) {
+  const month = String(startMonth).padStart(2, "0");
+  return { from: `${start}-${month}-01`, to: `${start + 1}-${month}-01` };
 }
 
 export function monthName(ym: string): string {
