@@ -13,6 +13,8 @@ import {
 import { supabase } from "@/integrations/supabase/client";
 import { fyLabel, fyStartOf, rupees } from "@/lib/format";
 import { type FundSummary, loadFund } from "@/lib/fund";
+import { useSessionRole } from "@/lib/session";
+import { canWriteLive } from "@/lib/permissions";
 
 export const Route = createFileRoute("/_authenticated/fund")({
   head: () => ({
@@ -30,6 +32,8 @@ export const Route = createFileRoute("/_authenticated/fund")({
 
 function FundPage() {
   const navigate = useNavigate();
+  const { role } = useSessionRole();
+  const writable = canWriteLive(role);
   const [ready, setReady] = useState(false);
   const [fy, setFy] = useState(fyStartOf());
   const [fund, setFund] = useState<FundSummary | null>(null);
@@ -49,13 +53,9 @@ function FundPage() {
       const { data } = await supabase.auth.getSession();
       const uid = data.session?.user.id;
       if (!uid) return;
-      const { data: roles } = await supabase
-        .from("user_roles")
-        .select("role")
-        .eq("user_id", uid)
-        .eq("role", "admin");
+      const { data: allowed } = await supabase.rpc("has_permission", { _permission: "finance.read" });
       if (!active) return;
-      if (!roles || roles.length === 0) {
+      if (!allowed) {
         navigate({ to: "/my-flat", replace: true });
         return;
       }
@@ -118,7 +118,7 @@ function FundPage() {
           confirmed maintenance (UPI and cash). Money spent is expenses.
         </p>
 
-        <Panel className="mt-6">
+        {writable ? <Panel className="mt-6">
           <form onSubmit={save} className="flex flex-wrap items-end gap-3">
             <div className="w-60">
               <Field
@@ -135,7 +135,7 @@ function FundPage() {
             </ClayButton>
             {msg ? <Notice tone={msg.tone}>{msg.text}</Notice> : null}
           </form>
-        </Panel>
+        </Panel> : null}
       </div>
     </main>
   );
