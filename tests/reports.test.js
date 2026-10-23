@@ -83,7 +83,7 @@ test("actual-record monthly/yearly totals, report states and isolated-role downl
     await Bun.write(path,JSON.stringify({ sessions, reportIds, storageKey:`sb-${process.env.VITE_SUPABASE_PROJECT_ID}-auth-token` }));
     const browser = Bun.spawn(["python3","tests/report-browser.py",path],{ stdout:"inherit",stderr:"inherit" });
     expect(await browser.exited).toBe(0);
-    await Bun.file(path).delete();
+    if (await Bun.file(path).exists()) await Bun.file(path).delete();
     const result = await clients.treasurer.from("financial_reports").select("status").eq("id",reportIds[0]).single();
     expect(result.data.status).toBe("approved");
   } finally {
