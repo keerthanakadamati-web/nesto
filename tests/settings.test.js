@@ -55,7 +55,7 @@ test("settings approvals, future bills, reminder time, paid stopping and duplica
     expect(await ok(admin.rpc("reminder_is_due", { _at: "2026-10-04T05:45:00Z" }))).toBe(true);
     await ok(admin.from("society_settings").update({ reminders_enabled: false }).eq("id", true));
     expect(await ok(admin.rpc("reminder_is_due", { _at: "2026-10-04T05:45:00Z" }))).toBe(false);
-    const current = (await db`select date_trunc('month',now() at time zone 'Asia/Kolkata')::date::text month`)[0].month;
+    const current = (await db`select date_trunc('month',now() at time zone 'Asia/Kolkata')::date::text as period`)[0].period;
     await ok(admin.from("flats").insert({ id: flat, flat_number: `settings-${flat}`, resident_name: "Settings test", mobile: "0000000000", billing_start: current }));
     await ok(admin.rpc("freeze_monthly_bills")); await ok(admin.rpc("freeze_monthly_bills"));
     expect((await admin.from("maintenance_bills").select("id").eq("flat_id",flat)).data.length).toBe(1);
