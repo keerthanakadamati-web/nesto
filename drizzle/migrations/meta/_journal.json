@@ -71,6 +71,13 @@
       "when": 1791798058370,
       "tag": "0009_reminder_emails_daily",
       "breakpoints": true
+    },
+    {
+      "idx": 10,
+      "version": "7",
+      "when": 1792728670476,
+      "tag": "0010_extend_committee_role_enum",
+      "breakpoints": true
     }
   ]
 }
