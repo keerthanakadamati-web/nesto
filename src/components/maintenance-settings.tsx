@@ -45,7 +45,6 @@ export function MaintenanceSettings({ settings, rates, writable, onSaved }: { se
     finally { setBusy(false); }
   }
   function cancel() { setDraft(settings); setMessage(""); setError(""); }
-  const scheduleMismatch = settings.reminder_time.slice(0, 5) !== "10:00" || settings.reminder_timezone !== "Asia/Kolkata";
   return <>
     <section className="mt-8 border-t border-border pt-6"><h2 className="text-xl font-semibold">Maintenance configuration</h2>
       <p className="mt-3 text-sm text-muted-foreground">Currently applicable: {rupees(current.monthly_amount)} per flat · Due day {current.due_day} · Financial year starts in {months.find((m) => m.value === current.fy_start_month)?.name}</p>
@@ -70,7 +69,7 @@ export function MaintenanceSettings({ settings, rates, writable, onSaved }: { se
         {writable && <div className="flex gap-3 md:col-span-2"><Button disabled={busy} type="submit">Save reminders</Button><Button disabled={busy} variant="outline" type="button" onClick={cancel}>Cancel</Button></div>}
       </form>
       {service && !service.configured && <div className="mt-4"><Notice tone="error">Gmail is not configured. Reminders cannot be sent.</Notice></div>}
-      {scheduleMismatch && <div className="mt-4"><Notice tone="error">The saved time is not connected to the daily schedule. The existing schedule remains at 10:00 AM Asia/Kolkata.</Notice></div>}
+      {settings.reminder_timezone !== "Asia/Kolkata" && <div className="mt-4"><Notice tone="error">Time zones with seasonal clock changes need their saved time confirmed again after a clock change. Asia/Kolkata has no seasonal changes.</Notice></div>}
       <h3 className="mt-5 font-semibold">Last reminder execution</h3><p className="mt-2 text-sm">{service?.lastRun ? `${shortDate(service.lastRun.run_date)} · ${service.lastRun.status} · Gmail accepted ${service.lastRun.sent} · Failed ${service.lastRun.failed}` : "No execution status recorded yet."}</p>
       {service?.lastRun?.error && <p className="mt-2 text-sm text-destructive">{service.lastRun.error}</p>}
     </section>
