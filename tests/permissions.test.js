@@ -65,6 +65,7 @@ describe.skipIf(!url)("database permission foundation (temporary accounts remove
       }
       for (const role of ["secretary", "treasurer"]) {
         const c = clientFor(role);
+        await admin.from("flats").update({ resident_user_id: ids[role] }).eq("id", flatId);
         expect((await c.rpc("has_permission", { _permission: "admin.read" })).data).toBe(role === "secretary");
         expect((await c.rpc("has_permission", { _permission: "finance.read" })).data).toBe(true);
         for (const permission of ["finance.write", "changes.approve", "roles.manage"])
@@ -76,7 +77,9 @@ describe.skipIf(!url)("database permission foundation (temporary accounts remove
         expect((await c.rpc("set_committee_role", { _user_id: ids.resident, _role: "president" })).error).not.toBeNull();
         expect((await c.rpc("claim_first_admin")).data).toBe(false);
         expect((await c.rpc("update_my_flat_tenant", { _flat_id: flatId, _occupancy: "owner", _tenant_name: "", _tenant_phone: "", _tenant_email: "" })).error).not.toBeNull();
+        expect((await c.from("payments").insert({ flat_id: flatId, amount: 1, method: "upi", status: "pending" })).error).not.toBeNull();
       }
+      await admin.from("flats").update({ resident_user_id: ids.resident }).eq("id", flatId);
       const owner = clientFor("resident");
       expect((await owner.from("flats").select("id").eq("id", flatId)).data?.length).toBe(1);
       expect((await owner.from("finance_accounts").select("id")).data?.length).toBe(0);
@@ -91,8 +94,9 @@ describe.skipIf(!url)("database permission foundation (temporary accounts remove
       expect((await clientFor("president").rpc("set_committee_role", { _user_id: ids.other, _role: "secretary" })).error).toBeNull();
       expect((await other.rpc("has_permission", { _permission: "admin.read" })).data).toBe(true);
     } finally {
-      await admin.from("payments").delete().eq("flat_id", flatId);
-      await admin.from("flats").delete().eq("id", flatId);
+      const paymentCleanup = await admin.from("payments").delete().eq("flat_id", flatId);
+      const flatCleanup = await admin.from("flats").delete().eq("id", flatId);
+      if (paymentCleanup.error || flatCleanup.error) throw new Error("Test record cleanup failed");
       for (const id of Object.values(ids)) {
         await admin.from("user_roles").delete().eq("user_id", id);
         const result = await admin.auth.admin.deleteUser(id);
