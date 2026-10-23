@@ -28,7 +28,7 @@ test("actual-record monthly/yearly totals, report states and isolated-role downl
     const now = new Date();
     const y = now.getUTCFullYear(), m = now.getUTCMonth() + 1;
     const monthlyStart = `${y}-${String(m).padStart(2,"0")}-01`;
-    const fy = m >= 4 ? y - 1 : y - 2;
+    const fy = m >= 4 ? y : y - 1;
     const monthlyEnd = m === 12 ? `${y+1}-01-01` : `${y}-${String(m+1).padStart(2,"0")}-01`;
     const paymentsResult = await admin.from("payments").select("*").eq("status", "confirmed");
     const expensesResult = await admin.from("expenses").select("*");
@@ -36,7 +36,7 @@ test("actual-record monthly/yearly totals, report states and isolated-role downl
     expect(paymentsResult.error).toBeNull(); expect(expensesResult.error).toBeNull(); expect(flatsResult.error).toBeNull();
     const payments = paymentsResult.data ?? [], expenses = expensesResult.data ?? [], flats = flatsResult.data ?? [];
     const monthIndex = (date) => Number(date.slice(0,4))*12+Number(date.slice(5,7));
-    for (const [type,start,end] of [["monthly",monthlyStart,monthlyEnd],["yearly",`${fy}-04-01`,`${fy+1}-04-01`]]) {
+    for (const [type,start,end] of [["monthly",monthlyStart,monthlyEnd],["yearly",`${fy-1}-04-01`,`${fy}-04-01`],["yearly",`${fy}-04-01`,monthlyEnd]]) {
       const created = await clients.treasurer.rpc("prepare_financial_report", { _type:type,_start:start });
       expect(created.error).toBeNull(); expect(typeof created.data).toBe("string");
       reportIds.push(created.data);
@@ -81,7 +81,9 @@ test("actual-record monthly/yearly totals, report states and isolated-role downl
     expect((await clients.secretary.rpc("prepare_financial_report",{ _type:"monthly",_start:monthlyStart })).error).not.toBeNull();
     const path = `/tmp/browser/report-sessions-${runId}.json`;
     await Bun.write(path,JSON.stringify({ sessions, reportIds, storageKey:`sb-${process.env.VITE_SUPABASE_PROJECT_ID}-auth-token` }));
-    const browser = Bun.spawn(["python3","tests/report-browser.py",path],{ stdout:"inherit",stderr:"inherit" });
+    const browserScript = "/tmp/browser/reports/check_report_downloads.py";
+    await Bun.write(browserScript, await Bun.file("tests/report-browser.py").text());
+    const browser = Bun.spawn(["python3",browserScript,path],{ stdout:"inherit",stderr:"inherit" });
     expect(await browser.exited).toBe(0);
     if (await Bun.file(path).exists()) await Bun.file(path).delete();
     const result = await clients.treasurer.from("financial_reports").select("status").eq("id",reportIds[0]).single();
