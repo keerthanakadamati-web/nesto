@@ -18,12 +18,17 @@ import { Route as AuthenticatedDashboardRouteImport } from './routes/_authentica
 import { Route as AuthenticatedExpensesRouteImport } from './routes/_authenticated/expenses'
 import { Route as AuthenticatedFlatsRouteImport } from './routes/_authenticated/flats'
 import { Route as AuthenticatedFundRouteImport } from './routes/_authenticated/fund'
+import { Route as AuthenticatedMaintenanceRouteImport } from './routes/_authenticated/maintenance'
 import { Route as AuthenticatedMyFlatRouteImport } from './routes/_authenticated/my-flat'
 import { Route as AuthenticatedMyMaintenanceRouteImport } from './routes/_authenticated/my-maintenance'
 import { Route as AuthenticatedMyPaymentsRouteImport } from './routes/_authenticated/my-payments'
 import { Route as AuthenticatedMyTenantsRouteImport } from './routes/_authenticated/my-tenants'
+import { Route as AuthenticatedOwnersRouteImport } from './routes/_authenticated/owners'
+import { Route as AuthenticatedPaymentsRouteImport } from './routes/_authenticated/payments'
 import { Route as AuthenticatedProfileRouteImport } from './routes/_authenticated/profile'
 import { Route as AuthenticatedReportsRouteImport } from './routes/_authenticated/reports'
+import { Route as AuthenticatedSettingsRouteImport } from './routes/_authenticated/settings'
+import { Route as AuthenticatedTenantsRouteImport } from './routes/_authenticated/tenants'
 import { Route as ApiPublicHooksPaymentEmailRouteImport } from './routes/api/public/hooks/payment-email'
 import { Route as ApiPublicHooksReminderEmailsRouteImport } from './routes/api/public/hooks/reminder-emails'
 
@@ -72,6 +77,12 @@ const AuthenticatedFundRoute = AuthenticatedFundRouteImport.update({
   path: '/fund',
   getParentRoute: () => AuthenticatedRouteRoute,
 } as any)
+const AuthenticatedMaintenanceRoute =
+  AuthenticatedMaintenanceRouteImport.update({
+    id: '/maintenance',
+    path: '/maintenance',
+    getParentRoute: () => AuthenticatedRouteRoute,
+  } as any)
 const AuthenticatedMyFlatRoute = AuthenticatedMyFlatRouteImport.update({
   id: '/my-flat',
   path: '/my-flat',
@@ -93,6 +104,16 @@ const AuthenticatedMyTenantsRoute = AuthenticatedMyTenantsRouteImport.update({
   path: '/my-tenants',
   getParentRoute: () => AuthenticatedRouteRoute,
 } as any)
+const AuthenticatedOwnersRoute = AuthenticatedOwnersRouteImport.update({
+  id: '/owners',
+  path: '/owners',
+  getParentRoute: () => AuthenticatedRouteRoute,
+} as any)
+const AuthenticatedPaymentsRoute = AuthenticatedPaymentsRouteImport.update({
+  id: '/payments',
+  path: '/payments',
+  getParentRoute: () => AuthenticatedRouteRoute,
+} as any)
 const AuthenticatedProfileRoute = AuthenticatedProfileRouteImport.update({
   id: '/profile',
   path: '/profile',
@@ -101,6 +122,16 @@ const AuthenticatedProfileRoute = AuthenticatedProfileRouteImport.update({
 const AuthenticatedReportsRoute = AuthenticatedReportsRouteImport.update({
   id: '/reports',
   path: '/reports',
+  getParentRoute: () => AuthenticatedRouteRoute,
+} as any)
+const AuthenticatedSettingsRoute = AuthenticatedSettingsRouteImport.update({
+  id: '/settings',
+  path: '/settings',
+  getParentRoute: () => AuthenticatedRouteRoute,
+} as any)
+const AuthenticatedTenantsRoute = AuthenticatedTenantsRouteImport.update({
+  id: '/tenants',
+  path: '/tenants',
   getParentRoute: () => AuthenticatedRouteRoute,
 } as any)
 const ApiPublicHooksPaymentEmailRoute =
@@ -125,12 +156,17 @@ export interface FileRoutesByFullPath {
   '/expenses': typeof AuthenticatedExpensesRoute
   '/flats': typeof AuthenticatedFlatsRoute
   '/fund': typeof AuthenticatedFundRoute
+  '/maintenance': typeof AuthenticatedMaintenanceRoute
   '/my-flat': typeof AuthenticatedMyFlatRoute
   '/my-maintenance': typeof AuthenticatedMyMaintenanceRoute
   '/my-payments': typeof AuthenticatedMyPaymentsRoute
   '/my-tenants': typeof AuthenticatedMyTenantsRoute
+  '/owners': typeof AuthenticatedOwnersRoute
+  '/payments': typeof AuthenticatedPaymentsRoute
   '/profile': typeof AuthenticatedProfileRoute
   '/reports': typeof AuthenticatedReportsRoute
+  '/settings': typeof AuthenticatedSettingsRoute
+  '/tenants': typeof AuthenticatedTenantsRoute
   '/api/public/hooks/payment-email': typeof ApiPublicHooksPaymentEmailRoute
   '/api/public/hooks/reminder-emails': typeof ApiPublicHooksReminderEmailsRoute
 }
@@ -143,12 +179,17 @@ export interface FileRoutesByTo {
   '/expenses': typeof AuthenticatedExpensesRoute
   '/flats': typeof AuthenticatedFlatsRoute
   '/fund': typeof AuthenticatedFundRoute
+  '/maintenance': typeof AuthenticatedMaintenanceRoute
   '/my-flat': typeof AuthenticatedMyFlatRoute
   '/my-maintenance': typeof AuthenticatedMyMaintenanceRoute
   '/my-payments': typeof AuthenticatedMyPaymentsRoute
   '/my-tenants': typeof AuthenticatedMyTenantsRoute
+  '/owners': typeof AuthenticatedOwnersRoute
+  '/payments': typeof AuthenticatedPaymentsRoute
   '/profile': typeof AuthenticatedProfileRoute
   '/reports': typeof AuthenticatedReportsRoute
+  '/settings': typeof AuthenticatedSettingsRoute
+  '/tenants': typeof AuthenticatedTenantsRoute
   '/api/public/hooks/payment-email': typeof ApiPublicHooksPaymentEmailRoute
   '/api/public/hooks/reminder-emails': typeof ApiPublicHooksReminderEmailsRoute
 }
@@ -163,12 +204,17 @@ export interface FileRoutesById {
   '/_authenticated/expenses': typeof AuthenticatedExpensesRoute
   '/_authenticated/flats': typeof AuthenticatedFlatsRoute
   '/_authenticated/fund': typeof AuthenticatedFundRoute
+  '/_authenticated/maintenance': typeof AuthenticatedMaintenanceRoute
   '/_authenticated/my-flat': typeof AuthenticatedMyFlatRoute
   '/_authenticated/my-maintenance': typeof AuthenticatedMyMaintenanceRoute
   '/_authenticated/my-payments': typeof AuthenticatedMyPaymentsRoute
   '/_authenticated/my-tenants': typeof AuthenticatedMyTenantsRoute
+  '/_authenticated/owners': typeof AuthenticatedOwnersRoute
+  '/_authenticated/payments': typeof AuthenticatedPaymentsRoute
   '/_authenticated/profile': typeof AuthenticatedProfileRoute
   '/_authenticated/reports': typeof AuthenticatedReportsRoute
+  '/_authenticated/settings': typeof AuthenticatedSettingsRoute
+  '/_authenticated/tenants': typeof AuthenticatedTenantsRoute
   '/api/public/hooks/payment-email': typeof ApiPublicHooksPaymentEmailRoute
   '/api/public/hooks/reminder-emails': typeof ApiPublicHooksReminderEmailsRoute
 }
@@ -183,12 +229,17 @@ export interface FileRouteTypes {
     | '/expenses'
     | '/flats'
     | '/fund'
+    | '/maintenance'
     | '/my-flat'
     | '/my-maintenance'
     | '/my-payments'
     | '/my-tenants'
+    | '/owners'
+    | '/payments'
     | '/profile'
     | '/reports'
+    | '/settings'
+    | '/tenants'
     | '/api/public/hooks/payment-email'
     | '/api/public/hooks/reminder-emails'
   fileRoutesByTo: FileRoutesByTo
@@ -201,12 +252,17 @@ export interface FileRouteTypes {
     | '/expenses'
     | '/flats'
     | '/fund'
+    | '/maintenance'
     | '/my-flat'
     | '/my-maintenance'
     | '/my-payments'
     | '/my-tenants'
+    | '/owners'
+    | '/payments'
     | '/profile'
     | '/reports'
+    | '/settings'
+    | '/tenants'
     | '/api/public/hooks/payment-email'
     | '/api/public/hooks/reminder-emails'
   id:
@@ -220,12 +276,17 @@ export interface FileRouteTypes {
     | '/_authenticated/expenses'
     | '/_authenticated/flats'
     | '/_authenticated/fund'
+    | '/_authenticated/maintenance'
     | '/_authenticated/my-flat'
     | '/_authenticated/my-maintenance'
     | '/_authenticated/my-payments'
     | '/_authenticated/my-tenants'
+    | '/_authenticated/owners'
+    | '/_authenticated/payments'
     | '/_authenticated/profile'
     | '/_authenticated/reports'
+    | '/_authenticated/settings'
+    | '/_authenticated/tenants'
     | '/api/public/hooks/payment-email'
     | '/api/public/hooks/reminder-emails'
   fileRoutesById: FileRoutesById
@@ -303,6 +364,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthenticatedFundRouteImport
       parentRoute: typeof AuthenticatedRouteRoute
     }
+    '/_authenticated/maintenance': {
+      id: '/_authenticated/maintenance'
+      path: '/maintenance'
+      fullPath: '/maintenance'
+      preLoaderRoute: typeof AuthenticatedMaintenanceRouteImport
+      parentRoute: typeof AuthenticatedRouteRoute
+    }
     '/_authenticated/my-flat': {
       id: '/_authenticated/my-flat'
       path: '/my-flat'
@@ -331,6 +399,20 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthenticatedMyTenantsRouteImport
       parentRoute: typeof AuthenticatedRouteRoute
     }
+    '/_authenticated/owners': {
+      id: '/_authenticated/owners'
+      path: '/owners'
+      fullPath: '/owners'
+      preLoaderRoute: typeof AuthenticatedOwnersRouteImport
+      parentRoute: typeof AuthenticatedRouteRoute
+    }
+    '/_authenticated/payments': {
+      id: '/_authenticated/payments'
+      path: '/payments'
+      fullPath: '/payments'
+      preLoaderRoute: typeof AuthenticatedPaymentsRouteImport
+      parentRoute: typeof AuthenticatedRouteRoute
+    }
     '/_authenticated/profile': {
       id: '/_authenticated/profile'
       path: '/profile'
@@ -343,6 +425,20 @@ declare module '@tanstack/react-router' {
       path: '/reports'
       fullPath: '/reports'
       preLoaderRoute: typeof AuthenticatedReportsRouteImport
+      parentRoute: typeof AuthenticatedRouteRoute
+    }
+    '/_authenticated/settings': {
+      id: '/_authenticated/settings'
+      path: '/settings'
+      fullPath: '/settings'
+      preLoaderRoute: typeof AuthenticatedSettingsRouteImport
+      parentRoute: typeof AuthenticatedRouteRoute
+    }
+    '/_authenticated/tenants': {
+      id: '/_authenticated/tenants'
+      path: '/tenants'
+      fullPath: '/tenants'
+      preLoaderRoute: typeof AuthenticatedTenantsRouteImport
       parentRoute: typeof AuthenticatedRouteRoute
     }
     '/api/public/hooks/payment-email': {
@@ -369,12 +465,17 @@ interface AuthenticatedRouteRouteChildren {
   AuthenticatedExpensesRoute: typeof AuthenticatedExpensesRoute
   AuthenticatedFlatsRoute: typeof AuthenticatedFlatsRoute
   AuthenticatedFundRoute: typeof AuthenticatedFundRoute
+  AuthenticatedMaintenanceRoute: typeof AuthenticatedMaintenanceRoute
   AuthenticatedMyFlatRoute: typeof AuthenticatedMyFlatRoute
   AuthenticatedMyMaintenanceRoute: typeof AuthenticatedMyMaintenanceRoute
   AuthenticatedMyPaymentsRoute: typeof AuthenticatedMyPaymentsRoute
   AuthenticatedMyTenantsRoute: typeof AuthenticatedMyTenantsRoute
+  AuthenticatedOwnersRoute: typeof AuthenticatedOwnersRoute
+  AuthenticatedPaymentsRoute: typeof AuthenticatedPaymentsRoute
   AuthenticatedProfileRoute: typeof AuthenticatedProfileRoute
   AuthenticatedReportsRoute: typeof AuthenticatedReportsRoute
+  AuthenticatedSettingsRoute: typeof AuthenticatedSettingsRoute
+  AuthenticatedTenantsRoute: typeof AuthenticatedTenantsRoute
 }
 
 const AuthenticatedRouteRouteChildren: AuthenticatedRouteRouteChildren = {
@@ -384,12 +485,17 @@ const AuthenticatedRouteRouteChildren: AuthenticatedRouteRouteChildren = {
   AuthenticatedExpensesRoute: AuthenticatedExpensesRoute,
   AuthenticatedFlatsRoute: AuthenticatedFlatsRoute,
   AuthenticatedFundRoute: AuthenticatedFundRoute,
+  AuthenticatedMaintenanceRoute: AuthenticatedMaintenanceRoute,
   AuthenticatedMyFlatRoute: AuthenticatedMyFlatRoute,
   AuthenticatedMyMaintenanceRoute: AuthenticatedMyMaintenanceRoute,
   AuthenticatedMyPaymentsRoute: AuthenticatedMyPaymentsRoute,
   AuthenticatedMyTenantsRoute: AuthenticatedMyTenantsRoute,
+  AuthenticatedOwnersRoute: AuthenticatedOwnersRoute,
+  AuthenticatedPaymentsRoute: AuthenticatedPaymentsRoute,
   AuthenticatedProfileRoute: AuthenticatedProfileRoute,
   AuthenticatedReportsRoute: AuthenticatedReportsRoute,
+  AuthenticatedSettingsRoute: AuthenticatedSettingsRoute,
+  AuthenticatedTenantsRoute: AuthenticatedTenantsRoute,
 }
 
 const AuthenticatedRouteRouteWithChildren =
