@@ -21,6 +21,9 @@ async def main():
                     link = nav.get_by_role('link',name=label,exact=True)
                     assert await link.get_attribute('href') == path
                     await link.click(); await page.wait_for_url('**'+path); await page.wait_for_load_state('networkidle')
+                    await page.get_by_text('Loading dashboard…',exact=True).wait_for(state='detached')
+                    if path == '/settings':
+                        await page.get_by_text('Society UPI details',exact=True).wait_for()
                     assert await page.locator('main').count() > 0
                     assert await nav.locator('[aria-current="page"]').count() == 1
                     assert await page.get_by_text('Administrative access is required',exact=False).count() == 0
