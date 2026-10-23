@@ -4,6 +4,7 @@ import { ArrowRight, Building2, ShieldCheck } from "lucide-react";
 
 import { Eyebrow, Panel } from "@/components/app-ui";
 import { supabase } from "@/integrations/supabase/client";
+import { isCommittee, primaryRole } from "@/lib/permissions";
 
 export const Route = createFileRoute("/")({
   head: () => ({
@@ -37,7 +38,7 @@ function Index() {
         .from("user_roles")
         .select("role")
         .eq("user_id", data.session.user.id);
-      const isAdmin = (roles ?? []).some((r) => r.role === "admin");
+      const isAdmin = isCommittee(primaryRole(roles ?? []));
       navigate({ to: isAdmin ? "/dashboard" : "/my-flat", replace: true });
     });
     return () => {

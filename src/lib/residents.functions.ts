@@ -13,13 +13,10 @@ export const createResidentLogin = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .inputValidator((data: unknown) => schema.parse(data))
   .handler(async ({ data, context }) => {
-    const { data: roles } = await context.supabase
-      .from("user_roles")
-      .select("role")
-      .eq("user_id", context.userId)
-      .eq("role", "admin");
+    const { data: allowed, error: permissionError } = await context.supabase
+      .rpc("has_permission", { _permission: "roles.manage" });
 
-    if (!roles || roles.length === 0) {
+    if (permissionError || !allowed) {
       throw new Error("Only committee admins can create resident logins.");
     }
 

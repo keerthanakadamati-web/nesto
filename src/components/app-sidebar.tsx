@@ -5,6 +5,7 @@ import { Building2, LayoutDashboard, Users, DoorOpen, UserRound, Megaphone, Wren
 import { Button } from "@/components/ui/button";
 import { Sidebar, SidebarContent, SidebarFooter, SidebarHeader, SidebarMenu, SidebarMenuButton, SidebarMenuItem, SidebarProvider, useSidebar } from "@/components/ui/sidebar";
 import { useSessionRole, signOutEverything } from "@/lib/session";
+import { isCommittee } from "@/lib/permissions";
 
 type Destination = "/dashboard" | "/my-flat" | "/expenses" | "/flats" | "/fund" | "/my-maintenance" | "/my-payments" | "/my-tenants" | "/announcements" | "/profile";
 type MenuItem = { label: string; icon: LucideIcon; to?: Destination };
@@ -15,8 +16,12 @@ function Navigation() {
   const navigate = useNavigate();
   const { state, isMobile, setOpenMobile, toggleSidebar } = useSidebar();
   const [loggingOut, setLoggingOut] = useState(false);
-  const home: Destination = role === "admin" ? "/dashboard" : "/my-flat";
-  const items: MenuItem[] = role === "admin" ? [
+  const home: Destination = isCommittee(role) ? "/dashboard" : "/my-flat";
+  const items: MenuItem[] = role === "treasurer" ? [
+    { label: "Dashboard", icon: LayoutDashboard, to: home },
+    { label: "Expenses", icon: Receipt, to: "/expenses" },
+    { label: "Corporate Fund", icon: Landmark, to: "/fund" },
+  ] : isCommittee(role) ? [
     { label: "Dashboard", icon: LayoutDashboard, to: home },
     { label: "Owners", icon: Users },
     { label: "Flats", icon: DoorOpen, to: "/flats" },

@@ -5,6 +5,7 @@ import { AnnouncementCard, CATEGORIES, loadAnnouncements, type Announcement } fr
 import { Field, Modal, Notice, Panel, PrimaryButton, QuietButton } from "@/components/app-ui";
 import { supabase } from "@/integrations/supabase/client";
 import { useSessionRole } from "@/lib/session";
+import { canWriteLive } from "@/lib/permissions";
 
 export const Route = createFileRoute("/_authenticated/announcements")({
   head: () => ({
@@ -22,7 +23,7 @@ export const Route = createFileRoute("/_authenticated/announcements")({
 
 function Announcements() {
   const { role, loading } = useSessionRole();
-  const isAdmin = role === "admin";
+  const isAdmin = canWriteLive(role);
   const [items, setItems] = useState<Announcement[]>([]);
   const [editing, setEditing] = useState<Announcement | "new" | null>(null);
 
