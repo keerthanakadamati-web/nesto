@@ -1,5 +1,4 @@
 import { describe, expect, test } from "bun:test";
-import postgres from "postgres";
 import { createClient } from "@supabase/supabase-js";
 import { canWriteLive, isCommittee, primaryRole } from "./permissions";
 
@@ -16,11 +15,10 @@ test("owner navigation remains separate", () => {
   expect(primaryRole([{ role: "secretary" }, { role: "resident" }])).toBe("secretary");
 });
 
-const url = process.env.SUPABASE_DB_URL;
+const url = process.env.SUPABASE_URL;
 describe.skipIf(!url)("database permission foundation (temporary accounts removed)", () => {
   test("role matrix, direct writes, owner isolation and privileged RPCs", async () => {
     if (!url) throw new Error("Missing test connection");
-    const db = postgres(url, { max: 1, connect_timeout: 10, onnotice: () => {} });
     const backend = process.env.SUPABASE_URL;
     const key = process.env.SUPABASE_SERVICE_ROLE_KEY;
     if (!backend || !key) throw new Error("Missing test auth configuration");
@@ -39,9 +37,13 @@ describe.skipIf(!url)("database permission foundation (temporary accounts remove
           const signed = await client.auth.signInWithPassword({ email, password });
           if (signed.error) throw new Error("Could not sign in isolated test account");
           clients[role] = client;
-          if (role !== "other") await db`INSERT INTO public.user_roles(user_id,role) VALUES (${ids[role]},${role}::public.app_role)`;
+          if (role !== "other") {
+            const inserted = await admin.from('user_roles').insert({user_id:ids[role],role});
+            if (inserted.error) throw new Error('Test role setup failed');
+          }
         }
-        await db`INSERT INTO public.flats(id,flat_number,resident_name,mobile,resident_user_id) VALUES (${flatId},${'test-'+flatId},'Permission test','0000000000',${ids.resident})`;
+        const fixture = await admin.from('flats').insert({id:flatId,flat_number:'test-'+flatId,resident_name:'Permission test',mobile:'0000000000',resident_user_id:ids.resident});
+        if (fixture.error) throw new Error('Test flat setup failed');
         const clientFor = (role: string) => {
           const client = clients[role];
           if (!client) throw new Error("Missing isolated test account");
@@ -82,14 +84,13 @@ describe.skipIf(!url)("database permission foundation (temporary accounts remove
         expect((await clientFor('president').rpc('set_committee_role',{_user_id:ids.other,_role:'secretary'})).error).toBeNull();
         expect((await other.rpc('has_permission',{_permission:'admin.read'})).data).toBe(true);
     } finally {
-      await db`DELETE FROM public.payments WHERE flat_id=${flatId}`;
-      await db`DELETE FROM public.flats WHERE id=${flatId}`;
+      await admin.from('payments').delete().eq('flat_id',flatId);
+      await admin.from('flats').delete().eq('id',flatId);
       for (const id of Object.values(ids)) {
-        await db`DELETE FROM public.user_roles WHERE user_id=${id}`;
+        await admin.from('user_roles').delete().eq('user_id',id);
         const result = await admin.auth.admin.deleteUser(id);
         if (result.error) throw new Error("Test account cleanup failed");
       }
-      await db.end();
     }
   }, 120000);
 });
