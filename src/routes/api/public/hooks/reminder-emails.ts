@@ -1,4 +1,5 @@
 import { createFileRoute } from "@tanstack/react-router";
+import { z } from "zod";
 
 export const Route = createFileRoute("/api/public/hooks/reminder-emails")({
   server: {
@@ -6,8 +7,24 @@ export const Route = createFileRoute("/api/public/hooks/reminder-emails")({
       POST: async ({ request }) => {
         const { verifyHookToken, ownerEmail, sendGmail, inr } = await import("@/lib/email-hooks.server");
         if (!(await verifyHookToken(request))) return new Response("Unauthorized", { status: 401 });
+        const body = z.object({ run_id: z.string().uuid().optional(), scheduled_date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional() }).safeParse(await request.json().catch(() => ({})));
+        if (!body.success) return Response.json({ error: "Invalid reminder request" }, { status: 400 });
         const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
-        const today = new Date(Date.now() + 5.5 * 3600_000).toISOString().slice(0, 10);
+        const configuration = await supabaseAdmin.from("society_settings").select("reminders_enabled,reminder_start_day,reminder_time,reminder_timezone,upi_id,payee_name").eq("id", true).single();
+        if (configuration.error) return Response.json({ error: "Reminder settings unavailable" }, { status: 500 });
+        const settings = configuration.data;
+        const local = new Intl.DateTimeFormat("en-CA", { timeZone: settings.reminder_timezone, year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).formatToParts(new Date());
+        const part = (key: string) => local.find((p) => p.type === key)?.value ?? "";
+        const today = `${part("year")}-${part("month")}-${part("day")}`;
+        const runId = body.data.run_id;
+        const finish = async (status: string, sent: number, failed: number, error: string | null = null) => {
+          if (!runId) return;
+          await supabaseAdmin.from("reminder_runs").update({ status, sent, failed, error, finished_at: new Date().toISOString() }).eq("id", runId).eq("run_date", body.data.scheduled_date ?? today);
+        };
+        if (!settings.reminders_enabled || Number(part("day")) < settings.reminder_start_day || `${part("hour")}:${part("minute")}` < settings.reminder_time.slice(0, 5) || body.data.scheduled_date && body.data.scheduled_date !== today) {
+          await finish("skipped", 0, 0, "Disabled or outside the saved reminder window");
+          return Response.json({ skipped: "outside reminder window" });
+        }
 
         // Claim today's unsent reminders atomically so no flat is emailed twice.
         const { data: claimed, error } = await supabaseAdmin
@@ -16,9 +33,7 @@ export const Route = createFileRoute("/api/public/hooks/reminder-emails")({
           .eq("reminder_date", today)
           .is("email_status", null)
           .select("id, flat_id");
-        if (error) return Response.json({ error: error.message }, { status: 500 });
-
-        const { data: settings } = await supabaseAdmin.from("society_settings").select("upi_id, payee_name").maybeSingle();
+        if (error) { await finish("failed", 0, 0, "Could not claim reminders"); return Response.json({ error: error.message }, { status: 500 }); }
         let sent = 0, failed = 0;
         for (const r of claimed ?? []) {
           const { data: a } = await supabaseAdmin
@@ -64,8 +79,9 @@ export const Route = createFileRoute("/api/public/hooks/reminder-emails")({
               email_sent_at: err === null ? new Date().toISOString() : null,
             })
             .eq("id", r.id);
-          if (err === null) sent++; else failed++;
+          if (err === null) sent++; else if (!skipped) failed++;
         }
+        await finish(failed ? "failed" : sent ? "completed" : "skipped", sent, failed, failed ? "One or more reminder emails failed. Check the recorded email errors." : null);
         return Response.json({ sent, failed });
       },
     },

@@ -16,6 +16,8 @@ import { type FundSummary, loadFund } from "@/lib/fund";
 import { useSessionRole } from "@/lib/session";
 import { canSubmitChanges } from "@/lib/permissions";
 import { saveAdministrativeChange } from "@/lib/approval";
+import { useBillingRates } from "@/lib/use-billing-rates";
+import { rateForMonth } from "@/lib/billing-config";
 
 export const Route = createFileRoute("/_authenticated/fund")({
   head: () => ({
@@ -37,6 +39,8 @@ function FundPage() {
   const writable = canSubmitChanges(role);
   const [ready, setReady] = useState(false);
   const [fy, setFy] = useState(fyStartOf());
+  const rates = useBillingRates();
+  const fyMonth = rateForMonth(rates, `${fy}-12`).fy_start_month;
   const [fund, setFund] = useState<FundSummary | null>(null);
   const [opening, setOpening] = useState("");
   const [transactions, setTransactions] = useState<{ id: string; date: string; description: string; amount: number; kind: string }[]>([]);
@@ -44,19 +48,19 @@ function FundPage() {
   const [msg, setMsg] = useState<{ tone: "ok" | "error"; text: string } | null>(null);
 
   const load = useCallback(async () => {
-    const f = await loadFund(fy);
+    const f = await loadFund(fy, fyMonth);
     setFund(f);
     setOpening(String(f.opening));
-    const { from, to } = fyRange(fy);
+    const { from, to } = fyRange(fy, fyMonth);
     const [pays, exps] = await Promise.all([
       supabase.from("payments").select("id,paid_on,amount,month_covered,receipt_no").eq("status", "confirmed").gte("paid_on", from).lt("paid_on", to),
-      supabase.from("expenses").select("id,expense_date,amount,category,description").in("expense_month", fyMonths(fy)),
+      supabase.from("expenses").select("id,expense_date,amount,category,description").in("expense_month", fyMonths(fy, fyMonth)),
     ]);
     setTransactions([
       ...(pays.data ?? []).map((p) => ({ id: p.id, date: p.paid_on, description: `${p.receipt_no} · ${p.month_covered}`, amount: Number(p.amount), kind: "Maintenance receipt" })),
       ...(exps.data ?? []).map((e) => ({ id: e.id, date: e.expense_date, description: `${e.category}${e.description ? ` · ${e.description}` : ""}`, amount: Number(e.amount), kind: "Expense" })),
     ].sort((a, b) => b.date.localeCompare(a.date)));
-  }, [fy]);
+  }, [fy, fyMonth]);
 
   useEffect(() => {
     let active = true;
@@ -116,7 +120,7 @@ function FundPage() {
           <QuietButton onClick={() => setFy(fy + 1)}>Next year ›</QuietButton>
         </div>
         <p className="mt-1 text-sm text-muted-foreground">
-          1 April {fy} to 31 March {fy + 1}
+          {shortDate(fyRange(fy, fyMonth).from)} to {shortDate(new Date(new Date(`${fyRange(fy, fyMonth).to}T12:00:00Z`).getTime() - 86400000).toISOString().slice(0, 10))}
         </p>
 
         <div className="mt-4 grid grid-cols-2 gap-4 lg:grid-cols-4">

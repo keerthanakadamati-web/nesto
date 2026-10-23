@@ -8,6 +8,7 @@ import { supabase } from "@/integrations/supabase/client";
 import { listFinancialReports } from "@/lib/reports.functions";
 import { reportPeriod, reportPdf, reportCsv, downloadReport, summaryFields, type FinancialReport } from "@/lib/report-downloads";
 import { fyStartOf, rupees, shortDate } from "@/lib/format";
+import { rateForMonth } from "@/lib/billing-config";
 
 const reportsQuery = queryOptions({ queryKey: ["financial-reports"], queryFn: () => listFinancialReports() });
 export const Route = createFileRoute("/_authenticated/reports")({
@@ -31,7 +32,8 @@ function ReportsPage() {
   const reports = data.reports as unknown as FinancialReport[];
   const [type, setType] = useState<"monthly" | "yearly">("monthly");
   const [month, setMonth] = useState(new Date().toISOString().slice(0, 7));
-  const [year, setYear] = useState(String(fyStartOf()));
+  const [year, setYear] = useState(String(fyStartOf(new Date(), rateForMonth(data.rates, new Date().toISOString().slice(0, 7)).fy_start_month)));
+  const fyMonth = rateForMonth(data.rates, `${year}-12`).fy_start_month;
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -41,7 +43,7 @@ function ReportsPage() {
   async function prepare(e: React.FormEvent) {
     e.preventDefault(); setBusy(true); setError(""); setPdf(null);
     try {
-      const { data: id, error: err } = await supabase.rpc("prepare_financial_report", { _type: type, _start: type === "monthly" ? `${month}-01` : `${year}-04-01` });
+      const { data: id, error: err } = await supabase.rpc("prepare_financial_report", { _type: type, _start: type === "monthly" ? `${month}-01` : `${year}-${String(fyMonth).padStart(2, "0")}-01` });
       if (err) throw err;
       await refetch(); setSelectedId(id);
     } catch { setError("Could not prepare this report. Choose a current or previous month or financial year."); }
@@ -66,7 +68,7 @@ function ReportsPage() {
     <header><p className="text-sm font-semibold text-muted-foreground">LABANYA ENCLAVE</p><h1 className="mt-1 text-3xl font-bold">Financial reports</h1></header>
     {treasurer && <form onSubmit={prepare} className="mt-6 flex flex-wrap items-end gap-4 border-b border-border pb-6">
       <div><p className="mb-2 text-sm text-muted-foreground">Report period</p><div className="flex gap-2">{(["monthly", "yearly"] as const).map((t) => <Button key={t} type="button" variant={type === t ? "default" : "outline"} onClick={() => setType(t)}>{t === "monthly" ? "Monthly" : "Financial year"}</Button>)}</div></div>
-      <div className="w-56">{type === "monthly" ? <Field label="Month" type="month" required value={month} onChange={(e) => setMonth(e.target.value)} /> : <Field label="Financial year starting in April" type="number" min="1900" max="9998" required value={year} onChange={(e) => setYear(e.target.value)} />}</div>
+      <div className="w-56">{type === "monthly" ? <Field label="Month" type="month" required value={month} onChange={(e) => setMonth(e.target.value)} /> : <Field label={`Financial year starting in ${new Date(2026, fyMonth - 1, 1).toLocaleString("en-IN", { month: "long" })}`} type="number" min="1900" max="9998" required value={year} onChange={(e) => setYear(e.target.value)} />}</div>
       <Button disabled={busy} type="submit"><FileText />{busy ? "Please wait…" : "Prepare report"}</Button>
     </form>}
     {error && <div className="mt-4"><Notice tone="error">{error}</Notice></div>}

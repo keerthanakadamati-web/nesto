@@ -25,6 +25,9 @@ export const approvalModules: { value: ApprovalModule; label: string; fields: { 
   { value: "society_settings", label: "Maintenance and society settings", fields: [
     { key: "society_name", label: "Apartment name" }, { key: "monthly_amount", label: "Monthly maintenance", type: "number" },
     { key: "upi_id", label: "UPI ID" }, { key: "payee_name", label: "Payee name" },
+    { key: "effective_month", label: "Effective month", type: "date" }, { key: "due_day", label: "Monthly due day", type: "number" }, { key: "fy_start_month", label: "Financial year start month", type: "number" },
+    { key: "reminders_enabled", label: "Automatic reminders", options: ["true", "false"] }, { key: "reminder_start_day", label: "Reminder start day", type: "number" },
+    { key: "reminder_time", label: "Reminder time", type: "time" }, { key: "reminder_timezone", label: "Time zone" }, { key: "payment_notifications", label: "Payment confirmation emails", options: ["true", "false"] },
   ] },
   { value: "user_roles", label: "User roles", fields: [{ key: "role", label: "Role", options: ["resident", "secretary", "treasurer", "president"] }] },
 ];

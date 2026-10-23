@@ -1,4 +1,5 @@
 import { createFileRoute } from "@tanstack/react-router";
+import { z } from "zod";
 
 export const Route = createFileRoute("/api/public/hooks/payment-email")({
   server: {
@@ -6,11 +7,15 @@ export const Route = createFileRoute("/api/public/hooks/payment-email")({
       POST: async ({ request }) => {
         const { verifyHookToken, ownerEmail, sendGmail, inr } = await import("@/lib/email-hooks.server");
         if (!(await verifyHookToken(request))) return new Response("Unauthorized", { status: 401 });
-        const body = (await request.json().catch(() => ({}))) as { payment_id?: string };
-        if (!body.payment_id || !/^[0-9a-f-]{36}$/i.test(body.payment_id)) {
+        const parsed = z.object({ payment_id: z.string().uuid() }).safeParse(await request.json().catch(() => ({})));
+        if (!parsed.success) {
           return Response.json({ error: "Invalid payment" }, { status: 400 });
         }
+        const body = parsed.data;
         const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+        const configuration = await supabaseAdmin.from("society_settings").select("payment_notifications").eq("id", true).single();
+        if (configuration.error) return Response.json({ error: "Notification settings unavailable" }, { status: 500 });
+        if (!configuration.data.payment_notifications) return Response.json({ skipped: "payment notifications disabled" });
 
         // One email per payment: the insert fails if this payment was already handled.
         const { error: claimErr } = await supabaseAdmin.from("payment_emails").insert({ payment_id: body.payment_id });

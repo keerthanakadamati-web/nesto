@@ -331,6 +331,85 @@ export type Database = {
         }
         Relationships: []
       }
+      maintenance_bills: {
+        Row: {
+          amount: number
+          bill_month: string
+          created_at: string
+          due_date: string
+          flat_id: string
+          id: string
+        }
+        Insert: {
+          amount: number
+          bill_month: string
+          created_at?: string
+          due_date: string
+          flat_id: string
+          id?: string
+        }
+        Update: {
+          amount?: number
+          bill_month?: string
+          created_at?: string
+          due_date?: string
+          flat_id?: string
+          id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "maintenance_bills_flat_id_fkey"
+            columns: ["flat_id"]
+            isOneToOne: false
+            referencedRelation: "finance_accounts"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "maintenance_bills_flat_id_fkey"
+            columns: ["flat_id"]
+            isOneToOne: false
+            referencedRelation: "flat_accounts"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "maintenance_bills_flat_id_fkey"
+            columns: ["flat_id"]
+            isOneToOne: false
+            referencedRelation: "flats"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      maintenance_rates: {
+        Row: {
+          approved_by: string | null
+          created_at: string
+          due_day: number
+          effective_month: string
+          fy_start_month: number
+          id: string
+          monthly_amount: number
+        }
+        Insert: {
+          approved_by?: string | null
+          created_at?: string
+          due_day: number
+          effective_month: string
+          fy_start_month: number
+          id?: string
+          monthly_amount: number
+        }
+        Update: {
+          approved_by?: string | null
+          created_at?: string
+          due_day?: number
+          effective_month?: string
+          fy_start_month?: number
+          id?: string
+          monthly_amount?: number
+        }
+        Relationships: []
+      }
       maintenance_reminders: {
         Row: {
           amount_due: number
@@ -494,27 +573,93 @@ export type Database = {
           },
         ]
       }
+      reminder_runs: {
+        Row: {
+          error: string | null
+          failed: number
+          finished_at: string | null
+          id: string
+          recorded: number
+          run_date: string
+          sent: number
+          started_at: string
+          status: string
+        }
+        Insert: {
+          error?: string | null
+          failed?: number
+          finished_at?: string | null
+          id?: string
+          recorded?: number
+          run_date: string
+          sent?: number
+          started_at?: string
+          status?: string
+        }
+        Update: {
+          error?: string | null
+          failed?: number
+          finished_at?: string | null
+          id?: string
+          recorded?: number
+          run_date?: string
+          sent?: number
+          started_at?: string
+          status?: string
+        }
+        Relationships: []
+      }
       society_settings: {
         Row: {
+          due_day: number
+          effective_month: string
+          fy_start_month: number
           id: boolean
           monthly_amount: number
           payee_name: string
+          payment_notifications: boolean
+          reminder_frequency: string
+          reminder_method: string
+          reminder_start_day: number
+          reminder_time: string
+          reminder_timezone: string
+          reminders_enabled: boolean
           society_name: string
           updated_at: string
           upi_id: string
         }
         Insert: {
+          due_day?: number
+          effective_month?: string
+          fy_start_month?: number
           id?: boolean
           monthly_amount?: number
           payee_name?: string
+          payment_notifications?: boolean
+          reminder_frequency?: string
+          reminder_method?: string
+          reminder_start_day?: number
+          reminder_time?: string
+          reminder_timezone?: string
+          reminders_enabled?: boolean
           society_name?: string
           updated_at?: string
           upi_id?: string
         }
         Update: {
+          due_day?: number
+          effective_month?: string
+          fy_start_month?: number
           id?: boolean
           monthly_amount?: number
           payee_name?: string
+          payment_notifications?: boolean
+          reminder_frequency?: string
+          reminder_method?: string
+          reminder_start_day?: number
+          reminder_time?: string
+          reminder_timezone?: string
+          reminders_enabled?: boolean
           society_name?: string
           updated_at?: string
           upi_id?: string
@@ -577,6 +722,11 @@ export type Database = {
     }
     Functions: {
       approval_fields: { Args: { _module: string }; Returns: string[] }
+      bill_amount: { Args: { _flat: string; _month: string }; Returns: number }
+      billed_total: {
+        Args: { _end: string; _flat: string; _start: string }
+        Returns: number
+      }
       claim_first_admin: { Args: never; Returns: boolean }
       decide_change: {
         Args: {
@@ -591,6 +741,11 @@ export type Database = {
         Args: { _end: string; _start: string }
         Returns: Json
       }
+      financial_report_snapshot_legacy: {
+        Args: { _end: string; _start: string }
+        Returns: Json
+      }
+      freeze_monthly_bills: { Args: never; Returns: number }
       has_permission: { Args: { _permission: string }; Returns: boolean }
       has_role: {
         Args: {
@@ -598,6 +753,28 @@ export type Database = {
           _user_id: string
         }
         Returns: boolean
+      }
+      maintenance_due_date: {
+        Args: { _day: number; _month: string }
+        Returns: string
+      }
+      maintenance_rate: {
+        Args: { _month: string }
+        Returns: {
+          approved_by: string | null
+          created_at: string
+          due_day: number
+          effective_month: string
+          fy_start_month: number
+          id: string
+          monthly_amount: number
+        }
+        SetofOptions: {
+          from: "*"
+          to: "maintenance_rates"
+          isOneToOne: true
+          isSetofReturn: false
+        }
       }
       prepare_financial_report: {
         Args: { _start: string; _type: string }
@@ -609,6 +786,7 @@ export type Database = {
       }
       record_and_email_reminders: { Args: never; Returns: number }
       record_maintenance_reminders: { Args: never; Returns: number }
+      reminder_is_due: { Args: { _at: string }; Returns: boolean }
       set_committee_role: {
         Args: {
           _role: Database["public"]["Enums"]["app_role"]

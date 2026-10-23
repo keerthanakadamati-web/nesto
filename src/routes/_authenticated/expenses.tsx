@@ -17,6 +17,8 @@ import { fyLabel, fyMonths, fyStartOf, monthName, rupees, shortDate } from "@/li
 import { useSessionRole } from "@/lib/session";
 import { canSubmitChanges } from "@/lib/permissions";
 import { saveAdministrativeChange } from "@/lib/approval";
+import { useBillingRates } from "@/lib/use-billing-rates";
+import { rateForMonth } from "@/lib/billing-config";
 
 export const Route = createFileRoute("/_authenticated/expenses")({
   head: () => ({
@@ -59,6 +61,9 @@ function ExpensesPage() {
   const [ready, setReady] = useState(false);
   const [fy, setFy] = useState(fyStartOf());
   const [month, setMonth] = useState(new Date().toISOString().slice(0, 7));
+  const rates = useBillingRates();
+  const fyMonth = rateForMonth(rates, month).fy_start_month;
+  useEffect(() => { setFy(fyStartOf(new Date(`${month}-01T12:00:00`), fyMonth)); }, [fyMonth, month]);
   const [categoryFilter, setCategoryFilter] = useState("all");
   const [all, setAll] = useState<Expense[]>([]);
   const [editing, setEditing] = useState<Expense | "new" | null>(null);
@@ -67,10 +72,10 @@ function ExpensesPage() {
     const { data } = await supabase
       .from("expenses")
       .select("*")
-      .in("expense_month", fyMonths(fy))
+      .in("expense_month", fyMonths(fy, fyMonth))
       .order("expense_date", { ascending: false });
     setAll((data as Expense[]) ?? []);
-  }, [fy]);
+  }, [fy, fyMonth]);
 
   useEffect(() => {
     let active = true;
@@ -94,7 +99,7 @@ function ExpensesPage() {
 
   if (!ready) return <main className="p-10 text-muted-foreground">Loading expenses…</main>;
 
-  const months = fyMonths(fy);
+  const months = fyMonths(fy, fyMonth);
   const monthTotal = (m: string) =>
     all.filter((e) => e.expense_month === m).reduce((s, e) => s + Number(e.amount), 0);
   const yearTotal = all.reduce((s, e) => s + Number(e.amount), 0);
@@ -118,11 +123,11 @@ function ExpensesPage() {
         {message ? <Notice tone="ok">{message}</Notice> : null}
 
         <div className="mt-6 flex flex-wrap items-center gap-3">
-          <Field label="Month and year" type="month" value={month} onChange={(e) => { if (!e.target.value) return; setMonth(e.target.value); setFy(fyStartOf(new Date(`${e.target.value}-01T12:00:00`))); }} />
+          <Field label="Month and year" type="month" value={month} onChange={(e) => { if (!e.target.value) return; setMonth(e.target.value); }} />
           <label className="text-sm font-medium text-muted-foreground">Category<select className="ml-2 rounded-xl border border-input bg-muted px-3 py-2 text-foreground" value={categoryFilter} onChange={(e) => setCategoryFilter(e.target.value)}><option value="all">All categories</option>{[...new Set(all.map((e) => e.category))].sort().map((c) => <option key={c} value={c}>{c}</option>)}</select></label>
-          <QuietButton onClick={() => { setFy(fy - 1); setMonth(fyMonths(fy - 1)[0] ?? ""); }}>‹ Previous year</QuietButton>
+          <QuietButton onClick={() => { setFy(fy - 1); setMonth(fyMonths(fy - 1, rateForMonth(rates, `${fy - 1}-12`).fy_start_month)[0] ?? ""); }}>‹ Previous year</QuietButton>
           <p className="font-display text-xl font-semibold">{fyLabel(fy)}</p>
-          <QuietButton onClick={() => { setFy(fy + 1); setMonth(fyMonths(fy + 1)[0] ?? ""); }}>Next year ›</QuietButton>
+          <QuietButton onClick={() => { setFy(fy + 1); setMonth(fyMonths(fy + 1, rateForMonth(rates, `${fy + 1}-12`).fy_start_month)[0] ?? ""); }}>Next year ›</QuietButton>
         </div>
 
         <div className="mt-4 grid grid-cols-2 gap-4 md:grid-cols-3">
@@ -131,7 +136,7 @@ function ExpensesPage() {
         </div>
 
         <Panel className="mt-6">
-          <Eyebrow>Month-wise totals (April to March)</Eyebrow>
+          <Eyebrow>Month-wise totals</Eyebrow>
           <div className="mt-3 grid grid-cols-2 gap-2 sm:grid-cols-3 md:grid-cols-4">
             {months.map((m) => (
               <button
