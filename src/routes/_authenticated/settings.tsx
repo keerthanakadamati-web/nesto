@@ -1,9 +1,9 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { CommitteeConsole } from "@/components/committee-console";
+import { AdministrativePage } from "@/components/administrative-pages";
 export const Route = createFileRoute("/_authenticated/settings")({
   head: () => ({ meta: [
-    { title: "Settings — NestLedger" }, { name: "description", content: "Labanya Enclave society UPI payment settings." },
-    { property: "og:title", content: "Settings — NestLedger" }, { property: "og:description", content: "Labanya Enclave society UPI payment settings." },
+    { title: "Settings — NestLedger" }, { name: "description", content: "Labanya Enclave application and apartment configuration." },
+    { property: "og:title", content: "Settings — NestLedger" }, { property: "og:description", content: "Labanya Enclave application and apartment configuration." },
     { property: "og:type", content: "website" }, { name: "twitter:card", content: "summary" },
-  ] }), component: () => <CommitteeConsole view="settings" />,
+  ] }), component: () => <AdministrativePage page="settings" />,
 });

@@ -59,6 +59,7 @@ function ExpensesPage() {
   const [ready, setReady] = useState(false);
   const [fy, setFy] = useState(fyStartOf());
   const [month, setMonth] = useState(new Date().toISOString().slice(0, 7));
+  const [categoryFilter, setCategoryFilter] = useState("all");
   const [all, setAll] = useState<Expense[]>([]);
   const [editing, setEditing] = useState<Expense | "new" | null>(null);
 
@@ -97,7 +98,7 @@ function ExpensesPage() {
   const monthTotal = (m: string) =>
     all.filter((e) => e.expense_month === m).reduce((s, e) => s + Number(e.amount), 0);
   const yearTotal = all.reduce((s, e) => s + Number(e.amount), 0);
-  const items = all.filter((e) => e.expense_month === month);
+  const items = all.filter((e) => e.expense_month === month && (categoryFilter === "all" || e.category === categoryFilter));
 
   return (
     <main className="min-h-screen px-4 py-8 md:px-10">
@@ -117,6 +118,8 @@ function ExpensesPage() {
         {message ? <Notice tone="ok">{message}</Notice> : null}
 
         <div className="mt-6 flex flex-wrap items-center gap-3">
+          <Field label="Month and year" type="month" value={month} onChange={(e) => { if (!e.target.value) return; setMonth(e.target.value); setFy(fyStartOf(new Date(`${e.target.value}-01T12:00:00`))); }} />
+          <label className="text-sm font-medium text-muted-foreground">Category<select className="ml-2 rounded-xl border border-input bg-muted px-3 py-2 text-foreground" value={categoryFilter} onChange={(e) => setCategoryFilter(e.target.value)}><option value="all">All categories</option>{[...new Set(all.map((e) => e.category))].sort().map((c) => <option key={c} value={c}>{c}</option>)}</select></label>
           <QuietButton onClick={() => { setFy(fy - 1); setMonth(fyMonths(fy - 1)[0] ?? ""); }}>‹ Previous year</QuietButton>
           <p className="font-display text-xl font-semibold">{fyLabel(fy)}</p>
           <QuietButton onClick={() => { setFy(fy + 1); setMonth(fyMonths(fy + 1)[0] ?? ""); }}>Next year ›</QuietButton>
@@ -124,7 +127,7 @@ function ExpensesPage() {
 
         <div className="mt-4 grid grid-cols-2 gap-4 md:grid-cols-3">
           <Tile label={`Total expenses ${fyLabel(fy)}`} value={rupees(yearTotal)} tone="clay" />
-          <Tile label={`Total for ${monthName(month)}`} value={rupees(monthTotal(month))} />
+          <Tile label={`Total for ${monthName(month)}`} value={rupees(items.reduce((sum, e) => sum + Number(e.amount), 0))} />
         </div>
 
         <Panel className="mt-6">

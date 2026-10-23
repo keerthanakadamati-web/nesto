@@ -24,7 +24,7 @@ import { useSessionRole } from "@/lib/session";
 import { canSubmitChanges } from "@/lib/permissions";
 import { saveAdministrativeChange } from "@/lib/approval";
 
-type Account = {
+export type Account = {
   id: string;
   flat_number: string;
   resident_name: string;
@@ -40,7 +40,7 @@ type Account = {
   tenant_email?: string | null;
 };
 
-type Payment = {
+export type Payment = {
   id: string;
   flat_id: string;
   amount: number;
@@ -284,52 +284,6 @@ export function CommitteeConsole({ view }: { view: "overview" | "flats" | "owner
           </Panel>
         ) : null}
 
-        {["flats", "owners", "tenants", "maintenance", "payments"].includes(view) ? <>
-        <Panel className="mt-6 overflow-hidden p-0 md:p-0">
-          <div className="grid grid-cols-[1fr_auto] items-center gap-4 border-b border-border px-5 py-4 md:grid-cols-[0.6fr_1.4fr_auto]">
-            <Eyebrow>Flat number</Eyebrow>
-            <div className="hidden md:block">
-              <Eyebrow>{view === "tenants" ? "Tenant details" : "Owner name"}</Eyebrow>
-            </div>
-            <Eyebrow>Action</Eyebrow>
-          </div>
-          <div className="divide-y divide-border">
-            {accounts.length === 0 ? (
-              <p className="px-5 py-6 text-sm text-muted-foreground">
-                No flats yet. Use “Add flat” to start.
-              </p>
-            ) : null}
-            {accounts.map((a) => (
-              <div
-                key={a.id}
-                className="grid grid-cols-1 items-center gap-3 px-5 py-4 md:grid-cols-[0.6fr_1.4fr_auto]"
-              >
-                <p className="font-semibold">{a.flat_number}</p>
-                <div>{view === "tenants" ? <><p>{a.occupancy === "rented" ? a.tenant_name || "No tenant name" : "Owner Occupied"}</p>{a.occupancy === "rented" ? <p className="break-words text-sm text-muted-foreground">{a.tenant_phone || "—"} · {a.tenant_email || "—"}</p> : null}</> : <><p>{a.resident_name}</p>{view === "owners" ? <p className="text-sm text-muted-foreground">{a.mobile}</p> : null}{view === "maintenance" ? <p className="text-sm">{a.status === "paid" ? "Paid" : a.status === "partial" ? "Partially Paid" : "Outstanding"} · {rupees(Number(a.outstanding))}</p> : null}</>}</div>
-                <div className="flex flex-wrap gap-2 md:justify-end">
-                  {view !== "tenants" && view !== "owners" ? <PrimaryButton disabled={!writable} className="px-4 py-2.5 text-sm" onClick={() => setCashFor(a)}>
-                    Record cash
-                  </PrimaryButton> : null}
-                  <QuietButton onClick={() => setHistoryFor(a)}>Details</QuietButton>
-                  {["flats", "owners", "tenants"].includes(view) ? <QuietButton disabled={!writable} onClick={() => setEditFlat(a)}>Edit</QuietButton> : null}
-                  {a.resident_user_id || !["flats", "owners"].includes(view) ? null : (
-                    <QuietButton disabled={!writable} onClick={() => setLoginFor(a)}>Create login</QuietButton>
-                  )}
-                </div>
-              </div>
-            ))}
-          </div>
-        </Panel>
-        </> : null}
-        {view === "flats" || view === "settings" ?
-        <Panel className="mt-6">
-          <p className="font-display text-xl font-semibold tracking-tight">Society UPI details</p>
-          <p className="mt-1 text-sm text-muted-foreground">
-            Residents pay to this UPI ID from their own screen.
-          </p>
-          {writable ? <SettingsForm settings={settings} onSaved={() => load(ym)} /> : <p className="mt-3 text-sm">{settings.upi_id || "Not configured"}</p>}
-        </Panel>
-        : null}
       </div>
 
       {addOpen ? (
@@ -384,7 +338,7 @@ export function CommitteeConsole({ view }: { view: "overview" | "flats" | "owner
   );
 }
 
-function SettingsForm({
+export function SettingsForm({
   settings,
   onSaved,
 }: {
@@ -436,14 +390,16 @@ function SettingsForm({
   );
 }
 
-function FlatForm({
+export function FlatForm({
   title,
   flat,
+  scope = "flat",
   onClose,
   onSaved,
 }: {
   title: string;
-  flat?: Account;
+  scope?: "flat" | "owner" | "tenant";
+  flat?: Account | undefined;
   onClose: () => void;
   onSaved: () => Promise<void>;
 }) {
@@ -483,19 +439,18 @@ function FlatForm({
     setError("");
     const rented = occupancy === "rented";
     const values = {
-      flat_number: flatNumber.trim(),
-      resident_name: name.trim(),
-      mobile: mobile.trim(),
-      occupancy,
+      ...(scope === "flat" ? { flat_number: flatNumber.trim() } : {}),
+      ...(scope !== "tenant" ? { resident_name: name.trim(), mobile: mobile.trim() } : {}),
+      ...(scope !== "owner" ? { occupancy,
       tenant_name: rented ? tName.trim() || null : null,
       tenant_phone: rented ? tPhone.trim() || null : null,
       tenant_email: rented ? tEmail.trim() || null : null,
       tenant_start: rented ? tStart || null : null,
-      tenant_end: rented ? tEnd || null : null,
+      tenant_end: rented ? tEnd || null : null } : {}),
     };
     const { error: saveError } = await saveAdministrativeChange({ module: "flats", action: flat ? "update" : "create", key: flat?.id, values }, () => flat
       ? supabase.from("flats").update(values).eq("id", flat.id)
-      : supabase.from("flats").insert(values));
+      : supabase.from("flats").insert({ ...values, flat_number: flatNumber.trim(), resident_name: name.trim(), mobile: mobile.trim() }));
     setBusy(false);
     if (saveError) {
       setError(saveError.message);
@@ -507,13 +462,13 @@ function FlatForm({
   return (
     <Modal title={title} onClose={onClose}>
       <form onSubmit={submit} className="space-y-4">
-        <Field
+        {scope === "flat" && <Field
           label="Flat number"
           value={flatNumber}
           required
           onChange={(e) => setFlatNumber(e.target.value)}
-        />
-        <Field
+        />}
+        {scope !== "tenant" && <><Field
           label="Owner name"
           value={name}
           required
@@ -524,8 +479,8 @@ function FlatForm({
           value={mobile}
           required
           onChange={(e) => setMobile(e.target.value)}
-        />
-        <div>
+        /></>}
+        {scope !== "owner" && <><div>
           <p className="mb-2 text-sm font-medium">Occupancy</p>
           <div className="flex gap-4 text-sm">
             <label className="flex items-center gap-2">
@@ -556,6 +511,7 @@ function FlatForm({
             <Field label="Tenant end date" type="date" value={tEnd} onChange={(e) => setTEnd(e.target.value)} />
           </div>
         ) : null}
+        </>}
         {error ? <Notice tone="error">{error}</Notice> : null}
         <PrimaryButton type="submit" className="w-full" disabled={busy}>
           {busy ? "Saving…" : "Save"}
@@ -565,7 +521,7 @@ function FlatForm({
   );
 }
 
-function CashForm({
+export function CashForm({
   flat,
   onClose,
   onSaved,
@@ -641,7 +597,7 @@ function CashForm({
   );
 }
 
-function LoginForm({
+export function LoginForm({
   flat,
   onClose,
   onSaved,

@@ -8,7 +8,7 @@ import { useSessionRole, signOutEverything } from "@/lib/session";
 import { isCommittee } from "@/lib/permissions";
 import { ApprovalNotification } from "@/components/approval-notification";
 
-type Destination = "/owners" | "/tenants" | "/maintenance" | "/payments" | "/settings" | "/reports" | "/approvals" | "/dashboard" | "/my-flat" | "/expenses" | "/flats" | "/fund" | "/my-maintenance" | "/my-payments" | "/my-tenants" | "/announcements" | "/profile";
+type Destination = "/documents" | "/owners" | "/tenants" | "/maintenance" | "/payments" | "/settings" | "/reports" | "/approvals" | "/dashboard" | "/my-flat" | "/expenses" | "/flats" | "/fund" | "/my-maintenance" | "/my-payments" | "/my-tenants" | "/announcements" | "/profile";
 type MenuItem = { label: string; icon: LucideIcon; to?: Destination | undefined };
 
 function Navigation() {
@@ -25,6 +25,7 @@ function Navigation() {
     { label: "Expenses", icon: Receipt, to: "/expenses" },
     { label: "Corporate Fund", icon: Landmark, to: "/fund" },
     { label: "Reports", icon: ChartNoAxesCombined, to: "/reports" },
+    { label: "Documents", icon: Files, to: "/documents" },
   ] : isCommittee(role) ? [
     { label: "Dashboard", icon: LayoutDashboard, to: home },
     { label: "Owners", icon: Users, to: "/owners" },
@@ -36,7 +37,7 @@ function Navigation() {
     { label: "Expenses", icon: Receipt, to: "/expenses" },
     { label: "Corporate Fund", icon: Landmark, to: "/fund" },
     { label: "Complaints", icon: MessageSquare },
-    { label: "Documents", icon: Files },
+    { label: "Documents", icon: Files, to: "/documents" },
     { label: "Reports", icon: ChartNoAxesCombined, to: "/reports" },
     { label: "Proposals / History", icon: History, to: "/approvals" },
     { label: "Settings", icon: Settings, to: "/settings" },
