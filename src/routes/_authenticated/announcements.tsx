@@ -5,7 +5,8 @@ import { AnnouncementCard, CATEGORIES, loadAnnouncements, type Announcement } fr
 import { Field, Modal, Notice, Panel, PrimaryButton, QuietButton } from "@/components/app-ui";
 import { supabase } from "@/integrations/supabase/client";
 import { useSessionRole } from "@/lib/session";
-import { canWriteLive } from "@/lib/permissions";
+import { canSubmitChanges } from "@/lib/permissions";
+import { saveAdministrativeChange } from "@/lib/approval";
 
 export const Route = createFileRoute("/_authenticated/announcements")({
   head: () => ({
@@ -23,7 +24,8 @@ export const Route = createFileRoute("/_authenticated/announcements")({
 
 function Announcements() {
   const { role, loading } = useSessionRole();
-  const isAdmin = canWriteLive(role);
+  const isAdmin = canSubmitChanges(role);
+  const [message, setMessage] = useState("");
   const [items, setItems] = useState<Announcement[]>([]);
   const [editing, setEditing] = useState<Announcement | "new" | null>(null);
 
@@ -37,7 +39,8 @@ function Announcements() {
 
   async function remove(a: Announcement) {
     if (!window.confirm(`Delete "${a.title}"?`)) return;
-    await supabase.from("announcements").delete().eq("id", a.id);
+    const result = await saveAdministrativeChange({ module: "announcements", action: "delete", key: a.id, values: {} }, () => supabase.from("announcements").delete().eq("id", a.id));
+    setMessage(result.error?.message ?? (result.pending ? "Deletion submitted for President approval." : "Announcement deleted."));
     refresh();
   }
 
@@ -48,6 +51,7 @@ function Announcements() {
           <h1 className="font-display text-4xl font-bold tracking-tight">Announcements</h1>
           {isAdmin ? <PrimaryButton onClick={() => setEditing("new")}>New announcement</PrimaryButton> : null}
         </div>
+        {message ? <Notice tone="ok">{message}</Notice> : null}
         {items.length === 0 ? (
           <Panel className="mt-8">
             <p className="text-muted-foreground">No announcements yet.</p>
@@ -117,9 +121,9 @@ function AnnouncementForm({
       published,
       updated_at: new Date().toISOString(),
     };
-    const { error: err } = initial
-      ? await supabase.from("announcements").update(row).eq("id", initial.id)
-      : await supabase.from("announcements").insert(row);
+    const { error: err } = await saveAdministrativeChange({ module: "announcements", action: initial ? "update" : "create", key: initial?.id, values: row }, () => initial
+      ? supabase.from("announcements").update(row).eq("id", initial.id)
+      : supabase.from("announcements").insert(row));
     setSaving(false);
     if (err) return setError("Could not save. Please try again.");
     onSaved();

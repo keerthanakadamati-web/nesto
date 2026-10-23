@@ -1,0 +1,22 @@
+import { supabase } from "@/integrations/supabase/client";
+import type { Json } from "@/integrations/supabase/types";
+
+export type ApprovalModule = "flats" | "payments" | "expenses" | "announcements" | "fund_years" | "society_settings" | "user_roles";
+export type ApprovalAction = "create" | "update" | "delete" | "create_login" | "set_role";
+export async function saveAdministrativeChange(
+  change: { module: ApprovalModule; action: ApprovalAction; key?: string; values: Record<string, Json | undefined> },
+  live: () => PromiseLike<{ error: { message: string } | null }>,
+) {
+  const { data: user } = await supabase.auth.getUser();
+  if (!user.user) return { error: { message: "Please sign in again." }, pending: false };
+  const { data: secretary, error } = await supabase.rpc("has_role", { _user_id: user.user.id, _role: "secretary" });
+  if (error) return { error, pending: false };
+  if (secretary) {
+    const values = { ...change.values };
+    delete values.updated_at; delete values.recorded_by; delete values.created_by;
+    const result = await supabase.rpc("submit_change", { _module: change.module, _action: change.action, _key: change.key ?? "", _values: values });
+    if (!result.error) window.dispatchEvent(new Event("approvals-changed"));
+    return { error: result.error, pending: true };
+  }
+  return { ...(await live()), pending: false };
+}

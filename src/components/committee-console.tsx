@@ -21,7 +21,8 @@ import { type FundSummary, loadFund } from "@/lib/fund";
 import { downloadReceipt } from "@/lib/receipt";
 import { createResidentLogin } from "@/lib/residents.functions";
 import { useSessionRole } from "@/lib/session";
-import { canWriteLive } from "@/lib/permissions";
+import { canSubmitChanges } from "@/lib/permissions";
+import { saveAdministrativeChange } from "@/lib/approval";
 
 type Account = {
   id: string;
@@ -51,7 +52,8 @@ type Payment = {
 export function CommitteeConsole({ view }: { view: "overview" | "flats" }) {
   const navigate = useNavigate();
   const { role, loading: roleLoading } = useSessionRole();
-  const writable = canWriteLive(role);
+  const writable = canSubmitChanges(role);
+  const [changeMessage, setChangeMessage] = useState("");
   const [ready, setReady] = useState(false);
   const [accounts, setAccounts] = useState<Account[]>([]);
   const [pending, setPending] = useState<Payment[]>([]);
@@ -176,6 +178,7 @@ export function CommitteeConsole({ view }: { view: "overview" | "flats" }) {
           </div>
           {view === "flats" ? <ClayButton disabled={!writable} onClick={() => setAddOpen(true)}>Add flat</ClayButton> : null}
         </header>
+        {changeMessage ? <Notice tone="ok">{changeMessage}</Notice> : null}
 
         {view === "overview" ? <section className="mt-8">
           <div className="flex flex-wrap items-center gap-3">
@@ -243,10 +246,11 @@ export function CommitteeConsole({ view }: { view: "overview" | "flats" }) {
                         disabled={!writable}
                         className="px-4 py-2.5 text-sm"
                         onClick={async () => {
-                          await supabase
+                          const result = await saveAdministrativeChange({ module: "payments", action: "update", key: p.id, values: { status: "confirmed" } }, () => supabase
                             .from("payments")
                             .update({ status: "confirmed" })
-                            .eq("id", p.id);
+                            .eq("id", p.id));
+                          setChangeMessage(result.error?.message ?? (result.pending ? "Submitted for President approval." : "Payment confirmed."));
                           await load(ym);
                         }}
                       >
@@ -255,10 +259,11 @@ export function CommitteeConsole({ view }: { view: "overview" | "flats" }) {
                       <QuietButton
                         disabled={!writable}
                         onClick={async () => {
-                          await supabase
+                          const result = await saveAdministrativeChange({ module: "payments", action: "update", key: p.id, values: { status: "rejected" } }, () => supabase
                             .from("payments")
                             .update({ status: "rejected" })
-                            .eq("id", p.id);
+                            .eq("id", p.id));
+                          setChangeMessage(result.error?.message ?? (result.pending ? "Submitted for President approval." : "Payment marked not received."));
                           await load(ym);
                         }}
                       >
@@ -392,16 +397,16 @@ function SettingsForm({
         setBusy(true);
         setOk("");
         setError("");
-        const { error: updateError } = await supabase
+        const { error: updateError, pending } = await saveAdministrativeChange({ module: "society_settings", action: "update", key: "true", values: { upi_id: upiId.trim(), payee_name: payee.trim() } }, () => supabase
           .from("society_settings")
           .update({ upi_id: upiId.trim(), payee_name: payee.trim() })
-          .eq("id", true);
+          .eq("id", true));
         setBusy(false);
         if (updateError) {
           setError(updateError.message);
           return;
         }
-        setOk("Saved.");
+        setOk(pending ? "Submitted for President approval." : "Saved.");
         await onSaved();
       }}
     >
@@ -480,9 +485,9 @@ function FlatForm({
       tenant_start: rented ? tStart || null : null,
       tenant_end: rented ? tEnd || null : null,
     };
-    const { error: saveError } = flat
-      ? await supabase.from("flats").update(values).eq("id", flat.id)
-      : await supabase.from("flats").insert(values);
+    const { error: saveError } = await saveAdministrativeChange({ module: "flats", action: flat ? "update" : "create", key: flat?.id, values }, () => flat
+      ? supabase.from("flats").update(values).eq("id", flat.id)
+      : supabase.from("flats").insert(values));
     setBusy(false);
     if (saveError) {
       setError(saveError.message);
@@ -573,7 +578,7 @@ function CashForm({
     setBusy(true);
     setError("");
     const { data: session } = await supabase.auth.getSession();
-    const { error: insertError } = await supabase.from("payments").insert({
+    const values = {
       flat_id: flat.id,
       amount: Number(amount),
       method: "cash",
@@ -582,7 +587,8 @@ function CashForm({
       month_covered: month,
       notes: notes.trim() || null,
       recorded_by: session.session?.user.id ?? null,
-    });
+    };
+    const { error: insertError } = await saveAdministrativeChange({ module: "payments", action: "create", values }, () => supabase.from("payments").insert(values));
     setBusy(false);
     if (insertError) {
       setError(insertError.message);
@@ -637,6 +643,7 @@ function LoginForm({
   onSaved: () => Promise<void>;
 }) {
   const create = useServerFn(createResidentLogin);
+  const { role } = useSessionRole();
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [busy, setBusy] = useState(false);
@@ -647,6 +654,12 @@ function LoginForm({
     setBusy(true);
     setError("");
     try {
+      if (role === "secretary") {
+        const result = await saveAdministrativeChange({ module: "flats", action: "create_login", key: flat.id, values: { email: email.trim().toLowerCase() } }, async () => ({ error: null }));
+        if (result.error) { setError(result.error.message); return; }
+        await onSaved();
+        return;
+      }
       const res = await create({ data: { flatId: flat.id, email: email.trim(), password } });
       if (!res.ok) {
         setError(res.error);
@@ -670,14 +683,14 @@ function LoginForm({
           required
           onChange={(e) => setEmail(e.target.value)}
         />
-        <Field
+        {role !== "secretary" ? <Field
           label="Temporary password"
           value={password}
           required
           minLength={6}
           hint="Share this with the resident. If this owner already has a login for another flat, use the same email — this flat will be added to that login and the old password stays."
           onChange={(e) => setPassword(e.target.value)}
-        />
+        /> : null}
         {error ? <Notice tone="error">{error}</Notice> : null}
         <PrimaryButton type="submit" className="w-full" disabled={busy}>
           {busy ? "Creating…" : "Create login"}
