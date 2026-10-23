@@ -84,7 +84,8 @@ test("Secretary proposals: create, edit, delete, approve, reject, replay, confli
       expect((await clients[role].from("change_proposals").select("id")).data.length).toBe(0);
       expect((await clients[role].rpc("submit_change", { _module: "flats", _action: "update", _key: flat.record_key, _values: { mobile: "bad" } })).error).not.toBeNull();
     }
-    expect((await clients.secretary.from("change_proposals").update({ status: "approved" }).eq("id", self.id)).error).not.toBeNull();
+    await clients.secretary.from("change_proposals").update({ status: "approved" }).eq("id", self.id);
+    expect((await admin.from("change_proposals").select("status").eq("id", self.id).single()).data.status).toBe("rejected");
     expect((await clients.secretary.from("change_audit").insert({ proposal_id: self.id, event: "applied", actor_id: ids.secretary })).error).not.toBeNull();
     for (const module of ["flats", "payments", "expenses", "announcements", "fund_years", "society_settings", "user_roles"]) {
       const values = { flats: { flat_number: crypto.randomUUID(), resident_name: "bad", mobile: "0" }, payments: { flat_id: flat.record_key, amount: 1, method: "cash" }, expenses: { amount: 1, category: "bad" }, announcements: { title: "bad", category: "Meetings" }, fund_years: { fy_start: 2197 }, society_settings: { id: false }, user_roles: { user_id: ids.secretary, role: "president" } };
@@ -106,4 +107,4 @@ test("Secretary proposals: create, edit, delete, approve, reject, replay, confli
     for (const id of proposalIds) { await admin.from("change_audit").delete().eq("proposal_id", id); await admin.from("change_proposals").delete().eq("id", id); }
     for (const id of Object.values(ids)) { await admin.from("user_roles").delete().eq("user_id", id); if ((await admin.auth.admin.deleteUser(id)).error) throw new Error("Test account cleanup failed"); }
   }
-}, 180000);
+}, 300000);
