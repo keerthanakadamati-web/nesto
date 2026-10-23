@@ -34,6 +34,10 @@ type Account = {
   outstanding: number;
   current_month_amount: number;
   status: string;
+  occupancy?: string;
+  tenant_name?: string | null;
+  tenant_phone?: string | null;
+  tenant_email?: string | null;
 };
 
 type Payment = {
@@ -49,7 +53,7 @@ type Payment = {
   receipt_no: string;
 };
 
-export function CommitteeConsole({ view }: { view: "overview" | "flats" }) {
+export function CommitteeConsole({ view }: { view: "overview" | "flats" | "owners" | "tenants" | "maintenance" | "payments" | "settings" }) {
   const navigate = useNavigate();
   const { role, loading: roleLoading } = useSessionRole();
   const writable = canSubmitChanges(role);
@@ -97,7 +101,10 @@ export function CommitteeConsole({ view }: { view: "overview" | "flats" }) {
         supabase.from("expenses").select("amount").eq("expense_month", month),
       ]);
     setFund(await loadFund(fyStartOf(new Date(y ?? 2026, (m ?? 1) - 1, 1))));
-    setAccounts((accs as Account[]) ?? []);
+    if (view === "tenants") {
+      const { data: tenants } = await supabase.from("flats").select("id, occupancy, tenant_name, tenant_phone, tenant_email");
+      setAccounts(((accs as Account[]) ?? []).map((a) => ({ ...a, ...tenants?.find((t) => t.id === a.id) })));
+    } else setAccounts((accs as Account[]) ?? []);
     setPending((pend as Payment[]) ?? []);
     if (s?.[0]) setSettings(s[0]);
     setPaysAll(pays ?? []);
@@ -107,14 +114,14 @@ export function CommitteeConsole({ view }: { view: "overview" | "flats" }) {
         .reduce((t, p) => t + Number(p.amount), 0),
     );
     setSpent((exps ?? []).reduce((t, e) => t + Number(e.amount), 0));
-  }, [role]);
+  }, [role, view]);
 
   useEffect(() => {
     let active = true;
     async function guard() {
       if (roleLoading) return;
       const { data: allowed } = await supabase.rpc("has_permission", {
-        _permission: view === "flats" ? "admin.read" : "finance.read",
+        _permission: view === "overview" || view === "maintenance" || view === "payments" ? "finance.read" : "admin.read",
       });
       if (!active) return;
       if (!allowed) {
@@ -171,7 +178,7 @@ export function CommitteeConsole({ view }: { view: "overview" | "flats" }) {
       <div className="mx-auto max-w-6xl">
         <header className="flex flex-wrap items-end justify-between gap-4">
           <div>
-            <Eyebrow>{view === "flats" ? "Flats" : "Secretary console"}</Eyebrow>
+            <Eyebrow>{view === "overview" ? "Secretary console" : view[0]?.toUpperCase() + view.slice(1)}</Eyebrow>
             <h1 className="font-display text-4xl font-bold tracking-tight md:text-5xl">
               LABANYA ENCLAVE
             </h1>
@@ -219,7 +226,7 @@ export function CommitteeConsole({ view }: { view: "overview" | "flats" }) {
           </div>
         </section> : null}
 
-        {view === "overview" && pending.length > 0 ? (
+        {(view === "overview" || view === "payments") && pending.length > 0 ? (
           <Panel className="mt-6">
             <p className="font-display text-xl font-semibold tracking-tight">
               UPI payments to confirm
@@ -277,12 +284,12 @@ export function CommitteeConsole({ view }: { view: "overview" | "flats" }) {
           </Panel>
         ) : null}
 
-        {view === "flats" ? <>
+        {["flats", "owners", "tenants", "maintenance", "payments"].includes(view) ? <>
         <Panel className="mt-6 overflow-hidden p-0 md:p-0">
           <div className="grid grid-cols-[1fr_auto] items-center gap-4 border-b border-border px-5 py-4 md:grid-cols-[0.6fr_1.4fr_auto]">
             <Eyebrow>Flat number</Eyebrow>
             <div className="hidden md:block">
-              <Eyebrow>Owner name</Eyebrow>
+              <Eyebrow>{view === "tenants" ? "Tenant details" : "Owner name"}</Eyebrow>
             </div>
             <Eyebrow>Action</Eyebrow>
           </div>
@@ -298,14 +305,14 @@ export function CommitteeConsole({ view }: { view: "overview" | "flats" }) {
                 className="grid grid-cols-1 items-center gap-3 px-5 py-4 md:grid-cols-[0.6fr_1.4fr_auto]"
               >
                 <p className="font-semibold">{a.flat_number}</p>
-                <p>{a.resident_name}</p>
+                <div>{view === "tenants" ? <><p>{a.occupancy === "rented" ? a.tenant_name || "No tenant name" : "Owner Occupied"}</p>{a.occupancy === "rented" ? <p className="break-words text-sm text-muted-foreground">{a.tenant_phone || "—"} · {a.tenant_email || "—"}</p> : null}</> : <><p>{a.resident_name}</p>{view === "owners" ? <p className="text-sm text-muted-foreground">{a.mobile}</p> : null}{view === "maintenance" ? <p className="text-sm">{a.status === "paid" ? "Paid" : a.status === "partial" ? "Partially Paid" : "Outstanding"} · {rupees(Number(a.outstanding))}</p> : null}</>}</div>
                 <div className="flex flex-wrap gap-2 md:justify-end">
-                  <PrimaryButton disabled={!writable} className="px-4 py-2.5 text-sm" onClick={() => setCashFor(a)}>
+                  {view !== "tenants" && view !== "owners" ? <PrimaryButton disabled={!writable} className="px-4 py-2.5 text-sm" onClick={() => setCashFor(a)}>
                     Record cash
-                  </PrimaryButton>
+                  </PrimaryButton> : null}
                   <QuietButton onClick={() => setHistoryFor(a)}>Details</QuietButton>
-                  <QuietButton disabled={!writable} onClick={() => setEditFlat(a)}>Edit</QuietButton>
-                  {a.resident_user_id ? null : (
+                  {["flats", "owners", "tenants"].includes(view) ? <QuietButton disabled={!writable} onClick={() => setEditFlat(a)}>Edit</QuietButton> : null}
+                  {a.resident_user_id || !["flats", "owners"].includes(view) ? null : (
                     <QuietButton disabled={!writable} onClick={() => setLoginFor(a)}>Create login</QuietButton>
                   )}
                 </div>
@@ -313,7 +320,8 @@ export function CommitteeConsole({ view }: { view: "overview" | "flats" }) {
             ))}
           </div>
         </Panel>
-
+        </> : null}
+        {view === "flats" || view === "settings" ?
         <Panel className="mt-6">
           <p className="font-display text-xl font-semibold tracking-tight">Society UPI details</p>
           <p className="mt-1 text-sm text-muted-foreground">
@@ -321,7 +329,7 @@ export function CommitteeConsole({ view }: { view: "overview" | "flats" }) {
           </p>
           {writable ? <SettingsForm settings={settings} onSaved={() => load(ym)} /> : <p className="mt-3 text-sm">{settings.upi_id || "Not configured"}</p>}
         </Panel>
-        </> : null}
+        : null}
       </div>
 
       {addOpen ? (

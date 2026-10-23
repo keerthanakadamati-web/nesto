@@ -113,6 +113,13 @@
       "when": 1792731053348,
       "tag": "0015_secure_financial_reports",
       "breakpoints": true
+    },
+    {
+      "idx": 16,
+      "version": "7",
+      "when": 1792732954644,
+      "tag": "0016_admin_read_existing_approval_history",
+      "breakpoints": true
     }
   ]
 }

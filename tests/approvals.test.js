@@ -29,6 +29,8 @@ test("Secretary proposals: create, edit, delete, approve, reject, replay, confli
     // All real data remains untouched: fixtures are isolated and notifications disabled.
     const flat = await submit("flats", "create", "", { flat_number: "approval-" + crypto.randomUUID(), resident_name: "Approval test", mobile: "0000000000", billing_start: "2099-01-01" });
     recordIds.flats.push(flat.record_key);
+    expect((await clients.admin.from("change_proposals").select("id").eq("id", flat.id)).data.map((p) => p.id)).toEqual([flat.id]);
+    expect((await clients.admin.from("change_audit").select("event").eq("proposal_id", flat.id)).data.map((a) => a.event)).toEqual(["submitted"]);
     expect((await admin.from("flats").select("id").eq("id", flat.record_key)).data.length).toBe(0);
     for (const role of ["secretary", "treasurer", "resident", "admin"]) expect((await decide(flat, true, "", clients[role])).error).not.toBeNull();
     expect((await decide(flat, true)).error).toBeNull();
@@ -81,7 +83,7 @@ test("Secretary proposals: create, edit, delete, approve, reject, replay, confli
     await admin.from("user_roles").delete().eq("user_id", ids.secretary).eq("role", "president");
     expect((await decide(self, false)).error).toBeNull();
     for (const role of ["treasurer", "resident", "admin"]) {
-      expect((await clients[role].from("change_proposals").select("id")).data.length).toBe(0);
+      if (role !== "admin") expect((await clients[role].from("change_proposals").select("id")).data.length).toBe(0);
       expect((await clients[role].rpc("submit_change", { _module: "flats", _action: "update", _key: flat.record_key, _values: { mobile: "bad" } })).error).not.toBeNull();
     }
     await clients.secretary.from("change_proposals").update({ status: "approved" }).eq("id", self.id);

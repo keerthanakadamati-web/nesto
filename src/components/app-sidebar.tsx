@@ -8,7 +8,7 @@ import { useSessionRole, signOutEverything } from "@/lib/session";
 import { isCommittee } from "@/lib/permissions";
 import { ApprovalNotification } from "@/components/approval-notification";
 
-type Destination = "/reports" | "/approvals" | "/dashboard" | "/my-flat" | "/expenses" | "/flats" | "/fund" | "/my-maintenance" | "/my-payments" | "/my-tenants" | "/announcements" | "/profile";
+type Destination = "/owners" | "/tenants" | "/maintenance" | "/payments" | "/settings" | "/reports" | "/approvals" | "/dashboard" | "/my-flat" | "/expenses" | "/flats" | "/fund" | "/my-maintenance" | "/my-payments" | "/my-tenants" | "/announcements" | "/profile";
 type MenuItem = { label: string; icon: LucideIcon; to?: Destination | undefined };
 
 function Navigation() {
@@ -20,24 +20,26 @@ function Navigation() {
   const home: Destination = isCommittee(role) ? "/dashboard" : "/my-flat";
   const items: MenuItem[] = role === "treasurer" ? [
     { label: "Dashboard", icon: LayoutDashboard, to: home },
+    { label: "Maintenance", icon: Wrench, to: "/maintenance" },
+    { label: "Payments", icon: CreditCard, to: "/payments" },
     { label: "Expenses", icon: Receipt, to: "/expenses" },
     { label: "Corporate Fund", icon: Landmark, to: "/fund" },
     { label: "Reports", icon: ChartNoAxesCombined, to: "/reports" },
   ] : isCommittee(role) ? [
     { label: "Dashboard", icon: LayoutDashboard, to: home },
-    { label: "Owners", icon: Users },
+    { label: "Owners", icon: Users, to: "/owners" },
     { label: "Flats", icon: DoorOpen, to: "/flats" },
-    { label: "Tenants", icon: UserRound },
+    { label: "Tenants", icon: UserRound, to: "/tenants" },
     { label: "Announcements", icon: Megaphone, to: "/announcements" },
-    { label: "Maintenance", icon: Wrench },
-    { label: "Payments", icon: CreditCard },
+    { label: "Maintenance", icon: Wrench, to: "/maintenance" },
+    { label: "Payments", icon: CreditCard, to: "/payments" },
     { label: "Expenses", icon: Receipt, to: "/expenses" },
     { label: "Corporate Fund", icon: Landmark, to: "/fund" },
     { label: "Complaints", icon: MessageSquare },
     { label: "Documents", icon: Files },
     { label: "Reports", icon: ChartNoAxesCombined, to: "/reports" },
-    { label: role === "president" ? "Pending Approvals" : "Proposals / History", icon: History, to: role === "president" || role === "secretary" ? "/approvals" : undefined },
-    { label: "Settings", icon: Settings },
+    { label: "Proposals / History", icon: History, to: "/approvals" },
+    { label: "Settings", icon: Settings, to: "/settings" },
   ] : [
     { label: "Dashboard", icon: LayoutDashboard, to: home },
     { label: "Maintenance", icon: Wrench, to: "/my-maintenance" },

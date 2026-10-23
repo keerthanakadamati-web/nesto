@@ -1,4 +1,5 @@
 # Sidebar update
+- [ ] Connect existing administrative sections consistently for Admin, President and Secretary; verify approval controls and Treasurer/Owner restrictions, and report absent modules without rebuilding them.
 - [x] Implement secure monthly/yearly and year-to-date financial reports, Treasurer submission, committee review/President approval and PDF/CSV downloads; 106 report assertions, separate-role browser downloads and existing permission/approval regressions passed; temporary accounts and reports removed.
 - [x] Implement Secretary proposals, President decisions, conflict protection, notifications and searchable audit history across existing administrative modules; 83 approval assertions, 55 permission assertions and signed-in create/edit/delete/approve/reject/login/search browser flows passed with temporary fixtures removed.
 - [x] Add and verify President, Secretary and Treasurer permission foundation without changing existing users or records; database and signed-in browser tests pass.

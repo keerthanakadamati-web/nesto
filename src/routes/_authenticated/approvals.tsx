@@ -42,7 +42,7 @@ function Approvals() {
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState("");
   const approveLogin = useServerFn(approveOwnerLogin);
-  if (role !== "president" && role !== "secretary") return <main className="p-8"><Notice tone="error">Only the President and Secretary can view these changes.</Notice></main>;
+  if (!data.allowed) return <main className="p-8"><Notice tone="error">Administrative access is required to view these changes.</Notice></main>;
   const shown = data.proposals.filter((p) => (status === "all" || p.status === status) && JSON.stringify([p, data.audit.filter((a) => a.proposal_id === p.id)]).toLowerCase().includes(search.toLowerCase()));
   async function decide(id: string, approve: boolean, action: string) {
     setBusy(id); setError("");
@@ -61,7 +61,7 @@ function Approvals() {
     finally { setBusy(null); }
   }
   return <main className="min-h-screen px-4 py-8 md:px-10"><div className="mx-auto max-w-5xl">
-    <header className="flex flex-wrap items-center justify-between gap-4"><div><p className="text-sm text-muted-foreground">LABANYA ENCLAVE</p><h1 className="font-display text-3xl font-bold">{role === "president" ? "Pending Approvals" : "My proposed changes"}</h1></div>{role === "secretary" ? <PrimaryButton onClick={() => setComposing(true)}>Propose a change</PrimaryButton> : null}</header>
+    <header className="flex flex-wrap items-center justify-between gap-4"><div><p className="text-sm text-muted-foreground">LABANYA ENCLAVE</p><h1 className="font-display text-3xl font-bold">{role === "president" ? "Pending Approvals" : role === "admin" ? "Proposals / History" : "My proposed changes"}</h1></div>{role === "secretary" ? <PrimaryButton onClick={() => setComposing(true)}>Propose a change</PrimaryButton> : null}</header>
     <div className="my-6 flex flex-wrap items-end gap-3"><div className="min-w-0 flex-1"><Field label="Search history" value={search} onChange={(e) => setSearch(e.target.value)} /></div><QuietButton onClick={() => refetch()}>Refresh</QuietButton></div>
     <div className="mb-5 flex flex-wrap gap-2">{["pending", "approved", "rejected", "all"].map((s) => <Button key={s} variant={s === status ? "default" : "outline"} onClick={() => setStatus(s)}>{s === "all" ? "All history" : s[0]?.toUpperCase() + s.slice(1)} ({data.proposals.filter((p) => s === "all" || p.status === s).length})</Button>)}</div>
     {error ? <Notice tone="error">{error}</Notice> : null}
