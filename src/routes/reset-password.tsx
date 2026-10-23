@@ -20,12 +20,13 @@ function ResetPassword() {
     let active = true;
     const hash = new URLSearchParams(window.location.hash.slice(1));
     const recovery = hash.get("type") === "recovery";
-    const code = new URLSearchParams(window.location.search).get("code");
+    const accessToken = hash.get("access_token"), refreshToken = hash.get("refresh_token");
     async function validate() {
       // The Cloud client consumes recovery tokens on initialization. Never accept
       // an ordinary signed-in session as proof of a recovery link.
-      if (!recovery && !code) { setError("Open the password-reset link from your email. It may have expired; request a new link if needed."); return; }
-      const result = code ? await supabase.auth.exchangeCodeForSession(code) : await supabase.auth.getUser();
+      if (!recovery || !accessToken || !refreshToken) { setError("Open the password-reset link from your email. It may have expired; request a new link if needed."); return; }
+      const session = await supabase.auth.setSession({ access_token: accessToken, refresh_token: refreshToken });
+      const result = session.error ? { data: { user: null }, error: session.error } : await supabase.auth.getUser();
       if (!active) return;
       if (result.error || !result.data.user) setError("This reset link is invalid or expired. Please request a new one.");
       else setReady(true);
