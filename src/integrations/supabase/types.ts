@@ -193,6 +193,63 @@ export type Database = {
         }
         Relationships: []
       }
+      financial_reports: {
+        Row: {
+          approved_at: string | null
+          approved_by: string | null
+          generated_at: string
+          id: string
+          period_end: string
+          period_start: string
+          period_type: string
+          prepared_by: string
+          prepared_email: string
+          president_reviewed_at: string | null
+          president_reviewed_by: string | null
+          secretary_reviewed_at: string | null
+          secretary_reviewed_by: string | null
+          snapshot: Json
+          status: string
+          submitted_at: string | null
+        }
+        Insert: {
+          approved_at?: string | null
+          approved_by?: string | null
+          generated_at?: string
+          id?: string
+          period_end: string
+          period_start: string
+          period_type: string
+          prepared_by: string
+          prepared_email: string
+          president_reviewed_at?: string | null
+          president_reviewed_by?: string | null
+          secretary_reviewed_at?: string | null
+          secretary_reviewed_by?: string | null
+          snapshot: Json
+          status?: string
+          submitted_at?: string | null
+        }
+        Update: {
+          approved_at?: string | null
+          approved_by?: string | null
+          generated_at?: string
+          id?: string
+          period_end?: string
+          period_start?: string
+          period_type?: string
+          prepared_by?: string
+          prepared_email?: string
+          president_reviewed_at?: string | null
+          president_reviewed_by?: string | null
+          secretary_reviewed_at?: string | null
+          secretary_reviewed_by?: string | null
+          snapshot?: Json
+          status?: string
+          submitted_at?: string | null
+        }
+        Relationships: []
+      }
       flats: {
         Row: {
           billing_start: string
@@ -530,6 +587,10 @@ export type Database = {
         }
         Returns: undefined
       }
+      financial_report_snapshot: {
+        Args: { _end: string; _start: string }
+        Returns: Json
+      }
       has_permission: { Args: { _permission: string }; Returns: boolean }
       has_role: {
         Args: {
@@ -537,6 +598,10 @@ export type Database = {
           _user_id: string
         }
         Returns: boolean
+      }
+      prepare_financial_report: {
+        Args: { _start: string; _type: string }
+        Returns: string
       }
       proposal_snapshot: {
         Args: { _key: string; _module: string }
@@ -554,6 +619,10 @@ export type Database = {
       submit_change: {
         Args: { _action: string; _key: string; _module: string; _values?: Json }
         Returns: string
+      }
+      transition_financial_report: {
+        Args: { _action: string; _id: string }
+        Returns: undefined
       }
       update_my_flat_tenant: {
         Args: {
