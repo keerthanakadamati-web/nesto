@@ -38,6 +38,8 @@ function ErrorComponent({ error, reset }: { error: unknown; reset: () => void })
   console.error(error);
   const router = useRouter();
   useEffect(() => {
+    const message = error instanceof Error ? error.message : String(error);
+    if (isStaleChunkError(message)) { reloadOnceForStaleChunk(); return; }
     reportLovableError(error, { boundary: "tanstack_root_error_component" });
   }, [error]);
 
@@ -124,8 +126,35 @@ function RootShell({ children }: { children: ReactNode }) {
   );
 }
 
+const STALE_RELOAD_KEY = "stale-chunk-reload";
+
+function isStaleChunkError(message: string) {
+  return /Failed to fetch dynamically imported module|Importing a module script failed|error loading dynamically imported module/i.test(message);
+}
+
+function reloadOnceForStaleChunk() {
+  const last = Number(sessionStorage.getItem(STALE_RELOAD_KEY) ?? 0);
+  if (Date.now() - last < 10_000) return;
+  sessionStorage.setItem(STALE_RELOAD_KEY, String(Date.now()));
+  window.location.reload();
+}
+
 function RootComponent() {
   const { queryClient } = Route.useRouteContext();
+
+  useEffect(() => {
+    const onPreload = (event: Event) => { event.preventDefault(); reloadOnceForStaleChunk(); };
+    const onRejection = (event: PromiseRejectionEvent) => {
+      const message = event.reason instanceof Error ? event.reason.message : String(event.reason);
+      if (isStaleChunkError(message)) reloadOnceForStaleChunk();
+    };
+    window.addEventListener("vite:preloadError", onPreload);
+    window.addEventListener("unhandledrejection", onRejection);
+    return () => {
+      window.removeEventListener("vite:preloadError", onPreload);
+      window.removeEventListener("unhandledrejection", onRejection);
+    };
+  }, []);
 
   return (
     <QueryClientProvider client={queryClient}>
