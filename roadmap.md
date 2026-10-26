@@ -1,4 +1,5 @@
 # Sidebar update
+- [ ] Implement private event albums/photos with compression, protected downloads, President approvals, storage budget alerts, separate backup instructions and separate-role verification.
 - [x] Add private owner complaints and photos, committee coordination through President approvals, searchable protected history and event notifications. Six-role browser flows and 38 complaint assertions passed; 167 existing permission/approval/billing/account assertions passed. Temporary fixtures removed, existing finances unchanged.
 - [ ] Verify a real complaint email after publishing the new complaint email handler — the published app does not yet include it; no complaint emails were sent or claimed delivered during testing.
 - [x] Add Forgot password, public Cloud recovery with password confirmation/visibility, and registered-email role lookup in Settings and proposals. Published site/reset path is already allowed. 16 tests/28 assertions and signed-in browser checks passed: missing email rejected, registered self-email resolved and self-role change blocked; no user or role changes made. One real reset request accepted by Cloud; delivery not confirmed.
