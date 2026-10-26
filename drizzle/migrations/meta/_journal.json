@@ -155,6 +155,13 @@
       "when": 1792991592350,
       "tag": "0021_complaint_reopened_progress_updates",
       "breakpoints": true
+    },
+    {
+      "idx": 22,
+      "version": "7",
+      "when": 1792992964504,
+      "tag": "0022_user_display_profiles",
+      "breakpoints": true
     }
   ]
 }
