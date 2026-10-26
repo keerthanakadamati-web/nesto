@@ -493,6 +493,242 @@ export type Database = {
         }
         Relationships: []
       }
+      gallery_albums: {
+        Row: {
+          association: string
+          cover_photo_id: string | null
+          created_at: string
+          created_by: string
+          deleted: boolean
+          description: string
+          event_date: string
+          event_name: string
+          id: string
+          published: boolean
+        }
+        Insert: {
+          association?: string
+          cover_photo_id?: string | null
+          created_at?: string
+          created_by?: string
+          deleted?: boolean
+          description?: string
+          event_date: string
+          event_name: string
+          id?: string
+          published?: boolean
+        }
+        Update: {
+          association?: string
+          cover_photo_id?: string | null
+          created_at?: string
+          created_by?: string
+          deleted?: boolean
+          description?: string
+          event_date?: string
+          event_name?: string
+          id?: string
+          published?: boolean
+        }
+        Relationships: []
+      }
+      gallery_budget: {
+        Row: {
+          budget_bytes: number
+          generation: string
+          id: string
+          updated_at: string
+        }
+        Insert: {
+          budget_bytes?: number
+          generation?: string
+          id?: string
+          updated_at?: string
+        }
+        Update: {
+          budget_bytes?: number
+          generation?: string
+          id?: string
+          updated_at?: string
+        }
+        Relationships: []
+      }
+      gallery_notifications: {
+        Row: {
+          budget_bytes: number
+          created_at: string
+          generation: string
+          id: string
+          read_at: string | null
+          recipient_id: string
+          threshold: number
+          used_bytes: number
+        }
+        Insert: {
+          budget_bytes: number
+          created_at?: string
+          generation: string
+          id?: string
+          read_at?: string | null
+          recipient_id: string
+          threshold: number
+          used_bytes: number
+        }
+        Update: {
+          budget_bytes?: number
+          created_at?: string
+          generation?: string
+          id?: string
+          read_at?: string | null
+          recipient_id?: string
+          threshold?: number
+          used_bytes?: number
+        }
+        Relationships: []
+      }
+      gallery_photos: {
+        Row: {
+          album_id: string
+          deleted: boolean
+          file_name: string
+          file_path: string
+          file_size: number
+          height: number
+          id: string
+          thumbnail_path: string
+          thumbnail_size: number
+          upload_id: string
+          uploaded_at: string
+          uploader: string | null
+          width: number
+        }
+        Insert: {
+          album_id: string
+          deleted?: boolean
+          file_name?: string
+          file_path?: string
+          file_size?: number
+          height?: number
+          id?: string
+          thumbnail_path?: string
+          thumbnail_size?: number
+          upload_id: string
+          uploaded_at?: string
+          uploader?: string | null
+          width?: number
+        }
+        Update: {
+          album_id?: string
+          deleted?: boolean
+          file_name?: string
+          file_path?: string
+          file_size?: number
+          height?: number
+          id?: string
+          thumbnail_path?: string
+          thumbnail_size?: number
+          upload_id?: string
+          uploaded_at?: string
+          uploader?: string | null
+          width?: number
+        }
+        Relationships: [
+          {
+            foreignKeyName: "gallery_photos_album_id_fkey"
+            columns: ["album_id"]
+            isOneToOne: false
+            referencedRelation: "gallery_albums"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "gallery_photos_upload_id_fkey"
+            columns: ["upload_id"]
+            isOneToOne: true
+            referencedRelation: "gallery_uploads"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      gallery_storage_history: {
+        Row: {
+          file_count: number
+          id: string
+          measured_at: string
+          photo_count: number
+          used_bytes: number
+        }
+        Insert: {
+          file_count: number
+          id?: string
+          measured_at?: string
+          photo_count: number
+          used_bytes: number
+        }
+        Update: {
+          file_count?: number
+          id?: string
+          measured_at?: string
+          photo_count?: number
+          used_bytes?: number
+        }
+        Relationships: []
+      }
+      gallery_uploads: {
+        Row: {
+          album_id: string
+          created_at: string
+          file_name: string
+          file_path: string
+          file_size: number | null
+          height: number | null
+          id: string
+          original_size: number | null
+          state: string
+          thumbnail_path: string
+          thumbnail_size: number | null
+          uploader: string
+          width: number | null
+        }
+        Insert: {
+          album_id: string
+          created_at?: string
+          file_name: string
+          file_path: string
+          file_size?: number | null
+          height?: number | null
+          id?: string
+          original_size?: number | null
+          state?: string
+          thumbnail_path: string
+          thumbnail_size?: number | null
+          uploader: string
+          width?: number | null
+        }
+        Update: {
+          album_id?: string
+          created_at?: string
+          file_name?: string
+          file_path?: string
+          file_size?: number | null
+          height?: number | null
+          id?: string
+          original_size?: number | null
+          state?: string
+          thumbnail_path?: string
+          thumbnail_size?: number | null
+          uploader?: string
+          width?: number | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "gallery_uploads_album_id_fkey"
+            columns: ["album_id"]
+            isOneToOne: false
+            referencedRelation: "gallery_albums"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       internal_tokens: {
         Row: {
           name: string
@@ -953,6 +1189,7 @@ export type Database = {
         Returns: Json
       }
       freeze_monthly_bills: { Args: never; Returns: number }
+      gallery_object_readable: { Args: { _path: string }; Returns: boolean }
       has_permission: { Args: { _permission: string }; Returns: boolean }
       has_role: {
         Args: {
@@ -983,6 +1220,7 @@ export type Database = {
           isSetofReturn: false
         }
       }
+      measure_gallery_storage: { Args: never; Returns: Json }
       prepare_financial_report: {
         Args: { _start: string; _type: string }
         Returns: string
@@ -996,6 +1234,7 @@ export type Database = {
         Returns: undefined
       }
       read_complaint_notifications: { Args: never; Returns: undefined }
+      read_gallery_notifications: { Args: never; Returns: undefined }
       record_and_email_reminders: { Args: never; Returns: number }
       record_maintenance_reminders: { Args: never; Returns: number }
       reminder_is_due: { Args: { _at: string }; Returns: boolean }

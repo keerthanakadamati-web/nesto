@@ -1,5 +1,10 @@
 import type { ApprovalModule } from "./approval";
 export const approvalModules: { value: ApprovalModule; label: string; fields: { key: string; label: string; type?: string; options?: string[] }[] }[] = [
+  { value: "gallery_albums", label: "Event photo albums", fields: [
+    { key: "event_name", label: "Event name" }, { key: "event_date", label: "Event date", type: "date" }, { key: "description", label: "Description" }, { key: "published", label: "Published", options: ["true", "false"] }, { key: "cover_photo_id", label: "Cover photo" }, { key: "deleted", label: "Removed", options: ["true", "false"] },
+  ] },
+  { value: "gallery_photos", label: "Event photos", fields: [{ key: "album_id", label: "Album" }, { key: "upload_id", label: "Verified upload" }, { key: "deleted", label: "Removed", options: ["true", "false"] }] },
+  { value: "gallery_budget", label: "Gallery storage budget", fields: [{ key: "budget_bytes", label: "Application budget (bytes)", type: "number" }] },
   { value: "complaints", label: "Complaints", fields: [
     { key: "category", label: "Category", options: ["Maintenance & Repairs", "Water", "Electricity", "Cleanliness", "Security", "Other"] },
     { key: "status", label: "Status", options: ["Submitted", "Under Review", "Assigned", "In Progress", "Awaiting Approval", "Resolved", "Reopened"] },

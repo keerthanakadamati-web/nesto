@@ -25,3 +25,5 @@
 - Complaints use owner-scoped submission/comment RPCs and the existing shared approval adapter for committee changes; private photos use RLS-gated storage and short-lived signed reads, with append-only event history and recipient-scoped Gmail notification outcomes to preserve privacy and approval boundaries.
 
 - Display names live in public.profiles (user_id, full_name), backfilled from flat owner names; the mandatory_committee_approval guard trigger is intentionally dropped on profiles so every signed-in user can maintain their own name — do not re-attach it.
+- Gallery metadata uses the shared proposal/audit workflow; private signed-upload reservations are verified from actual JPEG bytes before association-owned photos can be accepted. Operational measurements and recipient alerts have RPC-only writes, exempt from the administrative guard so Secretary measurement/read acknowledgement cannot bypass metadata approvals.
+- Gallery downloads are prepared in the authenticated browser before a separate download click; metadata exports omit signed URLs and database backups exclude the private photo files.

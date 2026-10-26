@@ -1,6 +1,6 @@
 import { Link, useLocation, useNavigate } from "@tanstack/react-router";
 import { useEffect, useState, type ReactNode } from "react";
-import { Building2, LayoutDashboard, Users, DoorOpen, UserRound, Megaphone, Wrench, CreditCard, Receipt, MessageSquare, Files, ChartNoAxesCombined, LogOut, Menu, X, Landmark, History, Settings, PanelLeftClose, PanelLeftOpen, type LucideIcon } from "lucide-react";
+import { Building2, LayoutDashboard, Users, DoorOpen, UserRound, Megaphone, Wrench, CreditCard, Receipt, MessageSquare, Files, ChartNoAxesCombined, LogOut, Menu, X, Landmark, History, Settings, PanelLeftClose, PanelLeftOpen, Images, HardDrive, type LucideIcon } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
 import { Sidebar, SidebarContent, SidebarFooter, SidebarHeader, SidebarMenu, SidebarMenuButton, SidebarMenuItem, SidebarProvider, useSidebar } from "@/components/ui/sidebar";
@@ -8,8 +8,9 @@ import { useSessionRole, signOutEverything } from "@/lib/session";
 import { isCommittee, roleLabel } from "@/lib/permissions";
 import { ApprovalNotification } from "@/components/approval-notification";
 import { ComplaintNotification } from "@/components/complaint-notification";
+import { GalleryNotification } from "@/components/gallery-notification";
 
-type Destination = "/complaints" | "/documents" | "/owners" | "/tenants" | "/maintenance" | "/payments" | "/settings" | "/reports" | "/approvals" | "/dashboard" | "/my-flat" | "/expenses" | "/flats" | "/fund" | "/my-maintenance" | "/my-payments" | "/my-tenants" | "/announcements" | "/profile";
+type Destination = "/gallery" | "/storage" | "/complaints" | "/documents" | "/owners" | "/tenants" | "/maintenance" | "/payments" | "/settings" | "/reports" | "/approvals" | "/dashboard" | "/my-flat" | "/expenses" | "/flats" | "/fund" | "/my-maintenance" | "/my-payments" | "/my-tenants" | "/announcements" | "/profile";
 type MenuItem = { label: string; icon: LucideIcon; to?: Destination | undefined };
 
 function Navigation() {
@@ -27,6 +28,7 @@ function Navigation() {
     { label: "Corporate Fund", icon: Landmark, to: "/fund" },
     { label: "Reports", icon: ChartNoAxesCombined, to: "/reports" },
     { label: "Documents", icon: Files, to: "/documents" },
+    { label: "Gallery / Event Photos", icon: Images, to: "/gallery" },
   ] : isCommittee(role) ? [
     { label: "Dashboard", icon: LayoutDashboard, to: home },
     { label: "Owners", icon: Users, to: "/owners" },
@@ -39,6 +41,8 @@ function Navigation() {
     { label: "Corporate Fund", icon: Landmark, to: "/fund" },
     { label: "Complaints", icon: MessageSquare, to: "/complaints" },
     { label: "Documents", icon: Files, to: "/documents" },
+    { label: "Gallery / Event Photos", icon: Images, to: "/gallery" },
+    { label: "Storage Management", icon: HardDrive, to: "/storage" },
     { label: "Reports", icon: ChartNoAxesCombined, to: "/reports" },
     { label: "Proposals / History", icon: History, to: "/approvals" },
     { label: "Settings", icon: Settings, to: "/settings" },
@@ -50,6 +54,7 @@ function Navigation() {
     { label: "Tenants", icon: Users, to: "/my-tenants" },
     { label: "Complaints", icon: MessageSquare, to: "/complaints" },
     { label: "Profile", icon: UserRound, to: "/profile" },
+    { label: "Gallery / Event Photos", icon: Images, to: "/gallery" },
   ];
 
   useEffect(() => { setOpenMobile(false); }, [pathname, setOpenMobile]);
@@ -111,5 +116,5 @@ function MobileMenu() {
 }
 
 export function AppSidebarLayout({ children }: { children: ReactNode }) {
-  return <SidebarProvider className="app-navigation"><Navigation /><div className="min-w-0 flex-1"><MobileMenu /><ApprovalNotification /><ComplaintNotification />{children}</div></SidebarProvider>;
+  return <SidebarProvider className="app-navigation"><Navigation /><div className="min-w-0 flex-1"><MobileMenu /><ApprovalNotification /><ComplaintNotification /><GalleryNotification />{children}</div></SidebarProvider>;
 }

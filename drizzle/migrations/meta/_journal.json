@@ -169,6 +169,20 @@
       "when": 1792993239468,
       "tag": "0023_profiles_personal_writes",
       "breakpoints": true
+    },
+    {
+      "idx": 24,
+      "version": "7",
+      "when": 1793003998785,
+      "tag": "0024_private_apartment_event_gallery",
+      "breakpoints": true
+    },
+    {
+      "idx": 25,
+      "version": "7",
+      "when": 1793004055989,
+      "tag": "0025_gallery_operational_measurement_permissions",
+      "breakpoints": true
     }
   ]
 }

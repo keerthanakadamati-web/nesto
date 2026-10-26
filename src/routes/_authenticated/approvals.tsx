@@ -103,7 +103,7 @@ function ProposalForm({ onClose, onSaved }: { onClose: () => void; onSaved: () =
     const proposed: Record<string, Json> = {};
     for (const f of fields) if (values[f.key] !== undefined) {
       const value = values[f.key] ?? "";
-      proposed[f.key] = value === "" ? null : f.type === "number" ? Number(value) : f.key === "published" ? value === "true" : value;
+      proposed[f.key] = value === "" ? null : f.type === "number" ? Number(value) : ["published", "deleted"].includes(f.key) ? value === "true" : value;
     }
     const result = await saveAdministrativeChange({ module, action, key: module === "society_settings" ? "true" : key, values: action === "delete" ? {} : proposed }, async () => ({ error: { message: "Only Secretary proposals are supported here." } }));
     setBusy(false); if (result.error) { setError(result.error.message); return; } await onSaved();
