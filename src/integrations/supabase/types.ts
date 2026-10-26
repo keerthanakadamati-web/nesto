@@ -151,6 +151,183 @@ export type Database = {
         }
         Relationships: []
       }
+      complaint_events: {
+        Row: {
+          actor_id: string
+          comment: string | null
+          complaint_id: string
+          event: string
+          id: string
+          occurred_at: string
+          previous_values: Json | null
+          proposal_id: string | null
+          proposed_values: Json | null
+          request_id: string | null
+        }
+        Insert: {
+          actor_id: string
+          comment?: string | null
+          complaint_id: string
+          event: string
+          id?: string
+          occurred_at?: string
+          previous_values?: Json | null
+          proposal_id?: string | null
+          proposed_values?: Json | null
+          request_id?: string | null
+        }
+        Update: {
+          actor_id?: string
+          comment?: string | null
+          complaint_id?: string
+          event?: string
+          id?: string
+          occurred_at?: string
+          previous_values?: Json | null
+          proposal_id?: string | null
+          proposed_values?: Json | null
+          request_id?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "complaint_events_complaint_id_fkey"
+            columns: ["complaint_id"]
+            isOneToOne: false
+            referencedRelation: "complaints"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "complaint_events_proposal_id_fkey"
+            columns: ["proposal_id"]
+            isOneToOne: false
+            referencedRelation: "change_proposals"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      complaint_notifications: {
+        Row: {
+          created_at: string
+          email_accepted_at: string | null
+          email_error: string | null
+          email_status: string
+          event_id: string
+          id: string
+          message: string
+          read_at: string | null
+          recipient_id: string
+        }
+        Insert: {
+          created_at?: string
+          email_accepted_at?: string | null
+          email_error?: string | null
+          email_status?: string
+          event_id: string
+          id?: string
+          message: string
+          read_at?: string | null
+          recipient_id: string
+        }
+        Update: {
+          created_at?: string
+          email_accepted_at?: string | null
+          email_error?: string | null
+          email_status?: string
+          event_id?: string
+          id?: string
+          message?: string
+          read_at?: string | null
+          recipient_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "complaint_notifications_event_id_fkey"
+            columns: ["event_id"]
+            isOneToOne: false
+            referencedRelation: "complaint_events"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      complaints: {
+        Row: {
+          assigned_to: string | null
+          category: string
+          description: string
+          due_on: string | null
+          flat_id: string
+          id: string
+          owner_id: string
+          priority: string
+          progress_update: string | null
+          reopen_requested: boolean
+          request_id: string
+          resolution_details: string | null
+          status: string
+          submitted_at: string
+          title: string
+          updated_at: string
+        }
+        Insert: {
+          assigned_to?: string | null
+          category?: string
+          description: string
+          due_on?: string | null
+          flat_id: string
+          id?: string
+          owner_id: string
+          priority?: string
+          progress_update?: string | null
+          reopen_requested?: boolean
+          request_id: string
+          resolution_details?: string | null
+          status?: string
+          submitted_at?: string
+          title: string
+          updated_at?: string
+        }
+        Update: {
+          assigned_to?: string | null
+          category?: string
+          description?: string
+          due_on?: string | null
+          flat_id?: string
+          id?: string
+          owner_id?: string
+          priority?: string
+          progress_update?: string | null
+          reopen_requested?: boolean
+          request_id?: string
+          resolution_details?: string | null
+          status?: string
+          submitted_at?: string
+          title?: string
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "complaints_flat_id_fkey"
+            columns: ["flat_id"]
+            isOneToOne: false
+            referencedRelation: "finance_accounts"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "complaints_flat_id_fkey"
+            columns: ["flat_id"]
+            isOneToOne: false
+            referencedRelation: "flat_accounts"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "complaints_flat_id_fkey"
+            columns: ["flat_id"]
+            isOneToOne: false
+            referencedRelation: "flats"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       expenses: {
         Row: {
           amount: number
@@ -728,6 +905,15 @@ export type Database = {
         Returns: number
       }
       claim_first_admin: { Args: never; Returns: boolean }
+      comment_on_complaint: {
+        Args: {
+          _comment: string
+          _id: string
+          _reopen: boolean
+          _request: string
+        }
+        Returns: string
+      }
       decide_change: {
         Args: {
           _approve: boolean
@@ -784,6 +970,11 @@ export type Database = {
         Args: { _key: string; _module: string }
         Returns: Json
       }
+      queue_complaint_notification: {
+        Args: { _event: string; _message: string; _recipient: string }
+        Returns: undefined
+      }
+      read_complaint_notifications: { Args: never; Returns: undefined }
       record_and_email_reminders: { Args: never; Returns: number }
       record_maintenance_reminders: { Args: never; Returns: number }
       reminder_is_due: { Args: { _at: string }; Returns: boolean }
@@ -796,6 +987,16 @@ export type Database = {
       }
       submit_change: {
         Args: { _action: string; _key: string; _module: string; _values?: Json }
+        Returns: string
+      }
+      submit_complaint: {
+        Args: {
+          _category: string
+          _description: string
+          _flat: string
+          _request: string
+          _title: string
+        }
         Returns: string
       }
       transition_financial_report: {
