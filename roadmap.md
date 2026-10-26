@@ -1,4 +1,5 @@
 # Sidebar update
+- [ ] Add private owner complaints and photos, committee coordination through President approvals, searchable protected history, event notifications and role-based verification; preserve existing finances and accounts.
 - [x] Add Forgot password, public Cloud recovery with password confirmation/visibility, and registered-email role lookup in Settings and proposals. Published site/reset path is already allowed. 16 tests/28 assertions and signed-in browser checks passed: missing email rejected, registered self-email resolved and self-role change blocked; no user or role changes made. One real reset request accepted by Cloud; delivery not confirmed.
 - [ ] Verify reset-email receipt and successful password change — waiting for the user to open the emailed link after publishing the new reset page; no existing password was changed during testing.
 - [ ] Verify an actual email-based role change through Secretary/President approval — waiting for the user to identify an intended existing account and role; real roles were deliberately left unchanged, with existing database safeguards preserved.
