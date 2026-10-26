@@ -25,14 +25,26 @@ export const listGallery = createServerFn({ method: "GET" }).middleware([require
 export const galleryStorage = createServerFn({ method: "POST" }).middleware([requireSupabaseAuth]).handler(async ({ context }) => {
   const measured = await context.supabase.rpc("measure_gallery_storage");
   if (measured.error) throw new Error("Storage Management is available only to authorized committee members.");
-  const [budget, history, alerts, pending] = await Promise.all([
+  const [budget, history, alerts, pending, photos] = await Promise.all([
     context.supabase.from("gallery_budget").select("*").single(),
     context.supabase.from("gallery_storage_history").select("*").order("measured_at", { ascending: false }).limit(100),
     context.supabase.from("gallery_notifications").select("*").order("created_at", { ascending: false }),
-    context.supabase.from("gallery_uploads").select("*").in("state", ["reserved", "ready"]),
+    context.supabase.from("gallery_uploads").select("*").neq("state", "removed"),
+    context.supabase.from("gallery_photos").select("upload_id,deleted"),
   ]);
-  if (budget.error || history.error || alerts.error || pending.error) throw new Error("Could not load gallery storage usage.");
-  return { usage: measured.data as { usedBytes: number; fileCount: number; photoCount: number; budgetBytes: number }, budget: budget.data, history: history.data, alerts: alerts.data, pending: pending.data };
+  if (budget.error || history.error || alerts.error || pending.error || photos.error) throw new Error("Could not load gallery storage usage.");
+  return { usage: measured.data as { usedBytes: number; fileCount: number; photoCount: number; budgetBytes: number }, budget: budget.data, history: history.data, alerts: alerts.data, pending: pending.data.filter((u) => u.state !== "accepted" || photos.data.some((p) => p.upload_id === u.id && p.deleted)) };
+});
+
+export const galleryMetadataBackup = createServerFn({ method: "POST" }).middleware([requireSupabaseAuth]).handler(async ({ context }) => {
+  const access = await context.supabase.rpc("has_permission", { _permission: "admin.read" });
+  if (access.error || !access.data) throw new Error("Gallery backup access denied.");
+  const [albums, photos, uploads, budget] = await Promise.all([
+    context.supabase.from("gallery_albums").select("*"), context.supabase.from("gallery_photos").select("*"),
+    context.supabase.from("gallery_uploads").select("*"), context.supabase.from("gallery_budget").select("*"),
+  ]);
+  if (albums.error || photos.error || uploads.error || budget.error) throw new Error("Could not export gallery metadata.");
+  return { exportedAt: new Date().toISOString(), bucket, albums: albums.data, photos: photos.data, uploads: uploads.data, budget: budget.data };
 });
 
 export const reserveGalleryUpload = createServerFn({ method: "POST" }).middleware([requireSupabaseAuth])

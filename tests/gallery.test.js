@@ -11,6 +11,8 @@ test("private gallery roles, actual uploads, approvals, storage totals, alerts a
   const originalBudget=await ok(admin.from('gallery_budget').select('*').single());
   const finances=await Promise.all(['payments','expenses'].map(t=>ok(admin.from(t).select('*').order('id'))));
   const fixtureAlbums=[];
+  let testGeneration;
+  const testStarted = new Date().toISOString();
   try {
     for(const role of ['president','secretary','treasurer','resident']) {
       const email=`gallery-${crypto.randomUUID()}@example.com`,password=`V!${crypto.randomUUID()}z8`;
@@ -54,6 +56,7 @@ test("private gallery roles, actual uploads, approvals, storage totals, alerts a
     const photoList=await ok(admin.from('gallery_photos').select('*').eq('album_id',uploadedAlbum.id));
     const measure=await ok(clients.secretary.rpc('measure_gallery_storage'));expect(measure.usedBytes).toBe(photoList.reduce((s,p)=>s+p.file_size+p.thumbnail_size,0));expect(measure.fileCount).toBe(4);
     await ok(clients.president.from('gallery_budget').update({budget_bytes:Math.max(1000000,Math.floor(measure.usedBytes/0.96))}).eq('id',originalBudget.id));
+    testGeneration=(await ok(admin.from('gallery_budget').select('generation').single())).generation;
     await ok(clients.secretary.rpc('measure_gallery_storage'));await ok(clients.secretary.rpc('measure_gallery_storage'));
     const alerts=await ok(admin.from('gallery_notifications').select('*').in('recipient_id',Object.values(ids)));
     expect(alerts.filter(a=>a.recipient_id===ids.president).map(a=>a.threshold).sort()).toEqual([70,85,95]);
@@ -76,6 +79,8 @@ test("private gallery roles, actual uploads, approvals, storage totals, alerts a
     for(const p of ps.data??[]){await admin.from('change_audit').delete().eq('proposal_id',p.id);await admin.from('change_proposals').delete().eq('id',p.id);}
     await admin.from('gallery_photos').delete().in('album_id',fixtureAlbums);await admin.from('gallery_uploads').delete().in('album_id',fixtureAlbums);await admin.from('gallery_albums').delete().in('id',fixtureAlbums);
     await admin.from('gallery_budget').update({budget_bytes:originalBudget.budget_bytes}).eq('id',originalBudget.id);
+    if(testGeneration) await admin.from('gallery_notifications').delete().eq('generation',testGeneration);
+    await admin.from('gallery_storage_history').delete().gte('measured_at',testStarted);
     await admin.from('gallery_notifications').delete().in('recipient_id',Object.values(ids));
     for(const id of Object.values(ids)){await admin.from('user_roles').delete().eq('user_id',id);await admin.auth.admin.deleteUser(id);}
     try{unlinkSync('/tmp/browser/gallery/state.json');}catch{}
