@@ -25,10 +25,17 @@ export function useSessionRole() {
           .from("user_roles")
           .select("role")
           .eq("user_id", session.user.id);
+        const { data: profile } = await supabase
+          .from("profiles")
+          .select("full_name")
+          .eq("user_id", session.user.id)
+          .maybeSingle();
         if (!active) return;
         setRole(primaryRole(roles ?? []));
+        setName(profile?.full_name?.trim() || null);
       } else {
         setRole(null);
+        setName(null);
       }
       setLoading(false);
     }
@@ -39,7 +46,7 @@ export function useSessionRole() {
     };
   }, []);
 
-  return { loading, userId, email, role };
+  return { loading, userId, email, role, name };
 }
 
 export async function signOutEverything() {
