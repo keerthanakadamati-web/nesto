@@ -75,5 +75,5 @@ describe.skipIf(!url)("display-name profiles (temporary accounts removed)", () =
       await admin.from("flats").delete().eq("id", flatId);
       for (const id of Object.values(ids)) await admin.auth.admin.deleteUser(id);
     }
-  });
+  }, 60000);
 });
