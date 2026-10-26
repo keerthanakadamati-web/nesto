@@ -9,6 +9,7 @@ export function useSessionRole() {
   const [userId, setUserId] = useState<string | null>(null);
   const [email, setEmail] = useState<string | null>(null);
   const [role, setRole] = useState<Role>(null);
+  const [name, setName] = useState<string | null>(null);
 
   useEffect(() => {
     let active = true;
