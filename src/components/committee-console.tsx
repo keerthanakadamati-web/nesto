@@ -58,7 +58,7 @@ export type Payment = {
 
 export function CommitteeConsole({ view }: { view: "overview" | "flats" | "owners" | "tenants" | "maintenance" | "payments" | "settings" }) {
   const navigate = useNavigate();
-  const { role, loading: roleLoading } = useSessionRole();
+  const { role, loading: roleLoading, name } = useSessionRole();
   const writable = canSubmitChanges(role);
   const [changeMessage, setChangeMessage] = useState("");
   const [ready, setReady] = useState(false);
@@ -178,6 +178,11 @@ export function CommitteeConsole({ view }: { view: "overview" | "flats" | "owner
             <h1 className="font-display text-4xl font-bold tracking-tight md:text-5xl">
               LABANYA ENCLAVE
             </h1>
+            {!roleLoading && (
+              <p className="mt-2 text-sm text-muted-foreground">
+                {name ?? "Name not set"} · {roleLabel(role)}
+              </p>
+            )}
           </div>
           {view === "flats" ? <ClayButton disabled={!writable} onClick={() => setAddOpen(true)}>Add flat</ClayButton> : null}
         </header>
