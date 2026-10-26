@@ -11,9 +11,15 @@ async def main():
         async def signed(role):
             context = await browser.new_context(viewport={'width':1280,'height':1800}, accept_downloads=True)
             page = await context.new_page()
-            await page.goto('http://localhost:8080')
+            await page.goto('http://localhost:8080',wait_until='networkidle')
             await page.evaluate('([k,v])=>localStorage.setItem(k,v)', [state['storageKey'],json.dumps(state['sessions'][role])])
-            await page.goto('http://localhost:8080/gallery')
+            try:
+                await page.goto('http://localhost:8080/gallery',wait_until='domcontentloaded')
+            except Exception as error:
+                if 'ERR_ABORTED' not in str(error):
+                    raise
+                await page.wait_for_load_state('domcontentloaded')
+                await page.goto('http://localhost:8080/gallery',wait_until='domcontentloaded')
             await page.get_by_role('heading',name='Event photos',exact=True).wait_for()
             return context,page
         context,page=await signed('president')
