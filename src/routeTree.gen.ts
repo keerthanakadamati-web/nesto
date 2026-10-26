@@ -15,6 +15,7 @@ import { Route as AuthRouteImport } from './routes/auth'
 import { Route as ResetPasswordRouteImport } from './routes/reset-password'
 import { Route as AuthenticatedAnnouncementsRouteImport } from './routes/_authenticated/announcements'
 import { Route as AuthenticatedApprovalsRouteImport } from './routes/_authenticated/approvals'
+import { Route as AuthenticatedComplaintsRouteImport } from './routes/_authenticated/complaints'
 import { Route as AuthenticatedDashboardRouteImport } from './routes/_authenticated/dashboard'
 import { Route as AuthenticatedDocumentsRouteImport } from './routes/_authenticated/documents'
 import { Route as AuthenticatedExpensesRouteImport } from './routes/_authenticated/expenses'
@@ -31,6 +32,7 @@ import { Route as AuthenticatedProfileRouteImport } from './routes/_authenticate
 import { Route as AuthenticatedReportsRouteImport } from './routes/_authenticated/reports'
 import { Route as AuthenticatedSettingsRouteImport } from './routes/_authenticated/settings'
 import { Route as AuthenticatedTenantsRouteImport } from './routes/_authenticated/tenants'
+import { Route as ApiPublicHooksComplaintEmailRouteImport } from './routes/api/public/hooks/complaint-email'
 import { Route as ApiPublicHooksPaymentEmailRouteImport } from './routes/api/public/hooks/payment-email'
 import { Route as ApiPublicHooksReminderEmailsRouteImport } from './routes/api/public/hooks/reminder-emails'
 
@@ -62,6 +64,11 @@ const AuthenticatedAnnouncementsRoute =
 const AuthenticatedApprovalsRoute = AuthenticatedApprovalsRouteImport.update({
   id: '/approvals',
   path: '/approvals',
+  getParentRoute: () => AuthenticatedRouteRoute,
+} as any)
+const AuthenticatedComplaintsRoute = AuthenticatedComplaintsRouteImport.update({
+  id: '/complaints',
+  path: '/complaints',
   getParentRoute: () => AuthenticatedRouteRoute,
 } as any)
 const AuthenticatedDashboardRoute = AuthenticatedDashboardRouteImport.update({
@@ -146,6 +153,12 @@ const AuthenticatedTenantsRoute = AuthenticatedTenantsRouteImport.update({
   path: '/tenants',
   getParentRoute: () => AuthenticatedRouteRoute,
 } as any)
+const ApiPublicHooksComplaintEmailRoute =
+  ApiPublicHooksComplaintEmailRouteImport.update({
+    id: '/api/public/hooks/complaint-email',
+    path: '/api/public/hooks/complaint-email',
+    getParentRoute: () => rootRouteImport,
+  } as any)
 const ApiPublicHooksPaymentEmailRoute =
   ApiPublicHooksPaymentEmailRouteImport.update({
     id: '/api/public/hooks/payment-email',
@@ -165,6 +178,7 @@ export interface FileRoutesByFullPath {
   '/reset-password': typeof ResetPasswordRoute
   '/announcements': typeof AuthenticatedAnnouncementsRoute
   '/approvals': typeof AuthenticatedApprovalsRoute
+  '/complaints': typeof AuthenticatedComplaintsRoute
   '/dashboard': typeof AuthenticatedDashboardRoute
   '/documents': typeof AuthenticatedDocumentsRoute
   '/expenses': typeof AuthenticatedExpensesRoute
@@ -181,6 +195,7 @@ export interface FileRoutesByFullPath {
   '/reports': typeof AuthenticatedReportsRoute
   '/settings': typeof AuthenticatedSettingsRoute
   '/tenants': typeof AuthenticatedTenantsRoute
+  '/api/public/hooks/complaint-email': typeof ApiPublicHooksComplaintEmailRoute
   '/api/public/hooks/payment-email': typeof ApiPublicHooksPaymentEmailRoute
   '/api/public/hooks/reminder-emails': typeof ApiPublicHooksReminderEmailsRoute
 }
@@ -190,6 +205,7 @@ export interface FileRoutesByTo {
   '/reset-password': typeof ResetPasswordRoute
   '/announcements': typeof AuthenticatedAnnouncementsRoute
   '/approvals': typeof AuthenticatedApprovalsRoute
+  '/complaints': typeof AuthenticatedComplaintsRoute
   '/dashboard': typeof AuthenticatedDashboardRoute
   '/documents': typeof AuthenticatedDocumentsRoute
   '/expenses': typeof AuthenticatedExpensesRoute
@@ -206,6 +222,7 @@ export interface FileRoutesByTo {
   '/reports': typeof AuthenticatedReportsRoute
   '/settings': typeof AuthenticatedSettingsRoute
   '/tenants': typeof AuthenticatedTenantsRoute
+  '/api/public/hooks/complaint-email': typeof ApiPublicHooksComplaintEmailRoute
   '/api/public/hooks/payment-email': typeof ApiPublicHooksPaymentEmailRoute
   '/api/public/hooks/reminder-emails': typeof ApiPublicHooksReminderEmailsRoute
 }
@@ -217,6 +234,7 @@ export interface FileRoutesById {
   '/reset-password': typeof ResetPasswordRoute
   '/_authenticated/announcements': typeof AuthenticatedAnnouncementsRoute
   '/_authenticated/approvals': typeof AuthenticatedApprovalsRoute
+  '/_authenticated/complaints': typeof AuthenticatedComplaintsRoute
   '/_authenticated/dashboard': typeof AuthenticatedDashboardRoute
   '/_authenticated/documents': typeof AuthenticatedDocumentsRoute
   '/_authenticated/expenses': typeof AuthenticatedExpensesRoute
@@ -233,6 +251,7 @@ export interface FileRoutesById {
   '/_authenticated/reports': typeof AuthenticatedReportsRoute
   '/_authenticated/settings': typeof AuthenticatedSettingsRoute
   '/_authenticated/tenants': typeof AuthenticatedTenantsRoute
+  '/api/public/hooks/complaint-email': typeof ApiPublicHooksComplaintEmailRoute
   '/api/public/hooks/payment-email': typeof ApiPublicHooksPaymentEmailRoute
   '/api/public/hooks/reminder-emails': typeof ApiPublicHooksReminderEmailsRoute
 }
@@ -244,6 +263,7 @@ export interface FileRouteTypes {
     | '/reset-password'
     | '/announcements'
     | '/approvals'
+    | '/complaints'
     | '/dashboard'
     | '/documents'
     | '/expenses'
@@ -260,6 +280,7 @@ export interface FileRouteTypes {
     | '/reports'
     | '/settings'
     | '/tenants'
+    | '/api/public/hooks/complaint-email'
     | '/api/public/hooks/payment-email'
     | '/api/public/hooks/reminder-emails'
   fileRoutesByTo: FileRoutesByTo
@@ -269,6 +290,7 @@ export interface FileRouteTypes {
     | '/reset-password'
     | '/announcements'
     | '/approvals'
+    | '/complaints'
     | '/dashboard'
     | '/documents'
     | '/expenses'
@@ -285,6 +307,7 @@ export interface FileRouteTypes {
     | '/reports'
     | '/settings'
     | '/tenants'
+    | '/api/public/hooks/complaint-email'
     | '/api/public/hooks/payment-email'
     | '/api/public/hooks/reminder-emails'
   id:
@@ -295,6 +318,7 @@ export interface FileRouteTypes {
     | '/reset-password'
     | '/_authenticated/announcements'
     | '/_authenticated/approvals'
+    | '/_authenticated/complaints'
     | '/_authenticated/dashboard'
     | '/_authenticated/documents'
     | '/_authenticated/expenses'
@@ -311,6 +335,7 @@ export interface FileRouteTypes {
     | '/_authenticated/reports'
     | '/_authenticated/settings'
     | '/_authenticated/tenants'
+    | '/api/public/hooks/complaint-email'
     | '/api/public/hooks/payment-email'
     | '/api/public/hooks/reminder-emails'
   fileRoutesById: FileRoutesById
@@ -320,6 +345,7 @@ export interface RootRouteChildren {
   AuthenticatedRouteRoute: typeof AuthenticatedRouteRouteWithChildren
   AuthRoute: typeof AuthRoute
   ResetPasswordRoute: typeof ResetPasswordRoute
+  ApiPublicHooksComplaintEmailRoute: typeof ApiPublicHooksComplaintEmailRoute
   ApiPublicHooksPaymentEmailRoute: typeof ApiPublicHooksPaymentEmailRoute
   ApiPublicHooksReminderEmailsRoute: typeof ApiPublicHooksReminderEmailsRoute
 }
@@ -366,6 +392,13 @@ declare module '@tanstack/react-router' {
       path: '/approvals'
       fullPath: '/approvals'
       preLoaderRoute: typeof AuthenticatedApprovalsRouteImport
+      parentRoute: typeof AuthenticatedRouteRoute
+    }
+    '/_authenticated/complaints': {
+      id: '/_authenticated/complaints'
+      path: '/complaints'
+      fullPath: '/complaints'
+      preLoaderRoute: typeof AuthenticatedComplaintsRouteImport
       parentRoute: typeof AuthenticatedRouteRoute
     }
     '/_authenticated/dashboard': {
@@ -480,6 +513,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthenticatedTenantsRouteImport
       parentRoute: typeof AuthenticatedRouteRoute
     }
+    '/api/public/hooks/complaint-email': {
+      id: '/api/public/hooks/complaint-email'
+      path: '/api/public/hooks/complaint-email'
+      fullPath: '/api/public/hooks/complaint-email'
+      preLoaderRoute: typeof ApiPublicHooksComplaintEmailRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/api/public/hooks/payment-email': {
       id: '/api/public/hooks/payment-email'
       path: '/api/public/hooks/payment-email'
@@ -500,6 +540,7 @@ declare module '@tanstack/react-router' {
 interface AuthenticatedRouteRouteChildren {
   AuthenticatedAnnouncementsRoute: typeof AuthenticatedAnnouncementsRoute
   AuthenticatedApprovalsRoute: typeof AuthenticatedApprovalsRoute
+  AuthenticatedComplaintsRoute: typeof AuthenticatedComplaintsRoute
   AuthenticatedDashboardRoute: typeof AuthenticatedDashboardRoute
   AuthenticatedDocumentsRoute: typeof AuthenticatedDocumentsRoute
   AuthenticatedExpensesRoute: typeof AuthenticatedExpensesRoute
@@ -521,6 +562,7 @@ interface AuthenticatedRouteRouteChildren {
 const AuthenticatedRouteRouteChildren: AuthenticatedRouteRouteChildren = {
   AuthenticatedAnnouncementsRoute: AuthenticatedAnnouncementsRoute,
   AuthenticatedApprovalsRoute: AuthenticatedApprovalsRoute,
+  AuthenticatedComplaintsRoute: AuthenticatedComplaintsRoute,
   AuthenticatedDashboardRoute: AuthenticatedDashboardRoute,
   AuthenticatedDocumentsRoute: AuthenticatedDocumentsRoute,
   AuthenticatedExpensesRoute: AuthenticatedExpensesRoute,
@@ -547,6 +589,7 @@ const rootRouteChildren: RootRouteChildren = {
   AuthenticatedRouteRoute: AuthenticatedRouteRouteWithChildren,
   AuthRoute: AuthRoute,
   ResetPasswordRoute: ResetPasswordRoute,
+  ApiPublicHooksComplaintEmailRoute: ApiPublicHooksComplaintEmailRoute,
   ApiPublicHooksPaymentEmailRoute: ApiPublicHooksPaymentEmailRoute,
   ApiPublicHooksReminderEmailsRoute: ApiPublicHooksReminderEmailsRoute,
 }
