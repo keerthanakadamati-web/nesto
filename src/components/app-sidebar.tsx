@@ -7,8 +7,9 @@ import { Sidebar, SidebarContent, SidebarFooter, SidebarHeader, SidebarMenu, Sid
 import { useSessionRole, signOutEverything } from "@/lib/session";
 import { isCommittee } from "@/lib/permissions";
 import { ApprovalNotification } from "@/components/approval-notification";
+import { ComplaintNotification } from "@/components/complaint-notification";
 
-type Destination = "/documents" | "/owners" | "/tenants" | "/maintenance" | "/payments" | "/settings" | "/reports" | "/approvals" | "/dashboard" | "/my-flat" | "/expenses" | "/flats" | "/fund" | "/my-maintenance" | "/my-payments" | "/my-tenants" | "/announcements" | "/profile";
+type Destination = "/complaints" | "/documents" | "/owners" | "/tenants" | "/maintenance" | "/payments" | "/settings" | "/reports" | "/approvals" | "/dashboard" | "/my-flat" | "/expenses" | "/flats" | "/fund" | "/my-maintenance" | "/my-payments" | "/my-tenants" | "/announcements" | "/profile";
 type MenuItem = { label: string; icon: LucideIcon; to?: Destination | undefined };
 
 function Navigation() {
@@ -36,7 +37,7 @@ function Navigation() {
     { label: "Payments", icon: CreditCard, to: "/payments" },
     { label: "Expenses", icon: Receipt, to: "/expenses" },
     { label: "Corporate Fund", icon: Landmark, to: "/fund" },
-    { label: "Complaints", icon: MessageSquare },
+    { label: "Complaints", icon: MessageSquare, to: "/complaints" },
     { label: "Documents", icon: Files, to: "/documents" },
     { label: "Reports", icon: ChartNoAxesCombined, to: "/reports" },
     { label: "Proposals / History", icon: History, to: "/approvals" },
@@ -47,6 +48,7 @@ function Navigation() {
     { label: "Payments", icon: CreditCard, to: "/my-payments" },
     { label: "Announcements", icon: Megaphone, to: "/announcements" },
     { label: "Tenants", icon: Users, to: "/my-tenants" },
+    { label: "Complaints", icon: MessageSquare, to: "/complaints" },
     { label: "Profile", icon: UserRound, to: "/profile" },
   ];
 
@@ -103,5 +105,5 @@ function MobileMenu() {
 }
 
 export function AppSidebarLayout({ children }: { children: ReactNode }) {
-  return <SidebarProvider className="app-navigation"><Navigation /><div className="min-w-0 flex-1"><MobileMenu /><ApprovalNotification />{children}</div></SidebarProvider>;
+  return <SidebarProvider className="app-navigation"><Navigation /><div className="min-w-0 flex-1"><MobileMenu /><ApprovalNotification /><ComplaintNotification />{children}</div></SidebarProvider>;
 }

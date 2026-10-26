@@ -1,5 +1,11 @@
 import type { ApprovalModule } from "./approval";
 export const approvalModules: { value: ApprovalModule; label: string; fields: { key: string; label: string; type?: string; options?: string[] }[] }[] = [
+  { value: "complaints", label: "Complaints", fields: [
+    { key: "category", label: "Category", options: ["Maintenance & Repairs", "Water", "Electricity", "Cleanliness", "Security", "Other"] },
+    { key: "status", label: "Status", options: ["Submitted", "Under Review", "Assigned", "In Progress", "Awaiting Approval", "Resolved", "Reopened"] },
+    { key: "priority", label: "Priority", options: ["Normal", "High", "Urgent"] }, { key: "assigned_to", label: "Assigned person" },
+    { key: "due_on", label: "Due date", type: "date" }, { key: "progress_update", label: "Committee response" }, { key: "resolution_details", label: "Resolution details" },
+  ] },
   { value: "flats", label: "Flats, owners and tenants", fields: [
     { key: "flat_number", label: "Flat number" }, { key: "resident_name", label: "Owner name" }, { key: "mobile", label: "Owner mobile" },
     { key: "billing_start", label: "Billing start", type: "date" }, { key: "resident_user_id", label: "Linked owner account ID" },

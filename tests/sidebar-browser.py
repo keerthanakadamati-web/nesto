@@ -35,7 +35,7 @@ async def main():
                     assert await page.get_by_text('Administrative access is required',exact=False).count() == 0
                     if path in ['/owners','/tenants','/maintenance']:
                         await page.get_by_text(config['flatNumber'],exact=True).wait_for()
-                assert await nav.get_by_role('button',name='Complaints',exact=True).is_disabled()
+                assert await nav.get_by_role('link',name='Complaints',exact=True).get_attribute('href') == '/complaints'
                 assert await nav.get_by_role('link',name='Documents',exact=True).count() == 1
                 for path in ['/owners','/flats','/tenants','/maintenance','/payments','/settings']:
                     await page.goto('http://localhost:8080'+path,wait_until='networkidle')

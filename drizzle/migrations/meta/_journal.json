@@ -141,6 +141,20 @@
       "when": 1792737606975,
       "tag": "0019_sync_existing_reminder_timing",
       "breakpoints": true
+    },
+    {
+      "idx": 20,
+      "version": "7",
+      "when": 1792991169327,
+      "tag": "0020_private_complaints_workflow",
+      "breakpoints": true
+    },
+    {
+      "idx": 21,
+      "version": "7",
+      "when": 1792991592350,
+      "tag": "0021_complaint_reopened_progress_updates",
+      "breakpoints": true
     }
   ]
 }
