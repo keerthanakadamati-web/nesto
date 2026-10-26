@@ -13,8 +13,10 @@ import {
 } from "@/components/app-ui";
 import { supabase } from "@/integrations/supabase/client";
 import { currentMonthLabel, rupees, shortDate } from "@/lib/format";
+import { roleLabel } from "@/lib/permissions";
 import { downloadReceipt } from "@/lib/receipt";
 import { useSessionRole } from "@/lib/session";
+import { ProfileNameForm } from "@/components/profile-name-form";
 import { AnnouncementCard, loadAnnouncements, type Announcement } from "@/components/announcements-ui";
 
 function LatestAnnouncement() {
@@ -167,7 +169,7 @@ export function OwnerPortal({ view }: { view: OwnerView }) {
         ) : (<>
         {view === "dashboard" ? (
           <>
-            <AccountOverview accounts={accounts} occupancyById={occupancyById} ownerName={account.resident_name} />
+            <AccountOverview accounts={accounts} occupancyById={occupancyById} ownerName={name ?? account.resident_name} />
             <LatestAnnouncement />
           </>
         ) : null}
