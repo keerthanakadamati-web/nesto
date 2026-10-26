@@ -1,7 +1,7 @@
 import { supabase } from "@/integrations/supabase/client";
 import type { Json } from "@/integrations/supabase/types";
 
-export type ApprovalModule = "flats" | "payments" | "expenses" | "announcements" | "fund_years" | "society_settings" | "user_roles";
+export type ApprovalModule = "flats" | "payments" | "expenses" | "announcements" | "fund_years" | "society_settings" | "user_roles" | "complaints";
 export type ApprovalAction = "create" | "update" | "delete" | "create_login" | "set_role";
 export async function saveAdministrativeChange(
   change: { module: ApprovalModule; action: ApprovalAction; key?: string | undefined; values: Record<string, Json | undefined> },
