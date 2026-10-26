@@ -5,7 +5,7 @@ import { Building2, LayoutDashboard, Users, DoorOpen, UserRound, Megaphone, Wren
 import { Button } from "@/components/ui/button";
 import { Sidebar, SidebarContent, SidebarFooter, SidebarHeader, SidebarMenu, SidebarMenuButton, SidebarMenuItem, SidebarProvider, useSidebar } from "@/components/ui/sidebar";
 import { useSessionRole, signOutEverything } from "@/lib/session";
-import { isCommittee } from "@/lib/permissions";
+import { isCommittee, roleLabel } from "@/lib/permissions";
 import { ApprovalNotification } from "@/components/approval-notification";
 import { ComplaintNotification } from "@/components/complaint-notification";
 
@@ -13,7 +13,7 @@ type Destination = "/complaints" | "/documents" | "/owners" | "/tenants" | "/mai
 type MenuItem = { label: string; icon: LucideIcon; to?: Destination | undefined };
 
 function Navigation() {
-  const { role, loading } = useSessionRole();
+  const { role, loading, name } = useSessionRole();
   const { pathname } = useLocation();
   const navigate = useNavigate();
   const { state, isMobile, setOpenMobile, toggleSidebar } = useSidebar();
@@ -90,6 +90,12 @@ function Navigation() {
         </nav>
       </SidebarContent>
       <SidebarFooter className="border-t border-sidebar-border p-2">
+        {!loading && (
+          <div className="px-2 pb-2 group-data-[collapsible=icon]:hidden">
+            <p className="truncate text-sm font-semibold">{name ?? "Name not set"}</p>
+            <p className="text-xs text-muted-foreground">{roleLabel(role)}</p>
+          </div>
+        )}
         <SidebarMenu>
           <SidebarMenuItem><SidebarMenuButton onClick={logout} disabled={loggingOut} tooltip="Sign out" className="h-10"><LogOut /><span>{loggingOut ? "Signing out…" : "Sign out"}</span></SidebarMenuButton></SidebarMenuItem>
           {!isMobile && <SidebarMenuItem><SidebarMenuButton onClick={toggleSidebar} tooltip={state === "expanded" ? "Collapse menu" : "Expand menu"} aria-label={state === "expanded" ? "Collapse menu" : "Expand menu"} className="h-10">{state === "expanded" ? <PanelLeftClose /> : <PanelLeftOpen />}<span>Collapse menu</span></SidebarMenuButton></SidebarMenuItem>}
