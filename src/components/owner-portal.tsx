@@ -66,7 +66,7 @@ type Payment = {
 export type OwnerView = "dashboard" | "maintenance" | "payments" | "tenants" | "profile";
 
 export function OwnerPortal({ view }: { view: OwnerView }) {
-  const { email } = useSessionRole();
+  const { email, name, role, userId } = useSessionRole();
   const navigate = useNavigate();
   const [accounts, setAccounts] = useState<Account[]>([]);
   const [occupancyById, setOccupancyById] = useState<Record<string, string>>({});
@@ -156,11 +156,13 @@ export function OwnerPortal({ view }: { view: OwnerView }) {
             <p className="font-display text-xl font-semibold tracking-tight">My profile</p>
             <p className="mt-1 text-sm text-muted-foreground">Ask the committee if anything here is wrong.</p>
             <div className="mt-4 space-y-3 text-sm">
+              <div className="flex justify-between gap-3"><span className="text-muted-foreground">Name</span><span className="font-medium">{name ?? account.resident_name ?? "Name not set"}</span></div>
+              <div className="flex justify-between gap-3"><span className="text-muted-foreground">Role</span><span className="font-medium">{roleLabel(role)}</span></div>
               <div className="flex justify-between gap-3"><span className="text-muted-foreground">Email</span><span className="font-medium">{email}</span></div>
-              <div className="flex justify-between gap-3"><span className="text-muted-foreground">Name</span><span className="font-medium">{account.resident_name}</span></div>
               <div className="flex justify-between gap-3"><span className="text-muted-foreground">Mobile</span><span className="font-medium">{account.mobile}</span></div>
               <div className="flex justify-between gap-3"><span className="text-muted-foreground">Flats</span><span className="font-medium">{accounts.map((a) => a.flat_number).join(", ")}</span></div>
             </div>
+            {userId && <ProfileNameForm userId={userId} initialName={name ?? account.resident_name} />}
           </Panel>
         ) : (<>
         {view === "dashboard" ? (

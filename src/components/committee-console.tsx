@@ -21,7 +21,7 @@ import { type FundSummary, loadFund } from "@/lib/fund";
 import { downloadReceipt } from "@/lib/receipt";
 import { createResidentLogin } from "@/lib/residents.functions";
 import { useSessionRole } from "@/lib/session";
-import { canSubmitChanges } from "@/lib/permissions";
+import { canSubmitChanges, roleLabel } from "@/lib/permissions";
 import { saveAdministrativeChange } from "@/lib/approval";
 import { loadBillingConfiguration } from "@/lib/configuration";
 import { maintenanceStatement } from "@/lib/maintenance";
