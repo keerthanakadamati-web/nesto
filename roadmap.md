@@ -14,3 +14,5 @@
 - [ ] Assign real committee roles — waiting for user to identify the President, Secretary and Treasurer accounts.
 - [x] Add shared role-aware fixed navigation and mobile menu without changing existing page actions.
 - [x] Verify desktop and mobile layout, 47px collapsed state, owner navigation, menu close, and logout; no browser errors. Committee navigation reviewed in source; no committee session was used.
+# Display names
+- [x] Show each signed-in user's real name and role in the sidebar, dashboard header and profile pages; profiles table backfilled from existing owner names, editable by the user and committee; 18 profile assertions passed, owner/Treasurer isolation enforced.

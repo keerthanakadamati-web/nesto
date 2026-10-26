@@ -5,8 +5,9 @@ import { Button } from "@/components/ui/button";
 import { Field, Modal, Notice, QuietButton, StatusPill, Tile } from "@/components/app-ui";
 import { Account, Payment, CashForm, FlatForm, LoginForm, SettingsForm } from "@/components/committee-console";
 import { supabase } from "@/integrations/supabase/client";
-import { canSubmitChanges } from "@/lib/permissions";
+import { canSubmitChanges, roleLabel } from "@/lib/permissions";
 import { useSessionRole } from "@/lib/session";
+import { ProfileNameForm } from "@/components/profile-name-form";
 import { saveAdministrativeChange } from "@/lib/approval";
 import { fyLabel, fyStartOf, monthName, rupees, shortDate } from "@/lib/format";
 import { maintenanceStatement, monthBounds } from "@/lib/maintenance";
@@ -38,7 +39,7 @@ function statementPdf(flat: Flat, payments: Payment[], month: string, rates: Mai
 
 export function AdministrativePage({ page }: { page: Page }) {
   const navigate = useNavigate();
-  const { role, loading } = useSessionRole();
+  const { role, loading, name, userId, email } = useSessionRole();
   const writable = canSubmitChanges(role);
   const finance = page === "maintenance" || page === "payments";
   const [ready, setReady] = useState(false);
@@ -110,7 +111,14 @@ export function AdministrativePage({ page }: { page: Page }) {
   return <main className="min-h-screen px-4 py-8 md:px-10"><div className="mx-auto max-w-6xl">
     <header className="flex flex-wrap items-end justify-between gap-4"><div><p className="text-sm text-muted-foreground">LABANYA ENCLAVE</p><h1 className="mt-1 font-display text-4xl font-bold capitalize">{page}</h1></div>{page === "flats" && <Button disabled={!writable} onClick={() => setEditing("new")}>Add flat</Button>}{page === "payments" && <Selector label="Record cash for flat" value="" onChange={(id) => setCash(flats.find((f) => f.id === id) ?? null)} options={[{ value: "", label: "Select flat" }, ...(writable ? flats.map((f) => ({ value: f.id, label: f.flat_number })) : [])]} />}</header>
     {error && <div className="mt-4"><Notice tone="error">{error}</Notice><Button variant="outline" onClick={load}>Retry</Button></div>}{message && <div className="mt-4"><Notice tone="ok">{message}</Notice></div>}
-    {page === "settings" ? settings && <GeneralSettings settings={settings} rates={rates} onSaved={load} writable={writable} role={role} /> : <>
+    {page === "settings" ? settings && <>
+      <section className="mt-6 rounded-3xl border border-border bg-card p-6">
+        <h2 className="text-xl font-semibold">My profile</h2>
+        <p className="mt-1 text-sm text-muted-foreground">{name ?? "Name not set"} · {roleLabel(role)} · {email}</p>
+        {userId && <ProfileNameForm userId={userId} initialName={name} />}
+      </section>
+      <GeneralSettings settings={settings} rates={rates} onSaved={load} writable={writable} role={role} />
+    </> : <>
       <div className="mt-6 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
         {finance && <Field label="Month and year" type="month" value={month} onChange={(e) => { if (e.target.value) setMonth(e.target.value); }} />}
         {page !== "payments" && <Field label="Search flat or owner" value={search} onChange={(e) => setSearch(e.target.value)} />}

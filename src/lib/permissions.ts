@@ -9,3 +9,11 @@ export function primaryRole(roles: { role: string }[]): Role {
   }
   return "resident";
 }
+export function roleLabel(role: Role): string {
+  if (role === "admin") return "Administrator";
+  if (role === "president") return "President";
+  if (role === "secretary") return "Secretary";
+  if (role === "treasurer") return "Treasurer";
+  if (role === "resident") return "Owner";
+  return "";
+}

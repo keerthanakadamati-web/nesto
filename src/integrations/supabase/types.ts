@@ -750,6 +750,27 @@ export type Database = {
           },
         ]
       }
+      profiles: {
+        Row: {
+          full_name: string
+          id: string
+          updated_at: string
+          user_id: string
+        }
+        Insert: {
+          full_name?: string
+          id?: string
+          updated_at?: string
+          user_id: string
+        }
+        Update: {
+          full_name?: string
+          id?: string
+          updated_at?: string
+          user_id?: string
+        }
+        Relationships: []
+      }
       reminder_runs: {
         Row: {
           error: string | null
