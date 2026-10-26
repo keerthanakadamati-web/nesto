@@ -36,6 +36,8 @@ async def main():
         await page.get_by_text('Photo saved.',exact=False).wait_for(timeout=90000)
         await page.get_by_role('button',name='Publish',exact=True).click()
         await page.get_by_role('button',name='Unpublish',exact=True).wait_for()
+        await page.set_input_files('#gallery-upload',{'name':'invalid.jpg','mimeType':'image/jpeg','buffer':b'not a photo'})
+        await page.get_by_text('The source image could not be decoded.',exact=False).wait_for(timeout=15000)
         await page.screenshot(path=str(ROOT/'president.png'))
         await context.close()
         for role in ['resident','treasurer']:
@@ -64,6 +66,14 @@ async def main():
         await pg.screenshot(path=str(ROOT/'secretary.png'))
         await pg.goto('http://localhost:8080/storage')
         await pg.get_by_role('heading',name='Storage Management',exact=True).wait_for()
+        await pg.get_by_role('button',name='Prepare metadata backup',exact=True).click()
+        await pg.get_by_role('button',name='Download metadata',exact=True).wait_for()
+        async with pg.expect_download() as d:
+            await pg.get_by_role('button',name='Download metadata',exact=True).click()
+        await (await d.value).save_as(str(ROOT/'metadata.json'))
+        exported=json.loads((ROOT/'metadata.json').read_text())
+        assert len(exported['albums']) >= 2 and len(exported['uploads']) >= 2
+        assert 'signedUrl' not in json.dumps(exported)
         await pg.screenshot(path=str(ROOT/'storage.png'))
         await c.close()
         c,pg=await signed('resident')
@@ -72,7 +82,7 @@ async def main():
         await pg.screenshot(path=str(ROOT/'mobile.png'))
         await c.close()
         assert not errors,errors
-        print('Gallery upload, publication, separate role downloads, Secretary staging, management restrictions and mobile layout verified.')
+        print('Gallery upload, invalid-image rejection, publication, separate role downloads, metadata backup, Secretary staging, management restrictions and mobile layout verified.')
         await browser.close()
 
 asyncio.run(main())
