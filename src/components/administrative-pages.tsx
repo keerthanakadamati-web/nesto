@@ -149,6 +149,7 @@ function GeneralSettings({ settings, rates, onSaved, writable, role }: { setting
   return <>
     <section className="mt-8 border-t border-border pt-6"><h2 className="text-xl font-semibold">Apartment configuration</h2><form className="mt-4 flex flex-wrap items-end gap-4" onSubmit={async (e) => { e.preventDefault(); setBusy(true); const values = { society_name: name.trim() }; const result = await saveAdministrativeChange({ module: "society_settings", action: "update", key: "true", values }, () => supabase.from("society_settings").update(values).eq("id", true)); setBusy(false); setMessage(result.error?.message ?? (result.pending ? "Submitted for President approval." : "Apartment name saved.")); await onSaved(); }}><div className="w-full max-w-md"><Field label="Apartment name" value={name} required disabled={!writable} onChange={(e) => setName(e.target.value)} /></div>{writable && <Button disabled={busy} type="submit">Save apartment name</Button>}</form>{message && <p className="mt-3 text-sm">{message}</p>}</section>
     <MaintenanceSettings settings={settings} rates={rates} onSaved={onSaved} writable={writable} />
+    <RecurringSchedulesSettings role={role as "admin" | "president" | "secretary" | "treasurer" | "resident" | null} writable={writable} />
     {(role === "admin" || role === "president" || role === "secretary") && <RoleSettings />}
   </>;
 }

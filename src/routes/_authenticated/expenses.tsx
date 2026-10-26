@@ -123,6 +123,8 @@ function ExpensesPage() {
         </header>
         {message ? <Notice tone="ok">{message}</Notice> : null}
 
+        <RecurringExpensesSection month={month} role={role} onChanged={load} />
+
         <div className="mt-6 flex flex-wrap items-center gap-3">
           <Field label="Month and year" type="month" value={month} onChange={(e) => { if (!e.target.value) return; setMonth(e.target.value); }} />
           <label className="text-sm font-medium text-muted-foreground">Category<select className="ml-2 rounded-xl border border-input bg-muted px-3 py-2 text-foreground" value={categoryFilter} onChange={(e) => setCategoryFilter(e.target.value)}><option value="all">All categories</option>{[...new Set(all.map((e) => e.category))].sort().map((c) => <option key={c} value={c}>{c}</option>)}</select></label>
