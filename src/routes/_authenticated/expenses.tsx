@@ -17,6 +17,7 @@ import { fyLabel, fyMonths, fyStartOf, monthName, rupees, shortDate } from "@/li
 import { useSessionRole } from "@/lib/session";
 import { canSubmitChanges } from "@/lib/permissions";
 import { saveAdministrativeChange } from "@/lib/approval";
+import { RecurringExpensesSection } from "@/components/recurring-expenses";
 import { useBillingRates } from "@/lib/use-billing-rates";
 import { rateForMonth } from "@/lib/billing-config";
 

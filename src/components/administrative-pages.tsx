@@ -13,6 +13,7 @@ import { fyLabel, fyStartOf, monthName, rupees, shortDate } from "@/lib/format";
 import { maintenanceStatement, monthBounds } from "@/lib/maintenance";
 import { downloadReceipt } from "@/lib/receipt";
 import { MaintenanceSettings } from "@/components/maintenance-settings";
+import { RecurringSchedulesSettings } from "@/components/recurring-expenses";
 import { loadBillingConfiguration, type SocietyConfiguration } from "@/lib/configuration";
 import type { MaintenanceRate, MaintenanceBill } from "@/lib/billing-config";
 import { useServerFn } from "@tanstack/react-start";
