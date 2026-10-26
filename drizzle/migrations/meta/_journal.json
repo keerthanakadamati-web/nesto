@@ -183,6 +183,13 @@
       "when": 1793004055989,
       "tag": "0025_gallery_operational_measurement_permissions",
       "breakpoints": true
+    },
+    {
+      "idx": 26,
+      "version": "7",
+      "when": 1793007246970,
+      "tag": "0026_recurring_essential_expenses",
+      "breakpoints": true
     }
   ]
 }
