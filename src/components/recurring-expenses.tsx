@@ -278,7 +278,7 @@ function PaymentForm({
           </div>
         </div>
         <Field label="Payment reference" value={reference} placeholder="Transaction ID or receipt number" onChange={(e) => setReference(e.target.value)} />
-        <Field label="Notes" value={notes} hint={differs ? "Required because the amount differs from the expected amount." : undefined} onChange={(e) => setNotes(e.target.value)} />
+        <Field label="Notes" value={notes} {...(differs ? { hint: "Required because the amount differs from the expected amount." } : {})} onChange={(e) => setNotes(e.target.value)} />
         {role !== "treasurer" ? (
           <label className="block text-sm font-medium text-muted-foreground">
             Attach bill or receipt{schedule.requires_receipt ? " (required)" : ""} (max 5 MB)
