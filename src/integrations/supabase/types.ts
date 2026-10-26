@@ -328,6 +328,54 @@ export type Database = {
           },
         ]
       }
+      expense_attachments: {
+        Row: {
+          created_at: string
+          entry_id: string | null
+          expense_id: string | null
+          file_name: string
+          file_path: string
+          file_size: number
+          id: string
+          uploaded_by: string | null
+        }
+        Insert: {
+          created_at?: string
+          entry_id?: string | null
+          expense_id?: string | null
+          file_name: string
+          file_path: string
+          file_size: number
+          id?: string
+          uploaded_by?: string | null
+        }
+        Update: {
+          created_at?: string
+          entry_id?: string | null
+          expense_id?: string | null
+          file_name?: string
+          file_path?: string
+          file_size?: number
+          id?: string
+          uploaded_by?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "expense_attachments_entry_id_fkey"
+            columns: ["entry_id"]
+            isOneToOne: false
+            referencedRelation: "recurring_entries"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "expense_attachments_expense_id_fkey"
+            columns: ["expense_id"]
+            isOneToOne: false
+            referencedRelation: "expenses"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       expenses: {
         Row: {
           amount: number
@@ -1007,6 +1055,126 @@ export type Database = {
         }
         Relationships: []
       }
+      recurring_entries: {
+        Row: {
+          actual_amount: number | null
+          created_at: string
+          created_by: string | null
+          expected_amount: number
+          expense_id: string | null
+          id: string
+          method: string | null
+          notes: string | null
+          paid_on: string | null
+          payment_reference: string | null
+          period: string
+          recurring_id: string
+          status: string
+          updated_at: string
+        }
+        Insert: {
+          actual_amount?: number | null
+          created_at?: string
+          created_by?: string | null
+          expected_amount: number
+          expense_id?: string | null
+          id?: string
+          method?: string | null
+          notes?: string | null
+          paid_on?: string | null
+          payment_reference?: string | null
+          period: string
+          recurring_id: string
+          status?: string
+          updated_at?: string
+        }
+        Update: {
+          actual_amount?: number | null
+          created_at?: string
+          created_by?: string | null
+          expected_amount?: number
+          expense_id?: string | null
+          id?: string
+          method?: string | null
+          notes?: string | null
+          paid_on?: string | null
+          payment_reference?: string | null
+          period?: string
+          recurring_id?: string
+          status?: string
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "recurring_entries_expense_id_fkey"
+            columns: ["expense_id"]
+            isOneToOne: false
+            referencedRelation: "expenses"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "recurring_entries_recurring_id_fkey"
+            columns: ["recurring_id"]
+            isOneToOne: false
+            referencedRelation: "recurring_expenses"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      recurring_expenses: {
+        Row: {
+          category: string
+          created_at: string
+          created_by: string | null
+          due_day: number
+          end_date: string | null
+          expected_amount: number
+          frequency: string
+          id: string
+          name: string
+          notes: string | null
+          requires_receipt: boolean
+          start_date: string
+          status: string
+          updated_at: string
+          vendor: string | null
+        }
+        Insert: {
+          category: string
+          created_at?: string
+          created_by?: string | null
+          due_day: number
+          end_date?: string | null
+          expected_amount: number
+          frequency?: string
+          id?: string
+          name: string
+          notes?: string | null
+          requires_receipt?: boolean
+          start_date: string
+          status?: string
+          updated_at?: string
+          vendor?: string | null
+        }
+        Update: {
+          category?: string
+          created_at?: string
+          created_by?: string | null
+          due_day?: number
+          end_date?: string | null
+          expected_amount?: number
+          frequency?: string
+          id?: string
+          name?: string
+          notes?: string | null
+          requires_receipt?: boolean
+          start_date?: string
+          status?: string
+          updated_at?: string
+          vendor?: string | null
+        }
+        Relationships: []
+      }
       reminder_runs: {
         Row: {
           error: string | null
@@ -1190,6 +1358,7 @@ export type Database = {
       }
       freeze_monthly_bills: { Args: never; Returns: number }
       gallery_object_readable: { Args: { _path: string }; Returns: boolean }
+      generate_recurring_entries: { Args: { _month: string }; Returns: number }
       has_permission: { Args: { _permission: string }; Returns: boolean }
       has_role: {
         Args: {
@@ -1221,6 +1390,17 @@ export type Database = {
         }
       }
       measure_gallery_storage: { Args: never; Returns: Json }
+      pay_recurring_entry: {
+        Args: {
+          _amount: number
+          _entry: string
+          _method: string
+          _notes: string
+          _paid_on: string
+          _reference: string
+        }
+        Returns: undefined
+      }
       prepare_financial_report: {
         Args: { _start: string; _type: string }
         Returns: string

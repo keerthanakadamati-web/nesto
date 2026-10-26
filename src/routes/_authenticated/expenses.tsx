@@ -17,6 +17,7 @@ import { fyLabel, fyMonths, fyStartOf, monthName, rupees, shortDate } from "@/li
 import { useSessionRole } from "@/lib/session";
 import { canSubmitChanges } from "@/lib/permissions";
 import { saveAdministrativeChange } from "@/lib/approval";
+import { RecurringExpensesSection } from "@/components/recurring-expenses";
 import { useBillingRates } from "@/lib/use-billing-rates";
 import { rateForMonth } from "@/lib/billing-config";
 
@@ -121,6 +122,8 @@ function ExpensesPage() {
           </div>
         </header>
         {message ? <Notice tone="ok">{message}</Notice> : null}
+
+        <RecurringExpensesSection month={month} role={role} onChanged={load} />
 
         <div className="mt-6 flex flex-wrap items-center gap-3">
           <Field label="Month and year" type="month" value={month} onChange={(e) => { if (!e.target.value) return; setMonth(e.target.value); }} />

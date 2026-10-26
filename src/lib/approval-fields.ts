@@ -41,4 +41,16 @@ export const approvalModules: { value: ApprovalModule; label: string; fields: { 
     { key: "reminder_time", label: "Reminder time", type: "time" }, { key: "reminder_timezone", label: "Time zone" }, { key: "payment_notifications", label: "Payment confirmation emails", options: ["true", "false"] },
   ] },
   { value: "user_roles", label: "User roles", fields: [{ key: "role", label: "Role", options: ["resident", "secretary", "treasurer", "president"] }] },
+  { value: "recurring_expenses", label: "Recurring expenses", fields: [
+    { key: "name", label: "Expense name" }, { key: "category", label: "Category" }, { key: "expected_amount", label: "Expected monthly amount", type: "number" },
+    { key: "due_day", label: "Due day", type: "number" }, { key: "vendor", label: "Vendor or employee" },
+    { key: "start_date", label: "Start date", type: "date" }, { key: "end_date", label: "End date", type: "date" },
+    { key: "frequency", label: "Frequency", options: ["monthly", "quarterly", "annually"] }, { key: "notes", label: "Notes" },
+    { key: "requires_receipt", label: "Bill or receipt required", options: ["true", "false"] }, { key: "status", label: "Status", options: ["active", "paused", "ended"] },
+  ] },
+  { value: "recurring_entries", label: "Recurring expense payments", fields: [
+    { key: "expected_amount", label: "Expected amount", type: "number" }, { key: "status", label: "Status", options: ["planned", "paid"] },
+    { key: "actual_amount", label: "Actual amount paid", type: "number" }, { key: "paid_on", label: "Payment date", type: "date" },
+    { key: "payment_reference", label: "Payment reference" }, { key: "method", label: "Method", options: ["cash", "online"] }, { key: "notes", label: "Notes" },
+  ] },
 ];
