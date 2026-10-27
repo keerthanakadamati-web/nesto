@@ -11,6 +11,7 @@ import { type ApprovalAction, type ApprovalModule, saveAdministrativeChange } fr
 import { listApprovalHistory } from "@/lib/approval-list.functions";
 import { approveOwnerLogin } from "@/lib/approvals.functions";
 import type { Json } from "@/integrations/supabase/types";
+import { RecurringEntryDocuments } from "@/components/recurring-expenses";
 import { assignRoleByEmail } from "@/lib/role-assignment.functions";
 
 const options = queryOptions({ queryKey: ["approval-history"], queryFn: () => listApprovalHistory() });
@@ -72,6 +73,7 @@ function Approvals() {
       <p className="mt-2 break-words text-sm text-muted-foreground">Submitted by {p.submitted_email} · {new Date(p.submitted_at).toLocaleString("en-IN", { timeZone: "Asia/Kolkata" })} IST</p>
       <p className="break-words text-xs text-muted-foreground">Record: {p.record_key}</p>
       <div className="mt-5 grid gap-6 md:grid-cols-2"><section><h3 className="mb-3 font-semibold">Previous values</h3><Values value={p.previous_values} /></section><section><h3 className="mb-3 font-semibold">Proposed values</h3><Values value={p.proposed_values} /></section></div>
+      {p.module === "recurring_entries" ? <RecurringEntryDocuments entryId={p.record_key} /> : null}
       {role === "president" && p.status === "pending" ? <div className="mt-5 space-y-3"><Field label="Comment (required when rejecting)" value={comments[p.id] ?? ""} onChange={(e) => setComments({ ...comments, [p.id]: e.target.value })} />{p.action === "create_login" ? <Field label="Temporary password (new owners only)" type="password" autoComplete="new-password" value={passwords[p.id] ?? ""} onChange={(e) => setPasswords({ ...passwords, [p.id]: e.target.value })} /> : null}<div className="flex gap-3"><PrimaryButton disabled={busy !== null} onClick={() => decide(p.id, true, p.action)}>Approve</PrimaryButton><QuietButton disabled={busy !== null} onClick={() => decide(p.id, false, p.action)}>Reject</QuietButton></div></div> : null}
       {p.reviewed_at ? <p className="mt-5 break-words text-sm">{p.status === "rejected" ? "Rejection reason" : "President comment"}: {p.review_comment || "No comment"} · {new Date(p.reviewed_at).toLocaleString("en-IN", { timeZone: "Asia/Kolkata" })} IST · Reviewer {p.reviewed_by}</p> : null}
       <details className="mt-4 text-sm"><summary className="cursor-pointer font-semibold">Audit history</summary><ul className="mt-3 space-y-3">{data.audit.filter((a) => a.proposal_id === p.id).map((a) => <li key={a.id} className="break-words">{a.event} · {new Date(a.occurred_at).toLocaleString("en-IN", { timeZone: "Asia/Kolkata" })} IST · {a.actor_id}{a.comment ? ` · ${a.comment}` : ""}{a.event === "applied" ? <Values value={a.proposed_values} /> : null}</li>)}</ul></details>

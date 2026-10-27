@@ -14,7 +14,9 @@ export async function saveAdministrativeChange(
   if (error) return { error, pending: false };
   const { data: treasurer, error: treasurerError } = await supabase.rpc("has_role", { _user_id: user.user.id, _role: "treasurer" });
   if (treasurerError) return { error: treasurerError, pending: false };
-  const mustPropose = secretary || (treasurer && treasurerProposalModules.includes(change.module));
+  const { data: privileged, error: privilegeError } = await supabase.rpc("has_permission", { _permission: "admin.write" });
+  if (privilegeError) return { error: privilegeError, pending: false };
+  const mustPropose = !privileged && (secretary || (treasurer && treasurerProposalModules.includes(change.module)));
   if (mustPropose) {
     const values = { ...change.values };
     delete values['updated_at']; delete values['recorded_by']; delete values['created_by'];

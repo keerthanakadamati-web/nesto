@@ -37,7 +37,10 @@ async function uploadAttachment(entryId: string, file: File): Promise<string> {
   const upload = await supabase.storage.from("expense-documents").upload(path, file);
   if (upload.error) return "Could not upload the document. Please try again.";
   const row = await supabase.from("expense_attachments").insert({ entry_id: entryId, file_path: path, file_name: file.name, file_size: file.size });
-  if (row.error) return "Document uploaded but could not be linked. Please try again.";
+  if (row.error) {
+    await supabase.storage.from("expense-documents").remove([path]);
+    return "Could not link the document. Please try again.";
+  }
   return "";
 }
 
@@ -71,6 +74,10 @@ function AttachmentList({ entryId, refreshKey }: { entryId: string; refreshKey: 
   );
 }
 
+export function RecurringEntryDocuments({ entryId }: { entryId: string }) {
+  return <section className="mt-4"><h3 className="font-semibold">Bills and receipts</h3><AttachmentList entryId={entryId} refreshKey={0} /></section>;
+}
+
 function ScheduleForm({
   schedule,
   role,
@@ -84,7 +91,7 @@ function ScheduleForm({
 }) {
   const [name, setName] = useState(schedule?.name ?? "");
   const [category, setCategory] = useState(schedule?.category ?? suggestedCategories[0] ?? "");
-  const [customCategory, setCustomCategory] = useState("");
+  const [customCategory, setCustomCategory] = useState(schedule && !suggestedCategories.includes(schedule.category) ? schedule.category : "");
   const [amount, setAmount] = useState(schedule ? String(schedule.expected_amount) : "");
   const [dueDay, setDueDay] = useState(schedule?.due_day ?? 5);
   const [vendor, setVendor] = useState(schedule?.vendor ?? "");
@@ -119,6 +126,7 @@ function ScheduleForm({
       setError("Enter a name, category and a positive expected amount.");
       return;
     }
+    if (endDate && endDate < startDate) { setBusy(false); setError("End date cannot be before start date."); return; }
     const { data: s } = await supabase.auth.getSession();
     const { error: err, pending } = await saveAdministrativeChange(
       { module: "recurring_expenses", action: schedule ? "update" : "create", key: schedule?.id, values },
@@ -222,6 +230,10 @@ function PaymentForm({
       setError("The amount differs from the expected amount. Add a short note explaining the difference.");
       return;
     }
+    if (file) {
+      const uploadError = await uploadAttachment(entry.id, file);
+      if (uploadError) { setBusy(false); setError(uploadError); return; }
+    }
     if (role === "treasurer") {
       const { error: err, pending } = await saveAdministrativeChange(
         { module: "recurring_entries", action: "update", key: entry.id, values: { status: "paid", actual_amount: actual, paid_on: paidOn, method, payment_reference: reference.trim() || null, notes: notes.trim() || null } },
@@ -238,16 +250,8 @@ function PaymentForm({
     const { error: err } = await supabase.rpc("pay_recurring_entry", { _entry: entry.id, _amount: actual, _paid_on: paidOn, _method: method, _reference: reference.trim(), _notes: notes.trim() });
     if (err) {
       setBusy(false);
-      setError("Could not record the payment. Please try again.");
+      setError(err.message);
       return;
-    }
-    if (file) {
-      const uploadError = await uploadAttachment(entry.id, file);
-      if (uploadError) {
-        setBusy(false);
-        setError(`Payment recorded. ${uploadError}`);
-        return;
-      }
     }
     setBusy(false);
     await onSaved("Payment recorded and added to monthly expenses.");
@@ -266,25 +270,23 @@ function PaymentForm({
           <p className="mb-2 text-sm font-medium">Payment method</p>
           <div className="flex gap-2">
             {(["cash", "online"] as const).map((m) => (
-              <button
+              <QuietButton
                 key={m}
                 type="button"
                 onClick={() => setMethod(m)}
                 className={`rounded-full border px-4 py-2 text-sm ${method === m ? "border-primary bg-primary text-primary-foreground" : "border-border bg-card"}`}
               >
                 {m === "cash" ? "Cash" : "Online"}
-              </button>
+              </QuietButton>
             ))}
           </div>
         </div>
         <Field label="Payment reference" value={reference} placeholder="Transaction ID or receipt number" onChange={(e) => setReference(e.target.value)} />
         <Field label="Notes" value={notes} {...(differs ? { hint: "Required because the amount differs from the expected amount." } : {})} onChange={(e) => setNotes(e.target.value)} />
-        {role !== "treasurer" ? (
-          <label className="block text-sm font-medium text-muted-foreground">
+        <label className="block text-sm font-medium text-muted-foreground">
             Attach bill or receipt{schedule.requires_receipt ? " (required)" : ""} (max 5 MB)
             <input type="file" className="mt-1.5 block w-full text-sm" onChange={(e) => setFile(e.target.files?.[0] ?? null)} />
           </label>
-        ) : null}
         {role === "treasurer" ? <p className="text-sm text-muted-foreground">The payment will be recorded after the President approves it.</p> : null}
         {error ? <Notice tone="error">{error}</Notice> : null}
         <PrimaryButton type="submit" className="w-full" disabled={busy}>
@@ -312,7 +314,7 @@ export function RecurringExpensesSection({ month, role, onChanged }: { month: st
     const [s, e, p] = await Promise.all([
       supabase.from("recurring_expenses").select("*").order("name"),
       supabase.from("recurring_entries").select("*").eq("period", month),
-      supabase.from("change_proposals").select("record_key").eq("module", "recurring_entries").eq("status", "pending"),
+      supabase.rpc("recurring_pending_entries"),
     ]);
     if (s.error || e.error) {
       setError("Could not load recurring expenses.");
@@ -320,7 +322,7 @@ export function RecurringExpensesSection({ month, role, onChanged }: { month: st
     }
     setSchedules((s.data as RecurringSchedule[]) ?? []);
     setEntries((e.data as RecurringEntry[]) ?? []);
-    setPendingKeys(new Set((p.data ?? []).map((r) => r.record_key as string)));
+    setPendingKeys(new Set(p.data ?? []));
   }, [month]);
 
   useEffect(() => {
@@ -364,13 +366,17 @@ export function RecurringExpensesSection({ month, role, onChanged }: { month: st
     await load();
   }
 
-  const due = schedules.filter((s) => scheduleDueInMonth(s, month));
+  const due = schedules.filter((s) => entries.some((e) => e.recurring_id === s.id) || scheduleDueInMonth(s, month)).map((s) => {
+    const entry = entries.find((e) => e.recurring_id === s.id);
+    return entry?.schedule_snapshot ? { ...s, ...entry.schedule_snapshot } : s;
+  });
   const entryFor = (id: string) => entries.find((e) => e.recurring_id === id);
-  const statusOf = (s: RecurringSchedule) => entryDisplayStatus(s, entryFor(s.id), month, entryFor(s.id) ? pendingKeys.has(entryFor(s.id)!.id) : false);
+  const statusOf = (s: RecurringSchedule) => { const entry = entryFor(s.id); return entryDisplayStatus(s, entry, month, entry ? pendingKeys.has(entry.id) : false); };
   const paidEntries = entries.filter((e) => e.status === "paid");
   const expected = due.reduce((t, s) => t + Number(entryFor(s.id)?.expected_amount ?? s.expected_amount), 0);
   const actualPaid = paidEntries.reduce((t, e) => t + Number(e.actual_amount ?? 0), 0);
   const statuses = due.map((s) => statusOf(s));
+  const remaining = due.reduce((t, s) => t + (entryFor(s.id)?.status === "paid" ? 0 : Number(entryFor(s.id)?.expected_amount ?? s.expected_amount)), 0);
 
   return (
     <Panel className="mt-6">
@@ -401,7 +407,7 @@ export function RecurringExpensesSection({ month, role, onChanged }: { month: st
             <Tile label="Due / unpaid" value={String(statuses.filter((s) => s === "Due" || s === "Not created").length)} />
             <Tile label="Overdue" value={String(statuses.filter((s) => s === "Overdue").length)} tone="clay" />
             <Tile label="Actual paid" value={rupees(actualPaid)} tone="sage" />
-            <Tile label="Remaining" value={rupees(Math.max(expected - actualPaid, 0))} tone="clay" />
+            <Tile label="Remaining" value={rupees(remaining)} tone="clay" />
           </div>
 
           <div className="mt-5 divide-y divide-border">
@@ -489,7 +495,7 @@ export function RecurringSchedulesSettings({ role, writable }: { role: Role; wri
   const [message, setMessage] = useState("");
   const [error, setError] = useState("");
   const [editing, setEditing] = useState<RecurringSchedule | "new" | null>(null);
-  const allowed = canAct(role) && writable;
+  const allowed = canAct(role) && (writable || role === "treasurer");
 
   const load = useCallback(async () => {
     const { data, error: err } = await supabase.from("recurring_expenses").select("*").order("name");
@@ -515,6 +521,7 @@ export function RecurringSchedulesSettings({ role, writable }: { role: Role; wri
     await load();
   }
 
+  if (!canAct(role)) return null;
   return (
     <section className="mt-8 border-t border-border pt-6">
       <h2 className="text-xl font-semibold">Recurring expenses</h2>

@@ -25,12 +25,14 @@ export type RecurringEntry = {
   method: "cash" | "online" | null;
   notes: string | null;
   expense_id: string | null;
+  schedule_snapshot?: RecurringSchedule | null;
 };
 
 export type ExpenseAttachment = {
   id: string;
   entry_id: string | null;
   expense_id: string | null;
+  schedule_snapshot?: RecurringSchedule | null;
   file_path: string;
   file_name: string;
   file_size: number;
@@ -87,7 +89,7 @@ export function entryDisplayStatus(
 ): EntryDisplayStatus {
   if (entry?.status === "paid") return "Paid";
   if (entry && hasPendingProposal) return "Awaiting Approval";
-  if (!scheduleDueInMonth(schedule, month)) return "Not created";
+  if (!entry && !scheduleDueInMonth(schedule, month)) return "Not created";
   const currentMonth = today.slice(0, 7);
   if (month > currentMonth) return "Upcoming";
   if (month < currentMonth) return "Overdue";
