@@ -190,6 +190,13 @@
       "when": 1793007246970,
       "tag": "0026_recurring_essential_expenses",
       "breakpoints": true
+    },
+    {
+      "idx": 27,
+      "version": "7",
+      "when": 1793078783020,
+      "tag": "0027_recurring_expense_safeguards",
+      "breakpoints": true
     }
   ]
 }
