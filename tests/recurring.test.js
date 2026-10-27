@@ -1,11 +1,14 @@
 import { test, expect } from "bun:test";
 import { createClient } from "@supabase/supabase-js";
+import { mkdirSync, writeFileSync, unlinkSync } from "node:fs";
 
 test("Recurring expenses: permissions, generation, duplicate prevention, payment, approval and report totals", async () => {
   const url = process.env.SUPABASE_URL, key = process.env.SUPABASE_SERVICE_ROLE_KEY;
   if (!url || !key) throw new Error("Recurring tests require backend test configuration");
   const admin = createClient(url, key, { auth: { persistSession: false, autoRefreshToken: false } });
-  const ids = {}, clients = {}, proposalIds = [];
+  const ids = {}, clients = {}, sessions = {}, proposalIds = [];
+  const ok = async (p) => { const r = await p; if (r.error) throw new Error(r.error.message); return r.data; };
+  const originalExpenses = await ok(admin.from("expenses").select("*").order("id"));
   const scheduleIds = [], entryIds = [], expenseIds = [];
   const create = async (role) => {
     const email = `recurring-${crypto.randomUUID()}@example.com`, password = `X!${crypto.randomUUID()}a9`;
@@ -13,7 +16,8 @@ test("Recurring expenses: permissions, generation, duplicate prevention, payment
     if (res.error || !res.data.user) throw new Error("Test account setup failed");
     ids[role] = res.data.user.id;
     const client = createClient(url, key, { auth: { persistSession: false, autoRefreshToken: false } });
-    if ((await client.auth.signInWithPassword({ email, password })).error) throw new Error("Test sign-in failed");
+    const signed = await ok(client.auth.signInWithPassword({ email, password }));
+    sessions[role] = signed.session;
     clients[role] = client;
     if ((await admin.from("user_roles").insert({ user_id: ids[role], role })).error) throw new Error("Test role setup failed");
   };
@@ -32,7 +36,9 @@ test("Recurring expenses: permissions, generation, duplicate prevention, payment
 
     // Only Admin/President write schedules directly; Treasurer and Secretary are blocked from live writes.
     expect((await clients.treasurer.from("recurring_expenses").insert({ name: "x", category: "x", expected_amount: 1, due_day: 1, start_date: "2099-01-01" })).error).not.toBeNull();
-    expect((await clients.secretary.from("recurring_expenses").update({ name: "x" }).eq("id", seed.data.id)).error).not.toBeNull();
+    await clients.secretary.from("recurring_expenses").update({ name: "x" }).eq("id", seed.data.id);
+    expect((await ok(admin.from("recurring_expenses").select("name").eq("id", seed.data.id).single())).name).toContain("Watchman salary");
+    expect((await clients.secretary.rpc("submit_change", { _module: "recurring_expenses", _action: "update", _key: seed.data.id, _values: { vendor: "forged" } })).error).not.toBeNull();
     expect((await clients.president.from("recurring_expenses").update({ vendor: "Test Guard Jr" }).eq("id", seed.data.id)).error).toBeNull();
 
     // Generation creates one entry per schedule and period, never duplicates.
@@ -76,7 +82,7 @@ test("Recurring expenses: permissions, generation, duplicate prevention, payment
     expect(expense.description).toContain("Watchman salary");
 
     // Admin pays a second schedule directly; paying twice is rejected.
-    const second = await admin.from("recurring_expenses").insert({ name: `Lift AMC ${tag}`, category: "Lift Maintenance / AMC", expected_amount: 3000, due_day: 10, start_date: "2099-01-01", frequency: "quarterly", created_by: ids.admin }).select("id").single();
+    const second = await admin.from("recurring_expenses").insert({ name: `Lift AMC ${tag}`, category: "Lift Maintenance / AMC", expected_amount: 3000, due_day: 10, start_date: "2099-03-01", frequency: "quarterly", created_by: ids.admin }).select("id").single();
     scheduleIds.push(second.data.id);
     const gen2 = await clients.admin.rpc("generate_recurring_entries", { _month: month });
     expect(gen2.data).toBe(1);
@@ -97,14 +103,30 @@ test("Recurring expenses: permissions, generation, duplicate prevention, payment
     // Report totals count each paid recurring expense exactly once.
     const total = (await admin.from("expenses").select("amount").eq("expense_month", month)).data.reduce((t, e) => t + Number(e.amount), 0);
     expect(total).toBe(12500);
+    mkdirSync('/tmp/browser/recurring', { recursive: true });
+    writeFileSync('/tmp/browser/recurring/state.json', JSON.stringify({sessions, ids, name: `Browser expense ${tag}`, storageKey: `sb-${new URL(url).hostname.split('.')[0]}-auth-token`}), {mode: 0o600});
+    const browser = Bun.spawn(['python3','tests/recurring-browser.py'], {stdout:'inherit',stderr:'inherit'});
+    expect(await browser.exited).toBe(0);
   } finally {
-    for (const id of expenseIds) await admin.from("expenses").delete().eq("id", id);
-    for (const id of entryIds) await admin.from("recurring_entries").delete().eq("id", id);
+    const ownSchedules = await ok(admin.from('recurring_expenses').select('id').in('created_by',Object.values(ids)));
+    const ownProposals = await ok(admin.from('change_proposals').select('id,record_key,module').in('submitted_by',Object.values(ids)));
+    scheduleIds.push(...ownSchedules.map(s=>s.id), ...ownProposals.filter(p=>p.module==='recurring_expenses').map(p=>p.record_key));
+    const entries = await ok(admin.from('recurring_entries').select('id,expense_id').in('recurring_id', scheduleIds));
+    entryIds.push(...entries.map(e=>e.id)); expenseIds.push(...entries.map(e=>e.expense_id).filter(Boolean));
+    const attachments = await ok(admin.from('expense_attachments').select('file_path').in('entry_id', entryIds));
+    await ok(admin.from('expense_attachments').delete().in('entry_id',entryIds));
+    if (attachments.length) await ok(admin.storage.from('expense-documents').remove(attachments.map(a=>a.file_path)));
+    await ok(admin.from('recurring_entries').delete().in('id',entryIds));
+    for (const id of expenseIds) await ok(admin.from('expenses').delete().eq('id',id));
+    await ok(admin.from('recurring_expense_events').delete().in('schedule_id',scheduleIds));
+    proposalIds.push(...ownProposals.map(p=>p.id));
     for (const id of scheduleIds) await admin.from("recurring_expenses").delete().eq("id", id);
     for (const id of proposalIds) {
       await admin.from("change_audit").delete().eq("proposal_id", id);
       await admin.from("change_proposals").delete().eq("id", id);
     }
+    expect(await ok(admin.from("expenses").select("*").order("id"))).toEqual(originalExpenses);
+    try { unlinkSync("/tmp/browser/recurring/state.json"); } catch {}
     for (const role of Object.keys(ids)) {
       await admin.from("user_roles").delete().eq("user_id", ids[role]);
       await admin.auth.admin.deleteUser(ids[role]);

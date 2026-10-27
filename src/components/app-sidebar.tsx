@@ -28,6 +28,8 @@ function Navigation() {
     { label: "Corporate Fund", icon: Landmark, to: "/fund" },
     { label: "Reports", icon: ChartNoAxesCombined, to: "/reports" },
     { label: "Documents", icon: Files, to: "/documents" },
+    { label: "Finance Settings", icon: Settings, to: "/settings" },
+    { label: "Proposals / History", icon: History, to: "/approvals" },
     { label: "Gallery / Event Photos", icon: Images, to: "/gallery" },
   ] : isCommittee(role) ? [
     { label: "Dashboard", icon: LayoutDashboard, to: home },

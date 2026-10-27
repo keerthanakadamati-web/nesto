@@ -87,7 +87,7 @@ export function AdministrativePage({ page }: { page: Page }) {
     if (loading) return;
     setReady(false);
     (async () => {
-      const allowed = await supabase.rpc("has_permission", { _permission: finance ? "finance.read" : "admin.read" });
+      const allowed = await supabase.rpc("has_permission", { _permission: finance || (page === "settings" && role === "treasurer") ? "finance.read" : "admin.read" });
       if (!active) return;
       if (!allowed.data) { await navigate({ to: "/my-flat", replace: true }); return; }
       await load(); if (active) setReady(true);
@@ -112,7 +112,7 @@ export function AdministrativePage({ page }: { page: Page }) {
   return <main className="min-h-screen px-4 py-8 md:px-10"><div className="mx-auto max-w-6xl">
     <header className="flex flex-wrap items-end justify-between gap-4"><div><p className="text-sm text-muted-foreground">LABANYA ENCLAVE</p><h1 className="mt-1 font-display text-4xl font-bold capitalize">{page}</h1></div>{page === "flats" && <Button disabled={!writable} onClick={() => setEditing("new")}>Add flat</Button>}{page === "payments" && <Selector label="Record cash for flat" value="" onChange={(id) => setCash(flats.find((f) => f.id === id) ?? null)} options={[{ value: "", label: "Select flat" }, ...(writable ? flats.map((f) => ({ value: f.id, label: f.flat_number })) : [])]} />}</header>
     {error && <div className="mt-4"><Notice tone="error">{error}</Notice><Button variant="outline" onClick={load}>Retry</Button></div>}{message && <div className="mt-4"><Notice tone="ok">{message}</Notice></div>}
-    {page === "settings" ? settings && <>
+    {page === "settings" && role === "treasurer" ? <RecurringSchedulesSettings role={role} writable /> : page === "settings" ? settings && <>
       <section className="mt-6 rounded-3xl border border-border bg-card p-6">
         <h2 className="text-xl font-semibold">My profile</h2>
         <p className="mt-1 text-sm text-muted-foreground">{name ?? "Name not set"} · {roleLabel(role)} · {email}</p>

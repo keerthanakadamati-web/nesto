@@ -1069,6 +1069,7 @@ export type Database = {
           payment_reference: string | null
           period: string
           recurring_id: string
+          schedule_snapshot: Json | null
           status: string
           updated_at: string
         }
@@ -1085,6 +1086,7 @@ export type Database = {
           payment_reference?: string | null
           period: string
           recurring_id: string
+          schedule_snapshot?: Json | null
           status?: string
           updated_at?: string
         }
@@ -1101,6 +1103,7 @@ export type Database = {
           payment_reference?: string | null
           period?: string
           recurring_id?: string
+          schedule_snapshot?: Json | null
           status?: string
           updated_at?: string
         }
@@ -1120,6 +1123,39 @@ export type Database = {
             referencedColumns: ["id"]
           },
         ]
+      }
+      recurring_expense_events: {
+        Row: {
+          actor_id: string | null
+          entry_id: string | null
+          event: string
+          id: string
+          new_values: Json | null
+          occurred_at: string
+          previous_values: Json | null
+          schedule_id: string | null
+        }
+        Insert: {
+          actor_id?: string | null
+          entry_id?: string | null
+          event: string
+          id?: string
+          new_values?: Json | null
+          occurred_at?: string
+          previous_values?: Json | null
+          schedule_id?: string | null
+        }
+        Update: {
+          actor_id?: string | null
+          entry_id?: string | null
+          event?: string
+          id?: string
+          new_values?: Json | null
+          occurred_at?: string
+          previous_values?: Json | null
+          schedule_id?: string | null
+        }
+        Relationships: []
       }
       recurring_expenses: {
         Row: {
@@ -1329,6 +1365,7 @@ export type Database = {
         Args: { _end: string; _flat: string; _start: string }
         Returns: number
       }
+      can_access_recurring_finance: { Args: never; Returns: boolean }
       claim_first_admin: { Args: never; Returns: boolean }
       comment_on_complaint: {
         Args: {
@@ -1417,6 +1454,7 @@ export type Database = {
       read_gallery_notifications: { Args: never; Returns: undefined }
       record_and_email_reminders: { Args: never; Returns: number }
       record_maintenance_reminders: { Args: never; Returns: number }
+      recurring_pending_entries: { Args: never; Returns: string[] }
       reminder_is_due: { Args: { _at: string }; Returns: boolean }
       set_committee_role: {
         Args: {
