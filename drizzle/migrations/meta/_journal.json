@@ -204,6 +204,13 @@
       "when": 1793078834716,
       "tag": "0028_recurring_audit_table_dispatch",
       "breakpoints": true
+    },
+    {
+      "idx": 29,
+      "version": "7",
+      "when": 1793167589605,
+      "tag": "0029_recurring_operational_audit_guard",
+      "breakpoints": true
     }
   ]
 }
