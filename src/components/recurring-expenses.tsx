@@ -230,6 +230,14 @@ function PaymentForm({
       setError("The amount differs from the expected amount. Add a short note explaining the difference.");
       return;
     }
+    if (schedule.requires_receipt && !file) {
+      const { data, error: documentError } = await supabase.from("expense_attachments").select("id").eq("entry_id", entry.id).limit(1);
+      if (documentError || !data?.length) {
+        setBusy(false);
+        setError("Attach the required bill or receipt before submitting this payment.");
+        return;
+      }
+    }
     if (file) {
       const uploadError = await uploadAttachment(entry.id, file);
       if (uploadError) { setBusy(false); setError(uploadError); return; }
@@ -436,7 +444,7 @@ export function RecurringExpensesSection({ month, role, onChanged }: { month: st
                       <QuietButton onClick={() => setPaying({ schedule: s, entry })}>Record payment</QuietButton>
                     ) : null}
                     {entry ? <QuietButton onClick={() => setViewing({ schedule: s, entry })}>Details</QuietButton> : null}
-                    {allowed ? <QuietButton onClick={() => setEditing(s)}>Edit</QuietButton> : null}
+                    {allowed ? <QuietButton onClick={() => { const current = schedules.find((schedule) => schedule.id === s.id); if (current) setEditing(current); }}>Edit</QuietButton> : null}
                   </div>
                 </div>
               );

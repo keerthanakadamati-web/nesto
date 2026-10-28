@@ -32,7 +32,7 @@ test("Recurring expenses: permissions, generation, duplicate prevention, payment
     scheduleIds.push(seed.data.id);
     expect((await clients.resident.from("recurring_expenses").select("id")).data.length).toBe(0);
     expect((await clients.secretary.from("recurring_expenses").select("id")).data.length).toBe(0);
-    expect((await clients.treasurer.from("recurring_expenses").select("id")).data.length).toBe(1);
+    expect((await clients.treasurer.from("recurring_expenses").select("id").eq("id", seed.data.id)).data.length).toBe(1);
 
     // Only Admin/President write schedules directly; Treasurer and Secretary are blocked from live writes.
     expect((await clients.treasurer.from("recurring_expenses").insert({ name: "x", category: "x", expected_amount: 1, due_day: 1, start_date: "2099-01-01" })).error).not.toBeNull();
@@ -54,6 +54,14 @@ test("Recurring expenses: permissions, generation, duplicate prevention, payment
     entryIds.push(entry.id);
     expect(entry.status).toBe("planned");
     expect(Number(entry.expected_amount)).toBe(9000);
+    expect((await clients.secretary.from("recurring_entries").select("id").eq("id", entry.id)).data.length).toBe(0);
+    expect((await clients.resident.from("recurring_entries").select("id").eq("id", entry.id)).data.length).toBe(0);
+    // Generated history is retained even after changing or pausing its live schedule.
+    expect((await clients.president.from("recurring_expenses").update({ expected_amount: 10000, due_day: 12 }).eq("id", seed.data.id)).error).toBeNull();
+    const frozen = await ok(admin.from("recurring_entries").select("expected_amount,schedule_snapshot").eq("id", entry.id).single());
+    expect(Number(frozen.expected_amount)).toBe(9000);
+    expect(Number(frozen.schedule_snapshot.expected_amount)).toBe(9000);
+    expect(frozen.schedule_snapshot.due_day).toBe(5);
 
     // Creating an entry must not create an expense or mark anything paid.
     expect((await admin.from("expenses").select("id").eq("expense_month", month)).data.length).toBe(0);
@@ -88,7 +96,9 @@ test("Recurring expenses: permissions, generation, duplicate prevention, payment
     expect(gen2.data).toBe(1);
     const entry2 = (await admin.from("recurring_entries").select("*").eq("recurring_id", second.data.id).eq("period", month).single()).data;
     entryIds.push(entry2.id);
-    expect((await clients.admin.rpc("pay_recurring_entry", { _entry: entry2.id, _amount: 3000, _paid_on: "2099-03-10", _method: "online", _reference: "upi-1", _notes: "" })).error).toBeNull();
+    const concurrentPayments = await Promise.all([1, 2].map(() => clients.admin.rpc("pay_recurring_entry", { _entry: entry2.id, _amount: 3000, _paid_on: "2099-03-10", _method: "online", _reference: "upi-1", _notes: "" })));
+    expect(concurrentPayments.filter(p => p.error === null).length).toBe(1);
+    expect(concurrentPayments.filter(p => p.error !== null).length).toBe(1);
     const paid2 = (await admin.from("recurring_entries").select("expense_id").eq("id", entry2.id).single()).data;
     expenseIds.push(paid2.expense_id);
     expect((await clients.admin.rpc("pay_recurring_entry", { _entry: entry2.id, _amount: 3000, _paid_on: "2099-03-10", _method: "online", _reference: "", _notes: "" })).error).not.toBeNull();
