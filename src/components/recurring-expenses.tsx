@@ -387,6 +387,7 @@ export function RecurringExpensesSection({ month, role, onChanged }: { month: st
   const remaining = due.reduce((t, s) => t + (entryFor(s.id)?.status === "paid" ? 0 : Number(entryFor(s.id)?.expected_amount ?? s.expected_amount)), 0);
 
   return (
+    <>
     <Panel className="mt-6">
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
@@ -453,6 +454,7 @@ export function RecurringExpensesSection({ month, role, onChanged }: { month: st
         </>
       )}
 
+    </Panel>
       {editing ? <ScheduleForm schedule={editing === "new" ? undefined : editing} role={role} onClose={() => setEditing(null)} onSaved={saved} /> : null}
       {paying ? <PaymentForm schedule={paying.schedule} entry={paying.entry} role={role} onClose={() => setPaying(null)} onSaved={saved} /> : null}
       {viewing ? (
@@ -494,7 +496,7 @@ export function RecurringExpensesSection({ month, role, onChanged }: { month: st
           ) : null}
         </Modal>
       ) : null}
-    </Panel>
+    </>
   );
 }
 
