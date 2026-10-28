@@ -90,12 +90,23 @@ test("Recurring expenses: permissions, generation, duplicate prevention, payment
     expect(expense.description).toContain("Watchman salary");
 
     // Admin pays a second schedule directly; paying twice is rejected.
-    const second = await admin.from("recurring_expenses").insert({ name: `Lift AMC ${tag}`, category: "Lift Maintenance / AMC", expected_amount: 3000, due_day: 10, start_date: "2099-03-01", frequency: "quarterly", created_by: ids.admin }).select("id").single();
+    const second = await admin.from("recurring_expenses").insert({ name: `Lift AMC ${tag}`, category: "Lift Maintenance / AMC", expected_amount: 3000, due_day: 10, start_date: "2099-03-01", frequency: "quarterly", requires_receipt: true, created_by: ids.admin }).select("id").single();
     scheduleIds.push(second.data.id);
     const gen2 = await clients.admin.rpc("generate_recurring_entries", { _month: month });
     expect(gen2.data).toBe(1);
     const entry2 = (await admin.from("recurring_entries").select("*").eq("recurring_id", second.data.id).eq("period", month).single()).data;
     entryIds.push(entry2.id);
+    const missingProof = await clients.admin.rpc("pay_recurring_entry", { _entry: entry2.id, _amount: 3000, _paid_on: "2099-03-10", _method: "online", _reference: "upi-1", _notes: "" });
+    expect(missingProof.error?.message).toContain("required bill or receipt");
+    expect((await ok(admin.from("recurring_entries").select("status,expense_id").eq("id", entry2.id).single())).expense_id).toBeNull();
+    const proofPath = `${entry2.id}/${crypto.randomUUID()}-receipt.txt`;
+    const proof = new Blob(["Temporary receipt for recurring expense verification"], { type: "text/plain" });
+    await ok(clients.admin.storage.from("expense-documents").upload(proofPath, proof));
+    await ok(clients.admin.from("expense_attachments").insert({ entry_id: entry2.id, file_path: proofPath, file_name: "receipt.txt", file_size: proof.size }));
+    for (const role of ["secretary", "resident"]) {
+      expect((await ok(clients[role].from("expense_attachments").select("id").eq("entry_id", entry2.id))).length).toBe(0);
+      expect((await clients[role].storage.from("expense-documents").download(proofPath)).error).not.toBeNull();
+    }
     const concurrentPayments = await Promise.all([1, 2].map(() => clients.admin.rpc("pay_recurring_entry", { _entry: entry2.id, _amount: 3000, _paid_on: "2099-03-10", _method: "online", _reference: "upi-1", _notes: "" })));
     expect(concurrentPayments.filter(p => p.error === null).length).toBe(1);
     expect(concurrentPayments.filter(p => p.error !== null).length).toBe(1);

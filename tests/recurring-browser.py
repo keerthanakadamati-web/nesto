@@ -37,12 +37,14 @@ async def main():
         c, page = await signed('treasurer','/expenses')
         await page.get_by_label('Month and year',exact=True).fill('2099-05')
         await page.get_by_role('button',name="Create This Month's Expenses",exact=True).click()
-        await page.get_by_role('button',name='Record payment',exact=True).wait_for()
+        await page.get_by_role('button',name='Record payment',exact=True).first.wait_for()
         # Select the fixture row, not other temporary test schedules.
         row = page.locator('div.grid').filter(has=page.get_by_text(state['name'],exact=True)).last
         await row.get_by_role('button',name='Record payment',exact=True).click()
         await page.get_by_label('Payment date',exact=True).fill('2099-05-05')
         await page.get_by_label('Payment reference',exact=True).fill('browser-test-reference')
+        await page.get_by_role('button',name='Submit for approval',exact=True).click()
+        await page.get_by_text('Attach the required bill or receipt before submitting this payment.',exact=True).wait_for()
         await page.set_input_files('input[type=file]', {'name':'receipt.txt','mimeType':'text/plain','buffer':b'Temporary verification receipt'})
         await page.get_by_role('button',name='Submit for approval',exact=True).click()
         await page.get_by_role('dialog').wait_for(state='hidden')
