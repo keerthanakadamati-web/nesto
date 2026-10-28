@@ -120,6 +120,16 @@ test("Recurring expenses: permissions, generation, duplicate prevention, payment
     expect(gen3.data).toBe(1); // only the still-active monthly schedule
     expect((await admin.from("recurring_entries").select("id").eq("recurring_id", second.data.id).eq("period", "2099-04")).data.length).toBe(0);
     expect((await admin.from("expenses").select("id").eq("id", paid2.expense_id)).data.length).toBe(1);
+    expect((await clients.president.from("recurring_entries").update({ actual_amount: 1 }).eq("id", entry2.id)).error).not.toBeNull();
+    const annual = await ok(admin.from("recurring_expenses").insert({ name: `Annual essential ${tag}`, category: "Annual test category", expected_amount: 400, due_day: 1, start_date: "2099-02-01", frequency: "annually", created_by: ids.admin }).select("id").single());
+    scheduleIds.push(annual.id);
+    await ok(clients.admin.rpc("generate_recurring_entries", { _month: "2099-06" }));
+    expect((await ok(admin.from("recurring_entries").select("id").eq("recurring_id", annual.id))).length).toBe(0);
+    await ok(clients.admin.rpc("generate_recurring_entries", { _month: "2100-02" }));
+    expect((await ok(admin.from("recurring_entries").select("id").eq("recurring_id", annual.id).eq("period", "2100-02"))).length).toBe(1);
+    await ok(clients.president.from("recurring_expenses").update({ status: "ended" }).eq("id", annual.id));
+    await ok(clients.admin.rpc("generate_recurring_entries", { _month: "2101-02" }));
+    expect((await ok(admin.from("recurring_entries").select("id").eq("recurring_id", annual.id).eq("period", "2101-02"))).length).toBe(0);
 
     // Report totals count each paid recurring expense exactly once.
     const total = (await admin.from("expenses").select("amount").eq("expense_month", month)).data.reduce((t, e) => t + Number(e.amount), 0);

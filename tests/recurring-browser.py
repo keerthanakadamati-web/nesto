@@ -67,9 +67,11 @@ async def main():
         c, page = await signed('treasurer','/expenses')
         await page.get_by_label('Month and year',exact=True).fill('2099-05')
         await page.get_by_text('Paid',exact=True).last.wait_for()
+        await page.get_by_text('Payment reference: browser-test-reference',exact=False).wait_for()
         row = page.locator('div.grid').filter(has=page.get_by_text(state['name'],exact=True)).last
         await row.get_by_role('button',name='Details',exact=True).click()
         assert await page.get_by_text('browser-test-reference',exact=False).count() > 0
+        await page.get_by_text('receipt.txt',exact=True).wait_for()
         await page.screenshot(path=str(ROOT/'paid.png'))
         await page.get_by_role('button',name='Close',exact=True).click()
         await page.set_viewport_size({'width':390,'height':844})
