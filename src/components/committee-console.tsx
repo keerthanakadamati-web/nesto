@@ -95,7 +95,9 @@ export function CommitteeConsole({ view }: { view: "overview" | "flats" | "owner
     const start = `${month}-01`;
     const nx = new Date(y ?? 2026, m ?? 1, 1);
     const next = `${nx.getFullYear()}-${String(nx.getMonth() + 1).padStart(2, "0")}-01`;
-    const [{ data: accs }, { data: pend }, { data: s }, { data: pays }, { data: exps }] =
+    const trendStartD = new Date(y ?? 2026, (m ?? 1) - 6, 1);
+    const trendStart = `${trendStartD.getFullYear()}-${String(trendStartD.getMonth() + 1).padStart(2, "0")}-01`;
+    const [{ data: accs }, { data: pend }, { data: s }, { data: pays }, { data: exps }, { data: trendExps }] =
       await Promise.all([
         role === "treasurer"
           ? supabase.from("finance_accounts").select("*").order("flat_number")
@@ -107,10 +109,29 @@ export function CommitteeConsole({ view }: { view: "overview" | "flats" | "owner
           .select("flat_id, amount, paid_on")
           .eq("status", "confirmed"),
         supabase.from("expenses").select("amount").eq("expense_month", month),
+        supabase.from("expenses").select("amount, expense_month").gte("expense_month", trendStart),
       ]);
     const config = await loadBillingConfiguration(); setRates(config.rates); setBills(config.bills);
     const fyMonth = rateForMonth(config.rates, month).fy_start_month;
     setFund(await loadFund(fyStartOf(new Date(y ?? 2026, (m ?? 1) - 1, 1), fyMonth), fyMonth));
+    const buckets: { label: string; collected: number; expenses: number }[] = [];
+    for (let i = 5; i >= 0; i--) {
+      const d = new Date(y ?? 2026, (m ?? 1) - 1 - i, 1);
+      const key = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`;
+      const bStart = `${key}-01`;
+      const bNextD = new Date(d.getFullYear(), d.getMonth() + 1, 1);
+      const bEnd = `${bNextD.getFullYear()}-${String(bNextD.getMonth() + 1).padStart(2, "0")}-01`;
+      buckets.push({
+        label: (monthName(key).split(" ")[0] ?? key).slice(0, 3),
+        collected: (pays ?? [])
+          .filter((p) => p.paid_on >= bStart && p.paid_on < bEnd)
+          .reduce((t, p) => t + Number(p.amount), 0),
+        expenses: (trendExps ?? [])
+          .filter((e) => e.expense_month === key)
+          .reduce((t, e) => t + Number(e.amount), 0),
+      });
+    }
+    setTrend(buckets);
     if (view === "tenants") {
       const { data: tenants } = await supabase.from("flats").select("id, occupancy, tenant_name, tenant_phone, tenant_email");
       setAccounts(((accs as Account[]) ?? []).map((a) => ({ ...a, ...tenants?.find((t) => t.id === a.id) })));
