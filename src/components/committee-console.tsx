@@ -249,6 +249,39 @@ export function CommitteeConsole({ view }: { view: "overview" | "flats" | "owner
             <Tile label="Corporate Fund opening balance" value={rupees(fund?.opening ?? 0)} />
             <Tile label="Corporate Fund balance now" value={rupees(fund?.balance ?? 0)} tone="sage" />
           </div>
+          <Panel className="mt-4">
+            <p className="font-display text-xl font-semibold tracking-tight">Six-month trend</p>
+            <p className="mt-1 text-sm text-muted-foreground">
+              Maintenance collected vs expenses, from actual records.
+            </p>
+            {trend.some((t) => t.collected > 0 || t.expenses > 0) ? (
+              <ChartContainer
+                config={{
+                  collected: { label: "Collected", color: "var(--color-sage-deep)" },
+                  expenses: { label: "Expenses", color: "var(--color-primary)" },
+                }}
+                className="mt-4 h-64 w-full"
+              >
+                <BarChart data={trend} margin={{ left: 8, right: 8, top: 8 }}>
+                  <CartesianGrid vertical={false} />
+                  <XAxis dataKey="label" tickLine={false} axisLine={false} />
+                  <YAxis
+                    tickLine={false}
+                    axisLine={false}
+                    width={48}
+                    tickFormatter={(v) => `₹${Math.round(Number(v) / 1000)}k`}
+                  />
+                  <ChartTooltip content={<ChartTooltipContent />} />
+                  <Bar dataKey="collected" fill="var(--color-collected)" radius={[6, 6, 0, 0]} />
+                  <Bar dataKey="expenses" fill="var(--color-expenses)" radius={[6, 6, 0, 0]} />
+                </BarChart>
+              </ChartContainer>
+            ) : (
+              <p className="mt-4 rounded-2xl bg-muted px-4 py-6 text-center text-sm text-muted-foreground">
+                No payments or expenses recorded in this period yet.
+              </p>
+            )}
+          </Panel>
         </section> : null}
 
         {(view === "overview" || view === "payments") && pending.length > 0 ? (
