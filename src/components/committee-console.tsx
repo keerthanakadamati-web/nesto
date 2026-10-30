@@ -2,6 +2,7 @@ import { useNavigate } from "@tanstack/react-router";
 import { useServerFn } from "@tanstack/react-start";
 import { ChevronLeft, ChevronRight } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
+import { Bar, BarChart, CartesianGrid, XAxis, YAxis } from "recharts";
 
 import {
   ClayButton,
@@ -15,6 +16,7 @@ import {
   StatusPill,
   Tile,
 } from "@/components/app-ui";
+import { ChartContainer, ChartTooltip, ChartTooltipContent } from "@/components/ui/chart";
 import { supabase } from "@/integrations/supabase/client";
 import { currentMonthLabel, fyLabel, fyStartOf, monthName, rupees, shortDate } from "@/lib/format";
 import { type FundSummary, loadFund } from "@/lib/fund";
@@ -76,6 +78,7 @@ export function CommitteeConsole({ view }: { view: "overview" | "flats" | "owner
 
   const [collected, setCollected] = useState(0);
   const [spent, setSpent] = useState(0);
+  const [trend, setTrend] = useState<{ label: string; collected: number; expenses: number }[]>([]);
   const [rates, setRates] = useState<MaintenanceRate[]>([]);
   const [bills, setBills] = useState<MaintenanceBill[]>([]);
   const [fund, setFund] = useState<FundSummary | null>(null);
@@ -92,7 +95,9 @@ export function CommitteeConsole({ view }: { view: "overview" | "flats" | "owner
     const start = `${month}-01`;
     const nx = new Date(y ?? 2026, m ?? 1, 1);
     const next = `${nx.getFullYear()}-${String(nx.getMonth() + 1).padStart(2, "0")}-01`;
-    const [{ data: accs }, { data: pend }, { data: s }, { data: pays }, { data: exps }] =
+    const trendStartD = new Date(y ?? 2026, (m ?? 1) - 6, 1);
+    const trendStart = `${trendStartD.getFullYear()}-${String(trendStartD.getMonth() + 1).padStart(2, "0")}-01`;
+    const [{ data: accs }, { data: pend }, { data: s }, { data: pays }, { data: exps }, { data: trendExps }] =
       await Promise.all([
         role === "treasurer"
           ? supabase.from("finance_accounts").select("*").order("flat_number")
@@ -104,10 +109,29 @@ export function CommitteeConsole({ view }: { view: "overview" | "flats" | "owner
           .select("flat_id, amount, paid_on")
           .eq("status", "confirmed"),
         supabase.from("expenses").select("amount").eq("expense_month", month),
+        supabase.from("expenses").select("amount, expense_month").gte("expense_month", trendStart),
       ]);
     const config = await loadBillingConfiguration(); setRates(config.rates); setBills(config.bills);
     const fyMonth = rateForMonth(config.rates, month).fy_start_month;
     setFund(await loadFund(fyStartOf(new Date(y ?? 2026, (m ?? 1) - 1, 1), fyMonth), fyMonth));
+    const buckets: { label: string; collected: number; expenses: number }[] = [];
+    for (let i = 5; i >= 0; i--) {
+      const d = new Date(y ?? 2026, (m ?? 1) - 1 - i, 1);
+      const key = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`;
+      const bStart = `${key}-01`;
+      const bNextD = new Date(d.getFullYear(), d.getMonth() + 1, 1);
+      const bEnd = `${bNextD.getFullYear()}-${String(bNextD.getMonth() + 1).padStart(2, "0")}-01`;
+      buckets.push({
+        label: (monthName(key).split(" ")[0] ?? key).slice(0, 3),
+        collected: (pays ?? [])
+          .filter((p) => p.paid_on >= bStart && p.paid_on < bEnd)
+          .reduce((t, p) => t + Number(p.amount), 0),
+        expenses: (trendExps ?? [])
+          .filter((e) => e.expense_month === key)
+          .reduce((t, e) => t + Number(e.amount), 0),
+      });
+    }
+    setTrend(buckets);
     if (view === "tenants") {
       const { data: tenants } = await supabase.from("flats").select("id, occupancy, tenant_name, tenant_phone, tenant_email");
       setAccounts(((accs as Account[]) ?? []).map((a) => ({ ...a, ...tenants?.find((t) => t.id === a.id) })));
@@ -225,6 +249,39 @@ export function CommitteeConsole({ view }: { view: "overview" | "flats" | "owner
             <Tile label="Corporate Fund opening balance" value={rupees(fund?.opening ?? 0)} />
             <Tile label="Corporate Fund balance now" value={rupees(fund?.balance ?? 0)} tone="sage" />
           </div>
+          <Panel className="mt-4">
+            <p className="font-display text-xl font-semibold tracking-tight">Six-month trend</p>
+            <p className="mt-1 text-sm text-muted-foreground">
+              Maintenance collected vs expenses, from actual records.
+            </p>
+            {trend.some((t) => t.collected > 0 || t.expenses > 0) ? (
+              <ChartContainer
+                config={{
+                  collected: { label: "Collected", color: "var(--color-sage-deep)" },
+                  expenses: { label: "Expenses", color: "var(--color-primary)" },
+                }}
+                className="mt-4 h-64 w-full"
+              >
+                <BarChart data={trend} margin={{ left: 8, right: 8, top: 8 }}>
+                  <CartesianGrid vertical={false} />
+                  <XAxis dataKey="label" tickLine={false} axisLine={false} />
+                  <YAxis
+                    tickLine={false}
+                    axisLine={false}
+                    width={48}
+                    tickFormatter={(v) => `₹${Math.round(Number(v) / 1000)}k`}
+                  />
+                  <ChartTooltip content={<ChartTooltipContent />} />
+                  <Bar dataKey="collected" fill="var(--color-collected)" radius={[6, 6, 0, 0]} />
+                  <Bar dataKey="expenses" fill="var(--color-expenses)" radius={[6, 6, 0, 0]} />
+                </BarChart>
+              </ChartContainer>
+            ) : (
+              <p className="mt-4 rounded-2xl bg-muted px-4 py-6 text-center text-sm text-muted-foreground">
+                No payments or expenses recorded in this period yet.
+              </p>
+            )}
+          </Panel>
         </section> : null}
 
         {(view === "overview" || view === "payments") && pending.length > 0 ? (

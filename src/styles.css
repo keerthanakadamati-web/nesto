@@ -42,14 +42,16 @@
   --color-input: var(--input);
   --color-ring: var(--ring);
   --color-ring-offset-background: var(--background);
-  --color-sidebar: var(--card);
-  --color-sidebar-foreground: var(--foreground);
-  --color-sidebar-primary: var(--primary);
-  --color-sidebar-primary-foreground: var(--primary-foreground);
-  --color-sidebar-accent: var(--secondary);
-  --color-sidebar-accent-foreground: var(--secondary-foreground);
-  --color-sidebar-border: var(--border);
-  --color-sidebar-ring: var(--ring);
+  --color-sidebar: var(--sidebar);
+  --color-sidebar-foreground: var(--sidebar-foreground);
+  --color-sidebar-primary: var(--sidebar-primary);
+  --color-sidebar-primary-foreground: var(--sidebar-primary-foreground);
+  --color-sidebar-accent: var(--sidebar-accent);
+  --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
+  --color-sidebar-active: var(--sidebar-active);
+  --color-sidebar-active-foreground: var(--sidebar-active-foreground);
+  --color-sidebar-border: var(--sidebar-border);
+  --color-sidebar-ring: var(--sidebar-ring);
 
   --color-cream: var(--cream);
   --color-paper: var(--paper);
@@ -68,16 +70,16 @@
 :root {
   --radius: 0.75rem;
 
-  /* brand accents: sage = paid/good (green), clay = due/attention (red) */
-  --sage: oklch(0.918 0.06 155);
-  --sage-deep: oklch(0.596 0.15 155);
+  /* brand accents: sage = paid/good (emerald), clay = due/attention (red) */
+  --sage: oklch(0.93 0.05 163);
+  --sage-deep: oklch(0.55 0.13 163);
   --clay: oklch(0.93 0.033 25);
   --clay-deep: oklch(0.577 0.21 27);
 
   /* kept for compatibility with older class names */
   --cream: oklch(0.973 0.005 250);
   --paper: oklch(1 0 0);
-  --ink: oklch(0.28 0.03 255);
+  --ink: oklch(0.26 0.045 256);
   --ash: oklch(0.55 0.02 255);
 
   --background: oklch(0.973 0.005 250);
@@ -86,19 +88,32 @@
   --card-foreground: var(--ink);
   --popover: oklch(1 0 0);
   --popover-foreground: var(--ink);
-  --primary: oklch(0.546 0.215 262.9);
-  --primary-foreground: oklch(1 0 0);
-  --secondary: oklch(0.951 0.018 255);
-  --secondary-foreground: oklch(0.42 0.17 262);
+  /* deep navy primary */
+  --primary: oklch(0.33 0.08 256);
+  --primary-foreground: oklch(0.98 0 0);
+  --secondary: oklch(0.955 0.015 255);
+  --secondary-foreground: oklch(0.33 0.08 256);
   --muted: oklch(0.961 0.005 250);
   --muted-foreground: var(--ash);
-  --accent: oklch(0.901 0.03 258);
-  --accent-foreground: oklch(0.42 0.17 262);
+  --accent: oklch(0.93 0.025 256);
+  --accent-foreground: oklch(0.33 0.08 256);
   --destructive: oklch(0.577 0.21 27);
   --destructive-foreground: oklch(1 0 0);
   --border: oklch(0.55 0.02 255 / 0.16);
   --input: oklch(0.55 0.02 255 / 0.22);
   --ring: var(--primary);
+
+  /* deep navy sidebar with emerald selected highlight */
+  --sidebar: oklch(0.24 0.05 256);
+  --sidebar-foreground: oklch(0.9 0.012 250);
+  --sidebar-primary: oklch(0.6 0.14 163);
+  --sidebar-primary-foreground: oklch(0.98 0 0);
+  --sidebar-accent: oklch(0.3 0.055 256);
+  --sidebar-accent-foreground: oklch(0.97 0 0);
+  --sidebar-active: oklch(0.55 0.13 163);
+  --sidebar-active-foreground: oklch(0.98 0 0);
+  --sidebar-border: oklch(1 0 0 / 0.12);
+  --sidebar-ring: oklch(0.6 0.14 163);
 }
 
 @layer base {

@@ -1,21 +1,11 @@
-# Sidebar update
-- [x] Complete recurring expense verification: corrected operational audit guard and obscured payment forms; verified Treasurer schedule/payment proposals, President approvals, required private receipts, role isolation, immutable historical snapshots, annual/quarterly schedules, pause/end, concurrent duplicate prevention, actual expense read-back and mobile layout. Recurring flow passed 58 assertions; existing permissions, approvals, maintenance, profiles and actual-record PDF/CSV report regressions passed 302 assertions. Existing two expense records and ₹46,500 total preserved; temporary accounts, schedules, payments and proof files removed. Changes are ready in preview, not published.
-- [x] Implement private event gallery/storage pages, actual JPEG optimization and thumbnails, protected photo/ZIP and metadata downloads, Secretary proposals and President approval, measured storage and deduplicated 70/85/95% alerts. Four-role browser flow and 51 gallery assertions passed; temporary files/accounts/alerts removed, budget restored to 1 GB, current gallery usage 0 bytes. Existing approval and permission integration checks passed; broad sidebar browser regression timed out and its fixtures were removed.
-- [ ] Verify gallery persistence after publishing, real provider-quota exhaustion and backup restoration — publishing was not requested, provider quota is unavailable, and destructive/exhaustion tests were deliberately not run.
-- [x] Add private owner complaints and photos, committee coordination through President approvals, searchable protected history and event notifications. Six-role browser flows and 38 complaint assertions passed; 167 existing permission/approval/billing/account assertions passed. Temporary fixtures removed, existing finances unchanged.
-- [ ] Verify a real complaint email after publishing the new complaint email handler — the published app does not yet include it; no complaint emails were sent or claimed delivered during testing.
-- [x] Add Forgot password, public Cloud recovery with password confirmation/visibility, and registered-email role lookup in Settings and proposals. Published site/reset path is already allowed. 16 tests/28 assertions and signed-in browser checks passed: missing email rejected, registered self-email resolved and self-role change blocked; no user or role changes made. One real reset request accepted by Cloud; delivery not confirmed.
-- [ ] Verify reset-email receipt and successful password change — waiting for the user to open the emailed link after publishing the new reset page; no existing password was changed during testing.
-- [ ] Verify an actual email-based role change through Secretary/President approval — waiting for the user to identify an intended existing account and role; real roles were deliberately left unchanged, with existing database safeguards preserved.
-- [x] Add maintenance configuration and connect approved reminder times to the existing daily schedule; 30 settings assertions and signed-in Save/Cancel/approve/reject checks passed, with 157 billing/permission/approval regression assertions. Original settings restored and temporary fixtures removed; no real emails sent during tests.
-- [ ] Verify a future amount proposal through President approval without leaving an immutable test rate — blocked by transactional test access lacking permission to call approval functions or restore billing configuration. Future-rate projection and historical preservation unit tests pass; full integration remains unverified.
-- [x] Separate Settings, Maintenance, Payments, Owners, Flats, Tenants, Expenses, Fund and Documents; 303 assertions and separate-role page, statement/report download and Secretary proposal tests passed. Documents reuses protected financial reports only; no general document upload module added. Temporary accounts and fixtures removed.
-- [x] Connect existing administrative sections consistently for Admin, President and Secretary; separate-role browser navigation, Secretary tenant proposals, President application, Admin read-only history and Treasurer/Owner boundaries verified. Complaints, Documents, Meetings and AMC Information have no separate implementation and were not rebuilt; temporary accounts and fixtures removed.
-- [x] Implement secure monthly/yearly and year-to-date financial reports, Treasurer submission, committee review/President approval and PDF/CSV downloads; 106 report assertions, separate-role browser downloads and existing permission/approval regressions passed; temporary accounts and reports removed.
-- [x] Implement Secretary proposals, President decisions, conflict protection, notifications and searchable audit history across existing administrative modules; 83 approval assertions, 55 permission assertions and signed-in create/edit/delete/approve/reject/login/search browser flows passed with temporary fixtures removed.
-- [x] Add and verify President, Secretary and Treasurer permission foundation without changing existing users or records; database and signed-in browser tests pass.
-- [ ] Assign real committee roles — waiting for user to identify the President, Secretary and Treasurer accounts.
-- [x] Add shared role-aware fixed navigation and mobile menu without changing existing page actions.
-- [x] Verify desktop and mobile layout, 47px collapsed state, owner navigation, menu close, and logout; no browser errors. Committee navigation reviewed in source; no committee session was used.
-# Display names
-- [x] Show each signed-in user's real name and role in the sidebar, dashboard header and profile pages; profiles table backfilled from existing owner names, editable by the user and committee; 18 profile assertions passed, owner/Treasurer isolation enforced.
+# Roadmap
+
+## Active: Premium navy/emerald UI redesign (uploaded spec, 30 Oct 2026)
+- [ ] Update shared design tokens in src/styles.css (deep navy primary, emerald positive, neutral surfaces)
+- [ ] Update shared components (sidebar, buttons, cards, badges, tables, forms) to the new system
+- [ ] Apply consistently across all existing pages (no new modules, no backend changes)
+- [ ] Verify: build, role navigation, financial totals unchanged, approval workflow intact, desktop + mobile
+- [ ] Do NOT publish — leave for user review
+
+## Done
+- Recurring expenses verified (360 checks, ₹46,500 preserved)
