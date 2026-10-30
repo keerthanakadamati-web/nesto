@@ -74,9 +74,9 @@ function Navigation() {
     <Sidebar collapsible="icon" aria-label="Main navigation">
       <SidebarHeader className="border-b border-sidebar-border px-2 py-4">
         <div className="flex min-h-10 items-center gap-2 px-1 group-data-[collapsible=icon]:px-0">
-          <Building2 className="size-6 shrink-0 text-primary" aria-hidden="true" />
+          <Building2 className="size-6 shrink-0 text-sidebar-primary" aria-hidden="true" />
           <span className="text-sm font-bold leading-5 group-data-[collapsible=icon]:hidden">NestLedger</span>
-          {isMobile && <Button variant="ghost" size="icon" className="ml-auto" aria-label="Close menu" onClick={() => setOpenMobile(false)}><X /></Button>}
+          {isMobile && <Button variant="ghost" size="icon" className="ml-auto text-sidebar-foreground hover:bg-sidebar-accent hover:text-sidebar-accent-foreground" aria-label="Close menu" onClick={() => setOpenMobile(false)}><X /></Button>}
         </div>
       </SidebarHeader>
       <SidebarContent className="px-2 py-3">
@@ -85,7 +85,7 @@ function Navigation() {
             {!loading && items.map(({ label, icon: Icon, to }) => (
               <SidebarMenuItem key={label}>
                 {to ? (
-                  <SidebarMenuButton asChild isActive={pathname === to} tooltip={label} className="h-10">
+                  <SidebarMenuButton asChild isActive={pathname === to} tooltip={label} className="h-10 data-[active=true]:bg-sidebar-active data-[active=true]:text-sidebar-active-foreground data-[active=true]:shadow-sm">
                     <Link to={to} aria-current={pathname === to ? "page" : undefined} onClick={() => setOpenMobile(false)}><Icon /><span>{label}</span></Link>
                   </SidebarMenuButton>
                 ) : (
@@ -100,7 +100,7 @@ function Navigation() {
         {!loading && (
           <div className="px-2 pb-2 group-data-[collapsible=icon]:hidden">
             <p className="truncate text-sm font-semibold">{name ?? "Name not set"}</p>
-            <p className="text-xs text-muted-foreground">{roleLabel(role)}</p>
+            <p className="text-xs text-sidebar-foreground/70">{roleLabel(role)}</p>
           </div>
         )}
         <SidebarMenu>
@@ -114,7 +114,7 @@ function Navigation() {
 
 function MobileMenu() {
   const { toggleSidebar, openMobile } = useSidebar();
-  return <header className="sticky top-0 z-20 flex h-14 items-center gap-3 border-b border-border bg-card px-4 md:hidden"><Button variant="ghost" size="icon" aria-label="Open menu" aria-expanded={openMobile} onClick={toggleSidebar}><Menu /></Button><span className="text-sm font-bold">NestLedger</span></header>;
+  return <header className="sticky top-0 z-20 flex h-14 items-center gap-3 border-b border-sidebar-border bg-sidebar px-4 text-sidebar-foreground md:hidden"><Button variant="ghost" size="icon" className="text-sidebar-foreground hover:bg-sidebar-accent hover:text-sidebar-accent-foreground" aria-label="Open menu" aria-expanded={openMobile} onClick={toggleSidebar}><Menu /></Button><Building2 className="size-5 text-sidebar-primary" aria-hidden="true" /><span className="text-sm font-bold">NestLedger</span></header>;
 }
 
 export function AppSidebarLayout({ children }: { children: ReactNode }) {
