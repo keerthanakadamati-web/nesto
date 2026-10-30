@@ -2,6 +2,7 @@ import { useNavigate } from "@tanstack/react-router";
 import { useServerFn } from "@tanstack/react-start";
 import { ChevronLeft, ChevronRight } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
+import { Bar, BarChart, CartesianGrid, XAxis, YAxis } from "recharts";
 
 import {
   ClayButton,
@@ -15,6 +16,7 @@ import {
   StatusPill,
   Tile,
 } from "@/components/app-ui";
+import { ChartContainer, ChartTooltip, ChartTooltipContent } from "@/components/ui/chart";
 import { supabase } from "@/integrations/supabase/client";
 import { currentMonthLabel, fyLabel, fyStartOf, monthName, rupees, shortDate } from "@/lib/format";
 import { type FundSummary, loadFund } from "@/lib/fund";
@@ -76,6 +78,7 @@ export function CommitteeConsole({ view }: { view: "overview" | "flats" | "owner
 
   const [collected, setCollected] = useState(0);
   const [spent, setSpent] = useState(0);
+  const [trend, setTrend] = useState<{ label: string; collected: number; expenses: number }[]>([]);
   const [rates, setRates] = useState<MaintenanceRate[]>([]);
   const [bills, setBills] = useState<MaintenanceBill[]>([]);
   const [fund, setFund] = useState<FundSummary | null>(null);
