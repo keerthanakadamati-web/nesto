@@ -198,13 +198,13 @@ export function CommitteeConsole({ view }: { view: "overview" | "flats" | "owner
       <div className="mx-auto max-w-6xl">
         <header className="flex flex-wrap items-end justify-between gap-4">
           <div>
-            <Eyebrow>{view === "overview" ? "Secretary console" : view[0]?.toUpperCase() + view.slice(1)}</Eyebrow>
-            <h1 className="font-display text-4xl font-bold tracking-tight md:text-5xl">
+            <Eyebrow>{view === "overview" ? "Dashboard" : view[0]?.toUpperCase() + view.slice(1)}</Eyebrow>
+            <h1 className="font-display text-2xl font-semibold sm:text-3xl">
               LABANYA ENCLAVE
             </h1>
             {!roleLoading && (
               <p className="mt-2 text-sm text-muted-foreground">
-                {name ?? "Name not set"} · {roleLabel(role)}
+                Welcome, {name ?? "Name not set"} · {roleLabel(role)}
               </p>
             )}
           </div>
@@ -252,7 +252,7 @@ export function CommitteeConsole({ view }: { view: "overview" | "flats" | "owner
           <Panel className="mt-4">
             <p className="font-display text-xl font-semibold tracking-tight">Six-month trend</p>
             <p className="mt-1 text-sm text-muted-foreground">
-              Maintenance collected vs expenses, from actual records.
+              Maintenance collected and expenses
             </p>
             {trend.some((t) => t.collected > 0 || t.expenses > 0) ? (
               <ChartContainer

@@ -2,6 +2,7 @@ import type { ReactNode } from "react";
 
 import { STATUS_LABEL } from "@/lib/format";
 import { cn } from "@/lib/utils";
+import { Button } from "@/components/ui/button";
 
 export function Panel({
   children,
@@ -13,7 +14,7 @@ export function Panel({
   return (
     <div
       className={cn(
-        "rise rounded-3xl bg-card p-6 shadow-card ring-1 ring-border md:p-8",
+        "min-w-0 rounded-lg bg-card p-5 shadow-tile ring-1 ring-border md:p-6",
         className,
       )}
     >
@@ -24,11 +25,11 @@ export function Panel({
 
 export function Tile({ label, value, tone }: { label: string; value: string; tone?: "sage" | "clay" }) {
   return (
-    <div className="rise rounded-3xl bg-card p-5 shadow-tile ring-1 ring-border transition hover:-translate-y-0.5">
-      <p className="text-sm text-muted-foreground">{label}</p>
+    <div className="min-w-0 rounded-lg border border-border bg-card p-4 shadow-tile sm:p-5">
+      <p className="min-h-10 text-sm leading-5 text-muted-foreground">{label}</p>
       <p
         className={cn(
-          "font-display text-4xl font-bold tracking-tight",
+          "mt-2 break-words font-display text-2xl font-semibold leading-tight tabular-nums sm:text-3xl",
           tone === "sage" && "text-sage-deep",
           tone === "clay" && "text-clay-deep",
         )}
@@ -52,10 +53,10 @@ export function StatusPill({ status }: { status: string }) {
   return (
     <span
       className={cn(
-        "inline-block rounded-full px-3 py-1.5 text-xs font-semibold",
-        status === "paid" && "bg-sage/30 text-sage-deep",
-        status === "partial" && "bg-sage/20 text-sage-deep",
-        status === "outstanding" && "bg-clay/20 text-clay-deep",
+        "inline-block rounded-md bg-muted px-2.5 py-1 text-xs font-semibold text-muted-foreground",
+        ["paid", "confirmed", "approved"].includes(status) && "bg-sage text-sage-deep",
+        ["partial", "pending", "submitted", "reviewed"].includes(status) && "bg-secondary text-secondary-foreground",
+        ["outstanding", "overdue", "rejected"].includes(status) && "bg-clay text-clay-deep",
       )}
     >
       {label}
@@ -63,25 +64,21 @@ export function StatusPill({ status }: { status: string }) {
   );
 }
 
-const buttonBase =
-  "inline-flex items-center justify-center rounded-2xl font-semibold transition disabled:opacity-60 disabled:cursor-not-allowed";
-
 export function PrimaryButton({
   children,
   className,
   ...rest
 }: React.ButtonHTMLAttributes<HTMLButtonElement>) {
   return (
-    <button
+    <Button
       {...rest}
       className={cn(
-        buttonBase,
-        "bg-primary px-6 py-4 text-base text-primary-foreground shadow-pill hover:-translate-y-0.5 hover:bg-primary/90 active:translate-y-0",
+        "min-h-11 whitespace-normal rounded-lg px-5 py-2.5 text-sm font-semibold shadow-pill",
         className,
       )}
     >
       {children}
-    </button>
+    </Button>
   );
 }
 
@@ -91,16 +88,15 @@ export function ClayButton({
   ...rest
 }: React.ButtonHTMLAttributes<HTMLButtonElement>) {
   return (
-    <button
+    <Button variant="secondary"
       {...rest}
       className={cn(
-        buttonBase,
-        "bg-secondary px-6 py-4 text-base text-secondary-foreground shadow-pill hover:-translate-y-0.5 hover:bg-accent active:translate-y-0",
+        "min-h-11 whitespace-normal rounded-lg px-5 py-2.5 text-sm font-semibold",
         className,
       )}
     >
       {children}
-    </button>
+    </Button>
   );
 }
 
@@ -110,16 +106,15 @@ export function QuietButton({
   ...rest
 }: React.ButtonHTMLAttributes<HTMLButtonElement>) {
   return (
-    <button
+    <Button variant="outline"
       {...rest}
       className={cn(
-        buttonBase,
-        "bg-muted px-4 py-2.5 text-sm text-muted-foreground ring-1 ring-border hover:text-foreground",
+        "min-h-11 whitespace-normal rounded-lg px-3 py-2 text-sm",
         className,
       )}
     >
       {children}
-    </button>
+    </Button>
   );
 }
 
@@ -133,7 +128,7 @@ export function Field({
       <span className="text-sm font-medium text-muted-foreground">{label}</span>
       <input
         {...rest}
-        className="mt-1.5 w-full rounded-2xl bg-muted px-4 py-3 text-base text-foreground ring-1 ring-input outline-none placeholder:text-muted-foreground focus:ring-2 focus:ring-ring"
+        className="mt-1.5 w-full rounded-lg bg-card px-3 py-2.5 text-base text-foreground ring-1 ring-input outline-none placeholder:text-muted-foreground focus:ring-2 focus:ring-ring"
       />
       {hint ? <span className="mt-1 block text-xs text-muted-foreground">{hint}</span> : null}
     </label>
@@ -151,7 +146,7 @@ export function Modal({
 }) {
   return (
     <div className="fixed inset-0 z-50 flex items-end justify-center bg-ink/40 p-4 sm:items-center">
-      <div className="max-h-[90vh] w-full max-w-lg overflow-y-auto rounded-3xl bg-card p-6 shadow-card ring-1 ring-border">
+      <div role="dialog" aria-modal="true" aria-label={title} className="max-h-[90vh] w-full max-w-lg overflow-y-auto rounded-lg bg-card p-6 shadow-card ring-1 ring-border">
         <div className="flex items-start justify-between gap-4">
           <h3 className="font-display text-2xl font-bold tracking-tight">{title}</h3>
           <QuietButton onClick={onClose}>Close</QuietButton>
@@ -167,7 +162,7 @@ export function Notice({ tone, children }: { tone: "error" | "ok"; children: Rea
   return (
     <p
       className={cn(
-        "rounded-2xl px-4 py-3 text-sm",
+        "rounded-lg px-4 py-3 text-sm",
         tone === "error" && "bg-destructive/10 text-destructive",
         tone === "ok" && "bg-sage/25 text-sage-deep",
       )}

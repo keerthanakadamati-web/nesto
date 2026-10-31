@@ -11,6 +11,7 @@
 
 - Shared signed-in navigation lives in the authenticated layout using the existing sidebar primitives; all signed-in pages inherit it without altering their actions or guards.
 - Navigation uses the existing session role only for display and links only to existing destinations; unavailable pages stay disabled to avoid introducing functionality.
+- All page-level controls share app-ui wrappers backed by the UI Button primitive; global semantic tokens own visual roles so redesigns cannot change permissions or financial formulas.
 - Dedicated administrative pages share existing bounded editing/approval forms, not the dashboard body; payment configuration lives only on Payments and Documents projects the existing authorized report records. Admin, President and Secretary share working module links; absent modules stay disabled.
 - Maintenance statements use immutable unique flat/month charges and approved effective-month rates; the shared billing helpers project unissued periods without persisting duplicate bills. Corporate Fund history uses the same receipts and expenses as its existing accounting formula.
 - Maintenance and reminder configuration use the society-settings approval adapter and database validation; Gmail hooks preserve hook-token authentication and distinguish provider acceptance from delivery. Approved time/timezone updates reschedule the existing daily job through a database trigger, not a polling job; seasonal timezone offsets need reconfirmation because this legacy scheduler uses UTC.
