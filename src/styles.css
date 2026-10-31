@@ -3,8 +3,8 @@
 @import "tw-animate-css";
 
 /*
- * Labanya Enclave design system — "Modern Professional".
- * Clean white cards on a light blue-gray canvas, royal blue primary,
+ * NestLedger — Labanya Enclave premium corporate design system.
+ * White surfaces on a neutral canvas, navy primary and navigation,
  * green = paid, red = outstanding, Inter throughout.
  * All colours are oklch tokens. Never hardcode colours in components.
  */
@@ -68,7 +68,7 @@
 }
 
 :root {
-  --radius: 0.75rem;
+  --radius: 0.5rem;
 
   /* brand accents: sage = paid/good (emerald), clay = due/attention (red) */
   --sage: oklch(0.93 0.05 163);
@@ -125,7 +125,23 @@
     background-color: var(--color-background);
     color: var(--color-foreground);
     font-family: var(--font-sans);
+    letter-spacing: 0;
   }
+
+  h1, h2, h3, h4 { color: var(--foreground); overflow-wrap: anywhere; }
+  input, select, textarea { min-width: 0; }
+  input[type="file"] { max-width: 100%; }
+  input[type="file"]::file-selector-button {
+    background: var(--secondary);
+    color: var(--secondary-foreground);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    padding: 0.5rem 0.75rem;
+    margin-right: 0.75rem;
+    cursor: pointer;
+  }
+  :focus-visible { outline: 2px solid var(--ring); outline-offset: 3px; }
+  .tracking-tight, .tracking-tighter { letter-spacing: 0; }
 }
 
 @utility rise {
@@ -151,7 +167,7 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .app-navigation *, [data-sidebar="sidebar"] * {
+  *, *::before, *::after {
     animation-duration: 0.01ms !important;
     transition-duration: 0.01ms !important;
   }

@@ -147,7 +147,7 @@ export function OwnerPortal({ view }: { view: OwnerView }) {
         <header className="flex flex-wrap items-end justify-between gap-4">
           <div>
             <Eyebrow>Society accounts</Eyebrow>
-            <h1 className="font-display text-4xl font-bold tracking-tight md:text-5xl">
+            <h1 className="font-display text-2xl font-semibold sm:text-3xl">
               LABANYA ENCLAVE
             </h1>
           </div>
@@ -160,9 +160,9 @@ export function OwnerPortal({ view }: { view: OwnerView }) {
             <div className="mt-4 space-y-3 text-sm">
               <div className="flex justify-between gap-3"><span className="text-muted-foreground">Name</span><span className="font-medium">{name ?? account.resident_name ?? "Name not set"}</span></div>
               <div className="flex justify-between gap-3"><span className="text-muted-foreground">Role</span><span className="font-medium">{roleLabel(role)}</span></div>
-              <div className="flex justify-between gap-3"><span className="text-muted-foreground">Email</span><span className="font-medium">{email}</span></div>
+              <div className="flex flex-wrap justify-between gap-3"><span className="text-muted-foreground">Email</span><span className="min-w-0 break-all font-medium">{email}</span></div>
               <div className="flex justify-between gap-3"><span className="text-muted-foreground">Mobile</span><span className="font-medium">{account.mobile}</span></div>
-              <div className="flex justify-between gap-3"><span className="text-muted-foreground">Flats</span><span className="font-medium">{accounts.map((a) => a.flat_number).join(", ")}</span></div>
+              <div className="flex flex-wrap justify-between gap-3"><span className="text-muted-foreground">Flats</span><span className="min-w-0 break-words font-medium">{accounts.map((a) => a.flat_number).join(", ")}</span></div>
             </div>
             {userId && <ProfileNameForm userId={userId} initialName={name ?? account.resident_name} />}
           </Panel>
@@ -372,10 +372,10 @@ function AccountOverview({
 
       <div className="mt-5 grid grid-cols-2 gap-x-6 gap-y-4 sm:grid-cols-3 lg:grid-cols-6">
         {stats.map((s) => (
-          <div key={s.label}>
+          <div key={s.label} className="min-w-0">
             <p className="text-xs text-muted-foreground">{s.label}</p>
             <p
-              className={`font-display text-2xl font-bold tracking-tight ${
+              className={`break-words font-display text-xl font-semibold tabular-nums sm:text-2xl ${
                 s.tone === "sage" ? "text-sage-deep" : s.tone === "clay" ? "text-clay-deep" : ""
               }`}
             >

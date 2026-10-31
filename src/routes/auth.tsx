@@ -6,6 +6,7 @@ import { Notice, PrimaryButton, QuietButton } from "@/components/app-ui";
 import { supabase } from "@/integrations/supabase/client";
 import { isCommittee, primaryRole } from "@/lib/permissions";
 import { PasswordField } from "@/components/password-field";
+import { Button } from "@/components/ui/button";
 
 export const Route = createFileRoute("/auth")({
   ssr: false,
@@ -133,7 +134,7 @@ function AuthPage() {
           </p>
         </div>
 
-        <div className="mt-7 rounded-3xl bg-card p-6 shadow-card ring-1 ring-border sm:p-8">
+        <div className="mt-7 rounded-lg bg-card p-6 shadow-card ring-1 ring-border sm:p-8">
           <h2 className="font-display text-xl font-bold tracking-tight">
             {mode === "forgot" ? "Forgot password" : "Sign in to your account"}
           </h2>
@@ -152,20 +153,20 @@ function AuthPage() {
                   required
                   aria-label="Email"
                   onChange={(e) => setEmail(e.target.value)}
-                  className="w-full rounded-2xl bg-muted py-3 pl-11 pr-4 text-base text-foreground ring-1 ring-input outline-none placeholder:text-muted-foreground focus:ring-2 focus:ring-ring"
+                  className="w-full rounded-lg bg-card py-3 pl-11 pr-4 text-base text-foreground ring-1 ring-input outline-none placeholder:text-muted-foreground focus:ring-2 focus:ring-ring"
                 />
               </div>
             </label>
             {mode === "signin" && <PasswordField label="Password" value={password} autoComplete="current-password" required onChange={(e) => setPassword(e.target.value)} />}
             {mode === "signin" && (
               <div className="flex justify-end">
-                <button
+                <Button variant="link"
                   type="button"
                   onClick={() => { setMode("forgot"); setPassword(""); setError(""); setOk(""); }}
-                  className="text-sm font-semibold text-primary underline-offset-4 hover:underline"
+                  className="px-0 text-sm font-semibold"
                 >
                   Forgot password?
-                </button>
+                </Button>
               </div>
             )}
             {error ? <Notice tone="error">{error}</Notice> : null}
