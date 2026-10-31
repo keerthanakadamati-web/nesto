@@ -1,6 +1,6 @@
 import asyncio, json, sys
 from pathlib import Path
-from playwright.async_api import async_playwright
+from playwright.async_api import async_playwright, expect
 
 async def main():
     config = json.loads(Path(sys.argv[1]).read_text())
@@ -14,8 +14,18 @@ async def main():
             page.on('pageerror', lambda error: errors.append(str(error)))
             await page.goto('http://localhost:8080')
             await page.evaluate('([k,v])=>localStorage.setItem(k,v)',[config['storageKey'],json.dumps(config['sessions'][role])])
-            await page.goto('http://localhost:8080/dashboard',wait_until='networkidle')
+            await page.goto('http://localhost:8080/dashboard',wait_until='domcontentloaded')
             nav = page.get_by_role('navigation',name='Pages',exact=True)
+            await expect(nav).to_be_visible()
+            if role != 'resident':
+                await expect(page.get_by_text('Six-month trend',exact=True)).to_be_visible()
+                await page.screenshot(path=str(out/f'{role}-dashboard.png'))
+                await page.set_viewport_size({'width':390,'height':844})
+                await expect(page.get_by_role('button',name='Open menu',exact=True)).to_be_visible()
+                widths = await page.locator('body').evaluate('(e)=>[e.scrollWidth,document.documentElement.clientWidth]')
+                assert widths[0] <= widths[1], 'Dashboard has page-level horizontal overflow'
+                await page.screenshot(path=str(out/f'{role}-mobile-dashboard.png'))
+                await page.set_viewport_size({'width':1280,'height':1800})
             if role in ['admin','president','secretary']:
                 for label, path in admin_links.items():
                     link = nav.get_by_role('link',name=label,exact=True)
@@ -92,9 +102,12 @@ async def main():
                     await nav.get_by_role('link',name='Proposals / History',exact=True).click()
                     assert await page.get_by_role('button',name='Approve',exact=True).count() == 0
             else:
-                for path in ['/owners','/flats','/tenants','/settings','/approvals']:
+                denied_links = ['/owners','/flats','/tenants'] + (['/settings','/approvals'] if role == 'resident' else [])
+                for path in denied_links:
                     assert await nav.locator('a[href="'+path+'"]').count() == 0
                 if role == 'treasurer':
+                    await expect(nav.get_by_role('link',name='Finance Settings',exact=True)).to_have_attribute('href','/settings')
+                    await expect(nav.get_by_role('link',name='Proposals / History',exact=True)).to_have_attribute('href','/approvals')
                     await nav.get_by_role('link',name='Documents',exact=True).click()
                     async with page.expect_download() as event:
                         await page.get_by_role('button',name='Download spreadsheet',exact=True).first.click()
@@ -108,12 +121,17 @@ async def main():
                             await page.get_by_label('Flat',exact=True).select_option(config['flatId'])
                             await page.get_by_text('Pending confirmation',exact=True).last.wait_for()
                         assert await page.get_by_role('button',name='Confirm',exact=True).count() == 0
-                for path in ['/owners','/tenants','/settings','/flats']:
+                denied_pages = ['/owners','/tenants','/flats'] + (['/settings'] if role == 'resident' else [])
+                for path in denied_pages:
                     await page.goto('http://localhost:8080'+path,wait_until='networkidle')
                     await page.wait_for_url('**/my-flat')
                     assert await page.get_by_text(config['flatNumber'],exact=True).count() == 0
                 await page.goto('http://localhost:8080/approvals',wait_until='networkidle')
-                await page.get_by_text('Administrative access is required to view these changes.',exact=True).wait_for()
+                if role == 'resident':
+                    await expect(page.get_by_text('Administrative access is required to view these changes.',exact=True)).to_be_visible()
+                else:
+                    await expect(page.get_by_role('heading',name='My proposed changes',exact=True)).to_be_visible()
+                    await expect(page.get_by_role('button',name='Approve',exact=True)).to_have_count(0)
                 await page.screenshot(path=str(out/f'{role}-denied.png'))
             assert not errors, 'Unexpected page runtime error'
             print(role+': menu, page access and permission controls verified')
