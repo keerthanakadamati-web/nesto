@@ -17,6 +17,8 @@ import { roleLabel } from "@/lib/permissions";
 import { downloadReceipt } from "@/lib/receipt";
 import { useSessionRole } from "@/lib/session";
 import { ProfileNameForm } from "@/components/profile-name-form";
+import { PushSettings } from "@/components/push-settings";
+import { disableThisDevice } from "@/lib/push-client";
 import { AnnouncementCard, loadAnnouncements, type Announcement } from "@/components/announcements-ui";
 import { societyDate } from "@/lib/accounting-date";
 import { submitPayment } from "@/lib/payment-submission";
@@ -130,6 +132,7 @@ export function OwnerPortal({ view }: { view: OwnerView }) {
   }, [account?.id, loadPayments]);
 
   async function signOut() {
+    await disableThisDevice().catch(() => undefined);
     await supabase.auth.signOut();
     navigate({ to: "/auth", replace: true });
   }
@@ -181,6 +184,7 @@ export function OwnerPortal({ view }: { view: OwnerView }) {
               <div className="flex flex-wrap justify-between gap-3"><span className="text-muted-foreground">Flats</span><span className="min-w-0 break-words font-medium">{accounts.map((a) => a.flat_number).join(", ")}</span></div>
             </div>
             {userId && <ProfileNameForm userId={userId} initialName={name ?? account.resident_name} />}
+            {userId && <PushSettings userId={userId} />}
           </Panel>
         ) : (<>
         {view === "dashboard" ? (

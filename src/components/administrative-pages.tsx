@@ -8,6 +8,7 @@ import { supabase } from "@/integrations/supabase/client";
 import { canSubmitChanges, roleLabel } from "@/lib/permissions";
 import { useSessionRole } from "@/lib/session";
 import { ProfileNameForm } from "@/components/profile-name-form";
+import { PushSettings } from "@/components/push-settings";
 import { saveAdministrativeChange } from "@/lib/approval";
 import { fyLabel, fyStartOf, monthName, rupees, shortDate } from "@/lib/format";
 import { maintenanceStatement, monthBounds } from "@/lib/maintenance";
@@ -120,6 +121,7 @@ export function AdministrativePage({ page }: { page: Page }) {
         <h2 className="text-xl font-semibold">My profile</h2>
         <p className="mt-1 text-sm text-muted-foreground">{name ?? "Name not set"} · {roleLabel(role)} · {email}</p>
         {userId && <ProfileNameForm userId={userId} initialName={name} />}
+        {userId && <PushSettings userId={userId} />}
       </section>
       <GeneralSettings settings={settings} rates={rates} onSaved={load} writable={writable} role={role} />
     </> : <>
