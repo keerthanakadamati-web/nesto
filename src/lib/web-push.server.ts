@@ -1,15 +1,15 @@
 import { supabaseAdmin } from "@/integrations/supabase/client.server";
+import { classifyPushResponse, MAX_PUSH_ATTEMPTS, nextAttemptAt } from "./push-rules";
 import { b64url, deriveVapidKeys, encryptPayload, sha256Hex, vapidAuthorization, type VapidKeys } from "./web-push-crypto";
 
 export type PushPayload = { title: string; body: string; url?: string; tag?: string };
 export type PushEvent = { eventType: string; eventId: string };
 
 const SUBJECT = "mailto:notify@nestledger.com";
-export const MAX_PUSH_ATTEMPTS = 3;
 
 let cached: Promise<VapidKeys> | null = null;
 function vapidKeys(): Promise<VapidKeys> {
-  const seed = process.env.VAPID_SEED;
+  const seed = process.env["VAPID_SEED"];
   if (!seed) throw new Error("Notification key is not configured");
   cached ??= deriveVapidKeys(seed);
   return cached;
@@ -17,19 +17,6 @@ function vapidKeys(): Promise<VapidKeys> {
 
 export async function vapidPublicKey(): Promise<string> {
   return b64url((await vapidKeys()).publicKey);
-}
-
-/** Classifies a push service response. Exported for tests. */
-export function classifyPushResponse(status: number): "accepted" | "expired" | "retry" | "failed" {
-  if (status >= 200 && status < 300) return "accepted";
-  if (status === 404 || status === 410) return "expired";
-  if (status === 429 || status >= 500) return "retry";
-  return "failed";
-}
-
-export function nextAttemptAt(attempts: number, now = Date.now()): string | null {
-  if (attempts >= MAX_PUSH_ATTEMPTS) return null;
-  return new Date(now + 2 ** attempts * 60_000).toISOString(); // 2, 4 minutes
 }
 
 type Sub = { id: string; endpoint: string; p256dh: string; auth: string };

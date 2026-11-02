@@ -1,5 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { p256 } from "@noble/curves/nist.js";
+import { classifyPushResponse, nextAttemptAt } from "../src/lib/push-rules.ts";
 import { deriveVapidKeys, encryptPayload, b64url, fromB64url, vapidAuthorization } from "../src/lib/web-push-crypto.ts";
 
 const enc = new TextEncoder();
@@ -37,6 +38,18 @@ describe("web push", () => {
     const [, jwt] = /t=([^,]+)/.exec(header);
     const [h, c, s] = jwt.split(".");
     expect(JSON.parse(atob(c.replace(/-/g, "+").replace(/_/g, "/"))).aud).toBe("https://fcm.googleapis.com");
-    expect(p256.verify(fromB64url(s), enc.encode(`${h}.${c}`), keys.publicKey, { prehash: true })).toBe(true);
+    const pub = await crypto.subtle.importKey("raw", keys.publicKey, { name: "ECDSA", namedCurve: "P-256" }, false, ["verify"]);
+    expect(await crypto.subtle.verify({ name: "ECDSA", hash: "SHA-256" }, pub, fromB64url(s), enc.encode(`${h}.${c}`))).toBe(true);
+  });
+
+  test("dead devices are removed, busy services retried at most 3 times", () => {
+    expect(classifyPushResponse(201)).toBe("accepted");
+    expect(classifyPushResponse(410)).toBe("expired");
+    expect(classifyPushResponse(404)).toBe("expired");
+    expect(classifyPushResponse(429)).toBe("retry");
+    expect(classifyPushResponse(503)).toBe("retry");
+    expect(classifyPushResponse(400)).toBe("failed");
+    expect(nextAttemptAt(1, 0)).toBe(new Date(120000).toISOString());
+    expect(nextAttemptAt(3, 0)).toBeNull();
   });
 });
