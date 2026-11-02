@@ -1,5 +1,6 @@
 import { supabase } from "@/integrations/supabase/client";
 import type { Json } from "@/integrations/supabase/types";
+import { submitPayment } from "./payment-submission";
 
 export type ApprovalModule = "flats" | "payments" | "expenses" | "announcements" | "fund_years" | "society_settings" | "user_roles" | "complaints" | "gallery_albums" | "gallery_photos" | "gallery_budget" | "recurring_expenses" | "recurring_entries";
 export type ApprovalAction = "create" | "update" | "delete" | "create_login" | "set_role";
@@ -8,6 +9,7 @@ export async function saveAdministrativeChange(
   change: { module: ApprovalModule; action: ApprovalAction; key?: string | undefined; values: Record<string, Json | undefined> },
   live: () => PromiseLike<{ error: { message: string } | null }>,
 ) {
+  if (change.module === "payments" && change.action === "create") return submitPayment(change.values);
   const { data: user } = await supabase.auth.getUser();
   if (!user.user) return { error: { message: "Please sign in again." }, pending: false };
   const { data: secretary, error } = await supabase.rpc("has_role", { _user_id: user.user.id, _role: "secretary" });
