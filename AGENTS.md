@@ -10,7 +10,7 @@
 <!-- LOVABLE:END -->
 
 - Shared signed-in navigation lives in the authenticated layout using the existing sidebar primitives; all signed-in pages inherit it without altering their actions or guards.
-- Navigation uses the existing session role only for display and links only to existing destinations; unavailable pages stay disabled to avoid introducing functionality.
+- Navigation uses the existing session role only for display and links only to existing destinations; unavailable pages stay disabled.
 - All page-level controls share app-ui wrappers backed by the UI Button primitive; global semantic tokens own visual roles so redesigns cannot change permissions or financial formulas.
 - Dedicated administrative pages share existing bounded editing/approval forms, not the dashboard body; payment configuration lives only on Payments and Documents projects the existing authorized report records. Admin, President and Secretary share working module links; absent modules stay disabled.
 - Maintenance statements use immutable unique flat/month charges and approved effective-month rates; the shared billing helpers project unissued periods without persisting duplicate bills. Corporate Fund history uses the same receipts and expenses as its existing accounting formula.
@@ -28,7 +28,7 @@
 - Display names live in public.profiles (user_id, full_name), backfilled from flat owner names; the mandatory_committee_approval guard trigger is intentionally dropped on profiles so every signed-in user can maintain their own name — do not re-attach it.
 
 - Recurring expenses use immutable generated schedule snapshots and RPC-only payment transitions; actual approved payments create exactly one existing expense, required private proof precedes payment, and confidential recurring data is restricted to Admin/President/Treasurer. Trigger-only audit rows are exempt from the administrative guard because operational planned generation is not a live financial payment; historical displays use snapshots while schedule editing always loads the current schedule.
-- Payment creates use submit_payment and its RPC-only request registry; database triggers reject unregistered creates, and Secretary requests retain the existing President decision flow. This enforces retry identity without conflating legitimate separate transfers.
+- Payment creates use submit_payment and its RPC-only request registry; database triggers reject unregistered creates, and Secretary requests retain the existing President decision flow.
 - Flat capacity uses an atomically updated RPC-inaccessible counter and normalized uniqueness at the database boundary, so concurrent imports and approved creates share the same ceiling.
 - Accounting uses society-calendar cutoffs, frozen effective-rated bills and explicit oldest-first per-flat settlement; advance credits remain separate and existing report snapshots are never recalculated.
 - Subdirectories may have their own AGENTS.md (e.g. src/components); read it before changing files there.
