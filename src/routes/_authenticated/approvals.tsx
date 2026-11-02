@@ -28,10 +28,11 @@ export const Route = createFileRoute("/_authenticated/approvals")({
   component: Approvals,
 });
 
-function Values({ value }: { value: Json | null }) {
+function Values({ value, names = {} }: { value: Json | null; names?: Record<string, string> }) {
+  const show = (v: unknown) => typeof v === "string" && names[v] ? names[v] : String(v);
   if (value === null) return <p className="text-sm text-muted-foreground">No record</p>;
   if (typeof value !== "object" || Array.isArray(value)) return <p className="break-words text-sm">{JSON.stringify(value)}</p>;
-  return <dl className="space-y-2 text-sm">{Object.entries(value).map(([key, v]) => <div key={key}><dt className="text-muted-foreground">{approvalModules.flatMap((m) => m.fields).find((f) => f.key === key)?.label ?? key.replaceAll("_", " ")}</dt><dd className="break-words font-medium">{v === null ? "—" : typeof v === "object" ? JSON.stringify(v) : String(v)}</dd></div>)}</dl>;
+  return <dl className="space-y-2 text-sm">{Object.entries(value).map(([key, v]) => <div key={key}><dt className="text-muted-foreground">{approvalModules.flatMap((m) => m.fields).find((f) => f.key === key)?.label ?? ({ flat_id: "Flat", owner_id: "Raised by", resident_user_id: "Owner" } as Record<string, string>)[key] ?? key.replaceAll("_", " ")}</dt><dd className="break-words font-medium">{v === null ? "—" : typeof v === "object" ? JSON.stringify(v) : show(v)}</dd></div>)}</dl>;
 }
 
 function Approvals() {
@@ -71,13 +72,13 @@ function Approvals() {
     {!shown.length ? <p className="py-8 text-muted-foreground">No {status === "all" ? "recorded" : status} changes.</p> : null}
     <div className="space-y-5">{shown.map((p) => <Panel key={p.id}>
       <div className="flex flex-wrap justify-between gap-2"><h2 className="text-lg font-semibold">{approvalModules.find((m) => m.value === p.module)?.label ?? p.module} · {p.action.replaceAll("_", " ")}</h2><span className="text-sm font-semibold">{p.status}</span></div>
-      <p className="mt-2 break-words text-sm text-muted-foreground">Submitted by {p.submitted_email} · {new Date(p.submitted_at).toLocaleString("en-IN", { timeZone: "Asia/Kolkata" })} IST</p>
-      <p className="break-words text-xs text-muted-foreground">Record: {p.record_key}</p>
-      <div className="mt-5 grid gap-6 md:grid-cols-2"><section><h3 className="mb-3 font-semibold">Previous values</h3><Values value={p.previous_values} /></section><section><h3 className="mb-3 font-semibold">Proposed values</h3><Values value={p.proposed_values} /></section></div>
+      <p className="mt-2 break-words text-sm text-muted-foreground">Submitted by {data.names[p.submitted_by] ?? p.submitted_email} · {new Date(p.submitted_at).toLocaleString("en-IN", { timeZone: "Asia/Kolkata" })} IST</p>
+      <p className="break-words text-xs text-muted-foreground">Record: {data.names[p.record_key] ?? p.record_key}</p>
+      <div className="mt-5 grid gap-6 md:grid-cols-2"><section><h3 className="mb-3 font-semibold">Previous values</h3><Values value={p.previous_values} names={data.names} /></section><section><h3 className="mb-3 font-semibold">Proposed values</h3><Values value={p.proposed_values} names={data.names} /></section></div>
       {p.module === "recurring_entries" ? <RecurringEntryDocuments entryId={p.record_key} /> : null}
       {canDecideModule(role, p.module) && p.status === "pending" && p.submitted_by !== userId ? <div className="mt-5 space-y-3"><Field label="Comment (required when rejecting)" value={comments[p.id] ?? ""} onChange={(e) => setComments({ ...comments, [p.id]: e.target.value })} />{p.action === "create_login" ? <Field label="Temporary password (new owners only)" type="password" autoComplete="new-password" value={passwords[p.id] ?? ""} onChange={(e) => setPasswords({ ...passwords, [p.id]: e.target.value })} /> : null}<div className="flex gap-3"><PrimaryButton disabled={busy !== null} onClick={() => decide(p.id, true, p.action)}>Approve</PrimaryButton><QuietButton disabled={busy !== null} onClick={() => decide(p.id, false, p.action)}>Reject</QuietButton></div></div> : null}
-      {p.reviewed_at ? <p className="mt-5 break-words text-sm">{p.status === "rejected" ? "Rejection reason" : "Reviewer comment"}: {p.review_comment || "No comment"} · {new Date(p.reviewed_at).toLocaleString("en-IN", { timeZone: "Asia/Kolkata" })} IST · Reviewer {p.reviewed_by}</p> : null}
-      <details className="mt-4 text-sm"><summary className="cursor-pointer font-semibold">Audit history</summary><ul className="mt-3 space-y-3">{data.audit.filter((a) => a.proposal_id === p.id).map((a) => <li key={a.id} className="break-words">{a.event} · {new Date(a.occurred_at).toLocaleString("en-IN", { timeZone: "Asia/Kolkata" })} IST · {a.actor_id}{a.comment ? ` · ${a.comment}` : ""}{a.event === "applied" ? <Values value={a.proposed_values} /> : null}</li>)}</ul></details>
+      {p.reviewed_at ? <p className="mt-5 break-words text-sm">{p.status === "rejected" ? "Rejection reason" : "Reviewer comment"}: {p.review_comment || "No comment"} · {new Date(p.reviewed_at).toLocaleString("en-IN", { timeZone: "Asia/Kolkata" })} IST · Reviewer {(p.reviewed_by && data.names[p.reviewed_by]) || p.reviewed_by}</p> : null}
+      <details className="mt-4 text-sm"><summary className="cursor-pointer font-semibold">Audit history</summary><ul className="mt-3 space-y-3">{data.audit.filter((a) => a.proposal_id === p.id).map((a) => <li key={a.id} className="break-words">{a.event} · {new Date(a.occurred_at).toLocaleString("en-IN", { timeZone: "Asia/Kolkata" })} IST · {data.names[a.actor_id] ?? a.actor_id}{a.comment ? ` · ${a.comment}` : ""}{a.event === "applied" ? <Values value={a.proposed_values} names={data.names} /> : null}</li>)}</ul></details>
     </Panel>)}</div>
     {composing ? <ProposalForm onClose={() => setComposing(false)} onSaved={async () => { setComposing(false); setStatus("pending"); await refetch(); }} /> : null}
   </div></main>;
