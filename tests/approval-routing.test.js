@@ -15,3 +15,10 @@ test("Treasurer can add expenses", () => {
   expect(canAddExpenses("treasurer")).toBe(true);
   expect(canAddExpenses("resident")).toBe(false);
 });
+
+test("complaint updates are approved by the President, with the Secretary as backup", () => {
+  expect(canDecideModule("president", "complaints")).toBe(true);
+  expect(canDecideModule("secretary", "complaints")).toBe(true);
+  expect(canDecideModule("treasurer", "complaints")).toBe(false);
+  expect(canDecideModule("resident", "complaints")).toBe(false);
+});
