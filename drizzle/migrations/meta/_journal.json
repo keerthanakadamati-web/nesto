@@ -218,6 +218,13 @@
       "when": 1793613196635,
       "tag": "0030_accounting_write_integrity",
       "breakpoints": true
+    },
+    {
+      "idx": 31,
+      "version": "7",
+      "when": 1793613240896,
+      "tag": "0031_reconciled_account_projections",
+      "breakpoints": true
     }
   ]
 }

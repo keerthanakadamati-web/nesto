@@ -1374,8 +1374,10 @@ export type Database = {
     Views: {
       finance_accounts: {
         Row: {
+          advance_credit: number | null
           billing_start: string | null
           current_month_amount: number | null
+          current_outstanding: number | null
           flat_number: string | null
           id: string | null
           outstanding: number | null
@@ -1386,8 +1388,10 @@ export type Database = {
       }
       flat_accounts: {
         Row: {
+          advance_credit: number | null
           billing_start: string | null
           current_month_amount: number | null
+          current_outstanding: number | null
           flat_number: string | null
           id: string | null
           mobile: string | null
@@ -1437,6 +1441,18 @@ export type Database = {
       financial_report_snapshot_legacy: {
         Args: { _end: string; _start: string }
         Returns: Json
+      }
+      flat_bill_position: {
+        Args: { _asof?: string; _flat: string; _month: string }
+        Returns: {
+          account_status: string
+          billed: number
+          charged: number
+          credit: number
+          current_due: number
+          paid: number
+          previous_due: number
+        }[]
       }
       freeze_monthly_bills: { Args: never; Returns: number }
       gallery_object_readable: { Args: { _path: string }; Returns: boolean }
