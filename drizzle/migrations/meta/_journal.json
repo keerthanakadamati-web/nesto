@@ -232,6 +232,13 @@
       "when": 1793618386112,
       "tag": "0032_push_notification_foundation",
       "breakpoints": true
+    },
+    {
+      "idx": 33,
+      "version": "7",
+      "when": 1793618415398,
+      "tag": "0033_push_tables_personal_exemption",
+      "breakpoints": true
     }
   ]
 }
