@@ -44,7 +44,7 @@ export const listComplaints = createServerFn({ method: "GET" })
       for (const id of ids) {
         const own = (ownedFlats.data ?? []).filter((f) => f.resident_user_id === id);
         const name = (profiles.data ?? []).find((p) => p.user_id === id)?.full_name?.trim() || own[0]?.resident_name || "";
-        const role = (roles.data ?? []).map((r) => roleName[r.role]).find(Boolean);
+        const role = (roles.data ?? []).filter((r) => r.user_id === id).map((r) => roleName[r.role]).find(Boolean) ?? (own.length ? "Owner" : undefined);
         const flatsText = own.length ? `Flat ${own.map((f) => f.flat_number).join(", ")}` : "";
         people[id] = [name || role || "Member", [role, flatsText].filter(Boolean).join(" · ")].filter(Boolean).join(" — ");
       }
