@@ -18,6 +18,8 @@ import { loadBillingConfiguration, type SocietyConfiguration } from "@/lib/confi
 import type { MaintenanceRate, MaintenanceBill } from "@/lib/billing-config";
 import { useServerFn } from "@tanstack/react-start";
 import { assignRoleByEmail } from "@/lib/role-assignment.functions";
+import { societyDate } from "@/lib/accounting-date";
+import { suspectedPaymentGroups } from "@/lib/payment-review";
 
 type Page = "owners" | "flats" | "tenants" | "maintenance" | "payments" | "settings";
 type Flat = Account & { occupancy: string; tenant_start?: string | null; tenant_end?: string | null };
@@ -33,7 +35,7 @@ function statementPdf(flat: Flat, payments: Payment[], month: string, rates: Mai
   const doc = new jsPDF();
   doc.setFontSize(18); doc.text("LABANYA ENCLAVE", 20, 22);
   doc.setFontSize(12);
-  const lines = ["Maintenance statement", `${monthName(month)} | Flat ${flat.flat_number}`, `Owner: ${flat.resident_name}`, `Due date: ${s.dueDate}`, `Monthly bill: INR ${s.billed}`, `Carried-forward dues remaining: INR ${s.previous}`, `Total outstanding: INR ${s.outstanding}`, `Status: ${s.status}`, "Confirmed payments only; oldest dues are cleared first."];
+  const lines = ["Maintenance statement", `${monthName(month)} | Flat ${flat.flat_number}`, `Owner: ${flat.resident_name}`, `Due date: ${s.dueDate}`, `Monthly bill: INR ${s.billed}`, `Current bill remaining: INR ${s.currentOutstanding}`, `Previous dues remaining: INR ${s.previous}`, `Total outstanding: INR ${s.outstanding}`, `Advance credit: INR ${s.credit}`, `Status: ${s.status}`, "Confirmed payments only; oldest dues are cleared first."];
   doc.text(lines.flatMap((line) => doc.splitTextToSize(line, 170)), 20, 34);
   doc.save(`Maintenance-${flat.flat_number.replace(/[^a-zA-Z0-9-]/g, "_")}-${month}.pdf`);
 }
@@ -51,7 +53,7 @@ export function AdministrativePage({ page }: { page: Page }) {
   const [settings, setSettings] = useState<SocietyConfiguration | null>(null);
   const [rates, setRates] = useState<MaintenanceRate[]>([]);
   const [bills, setBills] = useState<MaintenanceBill[]>([]);
-  const [month, setMonth] = useState(new Date().toISOString().slice(0, 7));
+  const [month, setMonth] = useState(societyDate().slice(0, 7));
   const [search, setSearch] = useState("");
   const [status, setStatus] = useState("all");
   const [flatId, setFlatId] = useState("all");
@@ -108,9 +110,10 @@ export function AdministrativePage({ page }: { page: Page }) {
   const selectedFlat = details && "flat_number" in details ? details : undefined;
   const selectedPayment = details && "flat_id" in details ? details : undefined;
   const paymentFlat = selectedPayment ? flats.find((f) => f.id === selectedPayment.flat_id) : undefined;
+  const suspects = suspectedPaymentGroups(payments);
 
   return <main className="min-h-screen px-4 py-8 md:px-10"><div className="mx-auto max-w-6xl">
-    <header className="flex flex-wrap items-end justify-between gap-4"><div><p className="text-sm text-muted-foreground">LABANYA ENCLAVE</p><h1 className="mt-1 font-display text-4xl font-bold capitalize">{page}</h1></div>{page === "flats" && <Button disabled={!writable} onClick={() => setEditing("new")}>Add flat</Button>}{page === "payments" && <Selector label="Record cash for flat" value="" onChange={(id) => setCash(flats.find((f) => f.id === id) ?? null)} options={[{ value: "", label: "Select flat" }, ...(writable ? flats.map((f) => ({ value: f.id, label: f.flat_number })) : [])]} />}</header>
+    <header className="flex flex-wrap items-end justify-between gap-4"><div><p className="text-sm text-muted-foreground">LABANYA ENCLAVE</p><h1 className="mt-1 font-display text-4xl font-bold capitalize">{page}</h1></div>{page === "flats" && <Button disabled={!writable || flats.length >= 15} onClick={() => setEditing("new")}>Add flat</Button>}{page === "payments" && <Selector label="Record cash for flat" value="" onChange={(id) => setCash(flats.find((f) => f.id === id) ?? null)} options={[{ value: "", label: "Select flat" }, ...(writable ? flats.map((f) => ({ value: f.id, label: f.flat_number })) : [])]} />}</header>
     {error && <div className="mt-4"><Notice tone="error">{error}</Notice><Button variant="outline" onClick={load}>Retry</Button></div>}{message && <div className="mt-4"><Notice tone="ok">{message}</Notice></div>}
     {page === "settings" && role === "treasurer" ? <RecurringSchedulesSettings role={role} writable /> : page === "settings" ? settings && <>
       <section className="mt-6 rounded-3xl border border-border bg-card p-6">
@@ -128,6 +131,7 @@ export function AdministrativePage({ page }: { page: Page }) {
       </div>
       {page === "maintenance" && <div className="mt-6 grid gap-4 sm:grid-cols-3"><Tile label="Monthly bills" value={rupees(rows.reduce((t, f) => t + f.billed, 0))} /><Tile label="Carried-forward dues remaining" value={rupees(rows.reduce((t, f) => t + f.previous, 0))} /><Tile label="Outstanding" value={rupees(rows.reduce((t, f) => t + f.outstanding, 0))} tone="clay" /></div>}
       {page === "payments" ? <>
+        {suspects.length > 0 && <section className="mt-8 border-t border-border pt-6"><h2 className="text-xl font-semibold">Possible duplicate payments</h2><p className="mt-2 text-sm text-muted-foreground">Review the receipts below. These may be separate payments; all records remain included in totals and nothing has been changed.</p><ul className="mt-3 divide-y divide-border">{suspects.map((group) => <li key={group[0]?.id} className="py-3 text-sm">Flat {flats.find((f) => f.id === group[0]?.flat_id)?.flat_number ?? "—"} · {rupees(group[0]?.amount)} each · {shortDate(group[0]?.paid_on)} · {group.map((p) => p.receipt_no).join(" / ")}</li>)}</ul></section>}
         <h2 className="mt-8 text-xl font-semibold">Payment transactions</h2><div className="mt-3 overflow-x-auto"><table className="w-full text-left text-sm"><thead className="border-b border-border"><tr>{["Flat / owner", "Date", "Amount", "Method", "Status", "Actions"].map((h) => <th key={h} className="p-3">{h}</th>)}</tr></thead><tbody>{transactions.map((p) => { const f = flats.find((f) => f.id === p.flat_id); return <tr key={p.id} className="border-b border-border"><td className="p-3">{f?.flat_number ?? "—"}{role !== "treasurer" && <span className="block text-muted-foreground">{f?.resident_name}</span>}</td><td className="p-3 whitespace-nowrap">{shortDate(p.paid_on)}</td><td className="p-3 whitespace-nowrap">{rupees(p.amount)}</td><td className="p-3">{p.method === "upi" ? "UPI / PhonePe" : "Cash"}</td><td className="p-3">{p.status === "confirmed" ? "Confirmed" : p.status === "pending" ? "Pending confirmation" : "Not received"}</td><td className="p-3"><div className="flex flex-wrap gap-2"><Button variant="outline" onClick={() => setDetails(p)}>Details</Button>{p.status === "confirmed" && f && <Button variant="outline" onClick={() => receipt(p, f)}>Receipt</Button>}{p.status === "pending" && writable && <><Button disabled={busy} onClick={() => decide(p, true)}>Confirm</Button><Button variant="outline" disabled={busy} onClick={() => decide(p, false)}>Not received</Button></>}</div></td></tr>; })}</tbody></table>{!transactions.length && <p className="py-6 text-muted-foreground">No payments for this selection.</p>}</div>
         <section className="mt-8 border-t border-border pt-6"><h2 className="text-xl font-semibold">Payment configuration</h2>{settings && (writable ? <SettingsForm settings={settings} onSaved={load} /> : <p className="mt-3 text-muted-foreground">{settings.upi_id || "UPI not configured"}</p>)}</section>
       </> : <div className="mt-6 divide-y divide-border border-t border-border">{!rows.length && <p className="py-6 text-muted-foreground">No matching flats.</p>}{rows.map((f) => <article key={f.id} className="grid items-start gap-4 py-5 md:grid-cols-[0.6fr_1.4fr_auto]"><p className="font-semibold">{f.flat_number}</p><div>

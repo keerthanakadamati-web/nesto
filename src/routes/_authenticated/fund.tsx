@@ -1,5 +1,5 @@
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 
 import {
   ClayButton,
@@ -11,13 +11,14 @@ import {
   Tile,
 } from "@/components/app-ui";
 import { supabase } from "@/integrations/supabase/client";
-import { fyLabel, fyStartOf, fyRange, fyMonths, rupees, shortDate } from "@/lib/format";
+import { fyLabel, fyStartOf, fyRange, rupees, shortDate } from "@/lib/format";
 import { type FundSummary, loadFund } from "@/lib/fund";
 import { useSessionRole } from "@/lib/session";
 import { canSubmitChanges } from "@/lib/permissions";
 import { saveAdministrativeChange } from "@/lib/approval";
-import { useBillingRates } from "@/lib/use-billing-rates";
 import { rateForMonth } from "@/lib/billing-config";
+import { loadBillingConfiguration } from "@/lib/configuration";
+import { expenseAccountingMonth, societyDate } from "@/lib/accounting-date";
 
 export const Route = createFileRoute("/_authenticated/fund")({
   head: () => ({
@@ -38,9 +39,11 @@ function FundPage() {
   const { role } = useSessionRole();
   const writable = canSubmitChanges(role);
   const [ready, setReady] = useState(false);
+  const [yearOffset, setYearOffset] = useState(0);
   const [fy, setFy] = useState(fyStartOf());
-  const rates = useBillingRates();
-  const fyMonth = rateForMonth(rates, `${fy}-12`).fy_start_month;
+  const [fyMonth, setFyMonth] = useState(4);
+  const [loadError, setLoadError] = useState("");
+  const loadVersion = useRef(0);
   const [fund, setFund] = useState<FundSummary | null>(null);
   const [opening, setOpening] = useState("");
   const [transactions, setTransactions] = useState<{ id: string; date: string; description: string; amount: number; kind: string }[]>([]);
@@ -48,19 +51,29 @@ function FundPage() {
   const [msg, setMsg] = useState<{ tone: "ok" | "error"; text: string } | null>(null);
 
   const load = useCallback(async () => {
-    const f = await loadFund(fy, fyMonth);
-    setFund(f);
-    setOpening(String(f.opening));
-    const { from, to } = fyRange(fy, fyMonth);
+    const version = ++loadVersion.current;
+    setLoadError("");
+    try {
+    const config = await loadBillingConfiguration();
+    const today = societyDate();
+    const reference = `${Number(today.slice(0, 4)) + yearOffset}${today.slice(4)}`;
+    const startMonth = rateForMonth(config.rates, reference).fy_start_month;
+    const selectedYear = fyStartOf(new Date(`${reference}T12:00:00`), startMonth);
+    const f = await loadFund(selectedYear, startMonth);
+    const { from, to } = fyRange(selectedYear, startMonth);
     const [pays, exps] = await Promise.all([
-      supabase.from("payments").select("id,paid_on,amount,month_covered,receipt_no").eq("status", "confirmed").gte("paid_on", from).lt("paid_on", to),
-      supabase.from("expenses").select("id,expense_date,amount,category,description").in("expense_month", fyMonths(fy, fyMonth)),
+      supabase.from("payments").select("id,paid_on,amount,month_covered,receipt_no").eq("status", "confirmed").gte("paid_on", from).lt("paid_on", to).lte("paid_on", today),
+      supabase.from("expenses").select("id,expense_date,expense_month,amount,category,description"),
     ]);
+    if (pays.error || exps.error) throw new Error("Could not load fund history.");
+    if (version !== loadVersion.current) return;
+    setFy(selectedYear); setFyMonth(startMonth); setFund(f); setOpening(String(f.opening));
     setTransactions([
       ...(pays.data ?? []).map((p) => ({ id: p.id, date: p.paid_on, description: `${p.receipt_no} · ${p.month_covered}`, amount: Number(p.amount), kind: "Maintenance receipt" })),
-      ...(exps.data ?? []).map((e) => ({ id: e.id, date: e.expense_date, description: `${e.category}${e.description ? ` · ${e.description}` : ""}`, amount: Number(e.amount), kind: "Expense" })),
+      ...(exps.data ?? []).filter((e) => { const month = expenseAccountingMonth(e); return month >= from.slice(0, 7) && month < to.slice(0, 7) && month <= today.slice(0, 7); }).map((e) => ({ id: e.id, date: e.expense_date, description: `${e.category}${e.description ? ` · ${e.description}` : ""} · Accounting month ${expenseAccountingMonth(e)}`, amount: Number(e.amount), kind: "Expense" })),
     ].sort((a, b) => b.date.localeCompare(a.date)));
-  }, [fy, fyMonth]);
+    } catch { if (version === loadVersion.current) setLoadError("Could not load fund records. Please try again."); }
+  }, [yearOffset]);
 
   useEffect(() => {
     let active = true;
@@ -79,9 +92,11 @@ function FundPage() {
     })();
     return () => {
       active = false;
+      loadVersion.current++;
     };
   }, [load, navigate]);
 
+  if (loadError) return <main className="p-10"><Notice tone="error">{loadError}</Notice><QuietButton onClick={load}>Retry</QuietButton></main>;
   if (!ready || !fund) return <main className="p-10 text-muted-foreground">Loading fund…</main>;
 
   async function save(e: React.FormEvent) {
@@ -115,16 +130,16 @@ function FundPage() {
         </header>
 
         <div className="mt-6 flex flex-wrap items-center gap-3">
-          <QuietButton onClick={() => setFy(fy - 1)}>‹ Previous year</QuietButton>
+          <QuietButton onClick={() => setYearOffset(yearOffset - 1)}>‹ Previous year</QuietButton>
           <p className="font-display text-xl font-semibold">{fyLabel(fy)}</p>
-          <QuietButton onClick={() => setFy(fy + 1)}>Next year ›</QuietButton>
+          <QuietButton onClick={() => setYearOffset(yearOffset + 1)}>Next year ›</QuietButton>
         </div>
         <p className="mt-1 text-sm text-muted-foreground">
           {shortDate(fyRange(fy, fyMonth).from)} to {shortDate(new Date(new Date(`${fyRange(fy, fyMonth).to}T12:00:00Z`).getTime() - 86400000).toISOString().slice(0, 10))}
         </p>
 
         <div className="mt-4 grid grid-cols-2 gap-4 lg:grid-cols-4">
-          <Tile label="Opening balance" value={rupees(fund.opening)} />
+          <Tile label="Opening balance" value={fund.openingRecorded ? rupees(fund.opening) : "Not recorded"} />
           <Tile label="Money received" value={rupees(fund.received)} tone="sage" />
           <Tile label="Money spent" value={rupees(fund.spent)} tone="clay" />
           <Tile label="Current balance" value={rupees(fund.balance)} />

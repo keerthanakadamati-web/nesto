@@ -39,7 +39,7 @@ export function downloadReceipt(input: ReceiptInput) {
     ["Amount paid", rupees(input.amount)],
     ["Payment method", input.method === "upi" ? "Online UPI" : "Cash"],
     ["Payment date", shortDate(input.paidOn)],
-    ["Month covered", input.monthCovered],
+    ["Declared payment period", input.monthCovered],
   ];
   if (input.reference) rows.push(["Reference", input.reference]);
 

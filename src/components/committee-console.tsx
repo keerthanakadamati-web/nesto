@@ -1,7 +1,7 @@
 import { useNavigate } from "@tanstack/react-router";
 import { useServerFn } from "@tanstack/react-start";
 import { ChevronLeft, ChevronRight } from "lucide-react";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { Bar, BarChart, CartesianGrid, XAxis, YAxis } from "recharts";
 
 import {
@@ -28,6 +28,8 @@ import { saveAdministrativeChange } from "@/lib/approval";
 import { loadBillingConfiguration } from "@/lib/configuration";
 import { maintenanceStatement } from "@/lib/maintenance";
 import { rateForMonth, type MaintenanceRate, type MaintenanceBill } from "@/lib/billing-config";
+import { expenseAccountingMonth, periodCutoff, societyDate } from "@/lib/accounting-date";
+import { submitPayment } from "@/lib/payment-submission";
 
 export type Account = {
   id: string;
@@ -64,6 +66,8 @@ export function CommitteeConsole({ view }: { view: "overview" | "flats" | "owner
   const writable = canSubmitChanges(role);
   const [changeMessage, setChangeMessage] = useState("");
   const [ready, setReady] = useState(false);
+  const [loadError, setLoadError] = useState("");
+  const loadVersion = useRef(0);
   const [accounts, setAccounts] = useState<Account[]>([]);
   const [pending, setPending] = useState<Payment[]>([]);
   const [settings, setSettings] = useState<{ upi_id: string; payee_name: string }>({
@@ -86,18 +90,21 @@ export function CommitteeConsole({ view }: { view: "overview" | "flats" | "owner
     [],
   );
   const [ym, setYm] = useState(() => {
-    const n = new Date();
-    return `${n.getFullYear()}-${String(n.getMonth() + 1).padStart(2, "0")}`;
+    return societyDate().slice(0, 7);
   });
 
   const load = useCallback(async (month: string) => {
+    const version = ++loadVersion.current;
+    setLoadError("");
+    try {
+    const cutoff = periodCutoff(month);
     const [y, m] = month.split("-").map(Number);
     const start = `${month}-01`;
     const nx = new Date(y ?? 2026, m ?? 1, 1);
     const next = `${nx.getFullYear()}-${String(nx.getMonth() + 1).padStart(2, "0")}-01`;
     const trendStartD = new Date(y ?? 2026, (m ?? 1) - 6, 1);
     const trendStart = `${trendStartD.getFullYear()}-${String(trendStartD.getMonth() + 1).padStart(2, "0")}-01`;
-    const [{ data: accs }, { data: pend }, { data: s }, { data: pays }, { data: exps }, { data: trendExps }] =
+    const results =
       await Promise.all([
         role === "treasurer"
           ? supabase.from("finance_accounts").select("*").order("flat_number")
@@ -108,12 +115,22 @@ export function CommitteeConsole({ view }: { view: "overview" | "flats" | "owner
           .from("payments")
           .select("flat_id, amount, paid_on")
           .eq("status", "confirmed"),
-        supabase.from("expenses").select("amount").eq("expense_month", month),
-        supabase.from("expenses").select("amount, expense_month").gte("expense_month", trendStart),
+        supabase.from("expenses").select("amount,expense_month,expense_date"),
+        supabase.from("expenses").select("amount,expense_month,expense_date"),
       ]);
-    const config = await loadBillingConfiguration(); setRates(config.rates); setBills(config.bills);
+    if (results.some((result) => result.error)) throw new Error("Could not load accounting records.");
+    const [{ data: accs }, { data: pend }, { data: s }, { data: pays }, { data: exps }, { data: trendExps }] = results;
+    const config = await loadBillingConfiguration();
     const fyMonth = rateForMonth(config.rates, month).fy_start_month;
-    setFund(await loadFund(fyStartOf(new Date(y ?? 2026, (m ?? 1) - 1, 1), fyMonth), fyMonth));
+    const loadedFund = await loadFund(fyStartOf(new Date(y ?? 2026, (m ?? 1) - 1, 1), fyMonth), fyMonth, cutoff);
+    let tenantRows: { id: string; occupancy: string; tenant_name: string | null; tenant_phone: string | null; tenant_email: string | null }[] = [];
+    if (view === "tenants") {
+      const tenants = await supabase.from("flats").select("id, occupancy, tenant_name, tenant_phone, tenant_email");
+      if (tenants.error) throw tenants.error;
+      tenantRows = tenants.data ?? [];
+    }
+    if (version !== loadVersion.current) return;
+    setRates(config.rates); setBills(config.bills); setFund(loadedFund);
     const buckets: { label: string; collected: number; expenses: number }[] = [];
     for (let i = 5; i >= 0; i--) {
       const d = new Date(y ?? 2026, (m ?? 1) - 1 - i, 1);
@@ -124,27 +141,29 @@ export function CommitteeConsole({ view }: { view: "overview" | "flats" | "owner
       buckets.push({
         label: (monthName(key).split(" ")[0] ?? key).slice(0, 3),
         collected: (pays ?? [])
-          .filter((p) => p.paid_on >= bStart && p.paid_on < bEnd)
+          .filter((p) => p.paid_on >= bStart && p.paid_on < bEnd && p.paid_on <= cutoff)
           .reduce((t, p) => t + Number(p.amount), 0),
         expenses: (trendExps ?? [])
-          .filter((e) => e.expense_month === key)
+          .filter((e) => expenseAccountingMonth(e) === key && key <= cutoff.slice(0, 7))
           .reduce((t, e) => t + Number(e.amount), 0),
       });
     }
     setTrend(buckets);
     if (view === "tenants") {
-      const { data: tenants } = await supabase.from("flats").select("id, occupancy, tenant_name, tenant_phone, tenant_email");
-      setAccounts(((accs as Account[]) ?? []).map((a) => ({ ...a, ...tenants?.find((t) => t.id === a.id) })));
+      setAccounts(((accs as Account[]) ?? []).map((a) => ({ ...a, ...tenantRows.find((t) => t.id === a.id) })));
     } else setAccounts((accs as Account[]) ?? []);
     setPending((pend as Payment[]) ?? []);
     if (s?.[0]) setSettings(s[0]);
     setPaysAll(pays ?? []);
     setCollected(
       (pays ?? [])
-        .filter((p) => p.paid_on >= start && p.paid_on < next)
+        .filter((p) => p.paid_on >= start && p.paid_on < next && p.paid_on <= cutoff)
         .reduce((t, p) => t + Number(p.amount), 0),
     );
-    setSpent((exps ?? []).reduce((t, e) => t + Number(e.amount), 0));
+    setSpent((exps ?? []).filter((e) => expenseAccountingMonth(e) === month && month <= cutoff.slice(0, 7)).reduce((t, e) => t + Number(e.amount), 0));
+    } catch {
+      if (version === loadVersion.current) setLoadError("Could not load accounting records. Please try again.");
+    }
   }, [role, view]);
 
   useEffect(() => {
@@ -165,9 +184,11 @@ export function CommitteeConsole({ view }: { view: "overview" | "flats" | "owner
     guard();
     return () => {
       active = false;
+      loadVersion.current++;
     };
   }, [load, navigate, ym, view, roleLoading]);
 
+  if (loadError) return <main className="p-10"><Notice tone="error">{loadError}</Notice><QuietButton onClick={() => load(ym)}>Retry</QuietButton></main>;
   if (!ready) {
     return <main className="p-10 text-muted-foreground">Loading dashboard…</main>;
   }
@@ -180,10 +201,10 @@ export function CommitteeConsole({ view }: { view: "overview" | "flats" | "owner
     return { ...a, ...statement, current_month_amount: statement.billed };
   });
   const totalFlats = monthAccounts.length;
-  const paidCount = monthAccounts.filter((a) => a.status === "paid").length;
-  const pendingCount = totalFlats - paidCount;
+  const paidCount = monthAccounts.filter((a) => a.billed > 0 && a.currentOutstanding === 0).length;
+  const pendingCount = monthAccounts.filter((a) => a.currentOutstanding > 0).length;
   const monthOutstanding = monthAccounts.reduce(
-    (sum, a) => sum + Math.min(Number(a.outstanding), Number(a.current_month_amount ?? 1500)),
+    (sum, a) => sum + a.currentOutstanding,
     0,
   );
   const totalOutstanding = monthAccounts.reduce((sum, a) => sum + Number(a.outstanding), 0);
@@ -208,7 +229,7 @@ export function CommitteeConsole({ view }: { view: "overview" | "flats" | "owner
               </p>
             )}
           </div>
-          {view === "flats" ? <ClayButton disabled={!writable} onClick={() => setAddOpen(true)}>Add flat</ClayButton> : null}
+          {view === "flats" ? <ClayButton disabled={!writable || totalFlats >= 15} onClick={() => setAddOpen(true)}>Add flat</ClayButton> : null}
         </header>
         {changeMessage ? <Notice tone="ok">{changeMessage}</Notice> : null}
 
@@ -246,9 +267,10 @@ export function CommitteeConsole({ view }: { view: "overview" | "flats" | "owner
             <Tile label="Outstanding this month" value={rupees(monthOutstanding)} tone="clay" />
             <Tile label="Expenses this month" value={rupees(spent)} tone="clay" />
             <Tile label="Current financial year" value={fyLabel(fyStartOf(new Date(selY ?? 2026, (selM ?? 1) - 1, 1), fyMonth))} />
-            <Tile label="Corporate Fund opening balance" value={rupees(fund?.opening ?? 0)} />
+            <Tile label="Corporate Fund opening balance" value={fund?.openingRecorded ? rupees(fund.opening) : "Not recorded"} />
             <Tile label="Corporate Fund balance now" value={rupees(fund?.balance ?? 0)} tone="sage" />
           </div>
+          <p className="mt-3 text-sm text-muted-foreground">As of {shortDate(periodCutoff(ym))} · Advance credit {rupees(monthAccounts.reduce((sum, a) => sum + a.credit, 0))}</p>
           <Panel className="mt-4">
             <p className="font-display text-xl font-semibold tracking-tight">Six-month trend</p>
             <p className="mt-1 text-sm text-muted-foreground">
@@ -589,9 +611,10 @@ export function CashForm({
   onSaved: () => Promise<void>;
 }) {
   const [amount, setAmount] = useState(String(Number(flat.outstanding) || 1500));
-  const [paidOn, setPaidOn] = useState(new Date().toISOString().slice(0, 10));
+  const [paidOn, setPaidOn] = useState(societyDate());
   const [month, setMonth] = useState(currentMonthLabel());
   const [notes, setNotes] = useState("");
+  const [cashReviewed, setCashReviewed] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
 
@@ -599,7 +622,6 @@ export function CashForm({
     e.preventDefault();
     setBusy(true);
     setError("");
-    const { data: session } = await supabase.auth.getSession();
     const values = {
       flat_id: flat.id,
       amount: Number(amount),
@@ -608,9 +630,8 @@ export function CashForm({
       paid_on: paidOn,
       month_covered: month,
       notes: notes.trim() || null,
-      recorded_by: session.session?.user.id ?? null,
     };
-    const { error: insertError } = await saveAdministrativeChange({ module: "payments", action: "create", values }, () => supabase.from("payments").insert(values));
+    const { error: insertError } = await submitPayment(values, cashReviewed);
     setBusy(false);
     if (insertError) {
       setError(insertError.message);
@@ -636,16 +657,18 @@ export function CashForm({
           label="Date"
           type="date"
           value={paidOn}
+          max={societyDate()}
           required
           onChange={(e) => setPaidOn(e.target.value)}
         />
         <Field
-          label="Month covered"
+          label="Payment description / declared period"
           value={month}
           required
           onChange={(e) => setMonth(e.target.value)}
         />
         <Field label="Notes" value={notes} onChange={(e) => setNotes(e.target.value)} />
+        <label className="flex items-start gap-2 text-sm"><input type="checkbox" checked={cashReviewed} onChange={(e) => setCashReviewed(e.target.checked)} />I checked existing receipts; this is a separate cash payment. Add the reason in Notes.</label>
         {error ? <Notice tone="error">{error}</Notice> : null}
         <PrimaryButton type="submit" className="w-full" disabled={busy}>
           {busy ? "Saving…" : "Save payment"}

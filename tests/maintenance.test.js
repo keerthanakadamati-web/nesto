@@ -3,7 +3,7 @@ import { maintenanceStatement, monthBounds } from "../src/lib/maintenance";
 const flat = { id: "flat", billing_start: "2026-01-01" };
 const payment = (amount, paid_on, status = "confirmed") => ({ flat_id: "flat", amount, paid_on, status });
 test("monthly due date is the first and existing billing remains 1500", () => {
-  expect(maintenanceStatement(flat, [], "2026-02")).toEqual({ billed: 1500, previous: 1500, outstanding: 3000, paid: 0, status: "outstanding", dueDate: "2026-02-01" });
+  expect(maintenanceStatement(flat, [], "2026-02")).toMatchObject({ billed: 1500, previous: 1500, outstanding: 3000, paid: 0, status: "outstanding", dueDate: "2026-02-01" });
 });
 test("confirmed partial payments clear oldest dues first", () => {
   const s = maintenanceStatement(flat, [payment(500, "2026-02-10")], "2026-02");

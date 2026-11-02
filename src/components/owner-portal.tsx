@@ -1,5 +1,5 @@
 import { Link, useNavigate } from "@tanstack/react-router";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 
 import {
   Eyebrow,
@@ -18,6 +18,8 @@ import { downloadReceipt } from "@/lib/receipt";
 import { useSessionRole } from "@/lib/session";
 import { ProfileNameForm } from "@/components/profile-name-form";
 import { AnnouncementCard, loadAnnouncements, type Announcement } from "@/components/announcements-ui";
+import { societyDate } from "@/lib/accounting-date";
+import { submitPayment } from "@/lib/payment-submission";
 
 function LatestAnnouncement() {
   const [latest, setLatest] = useState<Announcement | null | undefined>(undefined);
@@ -51,11 +53,14 @@ type Account = {
   outstanding: number;
   previous_outstanding: number;
   current_month_amount: number;
+  current_outstanding: number;
+  advance_credit: number;
   status: string;
 };
 
 type Payment = {
   id: string;
+  flat_id: string;
   amount: number;
   method: string;
   status: string;
@@ -77,17 +82,22 @@ export function OwnerPortal({ view }: { view: OwnerView }) {
   const [settings, setSettings] = useState<{ upi_id: string; payee_name: string } | null>(null);
   const [loading, setLoading] = useState(true);
   const [payOpen, setPayOpen] = useState(false);
+  const [loadError, setLoadError] = useState("");
+  const paymentVersion = useRef(0);
 
   const account = accounts.find((a) => a.id === selectedId) ?? accounts[0] ?? null;
 
   const load = useCallback(async () => {
-    const { data: accs } = await supabase
+    setLoadError("");
+    const { data: accs, error: accountError } = await supabase
       .from("flat_accounts")
       .select("*")
       .order("flat_number");
     const list = (accs as Account[] | null) ?? [];
+    if (accountError) { setLoadError("Could not load your flat records. Please try again."); setLoading(false); return; }
     setAccounts(list);
-    const { data: fl } = await supabase.from("flats").select("id, occupancy");
+    const { data: fl, error: flatError } = await supabase.from("flats").select("id, occupancy");
+    if (flatError) { setLoadError("Could not load your flat records. Please try again."); setLoading(false); return; }
     setOccupancyById(Object.fromEntries((fl ?? []).map((f) => [f.id, f.occupancy])));
     const { data: s } = await supabase
       .from("society_settings")
@@ -98,11 +108,15 @@ export function OwnerPortal({ view }: { view: OwnerView }) {
   }, []);
 
   const loadPayments = useCallback(async (flatId: string) => {
-    const { data: pays } = await supabase
+    const version = ++paymentVersion.current;
+    setPayments([]);
+    const { data: pays, error } = await supabase
       .from("payments")
-      .select("id, amount, method, status, paid_on, month_covered, reference, receipt_no")
+      .select("id, flat_id, amount, method, status, paid_on, month_covered, reference, receipt_no")
       .eq("flat_id", flatId)
       .order("paid_on", { ascending: false });
+    if (version !== paymentVersion.current) return;
+    if (error) { setLoadError("Could not load payment history. Please try again."); return; }
     setPayments((pays as Payment[]) ?? []);
   }, []);
 
@@ -112,6 +126,7 @@ export function OwnerPortal({ view }: { view: OwnerView }) {
 
   useEffect(() => {
     if (account) loadPayments(account.id);
+    return () => { paymentVersion.current++; };
   }, [account?.id, loadPayments]);
 
   async function signOut() {
@@ -119,6 +134,7 @@ export function OwnerPortal({ view }: { view: OwnerView }) {
     navigate({ to: "/auth", replace: true });
   }
 
+  if (loadError) return <main className="p-10"><Notice tone="error">{loadError}</Notice><QuietButton onClick={async () => { await load(); if (account) await loadPayments(account.id); }}>Retry</QuietButton></main>;
   if (loading) {
     return <main className="p-10 text-muted-foreground">Loading your flat…</main>;
   }
@@ -224,13 +240,13 @@ export function OwnerPortal({ view }: { view: OwnerView }) {
 
             <div className="mt-5 space-y-3 text-sm">
               <div className="flex items-center justify-between">
-                <span className="text-muted-foreground">Current maintenance</span>
+                <span className="text-muted-foreground">Current maintenance remaining</span>
                 <span className="font-mono font-medium">
-                  {rupees(account.current_month_amount)}
+                  {rupees(account.current_outstanding)}
                 </span>
               </div>
               <div className="flex items-center justify-between">
-                <span className="text-muted-foreground">Previous outstanding</span>
+                <span className="text-muted-foreground">Previous dues remaining</span>
                 <span className="font-mono font-medium">
                   {rupees(account.previous_outstanding)}
                 </span>
@@ -241,6 +257,7 @@ export function OwnerPortal({ view }: { view: OwnerView }) {
                 <span className="font-mono">{rupees(account.outstanding)}</span>
               </div>
             </div>
+            {Number(account.advance_credit) > 0 && <p className="mt-3 text-sm text-sage-deep">Advance credit: {rupees(account.advance_credit)}</p>}
 
             <PrimaryButton
               className="mt-6 w-full py-5 text-lg"
@@ -266,7 +283,7 @@ export function OwnerPortal({ view }: { view: OwnerView }) {
               <p className="mt-4 text-sm text-muted-foreground">No payments yet.</p>
             ) : (
               <ul className="ledger mt-4 divide-y divide-border">
-                {payments.map((p) => (
+                {payments.filter((p) => p.flat_id === account.id).map((p) => (
                   <li key={p.id} className="flex items-center justify-between gap-3 py-3 pl-11">
                     <div>
                       <p className="font-medium">{p.month_covered}</p>
@@ -321,6 +338,7 @@ export function OwnerPortal({ view }: { view: OwnerView }) {
           onDone={async () => {
             setPayOpen(false);
             await load();
+            await loadPayments(account.id);
           }}
         />
       ) : null}
@@ -407,6 +425,7 @@ function PayModal({
 }) {
   const [amount, setAmount] = useState(String(Number(account.outstanding)));
   const [reference, setReference] = useState("");
+  const [paidOn, setPaidOn] = useState(societyDate());
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
 
@@ -423,11 +442,12 @@ function PayModal({
     e.preventDefault();
     setBusy(true);
     setError("");
-    const { error: insertError } = await supabase.from("payments").insert({
+    const { error: insertError } = await submitPayment({
       flat_id: account.id,
       amount: Number(amount),
       method: "upi",
       status: "pending",
+      paid_on: paidOn,
       reference: reference.trim(),
       month_covered: currentMonthLabel(),
     });
@@ -470,6 +490,7 @@ function PayModal({
       )}
 
       <form onSubmit={submit} className="mt-5 space-y-4">
+        <Field label="Actual payment date" type="date" required max={societyDate()} value={paidOn} onChange={(e) => setPaidOn(e.target.value)} />
         <Field
           label="Amount you paid"
           type="number"

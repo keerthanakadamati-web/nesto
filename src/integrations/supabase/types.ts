@@ -475,6 +475,21 @@ export type Database = {
         }
         Relationships: []
       }
+      flat_capacity: {
+        Row: {
+          id: boolean
+          used: number
+        }
+        Insert: {
+          id?: boolean
+          used?: number
+        }
+        Update: {
+          id?: boolean
+          used?: number
+        }
+        Relationships: []
+      }
       flats: {
         Row: {
           billing_start: string
@@ -967,6 +982,36 @@ export type Database = {
           },
         ]
       }
+      payment_requests: {
+        Row: {
+          actor_id: string
+          cash_reviewed: boolean
+          created_at: string
+          payload: Json
+          payment_id: string
+          proposal_id: string | null
+          request_id: string
+        }
+        Insert: {
+          actor_id: string
+          cash_reviewed?: boolean
+          created_at?: string
+          payload: Json
+          payment_id: string
+          proposal_id?: string | null
+          request_id: string
+        }
+        Update: {
+          actor_id?: string
+          cash_reviewed?: boolean
+          created_at?: string
+          payload?: Json
+          payment_id?: string
+          proposal_id?: string | null
+          request_id?: string
+        }
+        Relationships: []
+      }
       payments: {
         Row: {
           amount: number
@@ -1329,8 +1374,10 @@ export type Database = {
     Views: {
       finance_accounts: {
         Row: {
+          advance_credit: number | null
           billing_start: string | null
           current_month_amount: number | null
+          current_outstanding: number | null
           flat_number: string | null
           id: string | null
           outstanding: number | null
@@ -1341,8 +1388,10 @@ export type Database = {
       }
       flat_accounts: {
         Row: {
+          advance_credit: number | null
           billing_start: string | null
           current_month_amount: number | null
+          current_outstanding: number | null
           flat_number: string | null
           id: string | null
           mobile: string | null
@@ -1392,6 +1441,18 @@ export type Database = {
       financial_report_snapshot_legacy: {
         Args: { _end: string; _start: string }
         Returns: Json
+      }
+      flat_bill_position: {
+        Args: { _asof?: string; _flat: string; _month: string }
+        Returns: {
+          account_status: string
+          billed: number
+          charged: number
+          credit: number
+          current_due: number
+          paid: number
+          previous_due: number
+        }[]
       }
       freeze_monthly_bills: { Args: never; Returns: number }
       gallery_object_readable: { Args: { _path: string }; Returns: boolean }
@@ -1467,6 +1528,10 @@ export type Database = {
         Args: { _action: string; _key: string; _module: string; _values?: Json }
         Returns: string
       }
+      submit_change_bounded_legacy: {
+        Args: { _action: string; _key: string; _module: string; _values?: Json }
+        Returns: string
+      }
       submit_complaint: {
         Args: {
           _category: string
@@ -1476,6 +1541,10 @@ export type Database = {
           _title: string
         }
         Returns: string
+      }
+      submit_payment: {
+        Args: { _cash_reviewed?: boolean; _request: string; _values: Json }
+        Returns: Json
       }
       transition_financial_report: {
         Args: { _action: string; _id: string }

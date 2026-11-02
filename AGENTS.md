@@ -30,3 +30,6 @@
 - Gallery downloads are prepared in the authenticated browser before a separate download click; metadata exports omit signed URLs and database backups exclude the private photo files.
 
 - Recurring expenses use immutable generated schedule snapshots and RPC-only payment transitions; actual approved payments create exactly one existing expense, required private proof precedes payment, and confidential recurring data is restricted to Admin/President/Treasurer. Trigger-only audit rows are exempt from the administrative guard because operational planned generation is not a live financial payment; historical displays use snapshots while schedule editing always loads the current schedule.
+- Payment creates use submit_payment and its RPC-only request registry; database triggers reject unregistered creates, and Secretary requests retain the existing President decision flow. This enforces retry identity without conflating legitimate separate transfers.
+- Flat capacity uses an atomically updated RPC-inaccessible counter and normalized uniqueness at the database boundary, so concurrent imports and approved creates share the same ceiling.
+- Accounting uses society-calendar cutoffs, frozen effective-rated bills and explicit oldest-first per-flat settlement; advance credits remain separate and existing report snapshots are never recalculated.
