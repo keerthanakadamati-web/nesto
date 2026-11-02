@@ -257,9 +257,9 @@ export function CommitteeConsole({ view }: { view: "overview" | "flats" | "owner
             </div>
           </div>
           <div className="mt-3 grid grid-cols-2 gap-4 lg:grid-cols-4">
-            <Tile label="Total flats" value={String(totalFlats)} />
-            <Tile label="Paid this month" value={String(paidCount)} tone="sage" />
-            <Tile label="Pending this month" value={String(pendingCount)} tone="clay" />
+            <Tile label="Total Number of Flats" value={String(totalFlats)} />
+            <Tile label="Total Number of Flats Paid This Month" value={String(paidCount)} tone="sage" />
+            <Tile label="Number of Flats Pending This Month" value={String(pendingCount)} tone="clay" />
             <Tile label="Total outstanding" value={rupees(totalOutstanding)} />
           </div>
           <div className="mt-4 grid grid-cols-2 gap-4 lg:grid-cols-3">
