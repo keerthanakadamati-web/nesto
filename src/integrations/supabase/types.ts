@@ -1640,6 +1640,10 @@ export type Database = {
         }
         Returns: undefined
       }
+      set_payment_configuration: {
+        Args: { _payee_name: string; _upi_id: string }
+        Returns: undefined
+      }
       submit_change: {
         Args: { _action: string; _key: string; _module: string; _values?: Json }
         Returns: string

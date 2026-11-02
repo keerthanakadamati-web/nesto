@@ -267,6 +267,13 @@
       "when": 1793623016277,
       "tag": "0037_owner_cash_payment_notice",
       "breakpoints": true
+    },
+    {
+      "idx": 38,
+      "version": "7",
+      "when": 1793623374091,
+      "tag": "0038_treasurer_payment_configuration",
+      "breakpoints": true
     }
   ]
 }

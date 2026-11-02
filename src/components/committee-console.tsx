@@ -433,10 +433,8 @@ export function SettingsForm({
         setBusy(true);
         setOk("");
         setError("");
-        const { error: updateError, pending } = await saveAdministrativeChange({ module: "society_settings", action: "update", key: "true", values: { upi_id: upiId.trim(), payee_name: payee.trim() } }, () => supabase
-          .from("society_settings")
-          .update({ upi_id: upiId.trim(), payee_name: payee.trim() })
-          .eq("id", true));
+        const { error: updateError } = await supabase.rpc("set_payment_configuration", { _upi_id: upiId.trim(), _payee_name: payee.trim() });
+        const pending = false;
         setBusy(false);
         if (updateError) {
           setError(updateError.message);
