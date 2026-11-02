@@ -36,6 +36,7 @@ import { Route as AuthenticatedStorageRouteImport } from './routes/_authenticate
 import { Route as AuthenticatedTenantsRouteImport } from './routes/_authenticated/tenants'
 import { Route as ApiPublicHooksComplaintEmailRouteImport } from './routes/api/public/hooks/complaint-email'
 import { Route as ApiPublicHooksPaymentEmailRouteImport } from './routes/api/public/hooks/payment-email'
+import { Route as ApiPublicHooksPushEventRouteImport } from './routes/api/public/hooks/push-event'
 import { Route as ApiPublicHooksPushRetryRouteImport } from './routes/api/public/hooks/push-retry'
 import { Route as ApiPublicHooksReminderEmailsRouteImport } from './routes/api/public/hooks/reminder-emails'
 
@@ -178,6 +179,11 @@ const ApiPublicHooksPaymentEmailRoute =
     path: '/api/public/hooks/payment-email',
     getParentRoute: () => rootRouteImport,
   } as any)
+const ApiPublicHooksPushEventRoute = ApiPublicHooksPushEventRouteImport.update({
+  id: '/api/public/hooks/push-event',
+  path: '/api/public/hooks/push-event',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const ApiPublicHooksPushRetryRoute = ApiPublicHooksPushRetryRouteImport.update({
   id: '/api/public/hooks/push-retry',
   path: '/api/public/hooks/push-retry',
@@ -217,6 +223,7 @@ export interface FileRoutesByFullPath {
   '/tenants': typeof AuthenticatedTenantsRoute
   '/api/public/hooks/complaint-email': typeof ApiPublicHooksComplaintEmailRoute
   '/api/public/hooks/payment-email': typeof ApiPublicHooksPaymentEmailRoute
+  '/api/public/hooks/push-event': typeof ApiPublicHooksPushEventRoute
   '/api/public/hooks/push-retry': typeof ApiPublicHooksPushRetryRoute
   '/api/public/hooks/reminder-emails': typeof ApiPublicHooksReminderEmailsRoute
 }
@@ -247,6 +254,7 @@ export interface FileRoutesByTo {
   '/tenants': typeof AuthenticatedTenantsRoute
   '/api/public/hooks/complaint-email': typeof ApiPublicHooksComplaintEmailRoute
   '/api/public/hooks/payment-email': typeof ApiPublicHooksPaymentEmailRoute
+  '/api/public/hooks/push-event': typeof ApiPublicHooksPushEventRoute
   '/api/public/hooks/push-retry': typeof ApiPublicHooksPushRetryRoute
   '/api/public/hooks/reminder-emails': typeof ApiPublicHooksReminderEmailsRoute
 }
@@ -279,6 +287,7 @@ export interface FileRoutesById {
   '/_authenticated/tenants': typeof AuthenticatedTenantsRoute
   '/api/public/hooks/complaint-email': typeof ApiPublicHooksComplaintEmailRoute
   '/api/public/hooks/payment-email': typeof ApiPublicHooksPaymentEmailRoute
+  '/api/public/hooks/push-event': typeof ApiPublicHooksPushEventRoute
   '/api/public/hooks/push-retry': typeof ApiPublicHooksPushRetryRoute
   '/api/public/hooks/reminder-emails': typeof ApiPublicHooksReminderEmailsRoute
 }
@@ -311,6 +320,7 @@ export interface FileRouteTypes {
     | '/tenants'
     | '/api/public/hooks/complaint-email'
     | '/api/public/hooks/payment-email'
+    | '/api/public/hooks/push-event'
     | '/api/public/hooks/push-retry'
     | '/api/public/hooks/reminder-emails'
   fileRoutesByTo: FileRoutesByTo
@@ -341,6 +351,7 @@ export interface FileRouteTypes {
     | '/tenants'
     | '/api/public/hooks/complaint-email'
     | '/api/public/hooks/payment-email'
+    | '/api/public/hooks/push-event'
     | '/api/public/hooks/push-retry'
     | '/api/public/hooks/reminder-emails'
   id:
@@ -372,6 +383,7 @@ export interface FileRouteTypes {
     | '/_authenticated/tenants'
     | '/api/public/hooks/complaint-email'
     | '/api/public/hooks/payment-email'
+    | '/api/public/hooks/push-event'
     | '/api/public/hooks/push-retry'
     | '/api/public/hooks/reminder-emails'
   fileRoutesById: FileRoutesById
@@ -383,6 +395,7 @@ export interface RootRouteChildren {
   ResetPasswordRoute: typeof ResetPasswordRoute
   ApiPublicHooksComplaintEmailRoute: typeof ApiPublicHooksComplaintEmailRoute
   ApiPublicHooksPaymentEmailRoute: typeof ApiPublicHooksPaymentEmailRoute
+  ApiPublicHooksPushEventRoute: typeof ApiPublicHooksPushEventRoute
   ApiPublicHooksPushRetryRoute: typeof ApiPublicHooksPushRetryRoute
   ApiPublicHooksReminderEmailsRoute: typeof ApiPublicHooksReminderEmailsRoute
 }
@@ -578,6 +591,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiPublicHooksPaymentEmailRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/api/public/hooks/push-event': {
+      id: '/api/public/hooks/push-event'
+      path: '/api/public/hooks/push-event'
+      fullPath: '/api/public/hooks/push-event'
+      preLoaderRoute: typeof ApiPublicHooksPushEventRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/api/public/hooks/push-retry': {
       id: '/api/public/hooks/push-retry'
       path: '/api/public/hooks/push-retry'
@@ -653,6 +673,7 @@ const rootRouteChildren: RootRouteChildren = {
   ResetPasswordRoute: ResetPasswordRoute,
   ApiPublicHooksComplaintEmailRoute: ApiPublicHooksComplaintEmailRoute,
   ApiPublicHooksPaymentEmailRoute: ApiPublicHooksPaymentEmailRoute,
+  ApiPublicHooksPushEventRoute: ApiPublicHooksPushEventRoute,
   ApiPublicHooksPushRetryRoute: ApiPublicHooksPushRetryRoute,
   ApiPublicHooksReminderEmailsRoute: ApiPublicHooksReminderEmailsRoute,
 }
