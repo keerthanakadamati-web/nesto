@@ -428,19 +428,21 @@ function PayModal({
   onDone: () => void;
 }) {
   const [amount, setAmount] = useState(String(Number(account.outstanding)));
+  const [method, setMethod] = useState<"upi" | "cash">("upi");
   const [reference, setReference] = useState("");
   const [paidOn, setPaidOn] = useState(societyDate());
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
 
-  const upiId = settings?.upi_id?.trim() || "";
-  const upiLink = upiId
-    ? `upi://pay?pa=${encodeURIComponent(upiId)}&pn=${encodeURIComponent(
-        settings?.payee_name || "Labanya Enclave",
-      )}&am=${encodeURIComponent(amount)}&cu=INR&tn=${encodeURIComponent(
-        `Maintenance ${account.flat_number}`,
-      )}`
-    : "";
+  // UPI IDs look like name@bank; a trailing ".com" etc. makes UPI apps reject the payment.
+  const upiId = (settings?.upi_id?.trim() || "").replace(/^(.+@[a-z0-9]+)\.[a-z.]+$/i, "$1");
+  const query = `pa=${encodeURIComponent(upiId)}&pn=${encodeURIComponent(
+    settings?.payee_name || "Labanya Enclave",
+  )}&am=${encodeURIComponent(Number(amount || 0).toFixed(2))}&cu=INR&tn=${encodeURIComponent(
+    `Maintenance ${account.flat_number}`,
+  )}`;
+  const upiLink = upiId ? `upi://pay?${query}` : "";
+  const phonePeLink = upiId ? `phonepe://pay?${query}` : "";
 
   async function submit(e: React.FormEvent) {
     e.preventDefault();
@@ -449,10 +451,10 @@ function PayModal({
     const { error: insertError } = await submitPayment({
       flat_id: account.id,
       amount: Number(amount),
-      method: "upi",
+      method,
       status: "pending",
       paid_on: paidOn,
-      reference: reference.trim(),
+      ...(method === "upi" ? { reference: reference.trim() } : {}),
       month_covered: currentMonthLabel(),
     });
     setBusy(false);
@@ -465,7 +467,23 @@ function PayModal({
 
   return (
     <Modal title="Pay maintenance" onClose={onClose}>
-      {upiId ? (
+      <div className="mb-4 grid grid-cols-2 gap-2">
+        {(["upi", "cash"] as const).map((m) => (
+          <button
+            key={m}
+            type="button"
+            onClick={() => setMethod(m)}
+            className={`rounded-2xl px-4 py-2.5 text-sm font-semibold ring-1 ring-border ${method === m ? "bg-primary text-primary-foreground" : "bg-card text-foreground"}`}
+          >
+            {m === "upi" ? "UPI / PhonePe" : "Cash"}
+          </button>
+        ))}
+      </div>
+      {method === "cash" ? (
+        <Notice tone="ok">
+          Give the cash to the Treasurer, then tell us below. It will show as paid once the Treasurer confirms they received it.
+        </Notice>
+      ) : upiId ? (
         <div className="rounded-2xl bg-muted p-4 ring-1 ring-border">
           <p className="text-sm text-muted-foreground">Pay to this UPI ID</p>
           <p className="font-mono text-lg font-semibold">{upiId}</p>
@@ -477,14 +495,14 @@ function PayModal({
               Open UPI app
             </a>
             <a
-              href={upiLink.replace(/^upi:\/\/pay/, "phonepe://pay")}
+              href={phonePeLink}
               className="inline-flex rounded-2xl bg-primary px-4 py-2.5 text-sm font-semibold text-primary-foreground"
             >
               Pay with PhonePe
             </a>
           </div>
           <p className="mt-2 text-xs text-muted-foreground">
-            After paying, come back and enter the reference number below.
+            Works on your phone. If the app doesn't open, copy the UPI ID above and pay from any UPI app. After paying, come back and enter the reference number below.
           </p>
         </div>
       ) : (
@@ -494,7 +512,7 @@ function PayModal({
       )}
 
       <form onSubmit={submit} className="mt-5 space-y-4">
-        <Field label="Actual payment date" type="date" required max={societyDate()} value={paidOn} onChange={(e) => setPaidOn(e.target.value)} />
+        <Field label={method === "cash" ? "Date you gave the cash" : "Actual payment date"} type="date" required max={societyDate()} value={paidOn} onChange={(e) => setPaidOn(e.target.value)} />
         <Field
           label="Amount you paid"
           type="number"
@@ -504,13 +522,15 @@ function PayModal({
           required
           onChange={(e) => setAmount(e.target.value)}
         />
-        <Field
-          label="UPI reference / transaction number"
-          value={reference}
-          required
-          placeholder="e.g. 418273649201"
-          onChange={(e) => setReference(e.target.value)}
-        />
+        {method === "upi" ? (
+          <Field
+            label="UPI reference / transaction number"
+            value={reference}
+            required
+            placeholder="e.g. 418273649201"
+            onChange={(e) => setReference(e.target.value)}
+          />
+        ) : null}
         {error ? <Notice tone="error">{error}</Notice> : null}
         <PrimaryButton type="submit" className="w-full" disabled={busy}>
           {busy ? "Saving…" : "I have paid — send for confirmation"}
