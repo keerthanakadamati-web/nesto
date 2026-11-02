@@ -19,7 +19,14 @@ function Select({ label, value, onChange, children }: { label: string; value: st
 function TextArea({ label, value, onChange, required = false }: { label: string; value: string; onChange: (value: string) => void; required?: boolean }) {
   return <label className="block text-sm font-medium text-muted-foreground">{label}<textarea className={`${selectClass} min-h-28`} value={value} onChange={(e) => onChange(e.target.value)} required={required} maxLength={10000} /></label>;
 }
-const dateTime = (date: string) => new Date(date).toLocaleString("en-IN", { timeZone: "Asia/Kolkata" });
+const dateTime = (date: string) => new Date(date).toLocaleString("en-IN", { timeZone: "Asia/Kolkata", dateStyle: "medium", timeStyle: "short" });
+const eventLabels: Record<string, string> = { submitted: "Complaint raised", "committee update": "Committee update", "owner comment": "Comment", "reopening requested": "Asked to reopen", "proposal submitted": "Update sent for approval", "proposal approved": "Update approved", "proposal rejected": "Update rejected" };
+const fieldLabels: Record<string, string> = { status: "Status", priority: "Priority", category: "Category", assigned_to: "Assigned to", due_on: "Due date", resolution_details: "Resolution", progress_update: "Update" };
+type Values = Record<string, unknown> | null;
+function changes(before: Values, after: Values) {
+  if (!after) return [];
+  return Object.keys(fieldLabels).filter((k) => k !== "progress_update" && k in after && (before ? before[k] !== after[k] : false)).map((k) => `${fieldLabels[k]}: ${before?.[k] ?? "—"} → ${after[k] ?? "—"}`);
+}
 
 export function ComplaintsPage() {
   const { data, refetch } = useSuspenseQuery(complaintOptions);
