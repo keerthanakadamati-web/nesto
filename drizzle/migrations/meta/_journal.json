@@ -281,6 +281,13 @@
       "when": 1793624460569,
       "tag": "0039_society_documents",
       "breakpoints": true
+    },
+    {
+      "idx": 40,
+      "version": "7",
+      "when": 1793625146307,
+      "tag": "0040_shared_complaints_visibility",
+      "breakpoints": true
     }
   ]
 }
