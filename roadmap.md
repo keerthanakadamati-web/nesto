@@ -1,5 +1,12 @@
 # Roadmap
 
+## Accounting integrity fixes (2 Nov 2026)
+- [ ] Report evidenced root causes and proposed safe changes before implementation
+- [ ] Enforce 15-flat ceiling, normalized flat uniqueness and retry-safe payment/bill writes
+- [ ] Reconcile dashboard, owner ledgers, receipts, expenses and report calculations
+- [ ] Show suspected financial duplicates for review without changing records
+- [ ] Run rule tests and signed-in end-to-end reconciliation; leave unpublished
+
 ## Completed: Premium navy/emerald UI redesign (uploaded spec, 30 Oct 2026)
 - [x] Update shared design tokens (navy primary, emerald positive, neutral surfaces)
 - [x] Update shared sidebar, buttons, cards, statuses, tables, fields, password and upload controls
