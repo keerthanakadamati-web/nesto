@@ -55,6 +55,7 @@ function Navigation() {
     { label: "Announcements", icon: Megaphone, to: "/announcements" },
     { label: "Tenants", icon: Users, to: "/my-tenants" },
     { label: "Complaints", icon: MessageSquare, to: "/complaints" },
+    { label: "Documents", icon: Files, to: "/documents" },
     { label: "Profile", icon: UserRound, to: "/profile" },
     { label: "Gallery / Event Photos", icon: Images, to: "/gallery" },
   ];

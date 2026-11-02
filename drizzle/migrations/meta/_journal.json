@@ -274,6 +274,13 @@
       "when": 1793623374091,
       "tag": "0038_treasurer_payment_configuration",
       "breakpoints": true
+    },
+    {
+      "idx": 39,
+      "version": "7",
+      "when": 1793624460569,
+      "tag": "0039_society_documents",
+      "breakpoints": true
     }
   ]
 }
