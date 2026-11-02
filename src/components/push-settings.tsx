@@ -67,7 +67,7 @@ export function PushSettings({ userId }: { userId: string }) {
       )}
       {support === "ready" && (
         <div className="mt-4 flex flex-wrap items-center gap-3">
-          <span className={enabled ? "text-sm font-medium text-success" : "text-sm text-muted-foreground"}>{enabled ? "On for this device" : "Off for this device"}</span>
+          <span className={enabled ? "text-sm font-medium text-primary" : "text-sm text-muted-foreground"}>{enabled ? "On for this device" : "Off for this device"}</span>
           {enabled
             ? <Button variant="outline" disabled={busy} onClick={turnOff}><BellOff className="size-4" aria-hidden /> Turn off</Button>
             : <Button disabled={busy} onClick={turnOn}><Bell className="size-4" aria-hidden /> Turn on notifications</Button>}

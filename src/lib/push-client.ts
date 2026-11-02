@@ -54,12 +54,12 @@ export async function enableThisDevice(userId: string): Promise<void> {
   }
   sub ??= await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: keyBytes(publicKey) as unknown as BufferSource });
   const json = sub.toJSON();
-  if (!json.endpoint || !json.keys?.p256dh || !json.keys?.auth) throw new Error("Device did not return notification details");
+  if (!json.endpoint || !json.keys?.["p256dh"] || !json.keys?.["auth"]) throw new Error("Device did not return notification details");
   const { error } = await supabase.from("push_subscriptions").upsert({
     user_id: userId,
     endpoint: json.endpoint,
-    p256dh: json.keys.p256dh,
-    auth: json.keys.auth,
+    p256dh: json.keys["p256dh"],
+    auth: json.keys["auth"],
     user_agent: navigator.userAgent.slice(0, 500),
     enabled: true,
     last_active_at: new Date().toISOString(),
