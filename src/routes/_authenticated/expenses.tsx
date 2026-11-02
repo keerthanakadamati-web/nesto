@@ -15,7 +15,7 @@ import {
 import { supabase } from "@/integrations/supabase/client";
 import { fyLabel, fyMonths, fyStartOf, monthName, rupees, shortDate } from "@/lib/format";
 import { useSessionRole } from "@/lib/session";
-import { canSubmitChanges } from "@/lib/permissions";
+import { canAddExpenses } from "@/lib/permissions";
 import { saveAdministrativeChange } from "@/lib/approval";
 import { RecurringExpensesSection } from "@/components/recurring-expenses";
 import { useBillingRates } from "@/lib/use-billing-rates";
@@ -57,7 +57,7 @@ export function monthRange(month: string) {
 function ExpensesPage() {
   const navigate = useNavigate();
   const { role } = useSessionRole();
-  const writable = canSubmitChanges(role);
+  const writable = canAddExpenses(role);
   const [message, setMessage] = useState("");
   const [ready, setReady] = useState(false);
   const [fy, setFy] = useState(fyStartOf());
@@ -192,7 +192,7 @@ function ExpensesPage() {
                     onClick={async () => {
                       if (!confirm("Delete this expense?")) return;
                       const result = await saveAdministrativeChange({ module: "expenses", action: "delete", key: e.id, values: {} }, () => supabase.from("expenses").delete().eq("id", e.id));
-                      setMessage(result.error?.message ?? (result.pending ? "Deletion submitted for President approval." : "Expense deleted."));
+                      setMessage(result.error?.message ?? (result.pending ? "Deletion sent to the President for approval." : "Expense deleted."));
                       await load();
                     }}
                   >

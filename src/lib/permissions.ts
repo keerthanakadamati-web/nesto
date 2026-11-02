@@ -3,6 +3,8 @@ export const committeeRoles = ["admin", "president", "secretary", "treasurer"] a
 export function isCommittee(role: Role) { return role !== null && role !== "resident"; }
 export function canWriteLive(role: Role) { return role === "admin" || role === "president"; }
 export function canSubmitChanges(role: Role) { return canWriteLive(role) || role === "secretary"; }
+export function canConfirmPayments(role: Role) { return role === "treasurer" || role === "admin"; }
+export function canAddExpenses(role: Role) { return canSubmitChanges(role) || role === "treasurer"; }
 export function primaryRole(roles: { role: string }[]): Role {
   for (const role of [...committeeRoles, "resident"] as const) {
     if (roles.some((r) => r.role === role)) return role;

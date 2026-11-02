@@ -23,7 +23,7 @@ import { type FundSummary, loadFund } from "@/lib/fund";
 import { downloadReceipt } from "@/lib/receipt";
 import { createResidentLogin } from "@/lib/residents.functions";
 import { useSessionRole } from "@/lib/session";
-import { canSubmitChanges, roleLabel } from "@/lib/permissions";
+import { canConfirmPayments, canSubmitChanges, roleLabel } from "@/lib/permissions";
 import { saveAdministrativeChange } from "@/lib/approval";
 import { loadBillingConfiguration } from "@/lib/configuration";
 import { maintenanceStatement } from "@/lib/maintenance";
@@ -330,27 +330,21 @@ export function CommitteeConsole({ view }: { view: "overview" | "flats" | "owner
                     </div>
                     <div className="flex gap-2">
                       <PrimaryButton
-                        disabled={!writable}
+                        disabled={!canConfirmPayments(role)}
                         className="px-4 py-2.5 text-sm"
                         onClick={async () => {
-                          const result = await saveAdministrativeChange({ module: "payments", action: "update", key: p.id, values: { status: "confirmed" } }, () => supabase
-                            .from("payments")
-                            .update({ status: "confirmed" })
-                            .eq("id", p.id));
-                          setChangeMessage(result.error?.message ?? (result.pending ? "Submitted for President approval." : "Payment confirmed."));
+                          const result = await supabase.rpc("decide_payment", { _id: p.id, _confirm: true });
+                          setChangeMessage(result.error?.message ?? "Payment confirmed.");
                           await load(ym);
                         }}
                       >
                         Confirm
                       </PrimaryButton>
                       <QuietButton
-                        disabled={!writable}
+                        disabled={!canConfirmPayments(role)}
                         onClick={async () => {
-                          const result = await saveAdministrativeChange({ module: "payments", action: "update", key: p.id, values: { status: "rejected" } }, () => supabase
-                            .from("payments")
-                            .update({ status: "rejected" })
-                            .eq("id", p.id));
-                          setChangeMessage(result.error?.message ?? (result.pending ? "Submitted for President approval." : "Payment marked not received."));
+                          const result = await supabase.rpc("decide_payment", { _id: p.id, _confirm: false });
+                          setChangeMessage(result.error?.message ?? "Payment marked not received.");
                           await load(ym);
                         }}
                       >
