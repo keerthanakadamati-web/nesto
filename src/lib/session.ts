@@ -50,5 +50,7 @@ export function useSessionRole() {
 }
 
 export async function signOutEverything() {
+  const { disableThisDevice } = await import("@/lib/push-client");
+  await disableThisDevice().catch(() => undefined);
   await supabase.auth.signOut();
 }

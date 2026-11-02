@@ -55,7 +55,6 @@ export async function enableThisDevice(userId: string): Promise<void> {
   sub ??= await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: keyBytes(publicKey) as unknown as BufferSource });
   const json = sub.toJSON();
   if (!json.endpoint || !json.keys?.p256dh || !json.keys?.auth) throw new Error("Device did not return notification details");
-  // Another account may have used this browser before: clear its row first (RLS only lets us touch our own).
   const { error } = await supabase.from("push_subscriptions").upsert({
     user_id: userId,
     endpoint: json.endpoint,
