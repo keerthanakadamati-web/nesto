@@ -1,7 +1,7 @@
 # Roadmap
 
 ## Accounting integrity fixes (2 Nov 2026)
-- [ ] Report evidenced root causes and proposed safe changes before implementation
+- [x] Report evidenced root causes and proposed safe changes before implementation
 - [ ] Enforce 15-flat ceiling, normalized flat uniqueness and retry-safe payment/bill writes
 - [ ] Reconcile dashboard, owner ledgers, receipts, expenses and report calculations
 - [ ] Show suspected financial duplicates for review without changing records
