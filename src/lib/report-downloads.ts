@@ -3,6 +3,8 @@ export type ReportSnapshot = {
   openingOutstanding: number; maintenanceBilled: number; maintenanceCollected: number; outstandingDues: number;
   otherReceipts: number; totalIncome: number; totalExpenses: number; openingBalance: number; closingBalance: number;
   openingBalanceRecorded: boolean;
+  openingAdvanceCredit?: number;
+  closingAdvanceCredit?: number;
   expenseCategories: { category: string; amount: number }[];
   transactions: { id: string; date: string; kind: string; flat: string | null; amount: number; method: string; reference: string | null; description: string; accounting_month: string }[];
 };
@@ -32,6 +34,7 @@ export function reportCsv(report: FinancialReport) {
   const s = report.snapshot;
   const rows: unknown[][] = [["NestLedger", "LABANYA ENCLAVE"], ["Report period", reportPeriod(report)], ["Report type", report.period_type], ["As of", s.asOf], ["Generated at", report.generated_at], ["Prepared by", report.prepared_email], ["Status", report.status], ["Submitted at", report.submitted_at], ["Secretary reviewed at", report.secretary_reviewed_at], ["President reviewed at", report.president_reviewed_at], ["Approved at", report.approved_at], [], ["Summary", "Amount (INR)"]];
   summaryFields.forEach(([label, key]) => rows.push([label, s[key]]));
+  if (s.openingAdvanceCredit !== undefined) rows.push(["Opening advance credit", s.openingAdvanceCredit], ["Closing advance credit", s.closingAdvanceCredit ?? 0]);
   rows.push([], ["Accounting basis", s.basis], ["Opening fund balance", s.openingBalanceRecorded ? "Recorded" : "No opening balance recorded; existing zero default used"], [], ["Expense category", "Amount (INR)"]);
   s.expenseCategories.forEach((e) => rows.push([e.category, e.amount]));
   rows.push([], ["Transaction ID", "Date", "Type", "Flat", "Amount (INR)", "Method", "Reference", "Description / month covered", "Accounting month"]);
@@ -58,6 +61,7 @@ export async function reportPdf(report: FinancialReport) {
   line(`President reviewed: ${report.president_reviewed_at ?? "Not reviewed"}`);
   line(`Approved: ${report.approved_at ?? "Not approved"}`); y += 4;
   summaryFields.forEach(([label, key]) => line(`${label}: INR ${Number(report.snapshot[key]).toFixed(2)}`));
+  if (report.snapshot.openingAdvanceCredit !== undefined) { line(`Opening advance credit: INR ${Number(report.snapshot.openingAdvanceCredit).toFixed(2)}`); line(`Closing advance credit: INR ${Number(report.snapshot.closingAdvanceCredit ?? 0).toFixed(2)}`); }
   y += 4; line("Accounting basis", 12); line(report.snapshot.basis);
   if (!report.snapshot.openingBalanceRecorded) line("No FY opening fund balance is recorded; the existing zero default is used.");
   y += 4; line("Expenses by category", 12);
