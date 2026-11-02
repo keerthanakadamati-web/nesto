@@ -1609,6 +1609,10 @@ export type Database = {
         Args: { _event: string; _message: string; _recipient: string }
         Returns: undefined
       }
+      queue_push_event: {
+        Args: { _id: string; _kind: string }
+        Returns: undefined
+      }
       read_complaint_notifications: { Args: never; Returns: undefined }
       read_gallery_notifications: { Args: never; Returns: undefined }
       record_and_email_reminders: { Args: never; Returns: number }
