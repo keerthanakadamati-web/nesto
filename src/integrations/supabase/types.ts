@@ -1100,6 +1100,104 @@ export type Database = {
         }
         Relationships: []
       }
+      push_delivery_logs: {
+        Row: {
+          accepted_at: string | null
+          attempts: number
+          created_at: string
+          endpoint_hash: string
+          error_message: string | null
+          event_id: string
+          event_type: string
+          http_status: number | null
+          id: string
+          next_attempt_at: string | null
+          payload: Json
+          recipient_id: string
+          status: string
+          subscription_id: string | null
+          updated_at: string
+        }
+        Insert: {
+          accepted_at?: string | null
+          attempts?: number
+          created_at?: string
+          endpoint_hash: string
+          error_message?: string | null
+          event_id: string
+          event_type: string
+          http_status?: number | null
+          id?: string
+          next_attempt_at?: string | null
+          payload?: Json
+          recipient_id: string
+          status?: string
+          subscription_id?: string | null
+          updated_at?: string
+        }
+        Update: {
+          accepted_at?: string | null
+          attempts?: number
+          created_at?: string
+          endpoint_hash?: string
+          error_message?: string | null
+          event_id?: string
+          event_type?: string
+          http_status?: number | null
+          id?: string
+          next_attempt_at?: string | null
+          payload?: Json
+          recipient_id?: string
+          status?: string
+          subscription_id?: string | null
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "push_delivery_logs_subscription_id_fkey"
+            columns: ["subscription_id"]
+            isOneToOne: false
+            referencedRelation: "push_subscriptions"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      push_subscriptions: {
+        Row: {
+          auth: string
+          created_at: string
+          enabled: boolean
+          endpoint: string
+          id: string
+          last_active_at: string
+          p256dh: string
+          user_agent: string | null
+          user_id: string
+        }
+        Insert: {
+          auth: string
+          created_at?: string
+          enabled?: boolean
+          endpoint: string
+          id?: string
+          last_active_at?: string
+          p256dh: string
+          user_agent?: string | null
+          user_id: string
+        }
+        Update: {
+          auth?: string
+          created_at?: string
+          enabled?: boolean
+          endpoint?: string
+          id?: string
+          last_active_at?: string
+          p256dh?: string
+          user_agent?: string | null
+          user_id?: string
+        }
+        Relationships: []
+      }
       recurring_entries: {
         Row: {
           actual_amount: number | null
