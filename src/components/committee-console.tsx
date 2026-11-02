@@ -132,7 +132,7 @@ export function CommitteeConsole({ view }: { view: "overview" | "flats" | "owner
     if (version !== loadVersion.current) return;
     setRates(config.rates); setBills(config.bills); setFund(loadedFund);
     const buckets: { label: string; collected: number; expenses: number }[] = [];
-    for (let i = 5; i >= 0; i--) {
+    for (let i = 11; i >= 0; i--) {
       const d = new Date(y ?? 2026, (m ?? 1) - 1 - i, 1);
       const key = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`;
       const bStart = `${key}-01`;
@@ -272,11 +272,19 @@ export function CommitteeConsole({ view }: { view: "overview" | "flats" | "owner
           </div>
           <p className="mt-3 text-sm text-muted-foreground">As of {shortDate(periodCutoff(ym))} · Advance credit {rupees(monthAccounts.reduce((sum, a) => sum + a.credit, 0))}</p>
           <Panel className="mt-4">
-            <p className="font-display text-xl font-semibold tracking-tight">Six-month trend</p>
-            <p className="mt-1 text-sm text-muted-foreground">
-              Maintenance collected and expenses
-            </p>
-            {trend.some((t) => t.collected > 0 || t.expenses > 0) ? (
+            <div className="flex flex-wrap items-start justify-between gap-3">
+              <div>
+                <p className="font-display text-xl font-semibold tracking-tight">{annual ? "Annual trend" : "Six-month trend"}</p>
+                <p className="mt-1 text-sm text-muted-foreground">
+                  Maintenance collected and expenses
+                </p>
+              </div>
+              <div className="flex gap-1 rounded-full bg-muted p-1" role="group" aria-label="Graph period">
+                <Button size="sm" variant={annual ? "ghost" : "default"} className="rounded-full" onClick={() => setAnnual(false)}>6 Months</Button>
+                <Button size="sm" variant={annual ? "default" : "ghost"} className="rounded-full" onClick={() => setAnnual(true)}>Annual</Button>
+              </div>
+            </div>
+            {shownTrend.some((t) => t.collected > 0 || t.expenses > 0) ? (
               <ChartContainer
                 config={{
                   collected: { label: "Collected", color: "var(--color-sage-deep)" },
@@ -284,7 +292,7 @@ export function CommitteeConsole({ view }: { view: "overview" | "flats" | "owner
                 }}
                 className="mt-4 h-64 w-full"
               >
-                <BarChart data={trend} margin={{ left: 8, right: 8, top: 8 }}>
+                <BarChart data={shownTrend} margin={{ left: 8, right: 8, top: 8 }}>
                   <CartesianGrid vertical={false} />
                   <XAxis dataKey="label" tickLine={false} axisLine={false} />
                   <YAxis
