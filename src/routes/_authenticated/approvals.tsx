@@ -12,6 +12,7 @@ import { listApprovalHistory } from "@/lib/approval-list.functions";
 import { approveOwnerLogin } from "@/lib/approvals.functions";
 import type { Json } from "@/integrations/supabase/types";
 import { RecurringEntryDocuments } from "@/components/recurring-expenses";
+import { canDecideModule } from "@/lib/permissions";
 import { assignRoleByEmail } from "@/lib/role-assignment.functions";
 
 const options = queryOptions({ queryKey: ["approval-history"], queryFn: () => listApprovalHistory() });
@@ -34,7 +35,7 @@ function Values({ value }: { value: Json | null }) {
 }
 
 function Approvals() {
-  const { role } = useSessionRole();
+  const { role, userId } = useSessionRole();
   const { data, refetch } = useSuspenseQuery(options);
   const [status, setStatus] = useState("pending");
   const [search, setSearch] = useState("");
@@ -63,7 +64,7 @@ function Approvals() {
     finally { setBusy(null); }
   }
   return <main className="min-h-screen px-4 py-8 md:px-10"><div className="mx-auto max-w-5xl">
-    <header className="flex flex-wrap items-center justify-between gap-4"><div><p className="text-sm text-muted-foreground">LABANYA ENCLAVE</p><h1 className="font-display text-3xl font-bold">{role === "president" ? "Pending Approvals" : role === "admin" ? "Proposals / History" : "My proposed changes"}</h1></div>{role === "secretary" ? <PrimaryButton onClick={() => setComposing(true)}>Propose a change</PrimaryButton> : null}</header>
+    <header className="flex flex-wrap items-center justify-between gap-4"><div><p className="text-sm text-muted-foreground">LABANYA ENCLAVE</p><h1 className="font-display text-3xl font-bold">{role === "president" || role === "treasurer" ? "Pending Approvals" : role === "admin" ? "Proposals / History" : "My proposed changes"}</h1></div>{role === "secretary" ? <PrimaryButton onClick={() => setComposing(true)}>Propose a change</PrimaryButton> : null}</header>
     <div className="my-6 flex flex-wrap items-end gap-3"><div className="min-w-0 flex-1"><Field label="Search history" value={search} onChange={(e) => setSearch(e.target.value)} /></div><QuietButton onClick={() => refetch()}>Refresh</QuietButton></div>
     <div className="mb-5 flex flex-wrap gap-2">{["pending", "approved", "rejected", "all"].map((s) => <Button key={s} variant={s === status ? "default" : "outline"} onClick={() => setStatus(s)}>{s === "all" ? "All history" : s[0]?.toUpperCase() + s.slice(1)} ({data.proposals.filter((p) => s === "all" || p.status === s).length})</Button>)}</div>
     {error ? <Notice tone="error">{error}</Notice> : null}
@@ -74,8 +75,8 @@ function Approvals() {
       <p className="break-words text-xs text-muted-foreground">Record: {p.record_key}</p>
       <div className="mt-5 grid gap-6 md:grid-cols-2"><section><h3 className="mb-3 font-semibold">Previous values</h3><Values value={p.previous_values} /></section><section><h3 className="mb-3 font-semibold">Proposed values</h3><Values value={p.proposed_values} /></section></div>
       {p.module === "recurring_entries" ? <RecurringEntryDocuments entryId={p.record_key} /> : null}
-      {role === "president" && p.status === "pending" ? <div className="mt-5 space-y-3"><Field label="Comment (required when rejecting)" value={comments[p.id] ?? ""} onChange={(e) => setComments({ ...comments, [p.id]: e.target.value })} />{p.action === "create_login" ? <Field label="Temporary password (new owners only)" type="password" autoComplete="new-password" value={passwords[p.id] ?? ""} onChange={(e) => setPasswords({ ...passwords, [p.id]: e.target.value })} /> : null}<div className="flex gap-3"><PrimaryButton disabled={busy !== null} onClick={() => decide(p.id, true, p.action)}>Approve</PrimaryButton><QuietButton disabled={busy !== null} onClick={() => decide(p.id, false, p.action)}>Reject</QuietButton></div></div> : null}
-      {p.reviewed_at ? <p className="mt-5 break-words text-sm">{p.status === "rejected" ? "Rejection reason" : "President comment"}: {p.review_comment || "No comment"} · {new Date(p.reviewed_at).toLocaleString("en-IN", { timeZone: "Asia/Kolkata" })} IST · Reviewer {p.reviewed_by}</p> : null}
+      {canDecideModule(role, p.module) && p.status === "pending" && p.submitted_by !== userId ? <div className="mt-5 space-y-3"><Field label="Comment (required when rejecting)" value={comments[p.id] ?? ""} onChange={(e) => setComments({ ...comments, [p.id]: e.target.value })} />{p.action === "create_login" ? <Field label="Temporary password (new owners only)" type="password" autoComplete="new-password" value={passwords[p.id] ?? ""} onChange={(e) => setPasswords({ ...passwords, [p.id]: e.target.value })} /> : null}<div className="flex gap-3"><PrimaryButton disabled={busy !== null} onClick={() => decide(p.id, true, p.action)}>Approve</PrimaryButton><QuietButton disabled={busy !== null} onClick={() => decide(p.id, false, p.action)}>Reject</QuietButton></div></div> : null}
+      {p.reviewed_at ? <p className="mt-5 break-words text-sm">{p.status === "rejected" ? "Rejection reason" : "Reviewer comment"}: {p.review_comment || "No comment"} · {new Date(p.reviewed_at).toLocaleString("en-IN", { timeZone: "Asia/Kolkata" })} IST · Reviewer {p.reviewed_by}</p> : null}
       <details className="mt-4 text-sm"><summary className="cursor-pointer font-semibold">Audit history</summary><ul className="mt-3 space-y-3">{data.audit.filter((a) => a.proposal_id === p.id).map((a) => <li key={a.id} className="break-words">{a.event} · {new Date(a.occurred_at).toLocaleString("en-IN", { timeZone: "Asia/Kolkata" })} IST · {a.actor_id}{a.comment ? ` · ${a.comment}` : ""}{a.event === "applied" ? <Values value={a.proposed_values} /> : null}</li>)}</ul></details>
     </Panel>)}</div>
     {composing ? <ProposalForm onClose={() => setComposing(false)} onSaved={async () => { setComposing(false); setStatus("pending"); await refetch(); }} /> : null}

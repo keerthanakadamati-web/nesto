@@ -33,3 +33,5 @@
 - Accounting uses society-calendar cutoffs, frozen effective-rated bills and explicit oldest-first per-flat settlement; advance credits remain separate and existing report snapshots are never recalculated.
 - Subdirectories may have their own AGENTS.md (e.g. src/components); read it before changing files there.
 - Web push: VAPID/aes128gcm via Web Crypto, keys derived from VAPID_SEED, notification-only public/push-sw.js (no page caching), owner-scoped device rows and an (event, device)-unique delivery log; free, deduplicated and retry-safe.
+
+- Approval routing lives in database can_decide_module (mirrored by canDecideModule): payment confirmations/proposals go to Treasurer (legacy Admin kept), expense proposals to President with Secretary as backup, everything else President-only; decide_change/decide_payment set a transaction flag that the live-change guard honours so approved changes can apply.

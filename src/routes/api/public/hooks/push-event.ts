@@ -30,9 +30,12 @@ export const Route = createFileRoute("/api/public/hooks/push-event")({
           if (!p) return Response.json({ skipped: "not found" });
           const what = `${p.action.replace("_", " ")} in ${p.module.replace(/_/g, " ")}`;
           if (kind === "proposal_pending") {
-            return Response.json(await send(await usersWithRoles(["president"]), "Approval needed", `A new request is waiting: ${what}.`, "/approvals"));
+            // Money collected → Treasurer; expenses → President and Secretary (Secretary approves when the President is unavailable).
+            const deciders = p.module === "payments" ? ["treasurer"] : ["expenses", "recurring_entries", "recurring_expenses"].includes(p.module) ? ["president", "secretary"] : ["president"];
+            const who = (await usersWithRoles(deciders)).filter((u) => u !== p.submitted_by);
+            return Response.json(await send(who, p.module === "payments" ? "Payment to approve" : "Approval needed", `A new request is waiting: ${what}.`, "/approvals"));
           }
-          return Response.json(await send([p.submitted_by], `Request ${p.status}`, `Your request (${what}) was ${p.status} by the President.`, "/approvals", `${id}:${p.status}`));
+          return Response.json(await send([p.submitted_by], `Request ${p.status}`, `Your request (${what}) was ${p.status}.`, "/approvals", `${id}:${p.status}`));
         }
 
         if (kind.startsWith("payment_")) {
@@ -41,7 +44,7 @@ export const Route = createFileRoute("/api/public/hooks/push-event")({
           const { data: f } = await db.from("flats").select("flat_number, resident_user_id").eq("id", p.flat_id).maybeSingle();
           const flat = f?.flat_number ?? "";
           if (kind === "payment_pending") {
-            return Response.json(await send(await usersWithRoles(["admin", "president", "treasurer"]), "Payment to check", `Flat ${flat} sent ${inr(p.amount)} for ${p.month_covered}. Please confirm.`, "/payments"));
+            return Response.json(await send(await usersWithRoles(["admin", "treasurer"]), "Payment to check", `Flat ${flat} sent ${inr(p.amount)} for ${p.month_covered}. Please confirm.`, "/payments"));
           }
           const ok = kind === "payment_confirmed";
           return Response.json(await send([f?.resident_user_id], ok ? "Payment received" : "Payment not accepted",
