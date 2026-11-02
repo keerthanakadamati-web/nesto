@@ -475,6 +475,21 @@ export type Database = {
         }
         Relationships: []
       }
+      flat_capacity: {
+        Row: {
+          id: boolean
+          used: number
+        }
+        Insert: {
+          id?: boolean
+          used?: number
+        }
+        Update: {
+          id?: boolean
+          used?: number
+        }
+        Relationships: []
+      }
       flats: {
         Row: {
           billing_start: string
@@ -966,6 +981,36 @@ export type Database = {
             referencedColumns: ["id"]
           },
         ]
+      }
+      payment_requests: {
+        Row: {
+          actor_id: string
+          cash_reviewed: boolean
+          created_at: string
+          payload: Json
+          payment_id: string
+          proposal_id: string | null
+          request_id: string
+        }
+        Insert: {
+          actor_id: string
+          cash_reviewed?: boolean
+          created_at?: string
+          payload: Json
+          payment_id: string
+          proposal_id?: string | null
+          request_id: string
+        }
+        Update: {
+          actor_id?: string
+          cash_reviewed?: boolean
+          created_at?: string
+          payload?: Json
+          payment_id?: string
+          proposal_id?: string | null
+          request_id?: string
+        }
+        Relationships: []
       }
       payments: {
         Row: {
@@ -1467,6 +1512,10 @@ export type Database = {
         Args: { _action: string; _key: string; _module: string; _values?: Json }
         Returns: string
       }
+      submit_change_bounded_legacy: {
+        Args: { _action: string; _key: string; _module: string; _values?: Json }
+        Returns: string
+      }
       submit_complaint: {
         Args: {
           _category: string
@@ -1476,6 +1525,10 @@ export type Database = {
           _title: string
         }
         Returns: string
+      }
+      submit_payment: {
+        Args: { _cash_reviewed?: boolean; _request: string; _values: Json }
+        Returns: Json
       }
       transition_financial_report: {
         Args: { _action: string; _id: string }

@@ -211,6 +211,13 @@
       "when": 1793167589605,
       "tag": "0029_recurring_operational_audit_guard",
       "breakpoints": true
+    },
+    {
+      "idx": 30,
+      "version": "7",
+      "when": 1793613196635,
+      "tag": "0030_accounting_write_integrity",
+      "breakpoints": true
     }
   ]
 }
