@@ -18,4 +18,9 @@ export function roleLabel(role: Role): string {
   if (role === "treasurer") return "Treasurer";
   if (role === "resident") return "Owner";
   return "";
+}/** Mirrors database can_decide_module: Treasurer approves money collected; President (or Secretary as backup) approves expenses. */
+export function canDecideModule(role: Role, module: string) {
+  if (module === "payments") return role === "treasurer" || role === "admin";
+  if (module === "expenses") return role === "president" || role === "secretary";
+  return role === "president";
 }
