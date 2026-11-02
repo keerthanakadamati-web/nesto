@@ -1112,6 +1112,7 @@ export type Database = {
           http_status: number | null
           id: string
           next_attempt_at: string | null
+          payload: Json
           recipient_id: string
           status: string
           subscription_id: string | null
@@ -1128,6 +1129,7 @@ export type Database = {
           http_status?: number | null
           id?: string
           next_attempt_at?: string | null
+          payload?: Json
           recipient_id: string
           status?: string
           subscription_id?: string | null
@@ -1144,6 +1146,7 @@ export type Database = {
           http_status?: number | null
           id?: string
           next_attempt_at?: string | null
+          payload?: Json
           recipient_id?: string
           status?: string
           subscription_id?: string | null

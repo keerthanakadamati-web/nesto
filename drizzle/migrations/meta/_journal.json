@@ -239,6 +239,13 @@
       "when": 1793618415398,
       "tag": "0033_push_tables_personal_exemption",
       "breakpoints": true
+    },
+    {
+      "idx": 34,
+      "version": "7",
+      "when": 1793618469072,
+      "tag": "0034_push_delivery_payload",
+      "breakpoints": true
     }
   ]
 }
