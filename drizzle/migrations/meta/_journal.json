@@ -253,6 +253,13 @@
       "when": 1793619172893,
       "tag": "0035_push_event_dispatch",
       "breakpoints": true
+    },
+    {
+      "idx": 36,
+      "version": "7",
+      "when": 1793622039991,
+      "tag": "0036_treasurer_payment_and_expense_approvals",
+      "breakpoints": true
     }
   ]
 }

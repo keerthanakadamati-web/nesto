@@ -1513,6 +1513,7 @@ export type Database = {
         Returns: number
       }
       can_access_recurring_finance: { Args: never; Returns: boolean }
+      can_decide_module: { Args: { _module: string }; Returns: boolean }
       claim_first_admin: { Args: never; Returns: boolean }
       comment_on_complaint: {
         Args: {
@@ -1530,6 +1531,19 @@ export type Database = {
           _id: string
           _resolved_user?: string
         }
+        Returns: undefined
+      }
+      decide_change_core: {
+        Args: {
+          _approve: boolean
+          _comment?: string
+          _id: string
+          _resolved_user?: string
+        }
+        Returns: undefined
+      }
+      decide_payment: {
+        Args: { _confirm: boolean; _id: string }
         Returns: undefined
       }
       financial_report_snapshot: {
