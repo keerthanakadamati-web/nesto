@@ -461,7 +461,6 @@ function PayModal({
 
   return (
     <Modal title="Pay maintenance" onClose={onClose}>
-      <Field label="Actual payment date" type="date" required max={societyDate()} value={paidOn} onChange={(e) => setPaidOn(e.target.value)} />
       {upiId ? (
         <div className="rounded-2xl bg-muted p-4 ring-1 ring-border">
           <p className="text-sm text-muted-foreground">Pay to this UPI ID</p>
@@ -491,6 +490,7 @@ function PayModal({
       )}
 
       <form onSubmit={submit} className="mt-5 space-y-4">
+        <Field label="Actual payment date" type="date" required max={societyDate()} value={paidOn} onChange={(e) => setPaidOn(e.target.value)} />
         <Field
           label="Amount you paid"
           type="number"
