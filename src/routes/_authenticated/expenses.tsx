@@ -186,6 +186,7 @@ function ExpensesPage() {
                 </div>
                 <p className="font-mono text-sm">{rupees(e.amount)}</p>
                 <div className="flex gap-2 md:justify-end">
+                  <ExpenseBills expenseId={e.id} compact />
                   <QuietButton disabled={!writable} onClick={() => setEditing(e)}>Edit</QuietButton>
                   <QuietButton
                     disabled={!writable}
@@ -241,6 +242,7 @@ function ExpenseForm({
   const [notes, setNotes] = useState(expense?.notes ?? "");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  const [bill, setBill] = useState<File | null>(null);
 
   async function submit(e: React.FormEvent) {
     e.preventDefault();
@@ -257,14 +259,33 @@ function ExpenseForm({
       notes: notes.trim() || null,
     };
     const { data: s } = await supabase.auth.getSession();
-    const { error: err } = await saveAdministrativeChange({ module: "expenses", action: expense ? "update" : "create", key: expense?.id, values }, () => expense
-      ? supabase.from("expenses").update(values).eq("id", expense.id)
-      : supabase.from("expenses").insert({ ...values, recorded_by: s.session?.user.id ?? null }));
-    setBusy(false);
+    if (bill && bill.size > 5 * 1024 * 1024) {
+      setBusy(false);
+      setError("Bill file is larger than 5 MB.");
+      return;
+    }
+    let savedId: string | null = expense?.id ?? null;
+    const { error: err, pending } = await saveAdministrativeChange({ module: "expenses", action: expense ? "update" : "create", key: expense?.id, values }, async () => {
+      if (expense) return supabase.from("expenses").update(values).eq("id", expense.id);
+      const r = await supabase.from("expenses").insert({ ...values, recorded_by: s.session?.user.id ?? null }).select("id").single();
+      savedId = r.data?.id ?? null;
+      return { error: r.error };
+    });
     if (err) {
+      setBusy(false);
       setError("Could not save. Please check the details and try again.");
       return;
     }
+    if (bill && savedId && (!pending || expense)) {
+      const uploadError = await uploadExpenseBill(savedId, bill);
+      if (uploadError) {
+        setBusy(false);
+        setError(`Expense saved, but the bill was not attached: ${uploadError}`);
+        return;
+      }
+    }
+    setBusy(false);
+    if (bill && pending && !expense) alert("Expense sent for approval. You can attach the bill from Edit after it is approved.");
     await onSaved();
   }
 
@@ -318,11 +339,55 @@ function ExpenseForm({
           </div>
         </div>
         <Field label="Notes" value={notes} onChange={(e) => setNotes(e.target.value)} />
+        <div>
+          <label className="mb-2 block text-sm font-medium" htmlFor="expense-bill">Bill (optional)</label>
+          <input id="expense-bill" type="file" accept="application/pdf,image/jpeg,image/png" className="block w-full text-sm" onChange={(e) => setBill(e.target.files?.[0] ?? null)} />
+          <p className="mt-1 text-xs text-muted-foreground">PDF, JPG or PNG, up to 5 MB.</p>
+          {expense ? <div className="mt-2"><ExpenseBills expenseId={expense.id} /></div> : null}
+        </div>
         {error ? <Notice tone="error">{error}</Notice> : null}
         <PrimaryButton type="submit" className="w-full" disabled={busy}>
           {busy ? "Saving…" : "Save expense"}
         </PrimaryButton>
       </form>
     </Modal>
+  );
+}
+
+async function uploadExpenseBill(expenseId: string, file: File): Promise<string> {
+  const safe = file.name.replace(/[^a-zA-Z0-9._-]/g, "_");
+  const path = `${expenseId}/${crypto.randomUUID()}-${safe}`;
+  const upload = await supabase.storage.from("expense-documents").upload(path, file);
+  if (upload.error) return "Could not upload the bill.";
+  const row = await supabase.from("expense_attachments").insert({ expense_id: expenseId, file_path: path, file_name: file.name, file_size: file.size });
+  if (row.error) {
+    await supabase.storage.from("expense-documents").remove([path]);
+    return "Could not link the bill.";
+  }
+  return "";
+}
+
+function ExpenseBills({ expenseId, compact }: { expenseId: string; compact?: boolean }) {
+  const [items, setItems] = useState<{ id: string; file_name: string; file_path: string }[]>([]);
+  useEffect(() => {
+    let active = true;
+    supabase.from("expense_attachments").select("id,file_name,file_path").eq("expense_id", expenseId).order("created_at", { ascending: false }).then(({ data }) => {
+      if (active) setItems(data ?? []);
+    });
+    return () => { active = false; };
+  }, [expenseId]);
+  if (!items.length) return compact ? null : <p className="text-xs text-muted-foreground">No bill attached yet.</p>;
+  const open = async (path: string) => {
+    const { data } = await supabase.storage.from("expense-documents").createSignedUrl(path, 60);
+    if (data?.signedUrl) window.open(data.signedUrl, "_blank", "noopener");
+  };
+  return (
+    <div className="flex flex-wrap gap-2">
+      {items.map((a, i) => (
+        <QuietButton key={a.id} type="button" title={a.file_name} onClick={() => open(a.file_path)}>
+          {compact ? (items.length > 1 ? `View bill ${i + 1}` : "View bill") : `View ${a.file_name}`}
+        </QuietButton>
+      ))}
+    </div>
   );
 }
