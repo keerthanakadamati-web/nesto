@@ -1390,6 +1390,48 @@ export type Database = {
         }
         Relationships: []
       }
+      society_files: {
+        Row: {
+          category: string
+          created_at: string
+          file_name: string
+          file_path: string
+          file_size: number
+          id: string
+          notes: string | null
+          title: string
+          uploaded_by: string
+          valid_until: string | null
+          vendor: string | null
+        }
+        Insert: {
+          category?: string
+          created_at?: string
+          file_name: string
+          file_path: string
+          file_size: number
+          id?: string
+          notes?: string | null
+          title: string
+          uploaded_by?: string
+          valid_until?: string | null
+          vendor?: string | null
+        }
+        Update: {
+          category?: string
+          created_at?: string
+          file_name?: string
+          file_path?: string
+          file_size?: number
+          id?: string
+          notes?: string | null
+          title?: string
+          uploaded_by?: string
+          valid_until?: string | null
+          vendor?: string | null
+        }
+        Relationships: []
+      }
       society_settings: {
         Row: {
           due_day: number
@@ -1514,6 +1556,7 @@ export type Database = {
       }
       can_access_recurring_finance: { Args: never; Returns: boolean }
       can_decide_module: { Args: { _module: string }; Returns: boolean }
+      can_manage_society_files: { Args: never; Returns: boolean }
       claim_first_admin: { Args: never; Returns: boolean }
       comment_on_complaint: {
         Args: {
