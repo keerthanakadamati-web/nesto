@@ -288,6 +288,13 @@
       "when": 1793625146307,
       "tag": "0040_shared_complaints_visibility",
       "breakpoints": true
+    },
+    {
+      "idx": 41,
+      "version": "7",
+      "when": 1793684625252,
+      "tag": "0041_fix_guard_and_move_admin",
+      "breakpoints": true
     }
   ]
 }
