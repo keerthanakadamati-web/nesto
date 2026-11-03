@@ -114,6 +114,7 @@ export async function reportPdf(report: FinancialReport) {
     const row = (cells: string[], isHead: boolean, i: number) => {
       const lines = cells.map((c, j) => pdf.splitTextToSize(c, widths[j] - 4) as string[]);
       const h = Math.max(7, Math.max(...lines.map((l) => l.length)) * 4 + 3);
+      if (!isHead && y + h > 280) { pdf.addPage(); y = 16; row(head, true, -1); }
       ensure(h);
       if (isHead) fill(NAVY); else if (highlightLast && i === rows.length - 1) fill([225, 245, 236]); else fill(i % 2 ? [255, 255, 255] : LIGHT);
       pdf.rect(M, y, CW, h, "F");
@@ -151,8 +152,8 @@ export async function reportPdf(report: FinancialReport) {
   heading("Transaction details");
   if (!s.transactions.length) { pdf.setFont("helvetica", "normal"); pdf.setFontSize(9); color(GREY); pdf.text("No payments or expenses in this period.", M, y); y += 8; }
   else {
-    const rows = [...s.transactions].sort((a, b) => a.date.localeCompare(b.date)).map((t) => [niceDate(t.date), t.kind, t.flat ? `Flat ${t.flat}` : "-", t.description, (t.method || "-").toUpperCase(), t.reference ?? "-", rs(t.amount)]);
-    table(["Date", "Type", "Flat", "Details", "Mode", "Reference", "Amount"], rows, [22, 22, 16, 50, 15, 34, CW - 159], [6]);
+    const rows = [...s.transactions].sort((a, b) => a.date.localeCompare(b.date)).map((t) => [niceDate(t.date), t.kind === "Maintenance" ? "Maint." : t.kind, t.flat ? `Flat ${t.flat}` : "-", t.description, (t.method || "-").toUpperCase(), t.reference ?? "-", rs(t.amount)]);
+    table(["Date", "Type", "Flat", "Details", "Mode", "Reference", "Amount"], rows, [21, 24, 15, 50, 16, 32, CW - 158], [6]);
   }
 
   // Review status
