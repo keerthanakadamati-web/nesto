@@ -41,41 +41,133 @@ export function reportCsv(report: FinancialReport) {
   s.transactions.forEach((t) => rows.push([t.id, t.date, t.kind, t.flat, t.amount, t.method, t.reference, t.description, t.accounting_month]));
   return "\uFEFF" + rows.map((row) => row.map(csvCell).join(",")).join("\r\n");
 }
+const MONTHS = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
+export function reportFileName(report: FinancialReport, ext: "pdf" | "csv") {
+  const [y, m] = report.period_start.split("-").map(Number);
+  const label = report.period_type === "yearly" ? `FY${y}-${String((y + 1) % 100).padStart(2, "0")}` : `${MONTHS[m - 1]}-${y}`;
+  return `Labanya-Enclave-Financial-Report-${label}.${ext}`;
+}
+function niceDate(v: string | null) {
+  if (!v) return "-";
+  const d = new Date(v.length <= 10 ? `${v}T00:00:00` : v);
+  return isNaN(d.getTime()) ? v : d.toLocaleDateString("en-IN", { day: "2-digit", month: "short", year: "numeric" });
+}
+const rs = (n: number) => `Rs. ${Math.round(Number(n) || 0).toLocaleString("en-IN")}`;
+type RGB = [number, number, number];
+const NAVY: RGB = [15, 35, 75], GREEN: RGB = [16, 150, 100], RED: RGB = [200, 50, 50], AMBER: RGB = [210, 140, 20], GREY: RGB = [110, 115, 125], LIGHT: RGB = [242, 245, 249], LINE: RGB = [220, 225, 232];
+const PALETTE: RGB[] = [[15, 35, 75], [16, 150, 100], [210, 140, 20], [80, 110, 190], [200, 50, 50], [120, 80, 160], [40, 150, 170]];
+
 export async function reportPdf(report: FinancialReport) {
   const { jsPDF } = await import("jspdf");
-  const pdf = new jsPDF(); let y = 18;
-  const line = (text: string, size = 10) => {
-    pdf.setFontSize(size);
-    const lines = pdf.splitTextToSize(text, 178) as string[];
-    for (const part of lines) {
-      if (y > 276) { pdf.addPage(); y = 18; }
-      pdf.text(part, 16, y); y += size === 16 ? 9 : 5;
-    }
-  };
-  line("NestLedger | LABANYA ENCLAVE", 16);
-  line(`${report.period_type === "yearly" ? "Financial year / year-to-date" : "Monthly"} financial report`, 12);
-  line(`Period: ${reportPeriod(report)} | As of: ${report.snapshot.asOf}`);
-  line(`Generated: ${report.generated_at} | Prepared by: ${report.prepared_email}`);
-  line(`Status: ${report.status} | Submitted: ${report.submitted_at ?? "Not submitted"}`);
-  line(`Secretary reviewed: ${report.secretary_reviewed_at ?? "Not reviewed"}`);
-  line(`President reviewed: ${report.president_reviewed_at ?? "Not reviewed"}`);
-  line(`Approved: ${report.approved_at ?? "Not approved"}`); y += 4;
-  summaryFields.forEach(([label, key]) => line(`${label}: INR ${Number(report.snapshot[key]).toFixed(2)}`));
-  if (report.snapshot.openingAdvanceCredit !== undefined) { line(`Opening advance credit: INR ${Number(report.snapshot.openingAdvanceCredit).toFixed(2)}`); line(`Closing advance credit: INR ${Number(report.snapshot.closingAdvanceCredit ?? 0).toFixed(2)}`); }
-  y += 4; line("Accounting basis", 12); line(report.snapshot.basis);
-  if (!report.snapshot.openingBalanceRecorded) line("No FY opening fund balance is recorded; the existing zero default is used.");
-  y += 4; line("Expenses by category", 12);
-  if (!report.snapshot.expenseCategories.length) line("No expense records in this period.");
-  report.snapshot.expenseCategories.forEach((e) => line(`${e.category}: INR ${Number(e.amount).toFixed(2)}`));
-  y += 4; line("Transaction details", 12);
-  if (!report.snapshot.transactions.length) line("No confirmed payment or expense records in this period.");
-  report.snapshot.transactions.forEach((t) => {
-    line(`${t.date} | ${t.kind} | ${t.flat ? `Flat ${t.flat} | ` : ""}INR ${Number(t.amount).toFixed(2)} | ${t.method}`);
-    line(`ID: ${t.id} | Reference: ${t.reference ?? "-"}`);
-    line(`${t.description} | Accounting month: ${t.accounting_month}`); y += 3;
+  const pdf = new jsPDF({ unit: "mm", format: "a4" });
+  const s = report.snapshot; const W = 210, M = 14, CW = W - 2 * M; let y = 0;
+  const fill = (c: RGB) => pdf.setFillColor(c[0], c[1], c[2]);
+  const color = (c: RGB) => pdf.setTextColor(c[0], c[1], c[2]);
+  const ensure = (h: number) => { if (y + h > 280) { pdf.addPage(); y = 16; } };
+  const heading = (t: string) => { ensure(14); y += 4; pdf.setFont("helvetica", "bold"); pdf.setFontSize(12); color(NAVY); pdf.text(t, M, y); fill(GREEN); pdf.rect(M, y + 1.5, 18, 0.8, "F"); y += 7; };
+
+  // Header
+  fill(NAVY); pdf.rect(0, 0, W, 36, "F");
+  pdf.setTextColor(255, 255, 255); pdf.setFont("helvetica", "bold"); pdf.setFontSize(18); pdf.text("LABANYA ENCLAVE", M, 14);
+  pdf.setFont("helvetica", "normal"); pdf.setFontSize(11);
+  const [py, pm] = report.period_start.split("-").map(Number);
+  const title = report.period_type === "yearly" ? `Financial Year Report ${py}-${String((py + 1) % 100).padStart(2, "0")}` : `Monthly Financial Report - ${MONTHS[pm - 1]} ${py}`;
+  pdf.text(title, M, 22); pdf.setFontSize(9);
+  const end = new Date(`${report.period_end}T00:00:00Z`); end.setUTCDate(end.getUTCDate() - 1);
+  pdf.text(`Period: ${niceDate(report.period_start)} to ${niceDate(end.toISOString().slice(0, 10))}   |   Prepared by: ${report.prepared_email}`, M, 30);
+  const status = report.approved_at ? "APPROVED" : report.status.toUpperCase();
+  const sc = report.approved_at ? GREEN : report.status === "prepared" ? GREY : AMBER;
+  pdf.setFont("helvetica", "bold"); pdf.setFontSize(9); const sw = pdf.getTextWidth(status) + 8;
+  fill(sc); pdf.roundedRect(W - M - sw, 9, sw, 7, 3, 3, "F"); pdf.setTextColor(255, 255, 255); pdf.text(status, W - M - sw + 4, 13.8);
+  y = 44;
+
+  // KPI cards
+  const net = s.totalIncome - s.totalExpenses;
+  const kpis: [string, number, RGB][] = [["Total income", s.totalIncome, GREEN], ["Total expenses", s.totalExpenses, RED], ["Net for period", net, net >= 0 ? GREEN : RED], ["Closing fund balance", s.closingBalance, NAVY]];
+  const kw = (CW - 9) / 4;
+  kpis.forEach(([label, val, c], i) => {
+    const x = M + i * (kw + 3); fill(LIGHT); pdf.roundedRect(x, y, kw, 22, 2, 2, "F"); fill(c); pdf.rect(x, y, 1.6, 22, "F");
+    pdf.setFont("helvetica", "normal"); pdf.setFontSize(8); color(GREY); pdf.text(label, x + 5, y + 7);
+    pdf.setFont("helvetica", "bold"); pdf.setFontSize(12); color(c); pdf.text(rs(val), x + 5, y + 16);
   });
+  y += 30;
+
+  // Bars
+  const bar = (label: string, value: number, total: number, c: RGB, right: string) => {
+    ensure(14); pdf.setFont("helvetica", "normal"); pdf.setFontSize(9); color([40, 40, 50]); pdf.text(label, M, y);
+    pdf.setFont("helvetica", "bold"); pdf.text(right, W - M, y, { align: "right" }); y += 2.5;
+    fill(LINE); pdf.roundedRect(M, y, CW, 4.5, 2, 2, "F");
+    const w = total > 0 ? Math.max(0, Math.min(1, value / total)) * CW : 0;
+    if (w > 0) { fill(c); pdf.roundedRect(M, y, Math.max(w, 4), 4.5, 2, 2, "F"); }
+    y += 10;
+  };
+  heading("Collection overview");
+  const due = s.maintenanceBilled + s.openingOutstanding;
+  const pct = due > 0 ? Math.round((Math.min(s.maintenanceCollected, due) / due) * 100) : 100;
+  bar("Maintenance collected vs due (incl. old dues)", s.maintenanceCollected, due, GREEN, `${rs(s.maintenanceCollected)} of ${rs(due)}  (${pct}%)`);
+  const big = Math.max(s.totalIncome, s.totalExpenses, 1);
+  bar("Money in", s.totalIncome, big, GREEN, rs(s.totalIncome));
+  bar("Money out", s.totalExpenses, big, RED, rs(s.totalExpenses));
+
+  // Summary table
+  const table = (head: string[], rows: string[][], widths: number[], alignRight: number[], highlightLast = false) => {
+    const row = (cells: string[], isHead: boolean, i: number) => {
+      const lines = cells.map((c, j) => pdf.splitTextToSize(c, widths[j] - 4) as string[]);
+      const h = Math.max(7, Math.max(...lines.map((l) => l.length)) * 4 + 3);
+      ensure(h);
+      if (isHead) fill(NAVY); else if (highlightLast && i === rows.length - 1) fill([225, 245, 236]); else fill(i % 2 ? [255, 255, 255] : LIGHT);
+      pdf.rect(M, y, CW, h, "F");
+      pdf.setFont("helvetica", isHead || (highlightLast && i === rows.length - 1) ? "bold" : "normal"); pdf.setFontSize(8.5);
+      if (isHead) pdf.setTextColor(255, 255, 255); else color([35, 35, 45]);
+      let x = M;
+      lines.forEach((l, j) => { const r = alignRight.includes(j); pdf.text(l, r ? x + widths[j] - 2 : x + 2, y + 4.8, { align: r ? "right" : "left" }); x += widths[j]; });
+      y += h;
+    };
+    row(head, true, -1); rows.forEach((r, i) => row(r, false, i)); y += 4;
+  };
+  heading("Financial summary");
+  const sumRows = summaryFields.map(([label, key]) => [label, rs(s[key])]);
+  if (s.openingAdvanceCredit !== undefined) sumRows.push(["Opening advance credit", rs(s.openingAdvanceCredit)], ["Closing advance credit", rs(s.closingAdvanceCredit ?? 0)]);
+  table(["Item", "Amount"], sumRows, [CW * 0.65, CW * 0.35], [1], true);
+
+  // Expense chart
+  heading("Expenses by category");
+  if (!s.expenseCategories.length) { pdf.setFont("helvetica", "normal"); pdf.setFontSize(9); color(GREY); pdf.text("No expenses in this period.", M, y); y += 8; }
+  else {
+    const total = s.expenseCategories.reduce((a, e) => a + Number(e.amount), 0) || 1;
+    const maxE = Math.max(...s.expenseCategories.map((e) => Number(e.amount)), 1);
+    [...s.expenseCategories].sort((a, b) => b.amount - a.amount).forEach((e, i) => {
+      ensure(12); const c = PALETTE[i % PALETTE.length];
+      pdf.setFont("helvetica", "normal"); pdf.setFontSize(9); color([40, 40, 50]);
+      pdf.text((pdf.splitTextToSize(e.category, 70) as string[])[0], M, y + 3.5);
+      const bx = M + 72, bw = CW - 72 - 42;
+      fill(LINE); pdf.rect(bx, y, bw, 5, "F"); fill(c); pdf.rect(bx, y, Math.max(1, (e.amount / maxE) * bw), 5, "F");
+      pdf.setFont("helvetica", "bold"); pdf.text(`${rs(e.amount)} (${Math.round((e.amount / total) * 100)}%)`, W - M, y + 3.8, { align: "right" });
+      y += 9;
+    });
+  }
+
+  // Transactions
+  heading("Transaction details");
+  if (!s.transactions.length) { pdf.setFont("helvetica", "normal"); pdf.setFontSize(9); color(GREY); pdf.text("No payments or expenses in this period.", M, y); y += 8; }
+  else {
+    const rows = [...s.transactions].sort((a, b) => a.date.localeCompare(b.date)).map((t) => [niceDate(t.date), t.kind, t.flat ? `Flat ${t.flat}` : "-", t.description, (t.method || "-").toUpperCase(), t.reference ?? "-", rs(t.amount)]);
+    table(["Date", "Type", "Flat", "Details", "Mode", "Reference", "Amount"], rows, [22, 22, 16, 50, 15, 34, CW - 159], [6]);
+  }
+
+  // Review status
+  heading("Review and approval");
+  table(["Step", "Date"], [["Submitted by Treasurer", niceDate(report.submitted_at)], ["Reviewed by Secretary", niceDate(report.secretary_reviewed_at)], ["Reviewed by President", niceDate(report.president_reviewed_at)], ["Approved", niceDate(report.approved_at)]], [CW * 0.65, CW * 0.35], [1]);
+  ensure(16); pdf.setFont("helvetica", "italic"); pdf.setFontSize(7.5); color(GREY);
+  const note = (pdf.splitTextToSize(`Note: ${s.basis}${s.openingBalanceRecorded ? "" : " No opening fund balance was recorded, so zero is used."}`, CW) as string[]);
+  pdf.text(note, M, y);
+
   const pages = pdf.getNumberOfPages();
-  for (let i = 1; i <= pages; i++) { pdf.setPage(i); pdf.setFontSize(9); pdf.text(`Report ${report.id} | Page ${i} of ${pages}`, 16, 290); }
+  for (let i = 1; i <= pages; i++) {
+    pdf.setPage(i); pdf.setDrawColor(LINE[0], LINE[1], LINE[2]); pdf.line(M, 287, W - M, 287);
+    pdf.setFont("helvetica", "normal"); pdf.setFontSize(7.5); color(GREY);
+    pdf.text(`NestLedger | Generated ${niceDate(report.generated_at)}`, M, 291); pdf.text(`Page ${i} of ${pages}`, W - M, 291, { align: "right" });
+  }
   return pdf.output("blob");
 }
 export function downloadReport(blob: Blob, filename: string) {
