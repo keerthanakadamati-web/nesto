@@ -25,7 +25,7 @@
 - Role forms resolve registered email through one authenticated server function after database permission checks; mutations reuse existing role/approval RPCs so legacy Admin protections and President-only decisions remain authoritative. Password recovery uses Cloud Auth on a public reset route, never an app-owned reset-token store.
 - Complaints use owner-scoped submission/comment RPCs and the existing shared approval adapter for committee changes; private photos use RLS-gated storage and short-lived signed reads, with append-only event history and recipient-scoped Gmail notification outcomes to preserve privacy and approval boundaries.
 
-- Display names live in public.profiles (user_id, full_name), backfilled from flat owner names; the mandatory_committee_approval guard trigger is intentionally dropped on profiles so every signed-in user can maintain their own name — do not re-attach it.
+- Display names live in public.profiles (user_id, full_name), backfilled from flat owner names; the mandatory_committee_approval guard trigger is intentionally dropped on profiles so users can edit their own name; likewise dropped on society_directory (non-financial, committee edits via RLS) — do not re-attach either.
 
 - Recurring expenses use immutable generated schedule snapshots and RPC-only payment transitions; actual approved payments create exactly one existing expense, required private proof precedes payment, and confidential recurring data is restricted to Admin/President/Treasurer. Trigger-only audit rows are exempt from the administrative guard because operational planned generation is not a live financial payment; historical displays use snapshots while schedule editing always loads the current schedule.
 - Payment creates use submit_payment and its RPC-only request registry; database triggers reject unregistered creates, and Secretary requests retain the existing President decision flow.
@@ -36,4 +36,3 @@
 
 - Approval routing lives in database can_decide_module (mirrored by canDecideModule): payment confirmations/proposals go to Treasurer (legacy Admin kept), expense and complaint proposals to President with Secretary as backup (never their own), everything else President-only; decide_change/decide_payment set a transaction flag that the live-change guard honours so approved changes can apply.
 - Society helper is read-only (RLS reads as the user); it only drafts complaints, submitted via submit_complaint.
-- Society directory contacts are non-financial: committee (Admin/President/Secretary) edits directly via RLS; the mandatory_committee_approval guard is intentionally dropped on society_directory.
