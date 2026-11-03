@@ -28,6 +28,7 @@ export const askAssistant = createServerFn({ method: "POST" })
       committee ? sb.from("change_proposals").select("module, action, status, submitted_at").eq("status", "pending").limit(30) : Promise.resolve({ data: [] }),
       sb.from("flats").select("id, flat_number").eq("resident_user_id", context.userId),
     ]);
+    const directory = await sb.from("society_directory").select("name, category, phone, role_note, availability, contract_no").order("category").limit(100);
     const facts = {
       today,
       roles: roleList.length ? roleList : ["owner"],
@@ -36,6 +37,7 @@ export const askAssistant = createServerFn({ method: "POST" })
       complaints: complaints.data ?? [],
       announcements: announcements.data ?? [],
       pending_approvals: proposals.data ?? [],
+      emergency_directory: directory.data ?? [],
     };
     const { generateResponse, GatewayError } = await import("@lovable.dev/ai-gateway");
     try {
