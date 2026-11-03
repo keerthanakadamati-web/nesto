@@ -10,6 +10,7 @@ import { isCommittee, roleLabel } from "@/lib/permissions";
 import { ApprovalNotification } from "@/components/approval-notification";
 import { ComplaintNotification } from "@/components/complaint-notification";
 import { GalleryNotification } from "@/components/gallery-notification";
+import { NotificationBell } from "@/components/notification-bell";
 
 type Destination = "/gallery" | "/storage" | "/complaints" | "/documents" | "/owners" | "/tenants" | "/maintenance" | "/payments" | "/settings" | "/reports" | "/approvals" | "/dashboard" | "/my-flat" | "/expenses" | "/flats" | "/fund" | "/my-maintenance" | "/my-payments" | "/my-tenants" | "/announcements" | "/profile";
 type MenuItem = { label: string; icon: LucideIcon; to?: Destination | undefined };
@@ -116,9 +117,9 @@ function Navigation() {
 
 function MobileMenu() {
   const { toggleSidebar, openMobile } = useSidebar();
-  return <header className="sticky top-0 z-20 flex h-14 items-center gap-3 border-b border-sidebar-border bg-sidebar px-4 text-sidebar-foreground md:hidden"><Button variant="ghost" size="icon" className="text-sidebar-foreground hover:bg-sidebar-accent hover:text-sidebar-accent-foreground" aria-label="Open menu" aria-expanded={openMobile} onClick={toggleSidebar}><Menu /></Button><Building2 className="size-5 text-sidebar-primary" aria-hidden="true" /><span className="text-sm font-bold">NestLedger</span></header>;
+  return <header className="sticky top-0 z-20 flex h-14 items-center gap-3 border-b border-sidebar-border bg-sidebar px-4 text-sidebar-foreground md:hidden"><Button variant="ghost" size="icon" className="text-sidebar-foreground hover:bg-sidebar-accent hover:text-sidebar-accent-foreground" aria-label="Open menu" aria-expanded={openMobile} onClick={toggleSidebar}><Menu /></Button><Building2 className="size-5 text-sidebar-primary" aria-hidden="true" /><span className="flex-1 text-sm font-bold">NestLedger</span><NotificationBell className="text-sidebar-foreground hover:bg-sidebar-accent hover:text-sidebar-accent-foreground" /></header>;
 }
 
 export function AppSidebarLayout({ children }: { children: ReactNode }) {
-  return <SidebarProvider className="app-navigation"><Navigation /><div className="min-w-0 flex-1"><MobileMenu /><ApprovalNotification /><ComplaintNotification /><GalleryNotification />{children}<VoiceAssistant /></div></SidebarProvider>;
+  return <SidebarProvider className="app-navigation"><Navigation /><div className="relative min-w-0 flex-1"><MobileMenu /><div className="absolute right-4 top-3 z-20 hidden md:block"><NotificationBell className="border border-border bg-card shadow-sm" /></div><ApprovalNotification /><ComplaintNotification /><GalleryNotification />{children}<VoiceAssistant /></div></SidebarProvider>;
 }
