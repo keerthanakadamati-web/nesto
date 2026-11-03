@@ -1,6 +1,6 @@
 import { useRef, useState } from "react";
 import { Link } from "@tanstack/react-router";
-import { Mic, MicOff, Send, Sparkles, X } from "lucide-react";
+import { Mic, MicOff, Send, Sparkles, Volume2, VolumeX, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { supabase } from "@/integrations/supabase/client";
 import { askAssistant, type AssistantReply } from "@/lib/assistant.functions";
@@ -62,7 +62,7 @@ export function VoiceAssistant() {
 
   if (!open) return <Button className="fixed bottom-5 right-5 z-40 size-14 rounded-full shadow-lg" aria-label="Open helper" onClick={() => setOpen(true)}><Sparkles className="size-6" /></Button>;
   return <div className="fixed bottom-4 right-4 z-40 flex h-[min(560px,80vh)] w-[min(380px,calc(100vw-2rem))] flex-col rounded-xl border border-border bg-card shadow-2xl">
-    <div className="flex items-center justify-between border-b border-border p-3"><p className="font-semibold">Society helper</p><div className="flex items-center gap-2"><select aria-label="Voice language" className="rounded-md border border-input bg-card px-2 py-1 text-xs" value={lang} onChange={(e) => setLang(e.target.value)}>{languages.map(([v, l]) => <option key={v} value={v}>{l}</option>)}</select><Button variant="ghost" size="icon" aria-label="Close helper" onClick={() => setOpen(false)}><X className="size-4" /></Button></div></div>
+    <div className="flex items-center justify-between border-b border-border p-3"><p className="font-semibold">Society helper</p><div className="flex items-center gap-2"><select aria-label="Voice language" className="rounded-md border border-input bg-card px-2 py-1 text-xs" value={lang} onChange={(e) => setLang(e.target.value)}>{languages.map(([v, l]) => <option key={v} value={v}>{l}</option>)}</select><Button variant="ghost" size="icon" aria-label={voiceOn ? "Mute voice replies" : "Turn on voice replies"} onClick={() => { if (voiceOn) stopSpeaking(); setVoiceOn(!voiceOn); }}>{voiceOn ? <Volume2 className="size-4" /> : <VolumeX className="size-4" />}</Button><Button variant="ghost" size="icon" aria-label="Close helper" onClick={() => { stopSpeaking(); setOpen(false); }}><X className="size-4" /></Button></div></div>
     <div className="flex-1 space-y-3 overflow-y-auto p-3 text-sm">{msgs.map((m, i) => <div key={i} className={m.from === "you" ? "ml-8 rounded-lg bg-primary p-2 text-primary-foreground" : "mr-8 rounded-lg bg-muted p-2"}>
       {m.text && <p className="whitespace-pre-wrap break-words">{m.text}</p>}
       {m.reply?.link && <Link to={m.reply.link} className="mt-1 block text-primary underline" onClick={() => setOpen(false)}>Open page</Link>}
