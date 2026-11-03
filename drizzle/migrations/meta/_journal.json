@@ -302,6 +302,13 @@
       "when": 1793696210029,
       "tag": "0042_protect_flat_delete",
       "breakpoints": true
+    },
+    {
+      "idx": 43,
+      "version": "7",
+      "when": 1793701168077,
+      "tag": "0043_society_directory",
+      "breakpoints": true
     }
   ]
 }

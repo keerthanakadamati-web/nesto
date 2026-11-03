@@ -1390,6 +1390,45 @@ export type Database = {
         }
         Relationships: []
       }
+      society_directory: {
+        Row: {
+          availability: string
+          category: string
+          contract_no: string | null
+          created_at: string
+          created_by: string | null
+          id: string
+          name: string
+          phone: string
+          role_note: string | null
+          updated_at: string
+        }
+        Insert: {
+          availability?: string
+          category: string
+          contract_no?: string | null
+          created_at?: string
+          created_by?: string | null
+          id?: string
+          name: string
+          phone: string
+          role_note?: string | null
+          updated_at?: string
+        }
+        Update: {
+          availability?: string
+          category?: string
+          contract_no?: string | null
+          created_at?: string
+          created_by?: string | null
+          id?: string
+          name?: string
+          phone?: string
+          role_note?: string | null
+          updated_at?: string
+        }
+        Relationships: []
+      }
       society_files: {
         Row: {
           category: string
