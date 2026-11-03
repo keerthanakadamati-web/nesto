@@ -71,7 +71,7 @@ function Directory() {
       <Notice tone={msg === "Saved." || msg === "Removed." ? "ok" : "error"}>{msg}</Notice>
       <div className="flex flex-wrap gap-2">
         {[["all", "All"], ...Object.entries(CATS)].map(([k, l]) => (
-          <QuietButton key={k} onClick={() => setTab(k)} className={tab === k ? "bg-primary text-primary-foreground hover:bg-primary/90 hover:text-primary-foreground" : ""}>{l}</QuietButton>
+          <QuietButton key={k} onClick={() => setTab(k ?? "all")} className={tab === k ? "bg-primary text-primary-foreground hover:bg-primary/90 hover:text-primary-foreground" : ""}>{l}</QuietButton>
         ))}
       </div>
       <label className="relative block">
