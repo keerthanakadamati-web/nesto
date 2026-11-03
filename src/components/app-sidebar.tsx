@@ -1,4 +1,5 @@
 import { Link, useLocation, useNavigate } from "@tanstack/react-router";
+import { VoiceAssistant } from "@/components/voice-assistant";
 import { useEffect, useState, type ReactNode } from "react";
 import { Building2, LayoutDashboard, Users, DoorOpen, UserRound, Megaphone, Wrench, CreditCard, Receipt, MessageSquare, Files, ChartNoAxesCombined, LogOut, Menu, X, Landmark, History, Settings, PanelLeftClose, PanelLeftOpen, Images, HardDrive, type LucideIcon } from "lucide-react";
 
@@ -119,5 +120,5 @@ function MobileMenu() {
 }
 
 export function AppSidebarLayout({ children }: { children: ReactNode }) {
-  return <SidebarProvider className="app-navigation"><Navigation /><div className="min-w-0 flex-1"><MobileMenu /><ApprovalNotification /><ComplaintNotification /><GalleryNotification />{children}</div></SidebarProvider>;
+  return <SidebarProvider className="app-navigation"><Navigation /><div className="min-w-0 flex-1"><MobileMenu /><ApprovalNotification /><ComplaintNotification /><GalleryNotification />{children}<VoiceAssistant /></div></SidebarProvider>;
 }
