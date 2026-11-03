@@ -18,11 +18,13 @@ export function VoiceAssistant() {
   const [busy, setBusy] = useState(false);
   const [msgs, setMsgs] = useState<Msg[]>([{ from: "helper", text: "Hi! Ask about your dues, complaints or announcements, or tell me a problem to report." }]);
   const rec = useRef<Recognition | null>(null);
+  const [voiceOn, setVoiceOn] = useState(true);
 
   function listen() {
     const w = window as unknown as { SpeechRecognition?: new () => Recognition; webkitSpeechRecognition?: new () => Recognition };
     const Ctor = w.SpeechRecognition ?? w.webkitSpeechRecognition;
     if (!Ctor) { setMsgs((m) => [...m, { from: "helper", text: "Voice is not supported on this browser. Please type instead." }]); return; }
+    stopSpeaking();
     if (listening) { rec.current?.stop(); return; }
     const r = new Ctor(); r.lang = lang; r.interimResults = false;
     r.onresult = (e) => { const said = Array.from(e.results).map((x) => x[0]?.transcript ?? "").join(" "); setText(said); void send(said); };
@@ -30,11 +32,22 @@ export function VoiceAssistant() {
     rec.current = r; setListening(true); r.start();
   }
 
+  function stopSpeaking() { if (typeof window !== "undefined" && "speechSynthesis" in window) window.speechSynthesis.cancel(); }
+  function speak(say: string) {
+    if (!voiceOn || !say || !("speechSynthesis" in window)) return;
+    stopSpeaking();
+    const u = new SpeechSynthesisUtterance(say);
+    u.lang = lang;
+    const v = window.speechSynthesis.getVoices().find((x) => x.lang === lang) ?? window.speechSynthesis.getVoices().find((x) => x.lang.startsWith(lang.slice(0, 2)));
+    if (v) u.voice = v;
+    window.speechSynthesis.speak(u);
+  }
+
   async function send(q = text) {
     if (!q.trim() || busy) return;
     setText(""); setBusy(true); setMsgs((m) => [...m, { from: "you", text: q }]);
-    try { const reply = await askAssistant({ data: { question: q } }); setMsgs((m) => [...m, { from: "helper", text: reply.answer, reply }]); }
-    catch { setMsgs((m) => [...m, { from: "helper", text: "Sorry, I could not answer just now." }]); }
+    try { const reply = await askAssistant({ data: { question: q } }); setMsgs((m) => [...m, { from: "helper", text: reply.answer, reply }]); speak(reply.answer); }
+    catch { const t = "Sorry, I could not answer just now."; setMsgs((m) => [...m, { from: "helper", text: t }]); speak(t); }
     finally { setBusy(false); }
   }
 
