@@ -1,6 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
 import { Link, useNavigate } from "@tanstack/react-router";
-import { jsPDF } from "jspdf";
 import { Button } from "@/components/ui/button";
 import { Field, Modal, Notice, QuietButton, StatusPill, Tile } from "@/components/app-ui";
 import { Account, Payment, CashForm, FlatForm, LoginForm, SettingsForm } from "@/components/committee-console";
@@ -12,7 +11,7 @@ import { PushSettings } from "@/components/push-settings";
 import { saveAdministrativeChange } from "@/lib/approval";
 import { fyLabel, fyStartOf, monthName, rupees, shortDate } from "@/lib/format";
 import { maintenanceStatement, monthBounds } from "@/lib/maintenance";
-import { downloadReceipt } from "@/lib/receipt";
+import { downloadReceipt, downloadStatement } from "@/lib/receipt";
 import { MaintenanceSettings } from "@/components/maintenance-settings";
 import { RecurringSchedulesSettings } from "@/components/recurring-expenses";
 import { loadBillingConfiguration, type SocietyConfiguration } from "@/lib/configuration";
@@ -34,12 +33,14 @@ function receipt(payment: Payment, flat: Account) {
 }
 function statementPdf(flat: Flat, payments: Payment[], month: string, rates: MaintenanceRate[], bills: MaintenanceBill[]) {
   const s = maintenanceStatement(flat, payments, month, rates, bills);
-  const doc = new jsPDF();
-  doc.setFontSize(18); doc.text("LABANYA ENCLAVE", 20, 22);
-  doc.setFontSize(12);
-  const lines = ["Maintenance statement", `${monthName(month)} | Flat ${flat.flat_number}`, `Owner: ${flat.resident_name}`, `Due date: ${s.dueDate}`, `Monthly bill: INR ${s.billed}`, `Current bill remaining: INR ${s.currentOutstanding}`, `Previous dues remaining: INR ${s.previous}`, `Total outstanding: INR ${s.outstanding}`, `Advance credit: INR ${s.credit}`, `Status: ${s.status}`, "Confirmed payments only; oldest dues are cleared first."];
-  doc.text(lines.flatMap((line) => doc.splitTextToSize(line, 170)), 20, 34);
-  doc.save(`Maintenance-${flat.flat_number.replace(/[^a-zA-Z0-9-]/g, "_")}-${month}.pdf`);
+  const [yy, mm] = month.split("-").map(Number) as [number, number];
+  const next = `${mm === 12 ? yy + 1 : yy}-${String(mm === 12 ? 1 : mm + 1).padStart(2, "0")}-01`;
+  downloadStatement({
+    flatNumber: flat.flat_number, ownerName: flat.resident_name, monthLabel: monthName(month), dueDate: s.dueDate,
+    billed: s.billed, currentOutstanding: s.currentOutstanding, previous: s.previous, outstanding: s.outstanding, credit: s.credit, status: s.status,
+    payments: payments.filter((p) => p.flat_id === flat.id && p.paid_on < next).sort((a, b) => a.paid_on.localeCompare(b.paid_on)).map((p) => ({ date: p.paid_on, amount: p.amount, method: p.method, status: p.status, receiptNo: p.receipt_no })),
+    fileName: `Maintenance-${flat.flat_number.replace(/[^a-zA-Z0-9-]/g, "_")}-${month}.pdf`,
+  });
 }
 
 export function AdministrativePage({ page }: { page: Page }) {
