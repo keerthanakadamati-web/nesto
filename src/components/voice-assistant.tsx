@@ -1,0 +1,64 @@
+import { useRef, useState } from "react";
+import { Link } from "@tanstack/react-router";
+import { Mic, MicOff, Send, Sparkles, X } from "lucide-react";
+import { Button } from "@/components/ui/button";
+import { supabase } from "@/integrations/supabase/client";
+import { askAssistant, type AssistantReply } from "@/lib/assistant.functions";
+
+type Msg = { from: "you" | "helper"; text: string; reply?: AssistantReply | undefined };
+type Recognition = { lang: string; interimResults: boolean; start: () => void; stop: () => void; onresult: ((e: { results: ArrayLike<ArrayLike<{ transcript: string }>> }) => void) | null; onend: (() => void) | null; onerror: (() => void) | null };
+
+const languages = [["en-IN", "English"], ["te-IN", "తెలుగు"], ["hi-IN", "हिन्दी"]] as const;
+
+export function VoiceAssistant() {
+  const [open, setOpen] = useState(false);
+  const [text, setText] = useState("");
+  const [lang, setLang] = useState<string>("en-IN");
+  const [listening, setListening] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [msgs, setMsgs] = useState<Msg[]>([{ from: "helper", text: "Hi! Ask about your dues, complaints or announcements, or tell me a problem to report." }]);
+  const rec = useRef<Recognition | null>(null);
+
+  function listen() {
+    const w = window as unknown as { SpeechRecognition?: new () => Recognition; webkitSpeechRecognition?: new () => Recognition };
+    const Ctor = w.SpeechRecognition ?? w.webkitSpeechRecognition;
+    if (!Ctor) { setMsgs((m) => [...m, { from: "helper", text: "Voice is not supported on this browser. Please type instead." }]); return; }
+    if (listening) { rec.current?.stop(); return; }
+    const r = new Ctor(); r.lang = lang; r.interimResults = false;
+    r.onresult = (e) => { const said = Array.from(e.results).map((x) => x[0]?.transcript ?? "").join(" "); setText(said); void send(said); };
+    r.onend = () => setListening(false); r.onerror = () => setListening(false);
+    rec.current = r; setListening(true); r.start();
+  }
+
+  async function send(q = text) {
+    if (!q.trim() || busy) return;
+    setText(""); setBusy(true); setMsgs((m) => [...m, { from: "you", text: q }]);
+    try { const reply = await askAssistant({ data: { question: q } }); setMsgs((m) => [...m, { from: "helper", text: reply.answer, reply }]); }
+    catch { setMsgs((m) => [...m, { from: "helper", text: "Sorry, I could not answer just now." }]); }
+    finally { setBusy(false); }
+  }
+
+  async function submitComplaint(i: number) {
+    const c = msgs[i]?.reply?.complaint; if (!c) return;
+    setBusy(true);
+    const r = await supabase.rpc("submit_complaint", { _flat: c.flatId, _title: c.title, _description: c.description, _category: c.category, _request: crypto.randomUUID() });
+    setBusy(false);
+    setMsgs((m) => m.map((x, j) => (j === i ? { ...x, reply: { ...x.reply!, complaint: null } } : x)).concat({ from: "helper", text: r.error ? `Could not submit: ${r.error.message}` : "Your complaint is submitted. The committee has been told.", reply: r.error ? undefined : { answer: "", link: "/complaints", complaint: null } }));
+    window.dispatchEvent(new Event("complaints-changed"));
+  }
+
+  if (!open) return <Button className="fixed bottom-5 right-5 z-40 size-14 rounded-full shadow-lg" aria-label="Open helper" onClick={() => setOpen(true)}><Sparkles className="size-6" /></Button>;
+  return <div className="fixed bottom-4 right-4 z-40 flex h-[min(560px,80vh)] w-[min(380px,calc(100vw-2rem))] flex-col rounded-xl border border-border bg-card shadow-2xl">
+    <div className="flex items-center justify-between border-b border-border p-3"><p className="font-semibold">Society helper</p><div className="flex items-center gap-2"><select aria-label="Voice language" className="rounded-md border border-input bg-card px-2 py-1 text-xs" value={lang} onChange={(e) => setLang(e.target.value)}>{languages.map(([v, l]) => <option key={v} value={v}>{l}</option>)}</select><Button variant="ghost" size="icon" aria-label="Close helper" onClick={() => setOpen(false)}><X className="size-4" /></Button></div></div>
+    <div className="flex-1 space-y-3 overflow-y-auto p-3 text-sm">{msgs.map((m, i) => <div key={i} className={m.from === "you" ? "ml-8 rounded-lg bg-primary p-2 text-primary-foreground" : "mr-8 rounded-lg bg-muted p-2"}>
+      {m.text && <p className="whitespace-pre-wrap break-words">{m.text}</p>}
+      {m.reply?.link && <Link to={m.reply.link} className="mt-1 block text-primary underline" onClick={() => setOpen(false)}>Open page</Link>}
+      {m.reply?.complaint && <div className="mt-2 rounded-md border border-border bg-card p-2"><p className="font-medium">{m.reply.complaint.title}</p><p className="text-xs text-muted-foreground">{m.reply.complaint.category}</p><p className="mt-1 text-xs">{m.reply.complaint.description}</p><Button size="sm" className="mt-2" disabled={busy} onClick={() => submitComplaint(i)}>Submit complaint</Button></div>}
+    </div>)}{busy && <p className="text-muted-foreground">Thinking…</p>}</div>
+    <form className="flex gap-2 border-t border-border p-3" onSubmit={(e) => { e.preventDefault(); void send(); }}>
+      <Button type="button" variant={listening ? "destructive" : "outline"} size="icon" aria-label={listening ? "Stop listening" : "Speak"} onClick={listen}>{listening ? <MicOff className="size-4" /> : <Mic className="size-4" />}</Button>
+      <input className="min-w-0 flex-1 rounded-lg border border-input bg-card px-3 text-sm" placeholder={listening ? "Listening…" : "Type or tap the mic"} value={text} onChange={(e) => setText(e.target.value)} maxLength={1000} />
+      <Button type="submit" size="icon" aria-label="Send" disabled={busy || !text.trim()}><Send className="size-4" /></Button>
+    </form>
+  </div>;
+}
