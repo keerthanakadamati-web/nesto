@@ -12,7 +12,7 @@ import { PushSettings } from "@/components/push-settings";
 import { saveAdministrativeChange } from "@/lib/approval";
 import { fyLabel, fyStartOf, monthName, rupees, shortDate } from "@/lib/format";
 import { maintenanceStatement, monthBounds } from "@/lib/maintenance";
-import { downloadReceipt } from "@/lib/receipt";
+import { downloadReceipt, downloadStatement } from "@/lib/receipt";
 import { MaintenanceSettings } from "@/components/maintenance-settings";
 import { RecurringSchedulesSettings } from "@/components/recurring-expenses";
 import { loadBillingConfiguration, type SocietyConfiguration } from "@/lib/configuration";
