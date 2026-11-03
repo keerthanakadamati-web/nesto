@@ -70,3 +70,54 @@ export const createResidentLogin = createServerFn({ method: "POST" })
 
     return { ok: true as const, email, linkedExisting };
   });
+
+async function requireRoleManager(context: { supabase: { rpc: (n: string, a: object) => PromiseLike<{ data: unknown; error: unknown }> } }) {
+  const { data, error } = await context.supabase.rpc("has_permission", { _permission: "roles.manage" });
+  if (error || !data) throw new Error("Only committee admins can manage owner logins.");
+}
+
+export const getResidentLogin = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((data: unknown) => z.object({ flatId: z.string().uuid() }).parse(data))
+  .handler(async ({ data, context }) => {
+    await requireRoleManager(context as never);
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    const { data: flat } = await supabaseAdmin.from("flats").select("resident_user_id").eq("id", data.flatId).maybeSingle();
+    if (!flat?.resident_user_id) return { email: null, otherFlats: [] as string[] };
+    const { data: u } = await supabaseAdmin.auth.admin.getUserById(flat.resident_user_id);
+    const { data: others } = await supabaseAdmin.from("flats").select("flat_number").eq("resident_user_id", flat.resident_user_id).neq("id", data.flatId);
+    return { email: u?.user?.email ?? null, otherFlats: (others ?? []).map((f) => f.flat_number) };
+  });
+
+export const updateResidentLogin = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((data: unknown) => z.object({
+    flatId: z.string().uuid(),
+    action: z.enum(["email", "password", "unlink"]),
+    email: z.string().email().optional(),
+    password: z.string().min(6).optional(),
+  }).parse(data))
+  .handler(async ({ data, context }) => {
+    await requireRoleManager(context as never);
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    const { data: flat } = await supabaseAdmin.from("flats").select("resident_user_id").eq("id", data.flatId).maybeSingle();
+    const userId = flat?.resident_user_id;
+    if (!userId) return { ok: false as const, error: "This flat has no login linked." };
+    const { data: committee } = await supabaseAdmin.from("user_roles").select("role").eq("user_id", userId).neq("role", "resident");
+    if (data.action !== "unlink" && (committee ?? []).length) return { ok: false as const, error: "This login belongs to a committee member. They can change it from their own account." };
+    if (data.action === "unlink") {
+      const { error } = await supabaseAdmin.from("flats").update({ resident_user_id: null }).eq("id", data.flatId);
+      return error ? { ok: false as const, error: error.message } : { ok: true as const };
+    }
+    const attrs = data.action === "email"
+      ? { email: (data.email ?? "").trim().toLowerCase(), email_confirm: true }
+      : { password: data.password ?? "" };
+    const { error } = await supabaseAdmin.auth.admin.updateUserById(userId, attrs);
+    if (error) {
+      const msg = error.message;
+      if (/already|exists|registered/i.test(msg)) return { ok: false as const, error: "Another login already uses this email." };
+      if (/weak|easy to guess|pwned/i.test(msg)) return { ok: false as const, error: "This password is too common. Please use a stronger one." };
+      return { ok: false as const, error: msg };
+    }
+    return { ok: true as const };
+  });
