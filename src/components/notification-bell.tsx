@@ -1,12 +1,11 @@
 import { Link } from "@tanstack/react-router";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Bell, CheckCheck } from "lucide-react";
 
 import { supabase } from "@/integrations/supabase/client";
 import { useSessionRole } from "@/lib/session";
 import { isCommittee } from "@/lib/permissions";
 import { Button } from "@/components/ui/button";
-import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 
 type Item = { id: string; title: string; detail: string; at: string; to: string };
 
@@ -42,6 +41,15 @@ export function NotificationBell({ className }: { className?: string }) {
   const [items, setItems] = useState<Item[]>([]);
   const [read, setRead] = useState<string[]>([]);
   const key = `nl-read-${userId}`;
+  const [open, setOpen] = useState(false);
+  const box = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!open) return;
+    const close = (e: MouseEvent) => { if (box.current && !box.current.contains(e.target as Node)) setOpen(false); };
+    const esc = (e: KeyboardEvent) => { if (e.key === "Escape") setOpen(false); };
+    document.addEventListener("mousedown", close); document.addEventListener("keydown", esc);
+    return () => { document.removeEventListener("mousedown", close); document.removeEventListener("keydown", esc); };
+  }, [open]);
 
   useEffect(() => {
     if (loading || !userId) return;
@@ -58,14 +66,12 @@ export function NotificationBell({ className }: { className?: string }) {
   if (!userId) return null;
 
   return (
-    <Popover>
-      <PopoverTrigger asChild>
-        <Button variant="ghost" size="icon" className={`relative ${className ?? ""}`} aria-label={`Notifications${unread ? `, ${unread} unread` : ""}`}>
+    <div ref={box} className="relative">
+        <Button aria-expanded={open} onClick={() => setOpen((v) => !v)} variant="ghost" size="icon" className={`relative ${className ?? ""}`} aria-label={`Notifications${unread ? `, ${unread} unread` : ""}`}>
           <Bell className="size-5" />
           {unread > 0 && <span className="absolute -right-0.5 -top-0.5 flex min-w-5 items-center justify-center rounded-full bg-destructive px-1 text-[11px] font-bold text-destructive-foreground">{unread > 9 ? "9+" : unread}</span>}
         </Button>
-      </PopoverTrigger>
-      <PopoverContent align="end" className="w-80 p-0">
+      {open && <div className="absolute right-0 top-full z-50 mt-2 w-80 max-w-[calc(100vw-2rem)] rounded-md border border-border bg-popover text-popover-foreground shadow-lg">
         <div className="flex items-center justify-between border-b border-border px-4 py-3">
           <p className="font-semibold">Notifications</p>
           {unread > 0 && <Button variant="ghost" size="sm" onClick={() => save(items.map((i) => i.id))}><CheckCheck className="mr-1 size-4" />Mark all read</Button>}
@@ -75,7 +81,7 @@ export function NotificationBell({ className }: { className?: string }) {
           {items.map((i) => {
             const isNew = !read.includes(i.id);
             return (
-              <Link key={i.id} to={i.to} onClick={() => save([i.id])} className={`block border-b border-border px-4 py-3 text-sm hover:bg-muted ${isNew ? "bg-accent/40" : ""}`}>
+              <Link key={i.id} to={i.to} onClick={() => { save([i.id]); setOpen(false); }} className={`block border-b border-border px-4 py-3 text-sm hover:bg-muted ${isNew ? "bg-accent/40" : ""}`}>
                 <p className="flex items-center gap-2 font-medium">{isNew && <span className="size-2 rounded-full bg-primary" />}{i.title}</p>
                 <p className="text-muted-foreground">{i.detail}</p>
                 <p className="mt-1 text-xs text-muted-foreground">{new Date(i.at).toLocaleString("en-IN", { day: "2-digit", month: "short", hour: "2-digit", minute: "2-digit" })}</p>
@@ -83,7 +89,7 @@ export function NotificationBell({ className }: { className?: string }) {
             );
           })}
         </div>
-      </PopoverContent>
-    </Popover>
+      </div>}
+    </div>
   );
 }
