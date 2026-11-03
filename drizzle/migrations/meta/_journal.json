@@ -295,6 +295,13 @@
       "when": 1793684625252,
       "tag": "0041_fix_guard_and_move_admin",
       "breakpoints": true
+    },
+    {
+      "idx": 42,
+      "version": "7",
+      "when": 1793696210029,
+      "tag": "0042_protect_flat_delete",
+      "breakpoints": true
     }
   ]
 }
