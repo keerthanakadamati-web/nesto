@@ -35,3 +35,4 @@
 - Web push: VAPID/aes128gcm via Web Crypto, keys derived from VAPID_SEED, notification-only public/push-sw.js (no page caching), owner-scoped device rows and an (event, device)-unique delivery log; free, deduplicated and retry-safe.
 
 - Approval routing lives in database can_decide_module (mirrored by canDecideModule): payment confirmations/proposals go to Treasurer (legacy Admin kept), expense and complaint proposals to President with Secretary as backup (never their own), everything else President-only; decide_change/decide_payment set a transaction flag that the live-change guard honours so approved changes can apply.
+- The society helper (voice-assistant + assistant.functions) is read-only: it answers from data fetched as the signed-in user (RLS) and only drafts complaints, which the user submits through the existing submit_complaint RPC; voice uses free in-browser speech recognition.
