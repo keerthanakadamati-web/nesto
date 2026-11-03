@@ -30,7 +30,16 @@ export function VoiceAssistant() {
     let said = ""; let sent = false; let timer: ReturnType<typeof setTimeout> | undefined;
     const finish = () => { if (sent) return; sent = true; clearTimeout(timer); r.stop(); if (said.trim()) void send(said.trim()); };
     r.onresult = (e) => {
-      said = Array.from(e.results).map((x) => x[0]?.transcript ?? "").join(" ");
+      // Some phones return each growing phrase as a new result; keep only the newest version of overlapping phrases.
+      const parts: string[] = [];
+      for (const x of Array.from(e.results)) {
+        const t = (x[0]?.transcript ?? "").trim(); if (!t) continue;
+        const last = parts[parts.length - 1];
+        if (last && t.toLowerCase().startsWith(last.toLowerCase())) parts[parts.length - 1] = t;
+        else if (last && last.toLowerCase().startsWith(t.toLowerCase())) continue;
+        else parts.push(t);
+      }
+      said = parts.join(" ");
       setText(said);
       clearTimeout(timer); timer = setTimeout(finish, 2000);
     };

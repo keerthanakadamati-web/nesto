@@ -28,6 +28,7 @@ export const askAssistant = createServerFn({ method: "POST" })
       committee ? sb.from("change_proposals").select("module, action, status, submitted_at").eq("status", "pending").limit(30) : Promise.resolve({ data: [] }),
       sb.from("flats").select("id, flat_number").eq("resident_user_id", context.userId),
     ]);
+    const directory = await sb.from("society_directory").select("name, category, phone, role_note, availability, contract_no").order("category").limit(100);
     const facts = {
       today,
       roles: roleList.length ? roleList : ["owner"],
@@ -36,12 +37,13 @@ export const askAssistant = createServerFn({ method: "POST" })
       complaints: complaints.data ?? [],
       announcements: announcements.data ?? [],
       pending_approvals: proposals.data ?? [],
+      emergency_directory: directory.data ?? [],
     };
     const { generateResponse, GatewayError } = await import("@lovable.dev/ai-gateway");
     try {
       const res = await generateResponse({
         model: "openai/gpt-6-astra",
-        instructions: `You are the helper for LABANYA ENCLAVE apartment society app. Reply in the same language as the user (English, Telugu or Hindi), in 1-3 short simple sentences. Use only the FACTS JSON; never invent numbers. Amounts are Indian Rupees (₹). If the user describes a problem they want to report, fill "complaint" with flatId from own_flats (first one if unsure; null complaint if own_flats is empty), a short title, the description in their words, and a category from: ${complaintCategories.join(", ")}. Otherwise complaint is null. You cannot change any record; for approvals, payments or announcements, point to the page. "link" must be one of: /my-maintenance, /my-payments, /complaints, /announcements, /approvals, /maintenance, /payments, /dashboard, or null.\nFACTS: ${JSON.stringify(facts)}`,
+        instructions: `You are the helper for LABANYA ENCLAVE apartment society app. Reply in the same language as the user (English, Telugu or Hindi), in 1-3 short simple sentences. Use only the FACTS JSON; never invent numbers. Amounts are Indian Rupees (₹). If the user describes a problem they want to report, fill "complaint" with flatId from own_flats (first one if unsure; null complaint if own_flats is empty), a short title, the description in their words, and a category from: ${complaintCategories.join(", ")}. For phone numbers of watchman, security, plumber, electrician, lift, hospital, police or any other contact, answer from emergency_directory with the name, phone number and availability; if not listed, say it is not added yet and set link to /directory. Otherwise complaint is null. You cannot change any record; for approvals, payments or announcements, point to the page. "link" must be one of: /my-maintenance, /my-payments, /complaints, /announcements, /approvals, /maintenance, /payments, /dashboard, /directory, or null.\nFACTS: ${JSON.stringify(facts)}`,
         input: data.question,
         text: {
           format: {
