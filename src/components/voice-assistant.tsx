@@ -6,7 +6,7 @@ import { supabase } from "@/integrations/supabase/client";
 import { askAssistant, type AssistantReply } from "@/lib/assistant.functions";
 
 type Msg = { from: "you" | "helper"; text: string; reply?: AssistantReply | undefined };
-type Recognition = { lang: string; interimResults: boolean; start: () => void; stop: () => void; onresult: ((e: { results: ArrayLike<ArrayLike<{ transcript: string }>> }) => void) | null; onend: (() => void) | null; onerror: (() => void) | null };
+type Recognition = { lang: string; interimResults: boolean; continuous: boolean; start: () => void; stop: () => void; onresult: ((e: { results: ArrayLike<ArrayLike<{ transcript: string }>> }) => void) | null; onend: (() => void) | null; onerror: (() => void) | null };
 
 const languages = [["en-IN", "English"], ["te-IN", "తెలుగు"], ["hi-IN", "हिन्दी"]] as const;
 
@@ -26,9 +26,16 @@ export function VoiceAssistant() {
     if (!Ctor) { setMsgs((m) => [...m, { from: "helper", text: "Voice is not supported on this browser. Please type instead." }]); return; }
     stopSpeaking();
     if (listening) { rec.current?.stop(); return; }
-    const r = new Ctor(); r.lang = lang; r.interimResults = false;
-    r.onresult = (e) => { const said = Array.from(e.results).map((x) => x[0]?.transcript ?? "").join(" "); setText(said); void send(said); };
-    r.onend = () => setListening(false); r.onerror = () => setListening(false);
+    const r = new Ctor(); r.lang = lang; r.interimResults = true; r.continuous = true;
+    let said = ""; let sent = false; let timer: ReturnType<typeof setTimeout> | undefined;
+    const finish = () => { if (sent) return; sent = true; clearTimeout(timer); r.stop(); if (said.trim()) void send(said.trim()); };
+    r.onresult = (e) => {
+      said = Array.from(e.results).map((x) => x[0]?.transcript ?? "").join(" ");
+      setText(said);
+      clearTimeout(timer); timer = setTimeout(finish, 2000);
+    };
+    r.onend = () => { setListening(false); finish(); };
+    r.onerror = () => { setListening(false); clearTimeout(timer); };
     rec.current = r; setListening(true); r.start();
   }
 
