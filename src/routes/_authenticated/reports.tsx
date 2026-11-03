@@ -6,7 +6,7 @@ import { Button } from "@/components/ui/button";
 import { Field, Notice } from "@/components/app-ui";
 import { supabase } from "@/integrations/supabase/client";
 import { listFinancialReports } from "@/lib/reports.functions";
-import { reportPeriod, reportPdf, reportCsv, downloadReport, summaryFields, type FinancialReport } from "@/lib/report-downloads";
+import { reportPeriod, reportPdf, reportCsv, downloadReport, reportFileName, summaryFields, type FinancialReport } from "@/lib/report-downloads";
 import { fyStartOf, rupees, shortDate } from "@/lib/format";
 import { rateForMonth } from "@/lib/billing-config";
 
@@ -79,8 +79,8 @@ function ReportsPage() {
     {selected && <section className="mt-8 border-t border-border pt-6">
       <div className="flex flex-wrap items-start justify-between gap-4"><div><h2 className="text-xl font-bold">{reportPeriod(selected)}</h2><p className="mt-1 text-sm text-muted-foreground">Generated {shortDate(selected.generated_at)} · Prepared by {selected.prepared_email}</p><p className="mt-1 text-sm capitalize">{selected.status} · As of {selected.snapshot.asOf}</p></div>
         <div className="flex flex-wrap gap-2">
-          {pdf?.id === selected.id ? <Button onClick={() => downloadReport(pdf.blob, `NestLedger-${selected.id}.pdf`)}><Download />Download PDF</Button> : <Button variant="outline" disabled={busy} onClick={() => makePdf(selected)}><FileText />Create PDF</Button>}
-          <Button variant="outline" onClick={() => downloadReport(new Blob([reportCsv(selected)], { type: "text/csv;charset=utf-8" }), `NestLedger-${selected.id}.csv`)}><FileSpreadsheet />Download spreadsheet</Button>
+          {pdf?.id === selected.id ? <Button onClick={() => downloadReport(pdf.blob, reportFileName(selected, "pdf"))}><Download />Download PDF</Button> : <Button variant="outline" disabled={busy} onClick={() => makePdf(selected)}><FileText />Create PDF</Button>}
+          <Button variant="outline" onClick={() => downloadReport(new Blob([reportCsv(selected)], { type: "text/csv;charset=utf-8" }), reportFileName(selected, "csv"))}><FileSpreadsheet />Download spreadsheet</Button>
           {treasurer && selected.status === "prepared" && <Button disabled={busy} onClick={() => transition(selected, "submit")}><Send />Submit to President &amp; Secretary</Button>}
           {(president || secretary) && ["submitted", "reviewed"].includes(selected.status) && !(president ? selected.president_reviewed_at : selected.secretary_reviewed_at) && <Button variant="outline" disabled={busy} onClick={() => transition(selected, "review")}><Check />Mark reviewed</Button>}
           {president && selected.status === "reviewed" && selected.president_reviewed_at && <Button disabled={busy} onClick={() => { if (confirm("Approve this financial report?")) void transition(selected, "approve"); }}><Check />Approve report</Button>}
