@@ -33,7 +33,7 @@ function receipt(payment: Payment, flat: Account) {
 }
 function statementPdf(flat: Flat, payments: Payment[], month: string, rates: MaintenanceRate[], bills: MaintenanceBill[]) {
   const s = maintenanceStatement(flat, payments, month, rates, bills);
-  const [yy, mm] = month.split("-").map(Number);
+  const [yy, mm] = month.split("-").map(Number) as [number, number];
   const next = `${mm === 12 ? yy + 1 : yy}-${String(mm === 12 ? 1 : mm + 1).padStart(2, "0")}-01`;
   downloadStatement({
     flatNumber: flat.flat_number, ownerName: flat.resident_name, monthLabel: monthName(month), dueDate: s.dueDate,

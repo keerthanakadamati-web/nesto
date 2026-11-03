@@ -143,11 +143,11 @@ export function downloadStatement(s: StatementInput) {
   // Payment history table
   doc.setFont("helvetica", "bold"); doc.setFontSize(12); doc.setTextColor(...NAVY);
   doc.text("Payment history", 40, y); y += 10;
-  const cols = [40, 150, 260, 360, 460];
+  const cols: number[] = [40, 150, 260, 360, 460];
   const heads = ["Date", "Amount", "Method", "Status", "Receipt"];
   doc.setFillColor(...NAVY); doc.rect(40, y, 515, 24, "F");
   doc.setTextColor(255); doc.setFontSize(10);
-  heads.forEach((h, i) => doc.text(h, cols[i] + 10, y + 16));
+  heads.forEach((h, i) => doc.text(h, (cols[i] ?? 0) + 10, y + 16));
   y += 24;
   doc.setFont("helvetica", "normal");
   const list = s.payments.slice(-12);
@@ -156,7 +156,7 @@ export function downloadStatement(s: StatementInput) {
     if (i % 2 === 0) { doc.setFillColor(...LIGHT); doc.rect(40, y, 515, 22, "F"); }
     doc.setTextColor(40);
     [shortDate(p.date), pdfMoney(p.amount), p.method === "upi" ? "UPI" : "Cash", p.status === "confirmed" ? "Confirmed" : p.status === "pending" ? "Pending" : "Not received", p.receiptNo && p.status === "confirmed" ? p.receiptNo : "-"]
-      .forEach((v, c) => doc.text(String(v), cols[c] + 10, y + 15));
+      .forEach((v, c) => doc.text(String(v), (cols[c] ?? 0) + 10, y + 15));
     y += 22;
   });
   footer(doc, "Confirmed payments only. Oldest dues are cleared first.");
