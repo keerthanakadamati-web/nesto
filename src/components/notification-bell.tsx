@@ -12,7 +12,7 @@ type Item = { id: string; title: string; detail: string; at: string; to: string 
 
 const rupees = (n: number) => `₹${Math.round(n).toLocaleString("en-IN")}`;
 
-async function loadItems(role: string | null): Promise<Item[]> {
+async function loadItems(role: Parameters<typeof isCommittee>[0]): Promise<Item[]> {
   const items: Item[] = [];
   const since = new Date(Date.now() - 30 * 86400000).toISOString();
 
