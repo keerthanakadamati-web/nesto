@@ -5,7 +5,7 @@ import { Button } from "@/components/ui/button";
 import { supabase } from "@/integrations/supabase/client";
 import { askAssistant, type AssistantReply } from "@/lib/assistant.functions";
 
-type Msg = { from: "you" | "helper"; text: string; reply?: AssistantReply };
+type Msg = { from: "you" | "helper"; text: string; reply?: AssistantReply | undefined };
 type Recognition = { lang: string; interimResults: boolean; start: () => void; stop: () => void; onresult: ((e: { results: ArrayLike<ArrayLike<{ transcript: string }>> }) => void) | null; onend: (() => void) | null; onerror: (() => void) | null };
 
 const languages = [["en-IN", "English"], ["te-IN", "తెలుగు"], ["hi-IN", "हिन्दी"]] as const;
@@ -25,7 +25,7 @@ export function VoiceAssistant() {
     if (!Ctor) { setMsgs((m) => [...m, { from: "helper", text: "Voice is not supported on this browser. Please type instead." }]); return; }
     if (listening) { rec.current?.stop(); return; }
     const r = new Ctor(); r.lang = lang; r.interimResults = false;
-    r.onresult = (e) => { const said = Array.from(e.results).map((x) => x[0].transcript).join(" "); setText(said); void send(said); };
+    r.onresult = (e) => { const said = Array.from(e.results).map((x) => x[0]?.transcript ?? "").join(" "); setText(said); void send(said); };
     r.onend = () => setListening(false); r.onerror = () => setListening(false);
     rec.current = r; setListening(true); r.start();
   }
@@ -39,7 +39,7 @@ export function VoiceAssistant() {
   }
 
   async function submitComplaint(i: number) {
-    const c = msgs[i].reply?.complaint; if (!c) return;
+    const c = msgs[i]?.reply?.complaint; if (!c) return;
     setBusy(true);
     const r = await supabase.rpc("submit_complaint", { _flat: c.flatId, _title: c.title, _description: c.description, _category: c.category, _request: crypto.randomUUID() });
     setBusy(false);

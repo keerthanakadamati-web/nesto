@@ -66,7 +66,8 @@ export const askAssistant = createServerFn({ method: "POST" })
           },
         },
       });
-      const text = (res.output ?? []).flatMap((o) => ("content" in o && Array.isArray(o.content) ? o.content : [])).map((c) => ("text" in c && typeof c.text === "string" ? c.text : "")).join("");
+      let text = "";
+      for (const o of res.output ?? []) if (o.type === "message") for (const c of o.content) if (c.type === "output_text") text += c.text;
       const parsed = JSON.parse(text) as AssistantReply;
       if (parsed.complaint && !(myFlats.data ?? []).some((f) => f.id === parsed.complaint?.flatId)) parsed.complaint = null;
       return parsed;
