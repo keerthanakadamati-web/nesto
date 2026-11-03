@@ -212,9 +212,12 @@ export function CommitteeConsole({ view }: { view: "overview" | "flats" | "owner
   );
   const totalOutstanding = monthAccounts.reduce((sum, a) => sum + Number(a.outstanding), 0);
 
+  const nowD = new Date();
+  const maxYm = `${nowD.getFullYear()}-${String(nowD.getMonth() + 1).padStart(2, "0")}`;
   function shiftMonth(delta: number) {
     const d = new Date(selY ?? 2026, (selM ?? 1) - 1 + delta, 1);
-    setYm(`${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`);
+    const next = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`;
+    setYm(next > maxYm ? maxYm : next);
   }
 
   return (
@@ -249,12 +252,13 @@ export function CommitteeConsole({ view }: { view: "overview" | "flats" | "owner
                 type="month"
                 aria-label="Select month and year"
                 value={ym}
+                max={maxYm}
                 onChange={(e) => {
-                  if (e.target.value) setYm(e.target.value);
+                  if (e.target.value) setYm(e.target.value > maxYm ? maxYm : e.target.value);
                 }}
                 className="rounded-xl border border-border bg-card px-3 py-2 text-sm shadow-sm"
               />
-              <QuietButton aria-label="Next month" onClick={() => shiftMonth(1)}>
+              <QuietButton aria-label="Next month" disabled={ym >= maxYm} onClick={() => shiftMonth(1)}>
                 <ChevronRight className="h-4 w-4" />
               </QuietButton>
             </div>
