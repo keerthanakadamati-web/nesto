@@ -43,7 +43,7 @@ export function reportCsv(report: FinancialReport) {
 }
 const MONTHS = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
 export function reportFileName(report: FinancialReport, ext: "pdf" | "csv") {
-  const [y, m] = report.period_start.split("-").map(Number);
+  const [y = 0, m = 1] = report.period_start.split("-").map(Number);
   const label = report.period_type === "yearly" ? `FY${y}-${String((y + 1) % 100).padStart(2, "0")}` : `${MONTHS[m - 1]}-${y}`;
   return `Labanya-Enclave-Financial-Report-${label}.${ext}`;
 }
@@ -70,7 +70,7 @@ export async function reportPdf(report: FinancialReport) {
   fill(NAVY); pdf.rect(0, 0, W, 36, "F");
   pdf.setTextColor(255, 255, 255); pdf.setFont("helvetica", "bold"); pdf.setFontSize(18); pdf.text("LABANYA ENCLAVE", M, 14);
   pdf.setFont("helvetica", "normal"); pdf.setFontSize(11);
-  const [py, pm] = report.period_start.split("-").map(Number);
+  const [py = 0, pm = 1] = report.period_start.split("-").map(Number);
   const title = report.period_type === "yearly" ? `Financial Year Report ${py}-${String((py + 1) % 100).padStart(2, "0")}` : `Monthly Financial Report - ${MONTHS[pm - 1]} ${py}`;
   pdf.text(title, M, 22); pdf.setFontSize(9);
   const end = new Date(`${report.period_end}T00:00:00Z`); end.setUTCDate(end.getUTCDate() - 1);
@@ -112,7 +112,7 @@ export async function reportPdf(report: FinancialReport) {
   // Summary table
   const table = (head: string[], rows: string[][], widths: number[], alignRight: number[], highlightLast = false) => {
     const row = (cells: string[], isHead: boolean, i: number) => {
-      const lines = cells.map((c, j) => pdf.splitTextToSize(c, widths[j] - 4) as string[]);
+      const lines = cells.map((c, j) => pdf.splitTextToSize(c, (widths[j] ?? 20) - 4) as string[]);
       const h = Math.max(7, Math.max(...lines.map((l) => l.length)) * 4 + 3);
       if (!isHead && y + h > 280) { pdf.addPage(); y = 16; row(head, true, -1); }
       ensure(h);
@@ -121,7 +121,7 @@ export async function reportPdf(report: FinancialReport) {
       pdf.setFont("helvetica", isHead || (highlightLast && i === rows.length - 1) ? "bold" : "normal"); pdf.setFontSize(8.5);
       if (isHead) pdf.setTextColor(255, 255, 255); else color([35, 35, 45]);
       let x = M;
-      lines.forEach((l, j) => { const r = alignRight.includes(j); pdf.text(l, r ? x + widths[j] - 2 : x + 2, y + 4.8, { align: r ? "right" : "left" }); x += widths[j]; });
+      lines.forEach((l, j) => { const r = alignRight.includes(j); pdf.text(l, r ? x + (widths[j] ?? 0) - 2 : x + 2, y + 4.8, { align: r ? "right" : "left" }); x += widths[j] ?? 0; });
       y += h;
     };
     row(head, true, -1); rows.forEach((r, i) => row(r, false, i)); y += 4;
@@ -138,9 +138,9 @@ export async function reportPdf(report: FinancialReport) {
     const total = s.expenseCategories.reduce((a, e) => a + Number(e.amount), 0) || 1;
     const maxE = Math.max(...s.expenseCategories.map((e) => Number(e.amount)), 1);
     [...s.expenseCategories].sort((a, b) => b.amount - a.amount).forEach((e, i) => {
-      ensure(12); const c = PALETTE[i % PALETTE.length];
+      ensure(12); const c = PALETTE[i % PALETTE.length] ?? NAVY;
       pdf.setFont("helvetica", "normal"); pdf.setFontSize(9); color([40, 40, 50]);
-      pdf.text((pdf.splitTextToSize(e.category, 70) as string[])[0], M, y + 3.5);
+      pdf.text((pdf.splitTextToSize(e.category, 70) as string[])[0] ?? "", M, y + 3.5);
       const bx = M + 72, bw = CW - 72 - 42;
       fill(LINE); pdf.rect(bx, y, bw, 5, "F"); fill(c); pdf.rect(bx, y, Math.max(1, (e.amount / maxE) * bw), 5, "F");
       pdf.setFont("helvetica", "bold"); pdf.text(`${rs(e.amount)} (${Math.round((e.amount / total) * 100)}%)`, W - M, y + 3.8, { align: "right" });
