@@ -36,3 +36,4 @@
 
 - Approval routing lives in database can_decide_module (mirrored by canDecideModule): payment confirmations/proposals go to Treasurer (legacy Admin kept), expense and complaint proposals to President with Secretary as backup (never their own), everything else President-only; decide_change/decide_payment set a transaction flag that the live-change guard honours so approved changes can apply.
 - Society helper is read-only (RLS reads as the user); it only drafts complaints, submitted via submit_complaint.
+- Society directory contacts are non-financial: committee (Admin/President/Secretary) edits directly via RLS; the mandatory_committee_approval guard is intentionally dropped on society_directory.

@@ -1,7 +1,7 @@
 import { Link, useLocation, useNavigate } from "@tanstack/react-router";
 import { VoiceAssistant } from "@/components/voice-assistant";
 import { useEffect, useState, type ReactNode } from "react";
-import { Building2, LayoutDashboard, Users, DoorOpen, UserRound, Megaphone, Wrench, CreditCard, Receipt, MessageSquare, Files, ChartNoAxesCombined, LogOut, Menu, X, Landmark, History, Settings, PanelLeftClose, PanelLeftOpen, Images, HardDrive, type LucideIcon } from "lucide-react";
+import { Building2, LayoutDashboard, Users, DoorOpen, UserRound, Megaphone, Wrench, CreditCard, Receipt, MessageSquare, Files, ChartNoAxesCombined, LogOut, Menu, X, Landmark, History, Settings, PanelLeftClose, PanelLeftOpen, Images, HardDrive, PhoneCall, type LucideIcon } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
 import { Sidebar, SidebarContent, SidebarFooter, SidebarHeader, SidebarMenu, SidebarMenuButton, SidebarMenuItem, SidebarProvider, useSidebar } from "@/components/ui/sidebar";
@@ -12,7 +12,7 @@ import { ComplaintNotification } from "@/components/complaint-notification";
 import { GalleryNotification } from "@/components/gallery-notification";
 import { NotificationBell } from "@/components/notification-bell";
 
-type Destination = "/gallery" | "/storage" | "/complaints" | "/documents" | "/owners" | "/tenants" | "/maintenance" | "/payments" | "/settings" | "/reports" | "/approvals" | "/dashboard" | "/my-flat" | "/expenses" | "/flats" | "/fund" | "/my-maintenance" | "/my-payments" | "/my-tenants" | "/announcements" | "/profile";
+type Destination = "/directory" | "/gallery" | "/storage" | "/complaints" | "/documents" | "/owners" | "/tenants" | "/maintenance" | "/payments" | "/settings" | "/reports" | "/approvals" | "/dashboard" | "/my-flat" | "/expenses" | "/flats" | "/fund" | "/my-maintenance" | "/my-payments" | "/my-tenants" | "/announcements" | "/profile";
 type MenuItem = { label: string; icon: LucideIcon; to?: Destination | undefined };
 
 function Navigation() {
@@ -33,6 +33,7 @@ function Navigation() {
     { label: "Finance Settings", icon: Settings, to: "/settings" },
     { label: "Proposals / History", icon: History, to: "/approvals" },
     { label: "Gallery / Event Photos", icon: Images, to: "/gallery" },
+    { label: "Emergency Directory", icon: PhoneCall, to: "/directory" },
   ] : isCommittee(role) ? [
     { label: "Dashboard", icon: LayoutDashboard, to: home },
     { label: "Owners", icon: Users, to: "/owners" },
@@ -46,6 +47,7 @@ function Navigation() {
     { label: "Complaints", icon: MessageSquare, to: "/complaints" },
     { label: "Documents", icon: Files, to: "/documents" },
     { label: "Gallery / Event Photos", icon: Images, to: "/gallery" },
+    { label: "Emergency Directory", icon: PhoneCall, to: "/directory" },
     { label: "Storage Management", icon: HardDrive, to: "/storage" },
     { label: "Reports", icon: ChartNoAxesCombined, to: "/reports" },
     { label: "Proposals / History", icon: History, to: "/approvals" },
@@ -60,6 +62,7 @@ function Navigation() {
     { label: "Documents", icon: Files, to: "/documents" },
     { label: "Profile", icon: UserRound, to: "/profile" },
     { label: "Gallery / Event Photos", icon: Images, to: "/gallery" },
+    { label: "Emergency Directory", icon: PhoneCall, to: "/directory" },
   ];
 
   useEffect(() => { setOpenMobile(false); }, [pathname, setOpenMobile]);
