@@ -1,3 +1,4 @@
+import { PageLoader } from "@/components/page-loader";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { useCallback, useEffect, useRef, useState } from "react";
 
@@ -139,7 +140,7 @@ export function OwnerPortal({ view }: { view: OwnerView }) {
 
   if (loadError) return <main className="p-10"><Notice tone="error">{loadError}</Notice><QuietButton onClick={async () => { await load(); if (account) await loadPayments(account.id); }}>Retry</QuietButton></main>;
   if (loading) {
-    return <main className="p-10 text-muted-foreground">Loading your flat…</main>;
+    return <PageLoader title="Loading your flat…" subtitle="Fetching your dues and payments" />;
   }
 
   if (!account) {

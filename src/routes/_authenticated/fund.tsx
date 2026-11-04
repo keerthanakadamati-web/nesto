@@ -1,3 +1,4 @@
+import { PageLoader } from "@/components/page-loader";
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { useCallback, useEffect, useRef, useState } from "react";
 
@@ -97,7 +98,7 @@ function FundPage() {
   }, [load, navigate]);
 
   if (loadError) return <main className="p-10"><Notice tone="error">{loadError}</Notice><QuietButton onClick={load}>Retry</QuietButton></main>;
-  if (!ready || !fund) return <main className="p-10 text-muted-foreground">Loading fund…</main>;
+  if (!ready || !fund) return <PageLoader title="Loading Corporate Fund…" subtitle="Calculating current reserves" />;
 
   async function save(e: React.FormEvent) {
     e.preventDefault();

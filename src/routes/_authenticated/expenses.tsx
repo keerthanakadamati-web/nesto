@@ -1,3 +1,4 @@
+import { PageLoader } from "@/components/page-loader";
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { useCallback, useEffect, useState } from "react";
 
@@ -98,7 +99,7 @@ function ExpensesPage() {
     };
   }, [load, navigate]);
 
-  if (!ready) return <main className="p-10 text-muted-foreground">Loading expenses…</main>;
+  if (!ready) return <PageLoader title="Loading Expenses…" subtitle="Fetching society vouchers and receipts" />;
 
   const months = fyMonths(fy, fyMonth);
   const monthTotal = (m: string) =>
