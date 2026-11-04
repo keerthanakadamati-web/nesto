@@ -49,7 +49,7 @@ function ReportsPage() {
     } catch { setError("Could not prepare this report. Choose a current or previous month or financial year."); }
     finally { setBusy(false); }
   }
-  async function transition(report: FinancialReport, action: "submit" | "review" | "approve") {
+  async function transition(report: FinancialReport, action: "submit" | "review" | "approve" | "reject" | "withdraw") {
     setBusy(true); setError(""); setPdf(null);
     try {
       const { error: err } = await supabase.rpc("transition_financial_report", { _id: report.id, _action: action });
