@@ -1,7 +1,7 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { queryOptions, useSuspenseQuery } from "@tanstack/react-query";
 import { useState } from "react";
-import { Download, FileSpreadsheet, Send, Check, FileText } from "lucide-react";
+import { Download, FileSpreadsheet, Send, Check, FileText, Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Field, Notice } from "@/components/app-ui";
 import { supabase } from "@/integrations/supabase/client";
@@ -49,7 +49,7 @@ function ReportsPage() {
     } catch { setError("Could not prepare this report. Choose a current or previous month or financial year."); }
     finally { setBusy(false); }
   }
-  async function transition(report: FinancialReport, action: "submit" | "review" | "approve") {
+  async function transition(report: FinancialReport, action: "submit" | "review" | "approve" | "reject" | "withdraw") {
     setBusy(true); setError(""); setPdf(null);
     try {
       const { error: err } = await supabase.rpc("transition_financial_report", { _id: report.id, _action: action });
@@ -84,6 +84,8 @@ function ReportsPage() {
           {treasurer && selected.status === "prepared" && <Button disabled={busy} onClick={() => transition(selected, "submit")}><Send />Submit to President &amp; Secretary</Button>}
           {(president || secretary) && ["submitted", "reviewed"].includes(selected.status) && !(president ? selected.president_reviewed_at : selected.secretary_reviewed_at) && <Button variant="outline" disabled={busy} onClick={() => transition(selected, "review")}><Check />Mark reviewed</Button>}
           {president && selected.status === "reviewed" && selected.president_reviewed_at && <Button disabled={busy} onClick={() => { if (confirm("Approve this financial report?")) void transition(selected, "approve"); }}><Check />Approve report</Button>}
+          {president && ["submitted", "reviewed"].includes(selected.status) && <Button variant="outline" disabled={busy} onClick={() => { if (confirm("Reject and remove this report? The Treasurer can prepare a corrected one.")) { setSelectedId(null); void transition(selected, "reject"); } }}><Trash2 />Reject report</Button>}
+          {treasurer && selected.status !== "approved" && <Button variant="outline" disabled={busy} onClick={() => { if (confirm("Withdraw and remove this report?")) { setSelectedId(null); void transition(selected, "withdraw"); } }}><Trash2 />Withdraw report</Button>}
         </div>
       </div>
       <dl className="mt-6 grid grid-cols-1 gap-x-8 sm:grid-cols-2 lg:grid-cols-3">{summaryFields.map(([label, key]) => <div className="border-b border-border py-4" key={key}><dt className="text-sm text-muted-foreground">{label}</dt><dd className="mt-1 text-2xl font-semibold">{rupees(selected.snapshot[key])}</dd></div>)}</dl>
