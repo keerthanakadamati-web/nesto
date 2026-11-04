@@ -1,7 +1,7 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { queryOptions, useSuspenseQuery } from "@tanstack/react-query";
 import { useState } from "react";
-import { Download, FileSpreadsheet, Send, Check, FileText } from "lucide-react";
+import { Download, FileSpreadsheet, Send, Check, FileText, Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Field, Notice } from "@/components/app-ui";
 import { supabase } from "@/integrations/supabase/client";
