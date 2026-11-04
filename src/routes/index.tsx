@@ -3,8 +3,8 @@ import { useEffect } from "react";
 import { ArrowRight, Building2, ShieldCheck } from "lucide-react";
 
 import { Eyebrow, Panel } from "@/components/app-ui";
-import { supabase } from "@/integrations/supabase/client";
-import { isCommittee, primaryRole } from "@/lib/permissions";
+import { isCommittee } from "@/lib/permissions";
+import { loadSessionInfo } from "@/lib/session";
 
 export const Route = createFileRoute("/")({
   head: () => ({
@@ -32,14 +32,9 @@ function Index() {
 
   useEffect(() => {
     let active = true;
-    supabase.auth.getSession().then(async ({ data }) => {
-      if (!active || !data.session) return;
-      const { data: roles } = await supabase
-        .from("user_roles")
-        .select("role")
-        .eq("user_id", data.session.user.id);
-      const isAdmin = isCommittee(primaryRole(roles ?? []));
-      navigate({ to: isAdmin ? "/dashboard" : "/my-flat", replace: true });
+    loadSessionInfo().then((info) => {
+      if (!active || !info.userId) return;
+      navigate({ to: isCommittee(info.role) ? "/dashboard" : "/my-flat", replace: true });
     });
     return () => {
       active = false;

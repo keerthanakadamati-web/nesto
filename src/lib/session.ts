@@ -4,53 +4,70 @@ import { supabase } from "@/integrations/supabase/client";
 import { primaryRole, type Role } from "@/lib/permissions";
 export type { Role } from "@/lib/permissions";
 
+type SessionInfo = { userId: string | null; email: string | null; role: Role; name: string | null };
+
+// One shared lookup per signed-in user, reused across page switches.
+// Display only: the database still checks permissions on every request.
+let cached: { key: string | null; promise: Promise<SessionInfo> } | null = null;
+let last: SessionInfo | null = null;
+
+async function fetchInfo(): Promise<SessionInfo> {
+  const { data } = await supabase.auth.getSession();
+  const user = data.session?.user;
+  if (!user) return { userId: null, email: null, role: null, name: null };
+  const [roles, profile] = await Promise.all([
+    supabase.from("user_roles").select("role").eq("user_id", user.id),
+    supabase.from("profiles").select("full_name").eq("user_id", user.id).maybeSingle(),
+  ]);
+  return {
+    userId: user.id,
+    email: user.email ?? null,
+    role: primaryRole(roles.data ?? []),
+    name: profile.data?.full_name?.trim() || null,
+  };
+}
+
+export function loadSessionInfo(): Promise<SessionInfo> {
+  if (!cached) {
+    const promise = fetchInfo().then((info) => { last = info; return info; });
+    cached = { key: null, promise };
+    promise.catch(() => { cached = null; });
+  }
+  return cached.promise;
+}
+
+export function clearSessionCache() { cached = null; last = null; }
+
+if (typeof window !== "undefined") {
+  supabase.auth.onAuthStateChange((event) => {
+    if (event === "SIGNED_IN" || event === "SIGNED_OUT" || event === "USER_UPDATED") {
+      if (event === "SIGNED_IN" && last?.userId) return;
+      clearSessionCache();
+    }
+  });
+}
+
 export function useSessionRole() {
-  const [loading, setLoading] = useState(true);
-  const [userId, setUserId] = useState<string | null>(null);
-  const [email, setEmail] = useState<string | null>(null);
-  const [role, setRole] = useState<Role>(null);
-  const [name, setName] = useState<string | null>(null);
+  const [info, setInfo] = useState<SessionInfo | null>(last);
 
   useEffect(() => {
     let active = true;
-
-    async function load() {
-      const { data } = await supabase.auth.getSession();
-      const session = data.session;
-      if (!active) return;
-      setUserId(session?.user?.id ?? null);
-      setEmail(session?.user?.email ?? null);
-      if (session?.user) {
-        const { data: roles } = await supabase
-          .from("user_roles")
-          .select("role")
-          .eq("user_id", session.user.id);
-        const { data: profile } = await supabase
-          .from("profiles")
-          .select("full_name")
-          .eq("user_id", session.user.id)
-          .maybeSingle();
-        if (!active) return;
-        setRole(primaryRole(roles ?? []));
-        setName(profile?.full_name?.trim() || null);
-      } else {
-        setRole(null);
-        setName(null);
-      }
-      setLoading(false);
-    }
-
-    load();
-    return () => {
-      active = false;
-    };
+    loadSessionInfo().then((i) => { if (active) setInfo(i); });
+    return () => { active = false; };
   }, []);
 
-  return { loading, userId, email, role, name };
+  return {
+    loading: info === null,
+    userId: info?.userId ?? null,
+    email: info?.email ?? null,
+    role: info?.role ?? null,
+    name: info?.name ?? null,
+  };
 }
 
 export async function signOutEverything() {
   const { disableThisDevice } = await import("@/lib/push-client");
   await disableThisDevice().catch(() => undefined);
+  clearSessionCache();
   await supabase.auth.signOut();
 }
