@@ -193,7 +193,33 @@ export function CommitteeConsole({ view }: { view: "overview" | "flats" | "owner
 
   if (loadError) return <main className="p-10"><Notice tone="error">{loadError}</Notice><QuietButton onClick={() => load(ym)}>Retry</QuietButton></main>;
   if (!ready) {
-    return <main className="p-10 text-muted-foreground">Loading dashboard…</main>;
+    return (
+      <main className="min-h-screen px-4 py-8 md:px-10" aria-busy="true" aria-label="Loading dashboard">
+        <div className="mx-auto max-w-6xl animate-pulse space-y-6">
+          <div className="space-y-2">
+            <div className="h-8 w-64 rounded-md bg-muted" />
+            <div className="h-4 w-40 rounded-md bg-muted" />
+          </div>
+          <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+            {[0, 1, 2, 3].map((i) => (
+              <div key={i} className="rounded-xl border bg-card p-5 space-y-3">
+                <div className="h-4 w-24 rounded bg-muted" />
+                <div className="h-8 w-20 rounded bg-muted" />
+              </div>
+            ))}
+          </div>
+          <div className="rounded-xl border bg-card p-5 space-y-4">
+            <div className="h-5 w-48 rounded bg-muted" />
+            <div className="h-48 w-full rounded bg-muted" />
+          </div>
+          <div className="rounded-xl border bg-card p-5 space-y-3">
+            {[0, 1, 2, 3, 4].map((i) => (
+              <div key={i} className="h-10 w-full rounded bg-muted" />
+            ))}
+          </div>
+        </div>
+      </main>
+    );
   }
 
   const [selY, selM] = ym.split("-").map(Number);
