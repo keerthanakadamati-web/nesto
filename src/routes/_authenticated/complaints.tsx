@@ -1,4 +1,4 @@
-import { createFileRoute } from "@tanstack/react-router";
+import { createFileRoute, useRouter } from "@tanstack/react-router";
 import { queryOptions } from "@tanstack/react-query";
 import { listComplaints } from "@/lib/complaints.functions";
 import { ComplaintsPage } from "@/components/complaints-page";
