@@ -69,23 +69,14 @@ export function AdministrativePage({ page }: { page: Page }) {
   const load = useCallback(async () => {
     setError("");
     try {
-      const configuration = await loadBillingConfiguration();
+      const flatsQuery = page === "settings" ? null : role === "treasurer" ? supabase.from("finance_accounts").select("*").order("flat_number") : finance ? supabase.from("flat_accounts").select("*").order("flat_number") : supabase.from("flats").select("*").order("flat_number");
+      const paymentsQuery = finance ? supabase.from("payments").select("*").order("paid_on", { ascending: false }) : null;
+      const settingsQuery = page === "settings" || page === "payments" ? supabase.from("society_settings").select("*").eq("id", true).single() : null;
+      const [configuration, flatsResult, paymentsResult, settingsResult] = await Promise.all([loadBillingConfiguration(), flatsQuery, paymentsQuery, settingsQuery]);
       setRates(configuration.rates); setBills(configuration.bills);
-      if (page !== "settings") {
-        const result = role === "treasurer" ? await supabase.from("finance_accounts").select("*").order("flat_number") : finance ? await supabase.from("flat_accounts").select("*").order("flat_number") : await supabase.from("flats").select("*").order("flat_number");
-        if (result.error) throw result.error;
-        setFlats((result.data ?? []) as unknown as Flat[]);
-      }
-      if (finance) {
-        const result = await supabase.from("payments").select("*").order("paid_on", { ascending: false });
-        if (result.error) throw result.error;
-        setPayments((result.data ?? []) as Payment[]);
-      }
-      if (page === "settings" || page === "payments") {
-        const result = await supabase.from("society_settings").select("*").eq("id", true).single();
-        if (result.error) throw result.error;
-        setSettings(result.data);
-      }
+      if (flatsResult) { if (flatsResult.error) throw flatsResult.error; setFlats((flatsResult.data ?? []) as unknown as Flat[]); }
+      if (paymentsResult) { if (paymentsResult.error) throw paymentsResult.error; setPayments((paymentsResult.data ?? []) as Payment[]); }
+      if (settingsResult) { if (settingsResult.error) throw settingsResult.error; setSettings(settingsResult.data); }
     } catch { setError("Could not load these records. Please try again."); }
   }, [page, role, finance]);
   useEffect(() => {
@@ -93,10 +84,13 @@ export function AdministrativePage({ page }: { page: Page }) {
     if (loading) return;
     setReady(false);
     (async () => {
-      const allowed = await supabase.rpc("has_permission", { _permission: finance || (page === "settings" && role === "treasurer") ? "finance.read" : "admin.read" });
+      const [allowed] = await Promise.all([
+        supabase.rpc("has_permission", { _permission: finance || (page === "settings" && role === "treasurer") ? "finance.read" : "admin.read" }),
+        load(),
+      ]);
       if (!active) return;
       if (!allowed.data) { await navigate({ to: "/my-flat", replace: true }); return; }
-      await load(); if (active) setReady(true);
+      setReady(true);
     })();
     return () => { active = false; };
   }, [loading, finance, load, navigate]);
