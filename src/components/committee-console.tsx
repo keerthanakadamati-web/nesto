@@ -1,6 +1,6 @@
 import { useNavigate } from "@tanstack/react-router";
 import { useServerFn } from "@tanstack/react-start";
-import { ChevronLeft, ChevronRight } from "lucide-react";
+import { Building2, ChevronLeft, ChevronRight } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Bar, BarChart, CartesianGrid, XAxis, YAxis } from "recharts";
 
@@ -194,28 +194,18 @@ export function CommitteeConsole({ view }: { view: "overview" | "flats" | "owner
   if (loadError) return <main className="p-10"><Notice tone="error">{loadError}</Notice><QuietButton onClick={() => load(ym)}>Retry</QuietButton></main>;
   if (!ready) {
     return (
-      <main className="min-h-screen px-4 py-8 md:px-10" aria-busy="true" aria-label="Loading dashboard">
-        <div className="mx-auto max-w-6xl animate-pulse space-y-6">
-          <div className="space-y-2">
-            <div className="h-8 w-64 rounded-md bg-muted" />
-            <div className="h-4 w-40 rounded-md bg-muted" />
+      <main className="flex min-h-screen items-center justify-center px-4" aria-busy="true" aria-label="Loading dashboard">
+        <div className="flex flex-col items-center gap-5 text-center">
+          <div className="relative h-20 w-20">
+            <div className="absolute inset-0 rounded-full border-4 border-muted" />
+            <div className="absolute inset-0 animate-spin rounded-full border-4 border-transparent border-t-primary border-r-accent" />
+            <div className="absolute inset-0 flex items-center justify-center">
+              <Building2 className="h-8 w-8 animate-pulse text-primary" aria-hidden="true" />
+            </div>
           </div>
-          <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-            {[0, 1, 2, 3].map((i) => (
-              <div key={i} className="rounded-xl border bg-card p-5 space-y-3">
-                <div className="h-4 w-24 rounded bg-muted" />
-                <div className="h-8 w-20 rounded bg-muted" />
-              </div>
-            ))}
-          </div>
-          <div className="rounded-xl border bg-card p-5 space-y-4">
-            <div className="h-5 w-48 rounded bg-muted" />
-            <div className="h-48 w-full rounded bg-muted" />
-          </div>
-          <div className="rounded-xl border bg-card p-5 space-y-3">
-            {[0, 1, 2, 3, 4].map((i) => (
-              <div key={i} className="h-10 w-full rounded bg-muted" />
-            ))}
+          <div className="space-y-1">
+            <p className="text-base font-semibold text-foreground">Loading Labanya Enclave…</p>
+            <p className="text-sm text-muted-foreground">Preparing accounts & committee summary</p>
           </div>
         </div>
       </main>
