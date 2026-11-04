@@ -109,7 +109,7 @@ export function AdministrativePage({ page }: { page: Page }) {
   }
   if (!ready) return <main className="p-10 text-muted-foreground">Loading {page}…</main>;
   const { start, next } = monthBounds(month);
-  const rows = flats.map((f) => ({ ...f, flat_number: f.flat_number.trim(), ...maintenanceStatement(f, payments, month, rates, bills) })).filter((f) => `${f.flat_number} ${finance && role === "treasurer" ? "" : f.resident_name}`.toLowerCase().includes(search.toLowerCase()) && (page !== "maintenance" || status === "all" || f.status === status));
+  const rows = flats.map((f) => ({ ...f, flat_number: f.flat_number.trim(), ...maintenanceStatement(f, payments, month, rates, bills) })).filter((f) => `${f.flat_number} ${finance && role === "treasurer" ? "" : `${f.resident_name} ${f.tenant_name ?? ""}`}`.toLowerCase().includes(search.toLowerCase()) && (page !== "maintenance" || status === "all" || f.status === status));
   const transactions = payments.filter((p) => (!month || p.paid_on >= start && p.paid_on < next) && (flatId === "all" || p.flat_id === flatId) && (status === "all" || p.status === status));
   const selectedFlat = details && "flat_number" in details ? details : undefined;
   const selectedPayment = details && "flat_id" in details ? details : undefined;
