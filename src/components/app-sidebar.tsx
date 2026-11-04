@@ -36,9 +36,7 @@ function Navigation() {
     { label: "Emergency Directory", icon: PhoneCall, to: "/directory" },
   ] : isCommittee(role) ? [
     { label: "Dashboard", icon: LayoutDashboard, to: home },
-    { label: "Owners", icon: Users, to: "/owners" },
-    { label: "Flats", icon: DoorOpen, to: "/flats" },
-    { label: "Tenants", icon: UserRound, to: "/tenants" },
+    { label: "Flats & Residents", icon: DoorOpen, to: "/flats" },
     { label: "Announcements", icon: Megaphone, to: "/announcements" },
     { label: "Maintenance", icon: Wrench, to: "/maintenance" },
     { label: "Payments", icon: CreditCard, to: "/payments" },
