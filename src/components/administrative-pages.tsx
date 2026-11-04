@@ -1,3 +1,4 @@
+import { PageLoader } from "@/components/page-loader";
 import { useCallback, useEffect, useState } from "react";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { Button } from "@/components/ui/button";
@@ -101,7 +102,7 @@ export function AdministrativePage({ page }: { page: Page }) {
     setBusy(false); if (result.error) setError(result.error.message); else setMessage(confirmed ? "Payment confirmed." : "Payment marked not received.");
     await load();
   }
-  if (!ready) return <main className="p-10 text-muted-foreground">Loading {page}…</main>;
+  if (!ready) return <PageLoader title={`Loading ${page}…`} subtitle="Fetching society records" />;
   const { start, next } = monthBounds(month);
   const rows = flats.map((f) => ({ ...f, flat_number: f.flat_number.trim(), ...maintenanceStatement(f, payments, month, rates, bills) })).filter((f) => `${f.flat_number} ${finance && role === "treasurer" ? "" : `${f.resident_name} ${f.tenant_name ?? ""}`}`.toLowerCase().includes(search.toLowerCase()) && (page !== "maintenance" || status === "all" || f.status === status));
   const transactions = payments.filter((p) => (!month || p.paid_on >= start && p.paid_on < next) && (flatId === "all" || p.flat_id === flatId) && (status === "all" || p.status === status));
