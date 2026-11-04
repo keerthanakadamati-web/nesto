@@ -4,6 +4,7 @@ import { useState } from "react";
 import { Download, FileSpreadsheet, Send, Check, FileText, Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Field, Notice } from "@/components/app-ui";
+import { useConfirm } from "@/components/confirm-dialog";
 import { supabase } from "@/integrations/supabase/client";
 import { listFinancialReports } from "@/lib/reports.functions";
 import { reportPeriod, reportPdf, reportCsv, downloadReport, reportFileName, summaryFields, type FinancialReport } from "@/lib/report-downloads";
@@ -38,6 +39,7 @@ function ReportsPage() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [pdf, setPdf] = useState<{ id: string; blob: Blob } | null>(null);
+  const [confirmDialog, ask] = useConfirm();
   const selected = reports.find((r) => r.id === selectedId);
 
   async function prepare(e: React.FormEvent) {
@@ -83,9 +85,10 @@ function ReportsPage() {
           <Button variant="outline" onClick={() => downloadReport(new Blob([reportCsv(selected)], { type: "text/csv;charset=utf-8" }), reportFileName(selected, "csv"))}><FileSpreadsheet />Download spreadsheet</Button>
           {treasurer && selected.status === "prepared" && <Button disabled={busy} onClick={() => transition(selected, "submit")}><Send />Submit to President &amp; Secretary</Button>}
           {(president || secretary) && ["submitted", "reviewed"].includes(selected.status) && !(president ? selected.president_reviewed_at : selected.secretary_reviewed_at) && <Button variant="outline" disabled={busy} onClick={() => transition(selected, "review")}><Check />Mark reviewed</Button>}
-          {president && selected.status === "reviewed" && selected.president_reviewed_at && <Button disabled={busy} onClick={() => { if (confirm("Approve this financial report?")) void transition(selected, "approve"); }}><Check />Approve report</Button>}
-          {president && ["submitted", "reviewed"].includes(selected.status) && <Button variant="outline" disabled={busy} onClick={() => { if (confirm("Reject and remove this report? The Treasurer can prepare a corrected one.")) { setSelectedId(null); void transition(selected, "reject"); } }}><Trash2 />Reject report</Button>}
-          {treasurer && selected.status !== "approved" && <Button variant="outline" disabled={busy} onClick={() => { if (confirm("Withdraw and remove this report?")) { setSelectedId(null); void transition(selected, "withdraw"); } }}><Trash2 />Withdraw report</Button>}
+          {president && selected.status === "reviewed" && selected.president_reviewed_at && <Button disabled={busy} onClick={async () => { if (await ask({ title: "Approve financial report?", description: "Once approved, this report is locked and cannot be removed.", confirmLabel: "Approve report" })) void transition(selected, "approve"); }}><Check />Approve report</Button>}
+          {president && ["submitted", "reviewed"].includes(selected.status) && <Button variant="outline" disabled={busy} onClick={async () => { if (await ask({ title: "Reject financial report?", description: "This removes the report from Reports and Documents. The Treasurer can prepare a corrected one.", confirmLabel: "Reject report", destructive: true })) { setSelectedId(null); void transition(selected, "reject"); } }}><Trash2 />Reject report</Button>}
+          {treasurer && selected.status !== "approved" && <Button variant="outline" disabled={busy} onClick={async () => { if (await ask({ title: "Withdraw financial report?", description: "This removes the unapproved report from Reports and Documents so you can prepare a corrected version.", confirmLabel: "Withdraw report", destructive: true })) { setSelectedId(null); void transition(selected, "withdraw"); } }}><Trash2 />Withdraw report</Button>}
+          {confirmDialog}
         </div>
       </div>
       <dl className="mt-6 grid grid-cols-1 gap-x-8 sm:grid-cols-2 lg:grid-cols-3">{summaryFields.map(([label, key]) => <div className="border-b border-border py-4" key={key}><dt className="text-sm text-muted-foreground">{label}</dt><dd className="mt-1 text-2xl font-semibold">{rupees(selected.snapshot[key])}</dd></div>)}</dl>
