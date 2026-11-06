@@ -323,6 +323,13 @@
       "when": 1793958729458,
       "tag": "0045_equipment_amc_logbook",
       "breakpoints": true
+    },
+    {
+      "idx": 46,
+      "version": "7",
+      "when": 1793960196642,
+      "tag": "0046_society_polls",
+      "breakpoints": true
     }
   ]
 }

@@ -31,6 +31,7 @@ import { Route as AuthenticatedMyPaymentsRouteImport } from './routes/_authentic
 import { Route as AuthenticatedMyTenantsRouteImport } from './routes/_authenticated/my-tenants'
 import { Route as AuthenticatedOwnersRouteImport } from './routes/_authenticated/owners'
 import { Route as AuthenticatedPaymentsRouteImport } from './routes/_authenticated/payments'
+import { Route as AuthenticatedPollsRouteImport } from './routes/_authenticated/polls'
 import { Route as AuthenticatedProfileRouteImport } from './routes/_authenticated/profile'
 import { Route as AuthenticatedReportsRouteImport } from './routes/_authenticated/reports'
 import { Route as AuthenticatedSettingsRouteImport } from './routes/_authenticated/settings'
@@ -154,6 +155,11 @@ const AuthenticatedPaymentsRoute = AuthenticatedPaymentsRouteImport.update({
   path: '/payments',
   getParentRoute: () => AuthenticatedRouteRoute,
 } as any)
+const AuthenticatedPollsRoute = AuthenticatedPollsRouteImport.update({
+  id: '/polls',
+  path: '/polls',
+  getParentRoute: () => AuthenticatedRouteRoute,
+} as any)
 const AuthenticatedProfileRoute = AuthenticatedProfileRouteImport.update({
   id: '/profile',
   path: '/profile',
@@ -230,6 +236,7 @@ export interface FileRoutesByFullPath {
   '/my-tenants': typeof AuthenticatedMyTenantsRoute
   '/owners': typeof AuthenticatedOwnersRoute
   '/payments': typeof AuthenticatedPaymentsRoute
+  '/polls': typeof AuthenticatedPollsRoute
   '/profile': typeof AuthenticatedProfileRoute
   '/reports': typeof AuthenticatedReportsRoute
   '/settings': typeof AuthenticatedSettingsRoute
@@ -263,6 +270,7 @@ export interface FileRoutesByTo {
   '/my-tenants': typeof AuthenticatedMyTenantsRoute
   '/owners': typeof AuthenticatedOwnersRoute
   '/payments': typeof AuthenticatedPaymentsRoute
+  '/polls': typeof AuthenticatedPollsRoute
   '/profile': typeof AuthenticatedProfileRoute
   '/reports': typeof AuthenticatedReportsRoute
   '/settings': typeof AuthenticatedSettingsRoute
@@ -298,6 +306,7 @@ export interface FileRoutesById {
   '/_authenticated/my-tenants': typeof AuthenticatedMyTenantsRoute
   '/_authenticated/owners': typeof AuthenticatedOwnersRoute
   '/_authenticated/payments': typeof AuthenticatedPaymentsRoute
+  '/_authenticated/polls': typeof AuthenticatedPollsRoute
   '/_authenticated/profile': typeof AuthenticatedProfileRoute
   '/_authenticated/reports': typeof AuthenticatedReportsRoute
   '/_authenticated/settings': typeof AuthenticatedSettingsRoute
@@ -333,6 +342,7 @@ export interface FileRouteTypes {
     | '/my-tenants'
     | '/owners'
     | '/payments'
+    | '/polls'
     | '/profile'
     | '/reports'
     | '/settings'
@@ -366,6 +376,7 @@ export interface FileRouteTypes {
     | '/my-tenants'
     | '/owners'
     | '/payments'
+    | '/polls'
     | '/profile'
     | '/reports'
     | '/settings'
@@ -400,6 +411,7 @@ export interface FileRouteTypes {
     | '/_authenticated/my-tenants'
     | '/_authenticated/owners'
     | '/_authenticated/payments'
+    | '/_authenticated/polls'
     | '/_authenticated/profile'
     | '/_authenticated/reports'
     | '/_authenticated/settings'
@@ -580,6 +592,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthenticatedPaymentsRouteImport
       parentRoute: typeof AuthenticatedRouteRoute
     }
+    '/_authenticated/polls': {
+      id: '/_authenticated/polls'
+      path: '/polls'
+      fullPath: '/polls'
+      preLoaderRoute: typeof AuthenticatedPollsRouteImport
+      parentRoute: typeof AuthenticatedRouteRoute
+    }
     '/_authenticated/profile': {
       id: '/_authenticated/profile'
       path: '/profile'
@@ -672,6 +691,7 @@ interface AuthenticatedRouteRouteChildren {
   AuthenticatedMyTenantsRoute: typeof AuthenticatedMyTenantsRoute
   AuthenticatedOwnersRoute: typeof AuthenticatedOwnersRoute
   AuthenticatedPaymentsRoute: typeof AuthenticatedPaymentsRoute
+  AuthenticatedPollsRoute: typeof AuthenticatedPollsRoute
   AuthenticatedProfileRoute: typeof AuthenticatedProfileRoute
   AuthenticatedReportsRoute: typeof AuthenticatedReportsRoute
   AuthenticatedSettingsRoute: typeof AuthenticatedSettingsRoute
@@ -698,6 +718,7 @@ const AuthenticatedRouteRouteChildren: AuthenticatedRouteRouteChildren = {
   AuthenticatedMyTenantsRoute: AuthenticatedMyTenantsRoute,
   AuthenticatedOwnersRoute: AuthenticatedOwnersRoute,
   AuthenticatedPaymentsRoute: AuthenticatedPaymentsRoute,
+  AuthenticatedPollsRoute: AuthenticatedPollsRoute,
   AuthenticatedProfileRoute: AuthenticatedProfileRoute,
   AuthenticatedReportsRoute: AuthenticatedReportsRoute,
   AuthenticatedSettingsRoute: AuthenticatedSettingsRoute,

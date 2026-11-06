@@ -1563,6 +1563,128 @@ export type Database = {
         }
         Relationships: []
       }
+      society_poll_options: {
+        Row: {
+          id: string
+          label: string
+          poll_id: string
+          sort_order: number
+        }
+        Insert: {
+          id?: string
+          label: string
+          poll_id: string
+          sort_order?: number
+        }
+        Update: {
+          id?: string
+          label?: string
+          poll_id?: string
+          sort_order?: number
+        }
+        Relationships: [
+          {
+            foreignKeyName: "society_poll_options_poll_id_fkey"
+            columns: ["poll_id"]
+            isOneToOne: false
+            referencedRelation: "society_polls"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      society_poll_votes: {
+        Row: {
+          created_at: string
+          flat_id: string
+          id: string
+          option_id: string
+          poll_id: string
+          user_id: string
+        }
+        Insert: {
+          created_at?: string
+          flat_id: string
+          id?: string
+          option_id: string
+          poll_id: string
+          user_id: string
+        }
+        Update: {
+          created_at?: string
+          flat_id?: string
+          id?: string
+          option_id?: string
+          poll_id?: string
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "society_poll_votes_flat_id_fkey"
+            columns: ["flat_id"]
+            isOneToOne: false
+            referencedRelation: "finance_accounts"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "society_poll_votes_flat_id_fkey"
+            columns: ["flat_id"]
+            isOneToOne: false
+            referencedRelation: "flat_accounts"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "society_poll_votes_flat_id_fkey"
+            columns: ["flat_id"]
+            isOneToOne: false
+            referencedRelation: "flats"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "society_poll_votes_option_id_fkey"
+            columns: ["option_id"]
+            isOneToOne: false
+            referencedRelation: "society_poll_options"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "society_poll_votes_poll_id_fkey"
+            columns: ["poll_id"]
+            isOneToOne: false
+            referencedRelation: "society_polls"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      society_polls: {
+        Row: {
+          created_at: string
+          created_by: string | null
+          description: string | null
+          expires_at: string | null
+          id: string
+          status: string
+          title: string
+        }
+        Insert: {
+          created_at?: string
+          created_by?: string | null
+          description?: string | null
+          expires_at?: string | null
+          id?: string
+          status?: string
+          title: string
+        }
+        Update: {
+          created_at?: string
+          created_by?: string | null
+          description?: string | null
+          expires_at?: string | null
+          id?: string
+          status?: string
+          title?: string
+        }
+        Relationships: []
+      }
       society_settings: {
         Row: {
           due_day: number
@@ -1688,6 +1810,10 @@ export type Database = {
       can_access_recurring_finance: { Args: never; Returns: boolean }
       can_decide_module: { Args: { _module: string }; Returns: boolean }
       can_manage_society_files: { Args: never; Returns: boolean }
+      cast_poll_vote: {
+        Args: { _flat: string; _option: string; _poll: string }
+        Returns: undefined
+      }
       claim_first_admin: { Args: never; Returns: boolean }
       comment_on_complaint: {
         Args: {
