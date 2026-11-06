@@ -25,6 +25,8 @@ type Poll = { id: string; title: string; description: string | null; status: str
 type Option = { id: string; poll_id: string; label: string; sort_order: number };
 type Vote = { poll_id: string; option_id: string; flat_id: string };
 type Flat = { id: string; flat_number: string };
+type FlatFull = Flat & { resident_name: string };
+type Count = { poll_id: string; option_id: string; votes: number };
 
 const isOpen = (p: Poll) => p.status === "active" && (!p.expires_at || new Date(p.expires_at) > new Date());
 const fmt = (d: string) => new Date(d).toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" });
@@ -36,6 +38,8 @@ function Polls() {
   const [options, setOptions] = useState<Option[]>([]);
   const [votes, setVotes] = useState<Vote[]>([]);
   const [myFlats, setMyFlats] = useState<Flat[]>([]);
+  const [counts, setCounts] = useState<Count[]>([]);
+  const [allFlats, setAllFlats] = useState<FlatFull[]>([]);
   const [msg, setMsg] = useState("");
   const [err, setErr] = useState("");
   const [choice, setChoice] = useState<Record<string, string>>({});
@@ -43,16 +47,19 @@ function Polls() {
   const [form, setForm] = useState({ title: "", description: "", options: ["", ""], deadline: "" });
 
   const refresh = useCallback(async () => {
-    const [p, o, v, f] = await Promise.all([
+    const [p, o, v, f, c, af] = await Promise.all([
       supabase.from("society_polls").select("*").order("created_at", { ascending: false }),
       supabase.from("society_poll_options").select("*").order("sort_order"),
       supabase.from("society_poll_votes").select("poll_id, option_id, flat_id"),
       userId ? supabase.from("flats").select("id, flat_number").eq("resident_user_id", userId) : Promise.resolve({ data: [], error: null }),
+      supabase.rpc("poll_vote_counts"),
+      canManage ? supabase.from("flats").select("id, flat_number, resident_name").order("flat_number") : Promise.resolve({ data: [], error: null }),
     ]);
-    const e = p.error ?? o.error ?? v.error;
+    const e = p.error ?? o.error ?? v.error ?? c.error;
     if (e) { setErr(e.message); setPolls([]); return; }
     setPolls(p.data as Poll[]); setOptions(o.data as Option[]); setVotes(v.data as Vote[]); setMyFlats((f.data ?? []) as Flat[]);
-  }, [userId]);
+    setCounts((c.data ?? []) as Count[]); setAllFlats((af.data ?? []) as FlatFull[]);
+  }, [userId, canManage]);
   useEffect(() => { if (!loading) refresh(); }, [loading, refresh]);
 
   async function vote(poll: Poll) {
@@ -97,6 +104,8 @@ function Polls() {
   function Card({ p }: { p: Poll }) {
     const opts = options.filter((o) => o.poll_id === p.id);
     const pv = votes.filter((v) => v.poll_id === p.id);
+    const pc = counts.filter((c) => c.poll_id === p.id);
+    const total = pc.reduce((s, c) => s + Number(c.votes), 0);
     const myVote = pv.find((v) => myFlats.some((f) => f.id === v.flat_id));
     const canVote = isOpen(p) && myFlats.some((f) => !pv.some((v) => v.flat_id === f.id));
     const showResults = !canVote || canManage;
@@ -107,7 +116,7 @@ function Polls() {
             <h3 className="text-lg font-semibold">{p.title}</h3>
             {p.description ? <p className="mt-1 text-sm text-muted-foreground">{p.description}</p> : null}
             <p className="mt-1 text-xs text-muted-foreground">
-              {pv.length} of 15 flats voted{p.expires_at ? ` · Ends ${fmt(p.expires_at)}` : ""}{!isOpen(p) ? " · Closed" : ""}
+              {total} of 15 flats voted{p.expires_at ? ` · Ends ${fmt(p.expires_at)}` : ""}{!isOpen(p) ? " · Closed" : ""}
             </p>
           </div>
           {canManage ? (
@@ -119,8 +128,8 @@ function Polls() {
         </div>
         <div className="mt-4 space-y-2">
           {opts.map((o) => {
-            const n = pv.filter((v) => v.option_id === o.id).length;
-            const pct = pv.length ? Math.round((n / pv.length) * 100) : 0;
+            const n = Number(pc.find((c) => c.option_id === o.id)?.votes ?? 0);
+            const pct = total ? Math.round((n / total) * 100) : 0;
             if (canVote && !showResults) {
               return (
                 <label key={o.id} className="flex cursor-pointer items-center gap-3 rounded-lg px-3 py-2.5 ring-1 ring-border hover:bg-accent/40">
@@ -143,6 +152,23 @@ function Polls() {
             );
           })}
         </div>
+        {canManage && allFlats.length ? (
+          <details className="mt-4 rounded-lg ring-1 ring-border">
+            <summary className="cursor-pointer px-3 py-2 text-sm font-semibold">Who voted what (only committee sees this)</summary>
+            <div className="divide-y divide-border text-sm">
+              {allFlats.map((fl) => {
+                const v = pv.find((x) => x.flat_id === fl.id);
+                const label = v ? opts.find((o) => o.id === v.option_id)?.label : null;
+                return (
+                  <div key={fl.id} className="flex items-center justify-between gap-3 px-3 py-2">
+                    <span>Flat {fl.flat_number} · {fl.resident_name}</span>
+                    <span className={label ? "font-semibold" : "text-muted-foreground"}>{label ?? "Not voted"}</span>
+                  </div>
+                );
+              })}
+            </div>
+          </details>
+        ) : null}
         {canVote ? <PrimaryButton className="mt-4" disabled={!choice[p.id]} onClick={() => vote(p)}>Cast vote</PrimaryButton> : null}
       </Panel>
     );

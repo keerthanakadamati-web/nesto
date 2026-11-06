@@ -18,6 +18,9 @@ async function loadItems(role: Parameters<typeof isCommittee>[0]): Promise<Item[
   const { data: ann } = await supabase.from("announcements").select("id,title,created_at").eq("published", true).gte("created_at", since).order("created_at", { ascending: false }).limit(10);
   ann?.forEach((a) => items.push({ id: `ann-${a.id}`, title: "New announcement", detail: a.title, at: a.created_at, to: "/announcements" }));
 
+  const { data: polls } = await supabase.from("society_polls").select("id,title,created_at,expires_at").eq("status", "active").gte("created_at", since).limit(10);
+  polls?.forEach((p) => { if (!p.expires_at || new Date(p.expires_at) > new Date()) items.push({ id: `poll-${p.id}`, title: "New poll — please vote", detail: p.title, at: p.created_at, to: "/polls" }); });
+
   const { data: cmp } = await supabase.from("complaints").select("id,title,status,updated_at").gte("updated_at", since).order("updated_at", { ascending: false }).limit(10);
   cmp?.forEach((c) => items.push({ id: `cmp-${c.id}-${c.updated_at}`, title: `Complaint: ${c.status.replace(/_/g, " ")}`, detail: c.title, at: c.updated_at, to: "/complaints" }));
 

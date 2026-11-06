@@ -2,7 +2,7 @@ import { createFileRoute } from "@tanstack/react-router";
 import { z } from "zod";
 
 const Body = z.object({
-  kind: z.enum(["proposal_pending", "proposal_decided", "payment_pending", "payment_confirmed", "payment_rejected", "announcement", "complaint", "reminders"]),
+  kind: z.enum(["proposal_pending", "proposal_decided", "payment_pending", "payment_confirmed", "payment_rejected", "announcement", "complaint", "reminders", "poll"]),
   id: z.string().uuid(),
 });
 
@@ -50,6 +50,14 @@ export const Route = createFileRoute("/api/public/hooks/push-event")({
           return Response.json(await send([f?.resident_user_id], ok ? "Payment received" : "Payment not accepted",
             ok ? `Flat ${flat}: ${inr(p.amount)} received. Your receipt is ready.` : `Flat ${flat}: your ${inr(p.amount)} payment could not be confirmed. Please contact the committee.`,
             "/my-payments"));
+        }
+
+        if (kind === "poll") {
+          const { data: pl } = await db.from("society_polls").select("title, status").eq("id", id).maybeSingle();
+          if (pl?.status !== "active") return Response.json({ skipped: "not open" });
+          const owners = ((await db.from("flats").select("resident_user_id")).data ?? []).map((f) => f.resident_user_id);
+          const all = [...owners, ...(await usersWithRoles(["admin", "president", "secretary", "treasurer", "resident"]))];
+          return Response.json(await send(all, "New poll — please vote", pl.title, "/polls"));
         }
 
         if (kind === "announcement") {

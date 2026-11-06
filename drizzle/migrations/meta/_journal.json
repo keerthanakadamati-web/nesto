@@ -330,6 +330,13 @@
       "when": 1793960196642,
       "tag": "0046_society_polls",
       "breakpoints": true
+    },
+    {
+      "idx": 47,
+      "version": "7",
+      "when": 1793961191045,
+      "tag": "0047_poll_alerts_and_voter_visibility",
+      "breakpoints": true
     }
   ]
 }
