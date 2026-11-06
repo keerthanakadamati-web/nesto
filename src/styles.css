@@ -62,13 +62,14 @@
   --color-ink: var(--ink);
   --color-ash: var(--ash);
 
-  --shadow-card: 0 12px 32px -16px oklch(0.35 0.04 260 / 0.25);
-  --shadow-tile: 0 8px 20px -12px oklch(0.35 0.04 260 / 0.22);
-  --shadow-pill: 0 4px 12px -6px oklch(0.35 0.04 260 / 0.28);
+  --shadow-card: 0 1px 0 0 oklch(1 0 0 / 0.8) inset, 0 1px 2px oklch(0.3 0.04 260 / 0.06), 0 8px 24px -12px oklch(0.3 0.04 260 / 0.14);
+  --shadow-tile: 0 1px 0 0 oklch(1 0 0 / 0.8) inset, 0 1px 2px oklch(0.3 0.04 260 / 0.05), 0 4px 14px -8px oklch(0.3 0.04 260 / 0.12);
+  --shadow-pill: 0 1px 2px oklch(0.3 0.04 260 / 0.12);
+  --shadow-lift: 0 1px 2px oklch(0.3 0.04 260 / 0.06), 0 16px 32px -16px oklch(0.3 0.04 260 / 0.22);
 }
 
 :root {
-  --radius: 0.5rem;
+  --radius: 0.625rem;
 
   /* brand accents: sage = paid/good (emerald), clay = due/attention (red) */
   --sage: oklch(0.93 0.05 163);
@@ -82,7 +83,7 @@
   --ink: oklch(0.26 0.045 256);
   --ash: oklch(0.55 0.02 255);
 
-  --background: oklch(0.973 0.005 250);
+  --background: oklch(0.982 0.004 255);
   --foreground: var(--ink);
   --card: oklch(1 0 0);
   --card-foreground: var(--ink);
@@ -99,7 +100,7 @@
   --accent-foreground: oklch(0.33 0.08 256);
   --destructive: oklch(0.577 0.21 27);
   --destructive-foreground: oklch(1 0 0);
-  --border: oklch(0.55 0.02 255 / 0.16);
+  --border: oklch(0.55 0.02 255 / 0.13);
   --input: oklch(0.55 0.02 255 / 0.22);
   --ring: var(--primary);
 
@@ -141,7 +142,10 @@
     cursor: pointer;
   }
   :focus-visible { outline: 2px solid var(--ring); outline-offset: 3px; }
-  .tracking-tight, .tracking-tighter { letter-spacing: 0; }
+  h1, h2 { letter-spacing: -0.02em; }
+  .tracking-tight { letter-spacing: -0.015em; }
+  .tracking-tighter { letter-spacing: -0.03em; }
+  body { font-feature-settings: "cv11", "ss01"; -webkit-font-smoothing: antialiased; }
 }
 
 @utility rise {
@@ -153,6 +157,32 @@
   background-color: var(--color-card);
   border: 1px solid var(--color-border);
   border-radius: calc(var(--radius) + 4px);
+}
+
+@utility glass {
+  background-color: color-mix(in oklab, var(--color-background) 78%, transparent);
+  backdrop-filter: blur(12px) saturate(160%);
+}
+
+@utility live-dot {
+  position: relative;
+  display: inline-block;
+  width: 0.45rem;
+  height: 0.45rem;
+  border-radius: 9999px;
+  background-color: currentColor;
+  &::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    border-radius: 9999px;
+    background-color: currentColor;
+    animation: live-ping 1.8s cubic-bezier(0, 0, 0.2, 1) infinite;
+  }
+}
+
+@keyframes live-ping {
+  75%, 100% { transform: scale(2.4); opacity: 0; }
 }
 
 @keyframes rise {

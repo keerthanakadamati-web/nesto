@@ -92,7 +92,7 @@ function Navigation() {
             {!loading && items.map(({ label, icon: Icon, to }) => (
               <SidebarMenuItem key={label}>
                 {to ? (
-                  <SidebarMenuButton asChild isActive={pathname === to} tooltip={label} className="h-10 data-[active=true]:bg-sidebar-active data-[active=true]:text-sidebar-active-foreground data-[active=true]:shadow-sm">
+                  <SidebarMenuButton asChild isActive={pathname === to} tooltip={label} className="relative h-9 rounded-lg transition-colors data-[active=true]:bg-sidebar-accent data-[active=true]:text-sidebar-accent-foreground data-[active=true]:font-medium data-[active=true]:before:absolute data-[active=true]:before:left-0 data-[active=true]:before:top-2 data-[active=true]:before:bottom-2 data-[active=true]:before:w-[3px] data-[active=true]:before:rounded-full data-[active=true]:before:bg-sidebar-primary">
                     <Link to={to} aria-current={pathname === to ? "page" : undefined} onClick={() => setOpenMobile(false)}><Icon /><span>{label}</span></Link>
                   </SidebarMenuButton>
                 ) : (
