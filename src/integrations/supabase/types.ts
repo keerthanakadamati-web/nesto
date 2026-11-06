@@ -328,6 +328,47 @@ export type Database = {
           },
         ]
       }
+      equipment_service_logs: {
+        Row: {
+          created_at: string
+          created_by: string | null
+          equipment_id: string
+          id: string
+          next_service: string | null
+          service_date: string
+          technician: string | null
+          work_done: string
+        }
+        Insert: {
+          created_at?: string
+          created_by?: string | null
+          equipment_id: string
+          id?: string
+          next_service?: string | null
+          service_date?: string
+          technician?: string | null
+          work_done: string
+        }
+        Update: {
+          created_at?: string
+          created_by?: string | null
+          equipment_id?: string
+          id?: string
+          next_service?: string | null
+          service_date?: string
+          technician?: string | null
+          work_done?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "equipment_service_logs_equipment_id_fkey"
+            columns: ["equipment_id"]
+            isOneToOne: false
+            referencedRelation: "society_equipment"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       expense_attachments: {
         Row: {
           created_at: string
@@ -1426,6 +1467,57 @@ export type Database = {
           phone?: string
           role_note?: string | null
           updated_at?: string
+        }
+        Relationships: []
+      }
+      society_equipment: {
+        Row: {
+          amc_cost: number | null
+          amc_end: string | null
+          amc_start: string | null
+          category: string
+          created_at: string
+          created_by: string | null
+          id: string
+          last_service: string | null
+          name: string
+          next_service: string | null
+          notes: string | null
+          updated_at: string
+          vendor_name: string | null
+          vendor_phone: string | null
+        }
+        Insert: {
+          amc_cost?: number | null
+          amc_end?: string | null
+          amc_start?: string | null
+          category?: string
+          created_at?: string
+          created_by?: string | null
+          id?: string
+          last_service?: string | null
+          name: string
+          next_service?: string | null
+          notes?: string | null
+          updated_at?: string
+          vendor_name?: string | null
+          vendor_phone?: string | null
+        }
+        Update: {
+          amc_cost?: number | null
+          amc_end?: string | null
+          amc_start?: string | null
+          category?: string
+          created_at?: string
+          created_by?: string | null
+          id?: string
+          last_service?: string | null
+          name?: string
+          next_service?: string | null
+          notes?: string | null
+          updated_at?: string
+          vendor_name?: string | null
+          vendor_phone?: string | null
         }
         Relationships: []
       }
