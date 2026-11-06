@@ -25,11 +25,21 @@ export function Panel({
 
 export function Tile({ label, value, tone }: { label: string; value: string; tone?: "sage" | "clay" }) {
   return (
-    <div className="min-w-0 rounded-lg border border-border bg-card p-4 shadow-tile sm:p-5">
-      <p className="min-h-10 text-sm leading-5 text-muted-foreground">{label}</p>
+    <div className="group relative min-w-0 overflow-hidden rounded-xl border border-border bg-card p-4 shadow-tile transition-all duration-200 hover:-translate-y-0.5 hover:shadow-lift sm:p-5">
+      <span
+        aria-hidden="true"
+        className={cn(
+          "absolute inset-x-0 top-0 h-[2px] bg-gradient-to-r from-transparent to-transparent opacity-70",
+          tone === "sage" ? "via-sage-deep" : tone === "clay" ? "via-clay-deep" : "via-primary/40",
+        )}
+      />
+      <p className="flex min-h-10 items-start gap-2 text-[13px] font-medium leading-5 text-muted-foreground">
+        {tone ? <span className={cn("live-dot mt-1.5 shrink-0", tone === "sage" ? "text-sage-deep" : "text-clay-deep")} aria-hidden="true" /> : null}
+        {label}
+      </p>
       <p
         className={cn(
-          "mt-2 break-words font-display text-2xl font-semibold leading-tight tabular-nums sm:text-3xl",
+          "mt-2 break-words font-display text-2xl font-semibold leading-tight tracking-tight tabular-nums sm:text-3xl",
           tone === "sage" && "text-sage-deep",
           tone === "clay" && "text-clay-deep",
         )}
@@ -42,7 +52,7 @@ export function Tile({ label, value, tone }: { label: string; value: string; ton
 
 export function Eyebrow({ children }: { children: ReactNode }) {
   return (
-    <p className="font-mono text-[11px] uppercase tracking-[0.2em] text-muted-foreground">
+    <p className="text-[11px] font-semibold uppercase tracking-[0.18em] text-muted-foreground">
       {children}
     </p>
   );

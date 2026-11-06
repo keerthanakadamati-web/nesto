@@ -121,7 +121,7 @@ function Navigation() {
 
 function MobileMenu() {
   const { toggleSidebar, openMobile } = useSidebar();
-  return <header className="sticky top-0 z-20 flex h-14 items-center gap-3 border-b border-sidebar-border bg-sidebar px-4 text-sidebar-foreground md:hidden"><Button variant="ghost" size="icon" className="text-sidebar-foreground hover:bg-sidebar-accent hover:text-sidebar-accent-foreground" aria-label="Open menu" aria-expanded={openMobile} onClick={toggleSidebar}><Menu /></Button><Building2 className="size-5 text-sidebar-primary" aria-hidden="true" /><span className="flex-1 text-sm font-bold">NestLedger</span><NotificationBell className="text-sidebar-foreground hover:bg-sidebar-accent hover:text-sidebar-accent-foreground" /></header>;
+  return <header className="sticky top-0 z-20 flex h-14 items-center gap-3 border-b border-sidebar-border bg-sidebar/90 px-4 backdrop-blur-md text-sidebar-foreground md:hidden"><Button variant="ghost" size="icon" className="text-sidebar-foreground hover:bg-sidebar-accent hover:text-sidebar-accent-foreground" aria-label="Open menu" aria-expanded={openMobile} onClick={toggleSidebar}><Menu /></Button><Building2 className="size-5 text-sidebar-primary" aria-hidden="true" /><span className="flex-1 text-sm font-bold">NestLedger</span><NotificationBell className="text-sidebar-foreground hover:bg-sidebar-accent hover:text-sidebar-accent-foreground" /></header>;
 }
 
 export function AppSidebarLayout({ children }: { children: ReactNode }) {
