@@ -1911,6 +1911,14 @@ export type Database = {
         }
         Returns: undefined
       }
+      poll_vote_counts: {
+        Args: never
+        Returns: {
+          option_id: string
+          poll_id: string
+          votes: number
+        }[]
+      }
       prepare_financial_report: {
         Args: { _start: string; _type: string }
         Returns: string
