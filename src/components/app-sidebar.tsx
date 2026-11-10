@@ -1,7 +1,7 @@
 import { Link, useLocation, useNavigate } from "@tanstack/react-router";
 import { VoiceAssistant } from "@/components/voice-assistant";
 import { useEffect, useState, type ReactNode } from "react";
-import { Building2, LayoutDashboard, Users, DoorOpen, UserRound, Megaphone, Wrench, CreditCard, Receipt, MessageSquare, Files, ChartNoAxesCombined, LogOut, Menu, X, Landmark, History, Settings, PanelLeftClose, PanelLeftOpen, Images, HardDrive, PhoneCall, Cog, Vote, type LucideIcon } from "lucide-react";
+import { Building2, LayoutDashboard, Users, DoorOpen, UserRound, Megaphone, Wrench, CreditCard, Receipt, MessageSquare, Files, ChartNoAxesCombined, LogOut, Menu, X, Landmark, History, Settings, PanelLeftClose, PanelLeftOpen, Images, HardDrive, PhoneCall, Cog, Vote, BadgeCheck, type LucideIcon } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
 import { Sidebar, SidebarContent, SidebarFooter, SidebarHeader, SidebarMenu, SidebarMenuButton, SidebarMenuItem, SidebarProvider, useSidebar } from "@/components/ui/sidebar";
@@ -11,8 +11,9 @@ import { ApprovalNotification } from "@/components/approval-notification";
 import { ComplaintNotification } from "@/components/complaint-notification";
 import { GalleryNotification } from "@/components/gallery-notification";
 import { NotificationBell } from "@/components/notification-bell";
+import { LicenseGate } from "@/components/license-gate";
 
-type Destination = "/polls" | "/equipment" | "/directory" | "/gallery" | "/storage" | "/complaints" | "/documents" | "/owners" | "/tenants" | "/maintenance" | "/payments" | "/settings" | "/reports" | "/approvals" | "/dashboard" | "/my-flat" | "/expenses" | "/flats" | "/fund" | "/my-maintenance" | "/my-payments" | "/my-tenants" | "/announcements" | "/profile";
+type Destination = "/license" | "/polls" | "/equipment" | "/directory" | "/gallery" | "/storage" | "/complaints" | "/documents" | "/owners" | "/tenants" | "/maintenance" | "/payments" | "/settings" | "/reports" | "/approvals" | "/dashboard" | "/my-flat" | "/expenses" | "/flats" | "/fund" | "/my-maintenance" | "/my-payments" | "/my-tenants" | "/announcements" | "/profile";
 type MenuItem = { label: string; icon: LucideIcon; to?: Destination | undefined };
 
 function Navigation() {
@@ -54,6 +55,7 @@ function Navigation() {
     { label: "Reports", icon: ChartNoAxesCombined, to: "/reports" },
     { label: "Proposals / History", icon: History, to: "/approvals" },
     { label: "Settings", icon: Settings, to: "/settings" },
+    ...(role === "admin" ? [{ label: "Website Renewal", icon: BadgeCheck, to: "/license" as Destination }] : []),
   ] : [
     { label: "Dashboard", icon: LayoutDashboard, to: home },
     { label: "Maintenance", icon: Wrench, to: "/my-maintenance" },
@@ -128,5 +130,5 @@ function MobileMenu() {
 }
 
 export function AppSidebarLayout({ children }: { children: ReactNode }) {
-  return <SidebarProvider className="app-navigation"><Navigation /><div className="relative min-w-0 flex-1"><MobileMenu /><div className="absolute right-4 top-3 z-20 hidden md:block"><NotificationBell className="border border-border bg-card shadow-sm" /></div><ApprovalNotification /><ComplaintNotification /><GalleryNotification />{children}<VoiceAssistant /></div></SidebarProvider>;
+  return <SidebarProvider className="app-navigation"><Navigation /><div className="relative min-w-0 flex-1"><MobileMenu /><div className="absolute right-4 top-3 z-20 hidden md:block"><NotificationBell className="border border-border bg-card shadow-sm" /></div><ApprovalNotification /><ComplaintNotification /><GalleryNotification /><LicenseGate>{children}</LicenseGate><VoiceAssistant /></div></SidebarProvider>;
 }

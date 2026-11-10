@@ -337,6 +337,13 @@
       "when": 1793961191045,
       "tag": "0047_poll_alerts_and_voter_visibility",
       "breakpoints": true
+    },
+    {
+      "idx": 48,
+      "version": "7",
+      "when": 1794304757443,
+      "tag": "0048_website_license_renewal",
+      "breakpoints": true
     }
   ]
 }

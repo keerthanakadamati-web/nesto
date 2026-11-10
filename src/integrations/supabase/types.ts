@@ -848,6 +848,33 @@ export type Database = {
         }
         Relationships: []
       }
+      license_renewals: {
+        Row: {
+          id: string
+          new_expires_on: string
+          note: string | null
+          old_expires_on: string
+          renewed_at: string
+          renewed_by: string
+        }
+        Insert: {
+          id?: string
+          new_expires_on: string
+          note?: string | null
+          old_expires_on: string
+          renewed_at?: string
+          renewed_by: string
+        }
+        Update: {
+          id?: string
+          new_expires_on?: string
+          note?: string | null
+          old_expires_on?: string
+          renewed_at?: string
+          renewed_by?: string
+        }
+        Relationships: []
+      }
       maintenance_bills: {
         Row: {
           amount: number
@@ -1563,6 +1590,24 @@ export type Database = {
         }
         Relationships: []
       }
+      society_license: {
+        Row: {
+          expires_on: string
+          id: boolean
+          updated_at: string
+        }
+        Insert: {
+          expires_on?: string
+          id?: boolean
+          updated_at?: string
+        }
+        Update: {
+          expires_on?: string
+          id?: boolean
+          updated_at?: string
+        }
+        Relationships: []
+      }
       society_poll_options: {
         Row: {
           id: string
@@ -1941,6 +1986,10 @@ export type Database = {
       record_maintenance_reminders: { Args: never; Returns: number }
       recurring_pending_entries: { Args: never; Returns: string[] }
       reminder_is_due: { Args: { _at: string }; Returns: boolean }
+      renew_license: {
+        Args: { _new_date: string; _note?: string }
+        Returns: undefined
+      }
       set_committee_role: {
         Args: {
           _role: Database["public"]["Enums"]["app_role"]

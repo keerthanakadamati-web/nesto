@@ -24,6 +24,7 @@ import { Route as AuthenticatedExpensesRouteImport } from './routes/_authenticat
 import { Route as AuthenticatedFlatsRouteImport } from './routes/_authenticated/flats'
 import { Route as AuthenticatedFundRouteImport } from './routes/_authenticated/fund'
 import { Route as AuthenticatedGalleryRouteImport } from './routes/_authenticated/gallery'
+import { Route as AuthenticatedLicenseRouteImport } from './routes/_authenticated/license'
 import { Route as AuthenticatedMaintenanceRouteImport } from './routes/_authenticated/maintenance'
 import { Route as AuthenticatedMyFlatRouteImport } from './routes/_authenticated/my-flat'
 import { Route as AuthenticatedMyMaintenanceRouteImport } from './routes/_authenticated/my-maintenance'
@@ -116,6 +117,11 @@ const AuthenticatedFundRoute = AuthenticatedFundRouteImport.update({
 const AuthenticatedGalleryRoute = AuthenticatedGalleryRouteImport.update({
   id: '/gallery',
   path: '/gallery',
+  getParentRoute: () => AuthenticatedRouteRoute,
+} as any)
+const AuthenticatedLicenseRoute = AuthenticatedLicenseRouteImport.update({
+  id: '/license',
+  path: '/license',
   getParentRoute: () => AuthenticatedRouteRoute,
 } as any)
 const AuthenticatedMaintenanceRoute =
@@ -229,6 +235,7 @@ export interface FileRoutesByFullPath {
   '/flats': typeof AuthenticatedFlatsRoute
   '/fund': typeof AuthenticatedFundRoute
   '/gallery': typeof AuthenticatedGalleryRoute
+  '/license': typeof AuthenticatedLicenseRoute
   '/maintenance': typeof AuthenticatedMaintenanceRoute
   '/my-flat': typeof AuthenticatedMyFlatRoute
   '/my-maintenance': typeof AuthenticatedMyMaintenanceRoute
@@ -263,6 +270,7 @@ export interface FileRoutesByTo {
   '/flats': typeof AuthenticatedFlatsRoute
   '/fund': typeof AuthenticatedFundRoute
   '/gallery': typeof AuthenticatedGalleryRoute
+  '/license': typeof AuthenticatedLicenseRoute
   '/maintenance': typeof AuthenticatedMaintenanceRoute
   '/my-flat': typeof AuthenticatedMyFlatRoute
   '/my-maintenance': typeof AuthenticatedMyMaintenanceRoute
@@ -299,6 +307,7 @@ export interface FileRoutesById {
   '/_authenticated/flats': typeof AuthenticatedFlatsRoute
   '/_authenticated/fund': typeof AuthenticatedFundRoute
   '/_authenticated/gallery': typeof AuthenticatedGalleryRoute
+  '/_authenticated/license': typeof AuthenticatedLicenseRoute
   '/_authenticated/maintenance': typeof AuthenticatedMaintenanceRoute
   '/_authenticated/my-flat': typeof AuthenticatedMyFlatRoute
   '/_authenticated/my-maintenance': typeof AuthenticatedMyMaintenanceRoute
@@ -335,6 +344,7 @@ export interface FileRouteTypes {
     | '/flats'
     | '/fund'
     | '/gallery'
+    | '/license'
     | '/maintenance'
     | '/my-flat'
     | '/my-maintenance'
@@ -369,6 +379,7 @@ export interface FileRouteTypes {
     | '/flats'
     | '/fund'
     | '/gallery'
+    | '/license'
     | '/maintenance'
     | '/my-flat'
     | '/my-maintenance'
@@ -404,6 +415,7 @@ export interface FileRouteTypes {
     | '/_authenticated/flats'
     | '/_authenticated/fund'
     | '/_authenticated/gallery'
+    | '/_authenticated/license'
     | '/_authenticated/maintenance'
     | '/_authenticated/my-flat'
     | '/_authenticated/my-maintenance'
@@ -541,6 +553,13 @@ declare module '@tanstack/react-router' {
       path: '/gallery'
       fullPath: '/gallery'
       preLoaderRoute: typeof AuthenticatedGalleryRouteImport
+      parentRoute: typeof AuthenticatedRouteRoute
+    }
+    '/_authenticated/license': {
+      id: '/_authenticated/license'
+      path: '/license'
+      fullPath: '/license'
+      preLoaderRoute: typeof AuthenticatedLicenseRouteImport
       parentRoute: typeof AuthenticatedRouteRoute
     }
     '/_authenticated/maintenance': {
@@ -684,6 +703,7 @@ interface AuthenticatedRouteRouteChildren {
   AuthenticatedFlatsRoute: typeof AuthenticatedFlatsRoute
   AuthenticatedFundRoute: typeof AuthenticatedFundRoute
   AuthenticatedGalleryRoute: typeof AuthenticatedGalleryRoute
+  AuthenticatedLicenseRoute: typeof AuthenticatedLicenseRoute
   AuthenticatedMaintenanceRoute: typeof AuthenticatedMaintenanceRoute
   AuthenticatedMyFlatRoute: typeof AuthenticatedMyFlatRoute
   AuthenticatedMyMaintenanceRoute: typeof AuthenticatedMyMaintenanceRoute
@@ -711,6 +731,7 @@ const AuthenticatedRouteRouteChildren: AuthenticatedRouteRouteChildren = {
   AuthenticatedFlatsRoute: AuthenticatedFlatsRoute,
   AuthenticatedFundRoute: AuthenticatedFundRoute,
   AuthenticatedGalleryRoute: AuthenticatedGalleryRoute,
+  AuthenticatedLicenseRoute: AuthenticatedLicenseRoute,
   AuthenticatedMaintenanceRoute: AuthenticatedMaintenanceRoute,
   AuthenticatedMyFlatRoute: AuthenticatedMyFlatRoute,
   AuthenticatedMyMaintenanceRoute: AuthenticatedMyMaintenanceRoute,
