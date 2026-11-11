@@ -49,19 +49,19 @@ export function PushSettings({ userId }: { userId: string }) {
   return (
     <section className="mt-6 rounded-lg border border-border bg-card p-5" aria-labelledby="push-heading">
       <h2 id="push-heading" className="flex items-center gap-2 text-lg font-semibold"><Bell className="size-5" aria-hidden /> Notifications</h2>
-      <p className="mt-1 text-sm text-muted-foreground">Get alerts on this phone or computer, even when NestLedger is closed. Turn on each device you use.</p>
+      <p className="mt-1 text-sm text-muted-foreground">Get alerts on this phone or computer, even when NestInLedger is closed. Turn on each device you use.</p>
 
       {support === null && <p className="mt-3 text-sm text-muted-foreground">Checking this device…</p>}
-      {support === "preview" && <p className="mt-3 text-sm">Open NestLedger in its own browser tab or the installed app to turn on notifications.</p>}
+      {support === "preview" && <p className="mt-3 text-sm">Open NestInLedger in its own browser tab or the installed app to turn on notifications.</p>}
       {support === "unsupported" && <p className="mt-3 text-sm">This browser cannot show notifications. Try Chrome on Android or a computer.</p>}
-      {support === "blocked" && <p className="mt-3 text-sm">Notifications are blocked for NestLedger. Allow them in your browser or phone settings, then come back here.</p>}
+      {support === "blocked" && <p className="mt-3 text-sm">Notifications are blocked for NestInLedger. Allow them in your browser or phone settings, then come back here.</p>}
       {support === "ios-install" && (
         <div className="mt-3 rounded-lg bg-muted p-3 text-sm">
-          <p className="font-medium">On iPhone, add NestLedger to your Home Screen first:</p>
+          <p className="font-medium">On iPhone, add NestInLedger to your Home Screen first:</p>
           <ol className="mt-2 list-decimal space-y-1 pl-5">
             <li>Open this page in Safari.</li>
             <li>Tap <Share className="inline size-4" aria-label="Share" /> Share, then <strong>Add to Home Screen</strong>.</li>
-            <li>Open NestLedger from your Home Screen and come back to this page.</li>
+            <li>Open NestInLedger from your Home Screen and come back to this page.</li>
           </ol>
         </div>
       )}

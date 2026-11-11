@@ -14,7 +14,7 @@ export const sendTestPush = createServerFn({ method: "POST" })
     const { sendPushToUsers } = await import("./web-push.server");
     return sendPushToUsers(
       [context.userId],
-      { title: "NestLedger", body: "Notifications are working on this device.", url: "/dashboard" },
+      { title: "NestInLedger", body: "Notifications are working on this device.", url: "/dashboard" },
       { eventType: "test", eventId: `${context.userId}-${Date.now()}` },
     );
   });

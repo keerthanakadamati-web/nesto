@@ -8,8 +8,8 @@ import { passwordConfirmationError } from "@/lib/account-actions";
 export const Route = createFileRoute("/reset-password")({
   ssr: false,
   head: () => ({ meta: [
-    { title: "Reset password — NestLedger" }, { name: "description", content: "Securely reset your NestLedger account password for Labanya Enclave." },
-    { property: "og:title", content: "Reset password — NestLedger" }, { property: "og:description", content: "Choose a new password for your NestLedger account." },
+    { title: "Reset password — NestInLedger" }, { name: "description", content: "Securely reset your NestInLedger account password for Labanya Enclave." },
+    { property: "og:title", content: "Reset password — NestInLedger" }, { property: "og:description", content: "Choose a new password for your NestInLedger account." },
     { property: "og:type", content: "website" }, { name: "twitter:card", content: "summary" },
   ] }), component: ResetPassword,
 });
@@ -35,7 +35,7 @@ function ResetPassword() {
     void validate();
     return () => { active = false; };
   }, []);
-  return <main className="flex min-h-screen items-center justify-center px-4 py-12"><div className="w-full max-w-md"><Eyebrow>NestLedger</Eyebrow><h1 className="mt-1 font-display text-3xl font-bold">Reset password</h1><Panel className="mt-6"><form className="space-y-4" onSubmit={async (e) => {
+  return <main className="flex min-h-screen items-center justify-center px-4 py-12"><div className="w-full max-w-md"><Eyebrow>NestInLedger</Eyebrow><h1 className="mt-1 font-display text-3xl font-bold">Reset password</h1><Panel className="mt-6"><form className="space-y-4" onSubmit={async (e) => {
     e.preventDefault(); setError("");
     const mismatch = passwordConfirmationError(password, confirmation); if (mismatch) { setError(mismatch); return; }
     if (!ready || done) return;

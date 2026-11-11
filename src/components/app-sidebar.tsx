@@ -1,7 +1,7 @@
 import { Link, useLocation, useNavigate } from "@tanstack/react-router";
 import { VoiceAssistant } from "@/components/voice-assistant";
 import { useEffect, useState, type ReactNode } from "react";
-import { Building2, LayoutDashboard, Users, DoorOpen, UserRound, Megaphone, Wrench, CreditCard, Receipt, MessageSquare, Files, ChartNoAxesCombined, LogOut, Menu, X, Landmark, History, Settings, PanelLeftClose, PanelLeftOpen, Images, HardDrive, PhoneCall, Cog, Vote, BadgeCheck, type LucideIcon } from "lucide-react";
+import { LayoutDashboard, Users, DoorOpen, UserRound, Megaphone, Wrench, CreditCard, Receipt, MessageSquare, Files, ChartNoAxesCombined, LogOut, Menu, X, Landmark, History, Settings, PanelLeftClose, PanelLeftOpen, Images, HardDrive, PhoneCall, Cog, Vote, BadgeCheck, type LucideIcon } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
 import { Sidebar, SidebarContent, SidebarFooter, SidebarHeader, SidebarMenu, SidebarMenuButton, SidebarMenuItem, SidebarProvider, useSidebar } from "@/components/ui/sidebar";
@@ -12,6 +12,7 @@ import { ComplaintNotification } from "@/components/complaint-notification";
 import { GalleryNotification } from "@/components/gallery-notification";
 import { NotificationBell } from "@/components/notification-bell";
 import { LicenseGate } from "@/components/license-gate";
+import { BrandLogo, BrandMark } from "@/components/brand-logo";
 
 type Destination = "/license" | "/polls" | "/equipment" | "/directory" | "/gallery" | "/storage" | "/complaints" | "/documents" | "/owners" | "/tenants" | "/maintenance" | "/payments" | "/settings" | "/reports" | "/approvals" | "/dashboard" | "/my-flat" | "/expenses" | "/flats" | "/fund" | "/my-maintenance" | "/my-payments" | "/my-tenants" | "/announcements" | "/profile";
 type MenuItem = { label: string; icon: LucideIcon; to?: Destination | undefined };
@@ -86,8 +87,8 @@ function Navigation() {
     <Sidebar collapsible="icon" aria-label="Main navigation">
       <SidebarHeader className="border-b border-sidebar-border px-2 py-4">
         <div className="flex min-h-10 items-center gap-2 px-1 group-data-[collapsible=icon]:px-0">
-          <Building2 className="size-6 shrink-0 text-sidebar-primary" aria-hidden="true" />
-          <span className="text-sm font-bold leading-5 group-data-[collapsible=icon]:hidden">NestLedger</span>
+          <BrandMark className="hidden group-data-[collapsible=icon]:block" />
+          <BrandLogo className="text-base group-data-[collapsible=icon]:hidden" />
           {isMobile && <Button variant="ghost" size="icon" className="ml-auto text-sidebar-foreground hover:bg-sidebar-accent hover:text-sidebar-accent-foreground" aria-label="Close menu" onClick={() => setOpenMobile(false)}><X /></Button>}
         </div>
       </SidebarHeader>
@@ -126,7 +127,7 @@ function Navigation() {
 
 function MobileMenu() {
   const { toggleSidebar, openMobile } = useSidebar();
-  return <header className="sticky top-0 z-20 flex h-14 items-center gap-3 border-b border-sidebar-border bg-sidebar/90 px-4 backdrop-blur-md text-sidebar-foreground md:hidden"><Button variant="ghost" size="icon" className="text-sidebar-foreground hover:bg-sidebar-accent hover:text-sidebar-accent-foreground" aria-label="Open menu" aria-expanded={openMobile} onClick={toggleSidebar}><Menu /></Button><Building2 className="size-5 text-sidebar-primary" aria-hidden="true" /><span className="flex-1 text-sm font-bold">NestLedger</span><NotificationBell className="text-sidebar-foreground hover:bg-sidebar-accent hover:text-sidebar-accent-foreground" /></header>;
+  return <header className="sticky top-0 z-20 flex h-14 items-center gap-3 border-b border-sidebar-border bg-sidebar/90 px-4 backdrop-blur-md text-sidebar-foreground md:hidden"><Button variant="ghost" size="icon" className="text-sidebar-foreground hover:bg-sidebar-accent hover:text-sidebar-accent-foreground" aria-label="Open menu" aria-expanded={openMobile} onClick={toggleSidebar}><Menu /></Button><BrandLogo className="flex-1 text-sm" markClassName="size-5" /><NotificationBell className="text-sidebar-foreground hover:bg-sidebar-accent hover:text-sidebar-accent-foreground" /></header>;
 }
 
 export function AppSidebarLayout({ children }: { children: ReactNode }) {

@@ -18,9 +18,9 @@ import { assignRoleByEmail } from "@/lib/role-assignment.functions";
 const options = queryOptions({ queryKey: ["approval-history"], queryFn: () => listApprovalHistory() });
 export const Route = createFileRoute("/_authenticated/approvals")({
   head: () => ({ meta: [
-    { title: "President approvals and history — NestLedger" },
+    { title: "President approvals and history — NestInLedger" },
     { name: "description", content: "Review proposed Labanya Enclave changes and their decision history." },
-    { property: "og:title", content: "President approvals and history — NestLedger" },
+    { property: "og:title", content: "President approvals and history — NestInLedger" },
     { property: "og:description", content: "Secretary proposals, President decisions and change history." },
     { property: "og:type", content: "website" }, { name: "twitter:card", content: "summary" },
   ] }),

@@ -6,8 +6,8 @@ import { ComplaintsPage } from "@/components/complaints-page";
 export const complaintOptions = queryOptions({ queryKey: ["complaints"], queryFn: () => listComplaints() });
 export const Route = createFileRoute("/_authenticated/complaints")({
   head: () => ({ meta: [
-    { title: "Complaints — NestLedger" }, { name: "description", content: "Private Labanya Enclave complaints, committee responses and resolution history." },
-    { property: "og:title", content: "Complaints — NestLedger" }, { property: "og:description", content: "Track your Labanya Enclave complaints and committee updates securely." },
+    { title: "Complaints — NestInLedger" }, { name: "description", content: "Private Labanya Enclave complaints, committee responses and resolution history." },
+    { property: "og:title", content: "Complaints — NestInLedger" }, { property: "og:description", content: "Track your Labanya Enclave complaints and committee updates securely." },
     { property: "og:type", content: "website" }, { name: "twitter:card", content: "summary" },
   ] }),
   loader: ({ context }) => context.queryClient.ensureQueryData(complaintOptions),

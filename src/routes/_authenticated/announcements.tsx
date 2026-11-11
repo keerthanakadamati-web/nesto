@@ -11,9 +11,9 @@ import { saveAdministrativeChange } from "@/lib/approval";
 export const Route = createFileRoute("/_authenticated/announcements")({
   head: () => ({
     meta: [
-      { title: "Announcements — NestLedger" },
+      { title: "Announcements — NestInLedger" },
       { name: "description", content: "Notices from the Labanya Enclave committee." },
-      { property: "og:title", content: "Announcements — NestLedger" },
+      { property: "og:title", content: "Announcements — NestInLedger" },
       { property: "og:description", content: "Notices from the Labanya Enclave committee." },
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary" },

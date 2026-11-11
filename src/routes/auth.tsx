@@ -1,3 +1,4 @@
+import { BrandLogo } from "@/components/brand-logo";
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { useState } from "react";
 import { Building2, Lock, Mail } from "lucide-react";
@@ -12,12 +13,12 @@ export const Route = createFileRoute("/auth")({
   ssr: false,
   head: () => ({
     meta: [
-      { title: "Sign in — NestLedger" },
+      { title: "Sign in — NestInLedger" },
       {
         name: "description",
         content: "Sign in to see your flat's maintenance dues or to open the committee dashboard.",
       },
-      { property: "og:title", content: "Sign in — NestLedger" },
+      { property: "og:title", content: "Sign in — NestInLedger" },
       { property: "og:description", content: "Sign in to Labanya Enclave maintenance accounts." },
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary" },
@@ -128,7 +129,7 @@ function AuthPage() {
           <div className="grid size-14 place-items-center rounded-2xl bg-primary text-primary-foreground shadow-pill">
             <Building2 className="size-7" aria-hidden="true" />
           </div>
-          <h1 className="mt-4 font-display text-3xl font-bold tracking-tight">NestLedger</h1>
+          <h1 className="mt-4 font-display text-3xl"><BrandLogo markClassName="size-9" /></h1>
           <p className="mt-1.5 font-mono text-[10px] uppercase tracking-[0.24em] text-muted-foreground">
             Apartment Community Management
           </p>

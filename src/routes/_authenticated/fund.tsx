@@ -24,9 +24,9 @@ import { expenseAccountingMonth, societyDate } from "@/lib/accounting-date";
 export const Route = createFileRoute("/_authenticated/fund")({
   head: () => ({
     meta: [
-      { title: "Corporate Fund — NestLedger" },
+      { title: "Corporate Fund — NestInLedger" },
       { name: "description", content: "Opening balance, money received, money spent and current balance." },
-      { property: "og:title", content: "Corporate Fund — NestLedger" },
+      { property: "og:title", content: "Corporate Fund — NestInLedger" },
       { property: "og:description", content: "Society fund balance for the committee." },
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary" },

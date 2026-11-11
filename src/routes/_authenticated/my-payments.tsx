@@ -5,9 +5,9 @@ import { OwnerPortal } from "@/components/owner-portal";
 export const Route = createFileRoute("/_authenticated/my-payments")({
   head: () => ({
     meta: [
-      { title: "My payments — NestLedger" },
+      { title: "My payments — NestInLedger" },
       { name: "description", content: "Payment history and receipts for your flats." },
-      { property: "og:title", content: "My payments — NestLedger" },
+      { property: "og:title", content: "My payments — NestInLedger" },
       { property: "og:description", content: "Payment history and receipts for your flats." },
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary" },

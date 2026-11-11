@@ -32,7 +32,7 @@ export function csvCell(value: unknown) {
 }
 export function reportCsv(report: FinancialReport) {
   const s = report.snapshot;
-  const rows: unknown[][] = [["NestLedger", "LABANYA ENCLAVE"], ["Report period", reportPeriod(report)], ["Report type", report.period_type], ["As of", s.asOf], ["Generated at", report.generated_at], ["Prepared by", report.prepared_email], ["Status", report.status], ["Submitted at", report.submitted_at], ["Secretary reviewed at", report.secretary_reviewed_at], ["President reviewed at", report.president_reviewed_at], ["Approved at", report.approved_at], [], ["Summary", "Amount (INR)"]];
+  const rows: unknown[][] = [["NestInLedger", "LABANYA ENCLAVE"], ["Report period", reportPeriod(report)], ["Report type", report.period_type], ["As of", s.asOf], ["Generated at", report.generated_at], ["Prepared by", report.prepared_email], ["Status", report.status], ["Submitted at", report.submitted_at], ["Secretary reviewed at", report.secretary_reviewed_at], ["President reviewed at", report.president_reviewed_at], ["Approved at", report.approved_at], [], ["Summary", "Amount (INR)"]];
   summaryFields.forEach(([label, key]) => rows.push([label, s[key]]));
   if (s.openingAdvanceCredit !== undefined) rows.push(["Opening advance credit", s.openingAdvanceCredit], ["Closing advance credit", s.closingAdvanceCredit ?? 0]);
   rows.push([], ["Accounting basis", s.basis], ["Opening fund balance", s.openingBalanceRecorded ? "Recorded" : "No opening balance recorded; existing zero default used"], [], ["Expense category", "Amount (INR)"]);
@@ -167,7 +167,7 @@ export async function reportPdf(report: FinancialReport) {
   for (let i = 1; i <= pages; i++) {
     pdf.setPage(i); pdf.setDrawColor(LINE[0], LINE[1], LINE[2]); pdf.line(M, 287, W - M, 287);
     pdf.setFont("helvetica", "normal"); pdf.setFontSize(7.5); color(GREY);
-    pdf.text(`NestLedger | Generated ${niceDate(report.generated_at)}`, M, 291); pdf.text(`Page ${i} of ${pages}`, W - M, 291, { align: "right" });
+    pdf.text(`NestInLedger | Generated ${niceDate(report.generated_at)}`, M, 291); pdf.text(`Page ${i} of ${pages}`, W - M, 291, { align: "right" });
   }
   return pdf.output("blob");
 }

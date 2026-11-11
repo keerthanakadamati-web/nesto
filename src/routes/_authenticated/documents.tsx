@@ -9,8 +9,8 @@ import { SocietyDocuments } from "@/components/society-documents";
 const options = queryOptions({ queryKey: ["financial-reports"], queryFn: () => listFinancialReports().catch(() => ({ reports: [] as unknown[] })) });
 export const Route = createFileRoute("/_authenticated/documents")({
   head: () => ({ meta: [
-    { title: "Documents — NestLedger" }, { name: "description", content: "Authorized Labanya Enclave financial documents and protected downloads." },
-    { property: "og:title", content: "Documents — NestLedger" }, { property: "og:description", content: "Society documents and financial reports for Labanya Enclave." },
+    { title: "Documents — NestInLedger" }, { name: "description", content: "Authorized Labanya Enclave financial documents and protected downloads." },
+    { property: "og:title", content: "Documents — NestInLedger" }, { property: "og:description", content: "Society documents and financial reports for Labanya Enclave." },
     { property: "og:type", content: "website" }, { name: "twitter:card", content: "summary" },
   ] }),
   loader: ({ context }) => context.queryClient.ensureQueryData(options),

@@ -1,6 +1,7 @@
+import { BrandLogo } from "@/components/brand-logo";
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { useEffect } from "react";
-import { ArrowRight, Building2, ShieldCheck } from "lucide-react";
+import { ArrowRight, ShieldCheck } from "lucide-react";
 
 import { Eyebrow, Panel } from "@/components/app-ui";
 import { isCommittee } from "@/lib/permissions";
@@ -9,13 +10,13 @@ import { loadSessionInfo } from "@/lib/session";
 export const Route = createFileRoute("/")({
   head: () => ({
     meta: [
-      { title: "NestLedger — Maintenance made simple" },
+      { title: "NestInLedger — Maintenance made simple" },
       {
         name: "description",
         content:
           "Residents of Labanya Enclave can check their maintenance dues and pay online. The committee records cash payments and issues receipts.",
       },
-      { property: "og:title", content: "NestLedger" },
+      { property: "og:title", content: "NestInLedger" },
       {
         property: "og:description",
         content: "Check your flat's maintenance dues, pay online, and download receipts.",
@@ -47,9 +48,8 @@ function Index() {
         <Eyebrow>Welcome home</Eyebrow>
 
         <div className="mt-5 flex items-center justify-center gap-2.5">
-          <Building2 className="size-6 shrink-0 text-primary" aria-hidden="true" />
-          <h1 className="font-display text-2xl font-bold tracking-tight md:text-3xl">
-            NestLedger
+          <h1 className="font-display text-2xl md:text-3xl">
+            <BrandLogo markClassName="size-8" />
           </h1>
         </div>
         <p className="mt-2 font-mono text-[10px] uppercase tracking-[0.24em] text-muted-foreground">

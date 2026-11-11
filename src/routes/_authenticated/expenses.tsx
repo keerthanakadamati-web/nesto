@@ -25,9 +25,9 @@ import { rateForMonth } from "@/lib/billing-config";
 export const Route = createFileRoute("/_authenticated/expenses")({
   head: () => ({
     meta: [
-      { title: "Monthly expenses — NestLedger" },
+      { title: "Monthly expenses — NestInLedger" },
       { name: "description", content: "Add, edit and review the society's monthly expenses." },
-      { property: "og:title", content: "Monthly expenses — NestLedger" },
+      { property: "og:title", content: "Monthly expenses — NestInLedger" },
       { property: "og:description", content: "Society expense list for the committee." },
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary" },

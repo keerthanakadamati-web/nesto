@@ -14,9 +14,9 @@ import { rateForMonth } from "@/lib/billing-config";
 const reportsQuery = queryOptions({ queryKey: ["financial-reports"], queryFn: () => listFinancialReports() });
 export const Route = createFileRoute("/_authenticated/reports")({
   head: () => ({ meta: [
-    { title: "Financial reports — NestLedger" },
+    { title: "Financial reports — NestInLedger" },
     { name: "description", content: "LABANYA ENCLAVE monthly and financial-year reports for the committee." },
-    { property: "og:title", content: "Financial reports — NestLedger" },
+    { property: "og:title", content: "Financial reports — NestInLedger" },
     { property: "og:description", content: "Secure financial statements, Treasurer submissions and committee reviews." },
     { property: "og:type", content: "website" }, { name: "twitter:card", content: "summary" },
   ] }),
