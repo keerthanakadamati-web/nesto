@@ -32,12 +32,11 @@ export const listComplaints = createServerFn({ method: "GET" })
     const people: Record<string, string> = {};
     const flatNames: Record<string, string> = {};
     if (ids.length || complaints.data.length) {
-      const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
       const [profiles, ownedFlats, roles, allFlats] = await Promise.all([
-        supabaseAdmin.from("profiles").select("user_id, full_name").in("user_id", ids),
-        supabaseAdmin.from("flats").select("flat_number, resident_name, resident_user_id").in("resident_user_id", ids),
-        supabaseAdmin.from("user_roles").select("user_id, role").in("user_id", ids),
-        supabaseAdmin.from("flats").select("id, flat_number").in("id", [...new Set(complaints.data.map((c) => c.flat_id))]),
+        context.supabase.from("profiles").select("user_id, full_name").in("user_id", ids),
+        context.supabase.from("flats").select("flat_number, resident_name, resident_user_id").in("resident_user_id", ids),
+        context.supabase.from("user_roles").select("user_id, role").in("user_id", ids),
+        context.supabase.from("flats").select("id, flat_number").in("id", [...new Set(complaints.data.map((c) => c.flat_id))]),
       ]);
       const roleName: Record<string, string> = { admin: "Admin", president: "President", secretary: "Secretary", treasurer: "Treasurer" };
       for (const f of allFlats.data ?? []) flatNames[f.id] = f.flat_number;
