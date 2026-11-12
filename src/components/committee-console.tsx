@@ -1,6 +1,7 @@
 import { useNavigate } from "@tanstack/react-router";
 import { useServerFn } from "@tanstack/react-start";
-import { Building2, ChevronLeft, ChevronRight } from "lucide-react";
+import { BrandMark } from "@/components/brand-logo";
+import { ChevronLeft, ChevronRight } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Bar, BarChart, CartesianGrid, XAxis, YAxis } from "recharts";
 
@@ -200,7 +201,7 @@ export function CommitteeConsole({ view }: { view: "overview" | "flats" | "owner
             <div className="absolute inset-0 rounded-full border-4 border-muted" />
             <div className="absolute inset-0 animate-spin rounded-full border-4 border-transparent border-t-primary border-r-accent" />
             <div className="absolute inset-0 flex items-center justify-center">
-              <Building2 className="h-8 w-8 animate-pulse text-primary" aria-hidden="true" />
+              <BrandMark className="size-9 animate-pulse" />
             </div>
           </div>
           <div className="space-y-1">

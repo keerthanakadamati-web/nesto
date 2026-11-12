@@ -1,4 +1,4 @@
-import { Building2 } from "lucide-react";
+import { BrandMark } from "@/components/brand-logo";
 
 export function PageLoader({ title, subtitle }: { title: string; subtitle?: string }) {
   return (
@@ -8,7 +8,7 @@ export function PageLoader({ title, subtitle }: { title: string; subtitle?: stri
           <div className="absolute inset-0 rounded-full border-4 border-muted" />
           <div className="absolute inset-0 animate-spin rounded-full border-4 border-transparent border-t-primary border-r-accent" />
           <div className="absolute inset-0 flex items-center justify-center">
-            <Building2 className="h-8 w-8 animate-pulse text-primary" aria-hidden="true" />
+            <BrandMark className="size-9 animate-pulse" />
           </div>
         </div>
         <div className="space-y-1">

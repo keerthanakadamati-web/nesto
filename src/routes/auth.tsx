@@ -1,7 +1,7 @@
 import { BrandLogo } from "@/components/brand-logo";
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { useState } from "react";
-import { Building2, Lock, Mail } from "lucide-react";
+import { Lock, Mail } from "lucide-react";
 
 import { Notice, PrimaryButton, QuietButton } from "@/components/app-ui";
 import { supabase } from "@/integrations/supabase/client";
@@ -126,12 +126,9 @@ function AuthPage() {
       <SkylineIllustration />
       <div className="relative z-10 w-full max-w-md">
         <div className="flex flex-col items-center text-center">
-          <div className="grid size-14 place-items-center rounded-2xl bg-primary text-primary-foreground shadow-pill">
-            <Building2 className="size-7" aria-hidden="true" />
-          </div>
-          <h1 className="mt-4 font-display text-3xl"><BrandLogo markClassName="size-9" /></h1>
-          <p className="mt-1.5 font-mono text-[10px] uppercase tracking-[0.24em] text-muted-foreground">
-            Apartment Community Management
+          <h1 className="font-display text-3xl"><BrandLogo markClassName="size-9" /></h1>
+          <p className="mt-2 text-sm font-medium italic text-muted-foreground">
+            Tradition of trust. Tech of today.
           </p>
         </div>
 
