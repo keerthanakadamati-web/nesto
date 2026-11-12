@@ -6,7 +6,7 @@ import { supabase } from "@/integrations/supabase/client";
 import { askAssistant, type AssistantReply } from "@/lib/assistant.functions";
 
 type Msg = { from: "you" | "helper"; text: string; reply?: AssistantReply | undefined };
-type Recognition = { lang: string; interimResults: boolean; continuous: boolean; start: () => void; stop: () => void; onresult: ((e: { results: ArrayLike<ArrayLike<{ transcript: string }>> }) => void) | null; onend: (() => void) | null; onerror: (() => void) | null };
+type Recognition = { lang: string; interimResults: boolean; continuous: boolean; start: () => void; stop: () => void; onresult: ((e: { results: ArrayLike<ArrayLike<{ transcript: string }>> }) => void) | null; onend: (() => void) | null; onerror: ((e: { error?: string }) => void) | null };
 
 const languages = [["en-IN", "English"], ["te-IN", "తెలుగు"], ["hi-IN", "हिन्दी"]] as const;
 
@@ -16,7 +16,7 @@ export function VoiceAssistant() {
   const [lang, setLang] = useState<string>("en-IN");
   const [listening, setListening] = useState(false);
   const [busy, setBusy] = useState(false);
-  const [msgs, setMsgs] = useState<Msg[]>([{ from: "helper", text: "Hi! Ask about your dues, complaints or announcements, or tell me a problem to report." }]);
+  const [msgs, setMsgs] = useState<Msg[]>([{ from: "helper", text: "Hi! Ask about your dues, complaints or announcements, or tell me a problem to report. On iPhone, turn off the silent switch to hear my replies." }]);
   const rec = useRef<Recognition | null>(null);
   const [voiceOn, setVoiceOn] = useState(true);
 
@@ -25,8 +25,10 @@ export function VoiceAssistant() {
     const Ctor = w.SpeechRecognition ?? w.webkitSpeechRecognition;
     if (!Ctor) { setMsgs((m) => [...m, { from: "helper", text: "Voice is not supported on this browser. Please type instead." }]); return; }
     stopSpeaking();
+    unlockSpeech();
     if (listening) { rec.current?.stop(); return; }
-    const r = new Ctor(); r.lang = lang; r.interimResults = true; r.continuous = true;
+    try { rec.current?.stop(); } catch { /* ignore */ }
+    const r = new Ctor(); r.lang = lang; r.interimResults = true; r.continuous = !isIOS();
     let said = ""; let sent = false; let timer: ReturnType<typeof setTimeout> | undefined;
     const finish = () => { if (sent) return; sent = true; clearTimeout(timer); r.stop(); if (said.trim()) void send(said.trim()); };
     r.onresult = (e) => {
@@ -44,19 +46,41 @@ export function VoiceAssistant() {
       clearTimeout(timer); timer = setTimeout(finish, 2000);
     };
     r.onend = () => { setListening(false); finish(); };
-    r.onerror = () => { setListening(false); clearTimeout(timer); };
-    rec.current = r; setListening(true); r.start();
+    r.onerror = (e) => {
+      setListening(false); clearTimeout(timer);
+      const name = languages.find(([v]) => v === lang)?.[1] ?? "This language";
+      const msg = e?.error === "not-allowed" || e?.error === "service-not-allowed"
+        ? "Microphone is blocked. Please allow microphone and Speech Recognition for this site in your phone settings."
+        : e?.error === "language-not-supported"
+          ? `${name} voice typing is not available on this phone. Please type, or turn on ${name} dictation in your phone's keyboard settings.`
+          : e?.error === "no-speech" || e?.error === "aborted" ? "" : "Could not hear you. Please tap the mic and try again.";
+      if (msg) setMsgs((m) => [...m, { from: "helper", text: msg }]);
+    };
+    rec.current = r; setListening(true);
+    try { r.start(); } catch { setListening(false); }
   }
 
+  function isIOS() { return typeof navigator !== "undefined" && /iPad|iPhone|iPod/.test(navigator.userAgent) || (typeof navigator !== "undefined" && navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1); }
+  // iPhones only allow speech that starts from a tap; speak a silent word on tap so later replies can play.
+  function unlockSpeech() {
+    if (typeof window === "undefined" || !("speechSynthesis" in window)) return;
+    try { const u = new SpeechSynthesisUtterance(" "); u.volume = 0; window.speechSynthesis.speak(u); } catch { /* ignore */ }
+  }
+  function changeLang(v: string) {
+    try { rec.current?.stop(); } catch { /* ignore */ }
+    rec.current = null; setListening(false); setLang(v);
+  }
   function stopSpeaking() { if (typeof window !== "undefined" && "speechSynthesis" in window) window.speechSynthesis.cancel(); }
   function speak(say: string) {
     if (!voiceOn || !say || !("speechSynthesis" in window)) return;
-    stopSpeaking();
+    window.speechSynthesis.cancel();
     const u = new SpeechSynthesisUtterance(say);
     u.lang = lang;
     const v = window.speechSynthesis.getVoices().find((x) => x.lang === lang) ?? window.speechSynthesis.getVoices().find((x) => x.lang.startsWith(lang.slice(0, 2)));
     if (v) u.voice = v;
-    window.speechSynthesis.speak(u);
+    // iPhone Safari can stay paused after cancel; resume before speaking.
+    window.speechSynthesis.resume();
+    setTimeout(() => window.speechSynthesis.speak(u), isIOS() ? 50 : 0);
   }
 
   async function send(q = text) {
@@ -78,13 +102,13 @@ export function VoiceAssistant() {
 
   if (!open) return <Button className="fixed bottom-5 right-5 z-40 size-14 rounded-full shadow-lg" aria-label="Open helper" onClick={() => setOpen(true)}><Sparkles className="size-6" /></Button>;
   return <div className="fixed bottom-4 right-4 z-40 flex h-[min(560px,80vh)] w-[min(380px,calc(100vw-2rem))] flex-col rounded-xl border border-border bg-card shadow-2xl">
-    <div className="flex items-center justify-between border-b border-border p-3"><p className="font-semibold">Society helper</p><div className="flex items-center gap-2"><select aria-label="Voice language" className="rounded-md border border-input bg-card px-2 py-1 text-xs" value={lang} onChange={(e) => setLang(e.target.value)}>{languages.map(([v, l]) => <option key={v} value={v}>{l}</option>)}</select><Button variant="ghost" size="icon" aria-label={voiceOn ? "Mute voice replies" : "Turn on voice replies"} onClick={() => { if (voiceOn) stopSpeaking(); setVoiceOn(!voiceOn); }}>{voiceOn ? <Volume2 className="size-4" /> : <VolumeX className="size-4" />}</Button><Button variant="ghost" size="icon" aria-label="Close helper" onClick={() => { stopSpeaking(); setOpen(false); }}><X className="size-4" /></Button></div></div>
+    <div className="flex items-center justify-between border-b border-border p-3"><p className="font-semibold">Society helper</p><div className="flex items-center gap-2"><select aria-label="Voice language" className="rounded-md border border-input bg-card px-2 py-1 text-xs" value={lang} onChange={(e) => changeLang(e.target.value)}>{languages.map(([v, l]) => <option key={v} value={v}>{l}</option>)}</select><Button variant="ghost" size="icon" aria-label={voiceOn ? "Mute voice replies" : "Turn on voice replies"} onClick={() => { if (voiceOn) stopSpeaking(); else unlockSpeech(); setVoiceOn(!voiceOn); }}>{voiceOn ? <Volume2 className="size-4" /> : <VolumeX className="size-4" />}</Button><Button variant="ghost" size="icon" aria-label="Close helper" onClick={() => { stopSpeaking(); setOpen(false); }}><X className="size-4" /></Button></div></div>
     <div className="flex-1 space-y-3 overflow-y-auto p-3 text-sm">{msgs.map((m, i) => <div key={i} className={m.from === "you" ? "ml-8 rounded-lg bg-primary p-2 text-primary-foreground" : "mr-8 rounded-lg bg-muted p-2"}>
       {m.text && <p className="whitespace-pre-wrap break-words">{m.text}</p>}
       {m.reply?.link && <Link to={m.reply.link} className="mt-1 block text-primary underline" onClick={() => setOpen(false)}>Open page</Link>}
       {m.reply?.complaint && <div className="mt-2 rounded-md border border-border bg-card p-2"><p className="font-medium">{m.reply.complaint.title}</p><p className="text-xs text-muted-foreground">{m.reply.complaint.category}</p><p className="mt-1 text-xs">{m.reply.complaint.description}</p><Button size="sm" className="mt-2" disabled={busy} onClick={() => submitComplaint(i)}>Submit complaint</Button></div>}
     </div>)}{busy && <p className="text-muted-foreground">Thinking…</p>}</div>
-    <form className="flex gap-2 border-t border-border p-3" onSubmit={(e) => { e.preventDefault(); void send(); }}>
+    <form className="flex gap-2 border-t border-border p-3" onSubmit={(e) => { e.preventDefault(); unlockSpeech(); void send(); }}>
       <Button type="button" variant={listening ? "destructive" : "outline"} size="icon" aria-label={listening ? "Stop listening" : "Speak"} onClick={listen}>{listening ? <MicOff className="size-4" /> : <Mic className="size-4" />}</Button>
       <input className="min-w-0 flex-1 rounded-lg border border-input bg-card px-3 text-sm" placeholder={listening ? "Listening…" : "Type or tap the mic"} value={text} onChange={(e) => setText(e.target.value)} maxLength={1000} />
       <Button type="submit" size="icon" aria-label="Send" disabled={busy || !text.trim()}><Send className="size-4" /></Button>
