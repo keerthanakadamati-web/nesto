@@ -1922,6 +1922,7 @@ export type Database = {
         }
         Returns: boolean
       }
+      is_society_member: { Args: never; Returns: boolean }
       maintenance_due_date: {
         Args: { _day: number; _month: string }
         Returns: string

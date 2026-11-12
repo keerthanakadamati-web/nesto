@@ -344,6 +344,13 @@
       "when": 1794304757443,
       "tag": "0048_website_license_renewal",
       "breakpoints": true
+    },
+    {
+      "idx": 49,
+      "version": "7",
+      "when": 1794478734646,
+      "tag": "0049_migration",
+      "breakpoints": true
     }
   ]
 }
