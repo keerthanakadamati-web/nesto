@@ -133,14 +133,18 @@
   input, select, textarea { min-width: 0; }
   input[type="file"] { max-width: 100%; }
   input[type="file"]::file-selector-button {
-    background: var(--secondary);
-    color: var(--secondary-foreground);
-    border: 1px solid var(--border);
+    background: var(--primary);
+    color: var(--primary-foreground);
+    border: none;
     border-radius: var(--radius);
-    padding: 0.5rem 0.75rem;
+    padding: 0.55rem 1rem;
     margin-right: 0.75rem;
+    font-weight: 600;
     cursor: pointer;
+    box-shadow: 0 1px 2px rgb(0 0 0 / 0.15);
   }
+  input[type="file"]::file-selector-button:hover { opacity: 0.9; }
+  input[type="file"]:not(.sr-only) { cursor: pointer; padding: 0.4rem; border: 2px dashed color-mix(in oklab, var(--primary) 40%, transparent); border-radius: var(--radius); background: color-mix(in oklab, var(--primary) 5%, transparent); }
   :focus-visible { outline: 2px solid var(--ring); outline-offset: 3px; }
   h1, h2 { letter-spacing: -0.02em; }
   .tracking-tight { letter-spacing: -0.015em; }
