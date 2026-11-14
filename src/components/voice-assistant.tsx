@@ -20,13 +20,13 @@ export function VoiceAssistant() {
   const rec = useRef<Recognition | null>(null);
   const [voiceOn, setVoiceOn] = useState(true);
 
-  function listen() {
+  function listen(retry = 0) {
     const w = window as unknown as { SpeechRecognition?: new () => Recognition; webkitSpeechRecognition?: new () => Recognition };
     const Ctor = w.SpeechRecognition ?? w.webkitSpeechRecognition;
     if (!Ctor) { setMsgs((m) => [...m, { from: "helper", text: "Voice is not supported on this browser. Please type instead." }]); return; }
     stopSpeaking();
     unlockSpeech();
-    if (listening) { rec.current?.stop(); return; }
+    if (listening && retry === 0) { rec.current?.stop(); return; }
     try { rec.current?.stop(); } catch { /* ignore */ }
     const r = new Ctor(); r.lang = lang; r.interimResults = true; r.continuous = !isIOS();
     let said = ""; let sent = false; let timer: ReturnType<typeof setTimeout> | undefined;
@@ -45,15 +45,27 @@ export function VoiceAssistant() {
       setText(said);
       clearTimeout(timer); timer = setTimeout(finish, 2000);
     };
-    r.onend = () => { setListening(false); finish(); };
+    let retrying = false;
+    r.onend = () => { if (retrying) return; setListening(false); finish(); };
     r.onerror = (e) => {
-      setListening(false); clearTimeout(timer);
+      clearTimeout(timer);
+      const err = e?.error;
+      // Speech service sometimes drops quietly or on weak internet: try again automatically once.
+      if (!said.trim() && retry < 1 && (err === "network" || err === "audio-capture" || err === "no-speech")) {
+        retrying = true; sent = true;
+        setTimeout(() => listen(retry + 1), 400);
+        return;
+      }
+      setListening(false);
       const name = languages.find(([v]) => v === lang)?.[1] ?? "This language";
       const msg = e?.error === "not-allowed" || e?.error === "service-not-allowed"
         ? "Microphone is blocked. Please allow microphone and Speech Recognition for this site in your phone settings."
         : e?.error === "language-not-supported"
           ? `${name} voice typing is not available on this phone. Please type, or turn on ${name} dictation in your phone's keyboard settings.`
-          : e?.error === "no-speech" || e?.error === "aborted" ? "" : "Could not hear you. Please tap the mic and try again.";
+          : e?.error === "aborted" ? ""
+            : e?.error === "network" ? "Voice needs internet. Please check your connection and tap the mic again, or type your question."
+              : e?.error === "no-speech" ? "I didn't hear anything. Tap the mic, wait for \"Listening…\", then speak a little louder."
+                : "Could not hear you clearly. Please tap the mic and speak again, or type your question.";
       if (msg) setMsgs((m) => [...m, { from: "helper", text: msg }]);
     };
     rec.current = r; setListening(true);
@@ -109,7 +121,7 @@ export function VoiceAssistant() {
       {m.reply?.complaint && <div className="mt-2 rounded-md border border-border bg-card p-2"><p className="font-medium">{m.reply.complaint.title}</p><p className="text-xs text-muted-foreground">{m.reply.complaint.category}</p><p className="mt-1 text-xs">{m.reply.complaint.description}</p><Button size="sm" className="mt-2" disabled={busy} onClick={() => submitComplaint(i)}>Submit complaint</Button></div>}
     </div>)}{busy && <p className="text-muted-foreground">Thinking…</p>}</div>
     <form className="flex gap-2 border-t border-border p-3" onSubmit={(e) => { e.preventDefault(); unlockSpeech(); void send(); }}>
-      <Button type="button" variant={listening ? "destructive" : "outline"} size="icon" aria-label={listening ? "Stop listening" : "Speak"} onClick={listen}>{listening ? <MicOff className="size-4" /> : <Mic className="size-4" />}</Button>
+      <Button type="button" variant={listening ? "destructive" : "outline"} size="icon" aria-label={listening ? "Stop listening" : "Speak"} onClick={() => listen()}>{listening ? <MicOff className="size-4" /> : <Mic className="size-4" />}</Button>
       <input className="min-w-0 flex-1 rounded-lg border border-input bg-card px-3 text-sm" placeholder={listening ? "Listening…" : "Type or tap the mic"} value={text} onChange={(e) => setText(e.target.value)} maxLength={1000} />
       <Button type="submit" size="icon" aria-label="Send" disabled={busy || !text.trim()}><Send className="size-4" /></Button>
     </form>
