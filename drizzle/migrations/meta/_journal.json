@@ -351,6 +351,13 @@
       "when": 1794478734646,
       "tag": "0049_migration",
       "breakpoints": true
+    },
+    {
+      "idx": 50,
+      "version": "7",
+      "when": 1794661151312,
+      "tag": "0050_restrict_settings_rates_reads",
+      "breakpoints": true
     }
   ]
 }
