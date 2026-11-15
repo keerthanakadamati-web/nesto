@@ -40,6 +40,14 @@ function LicensePage() {
     setBusy(false);
     if (r.error) setError(r.error.message); else { setMessage(`Renewed. New end date: ${date}.`); setNote(""); setCustom(""); await load(); }
   }
+  async function removeEntry(id?: string) {
+    if (!window.confirm(id ? "Delete this renewal entry? The end date stays the same." : "Clear all renewal history? The end date stays the same.")) return;
+    setBusy(true); setError(""); setMessage("");
+    const rpc = supabase.rpc as unknown as (fn: string, args?: Record<string, unknown>) => Promise<{ error: { message: string } | null }>;
+    const r = id ? await rpc("delete_license_renewal", { _id: id }) : await rpc("clear_license_renewals");
+    setBusy(false);
+    if (r.error) setError(r.error.message); else { setMessage(id ? "Entry deleted." : "History cleared."); await load(); }
+  }
   return <main className="min-h-screen px-4 py-8 md:px-10"><div className="mx-auto max-w-3xl">
     <p className="text-sm font-semibold text-muted-foreground">LABANYA ENCLAVE</p>
     <h1 className="mt-1 flex items-center gap-3 text-3xl font-bold"><BadgeCheck className="size-7 text-primary" />Website Renewal</h1>
@@ -61,9 +69,10 @@ function LicensePage() {
       </form>
       {error && <Notice tone="error">{error}</Notice>}{message && <Notice tone="ok">{message}</Notice>}
     </section>
-    <section className="mt-8"><h2 className="text-xl font-semibold">Renewal history</h2>
+    <section className="mt-8"><div className="flex flex-wrap items-center justify-between gap-2"><h2 className="text-xl font-semibold">Renewal history</h2>{history.length > 0 && <Button variant="outline" size="sm" disabled={busy} onClick={() => removeEntry()}>Clear all history</Button>}</div>
+      <p className="mt-1 text-sm text-muted-foreground">To change the end date, pick a new date above and tap Set date.</p>
       {!history.length && <p className="mt-3 text-sm text-muted-foreground">No renewals yet.</p>}
-      {history.map((h) => <p key={h.id} className="mt-3 border-b border-border pb-3 text-sm">{h.renewed_at.slice(0, 10)} · {h.old_expires_on} → <b>{h.new_expires_on}</b>{h.note ? ` · ${h.note}` : ""}</p>)}
+      {history.map((h) => <div key={h.id} className="mt-3 flex items-center justify-between gap-2 border-b border-border pb-3 text-sm"><p>{h.renewed_at.slice(0, 10)} · {h.old_expires_on} → <b>{h.new_expires_on}</b>{h.note ? ` · ${h.note}` : ""}</p><Button variant="ghost" size="sm" disabled={busy} onClick={() => removeEntry(h.id)}>Delete</Button></div>)}
     </section>
   </div></main>;
 }
