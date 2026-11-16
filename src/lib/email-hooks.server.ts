@@ -29,6 +29,21 @@ const header = (v: string) => (/^[\x00-\x7F]*$/.test(v) ? v : `=?UTF-8?B?${b64(v
 
 /** Returns null on confirmed success, otherwise the error text. */
 export async function sendGmail(to: string, subject: string, body: string): Promise<string | null> {
+  // Prefer the society's own domain (nestinledger.com); fall back to Gmail only if it is not ready.
+  try {
+    const { sendTemplateEmail } = await import("@/lib/email-templates/send-email");
+    const r = await sendTemplateEmail("society-notice", to, { templateData: { subject, body } });
+    return r.sent ? null : "Recipient has unsubscribed or bounced";
+  } catch (e) {
+    const code = (e as { code?: string } | null)?.code;
+    if (code !== "domain_not_verified" && code !== "emails_disabled") {
+      return `Email failed: ${e instanceof Error ? e.message : String(e)}`;
+    }
+  }
+  return sendViaGmail(to, subject, body);
+}
+
+async function sendViaGmail(to: string, subject: string, body: string): Promise<string | null> {
   const lovableKey = process.env["LOVABLE_API_KEY"];
   const gmailKey = process.env["GOOGLE_MAIL_API_KEY"];
   if (!lovableKey || !gmailKey) return "Gmail connection is not configured";
