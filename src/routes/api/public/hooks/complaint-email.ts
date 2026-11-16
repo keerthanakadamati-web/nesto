@@ -22,7 +22,7 @@ export const Route = createFileRoute("/api/public/hooks/complaint-email")({
     else if (!to) error = "No registered email for this account";
     else {
       const flat = await supabaseAdmin.from("flats").select("flat_number").eq("id", complaint.data.flat_id).single();
-      error = flat.error ? "Flat details unavailable" : await sendGmail(to, `NestInLedger — ${n.message}`, ["LABANYA ENCLAVE", "", n.message, `Flat: ${flat.data.flat_number}`, `Status: ${complaint.data.status}`, event.data?.comment ?? "", complaint.data.resolution_details ?? "", "", "Sign in to NestInLedger to view the complaint and its history."].filter(Boolean).join("\n"));
+      error = flat.error ? "Flat details unavailable" : await sendGmail(to, `NestInLedger – Labanya Enclave: ${n.message}`, ["LABANYA ENCLAVE", "", n.message, `Flat: ${flat.data.flat_number}`, `Status: ${complaint.data.status}`, event.data?.comment ?? "", complaint.data.resolution_details ?? "", "", "Sign in to NestInLedger to view the complaint and its history."].filter(Boolean).join("\n"));
     }
     const recorded = await supabaseAdmin.from("complaint_notifications").update({ email_status: error ? "failed" : "accepted", email_error: error, email_accepted_at: error ? null : new Date().toISOString() }).eq("id", n.id);
     if (recorded.error) return Response.json({ error: "Could not record email outcome" }, { status: 500 });

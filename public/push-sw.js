@@ -1,11 +1,11 @@
-// NestLedger notification helper. Shows notifications only; it never caches pages.
+// NestInLedger notification helper. Shows notifications only; it never caches pages.
 self.addEventListener("install", () => self.skipWaiting());
 self.addEventListener("activate", (event) => event.waitUntil(self.clients.claim()));
 
 self.addEventListener("push", (event) => {
   let data = {};
   try { data = event.data ? event.data.json() : {}; } catch { data = { body: event.data && event.data.text() }; }
-  const title = data.title || "NestLedger";
+  const title = data.title || "NestInLedger – Labanya Enclave";
   event.waitUntil(
     self.registration.showNotification(title, {
       body: data.body || "",

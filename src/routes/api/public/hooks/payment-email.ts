@@ -37,7 +37,7 @@ export const Route = createFileRoute("/api/public/hooks/payment-email")({
         else {
           err = await sendGmail(
             to,
-            `Payment received — Flat ${f.flat_number} — ${inr(p.amount)}`,
+            `NestInLedger – Labanya Enclave: Payment received — Flat ${f.flat_number} — ${inr(p.amount)}`,
             [
               `Dear ${f.resident_name},`,
               "",
@@ -51,7 +51,7 @@ export const Route = createFileRoute("/api/public/hooks/payment-email")({
               `Receipt number: ${p.receipt_no}`,
               `Amount still due: ${inr(f.outstanding)}`,
               "",
-              "You can download your receipt after signing in to Labanya Enclave Accounts.",
+              "You can download your receipt after signing in to NestInLedger.",
               "",
               "Labanya Enclave Committee",
             ].join("\n"),

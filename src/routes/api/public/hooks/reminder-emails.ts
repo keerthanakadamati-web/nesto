@@ -59,7 +59,7 @@ export const Route = createFileRoute("/api/public/hooks/reminder-emails")({
               `Total amount due: ${inr(a.outstanding)}`,
               "",
               "How to pay:",
-              "- Sign in to Labanya Enclave Accounts and tap \"Pay Maintenance\" to pay by UPI" +
+              "- Sign in to NestInLedger and tap \"Pay Maintenance\" to pay by UPI" +
                 (settings?.upi_id ? ` (UPI ID: ${settings.upi_id}, ${settings.payee_name})` : "") + ".",
               "- Or pay cash to the committee and collect your receipt.",
               "",
@@ -67,7 +67,7 @@ export const Route = createFileRoute("/api/public/hooks/reminder-emails")({
               "",
               "Labanya Enclave Committee",
             ].join("\n");
-            err = await sendGmail(to, `Maintenance due for Flat ${a.flat_number} — ${inr(a.outstanding)}`, body);
+            err = await sendGmail(to, `NestInLedger – Labanya Enclave: Maintenance due for Flat ${a.flat_number} — ${inr(a.outstanding)}`, body);
           }
           const skipped = err === "Already paid — no email needed";
           await supabaseAdmin
