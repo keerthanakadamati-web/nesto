@@ -1860,6 +1860,7 @@ export type Database = {
         Returns: undefined
       }
       claim_first_admin: { Args: never; Returns: boolean }
+      clear_license_renewals: { Args: never; Returns: undefined }
       comment_on_complaint: {
         Args: {
           _comment: string
@@ -1891,6 +1892,7 @@ export type Database = {
         Args: { _confirm: boolean; _id: string }
         Returns: undefined
       }
+      delete_license_renewal: { Args: { _id: string }; Returns: undefined }
       financial_report_snapshot: {
         Args: { _end: string; _start: string }
         Returns: Json
