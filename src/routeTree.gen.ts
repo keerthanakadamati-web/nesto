@@ -37,6 +37,7 @@ import { Route as AuthenticatedProfileRouteImport } from './routes/_authenticate
 import { Route as AuthenticatedReportsRouteImport } from './routes/_authenticated/reports'
 import { Route as AuthenticatedSettingsRouteImport } from './routes/_authenticated/settings'
 import { Route as AuthenticatedStorageRouteImport } from './routes/_authenticated/storage'
+import { Route as AuthenticatedSupportRouteImport } from './routes/_authenticated/support'
 import { Route as AuthenticatedTenantsRouteImport } from './routes/_authenticated/tenants'
 import { Route as ApiPublicHooksComplaintEmailRouteImport } from './routes/api/public/hooks/complaint-email'
 import { Route as ApiPublicHooksPaymentEmailRouteImport } from './routes/api/public/hooks/payment-email'
@@ -187,6 +188,11 @@ const AuthenticatedStorageRoute = AuthenticatedStorageRouteImport.update({
   path: '/storage',
   getParentRoute: () => AuthenticatedRouteRoute,
 } as any)
+const AuthenticatedSupportRoute = AuthenticatedSupportRouteImport.update({
+  id: '/support',
+  path: '/support',
+  getParentRoute: () => AuthenticatedRouteRoute,
+} as any)
 const AuthenticatedTenantsRoute = AuthenticatedTenantsRouteImport.update({
   id: '/tenants',
   path: '/tenants',
@@ -255,6 +261,7 @@ export interface FileRoutesByFullPath {
   '/reports': typeof AuthenticatedReportsRoute
   '/settings': typeof AuthenticatedSettingsRoute
   '/storage': typeof AuthenticatedStorageRoute
+  '/support': typeof AuthenticatedSupportRoute
   '/tenants': typeof AuthenticatedTenantsRoute
   '/api/public/hooks/complaint-email': typeof ApiPublicHooksComplaintEmailRoute
   '/api/public/hooks/payment-email': typeof ApiPublicHooksPaymentEmailRoute
@@ -291,6 +298,7 @@ export interface FileRoutesByTo {
   '/reports': typeof AuthenticatedReportsRoute
   '/settings': typeof AuthenticatedSettingsRoute
   '/storage': typeof AuthenticatedStorageRoute
+  '/support': typeof AuthenticatedSupportRoute
   '/tenants': typeof AuthenticatedTenantsRoute
   '/api/public/hooks/complaint-email': typeof ApiPublicHooksComplaintEmailRoute
   '/api/public/hooks/payment-email': typeof ApiPublicHooksPaymentEmailRoute
@@ -329,6 +337,7 @@ export interface FileRoutesById {
   '/_authenticated/reports': typeof AuthenticatedReportsRoute
   '/_authenticated/settings': typeof AuthenticatedSettingsRoute
   '/_authenticated/storage': typeof AuthenticatedStorageRoute
+  '/_authenticated/support': typeof AuthenticatedSupportRoute
   '/_authenticated/tenants': typeof AuthenticatedTenantsRoute
   '/api/public/hooks/complaint-email': typeof ApiPublicHooksComplaintEmailRoute
   '/api/public/hooks/payment-email': typeof ApiPublicHooksPaymentEmailRoute
@@ -367,6 +376,7 @@ export interface FileRouteTypes {
     | '/reports'
     | '/settings'
     | '/storage'
+    | '/support'
     | '/tenants'
     | '/api/public/hooks/complaint-email'
     | '/api/public/hooks/payment-email'
@@ -403,6 +413,7 @@ export interface FileRouteTypes {
     | '/reports'
     | '/settings'
     | '/storage'
+    | '/support'
     | '/tenants'
     | '/api/public/hooks/complaint-email'
     | '/api/public/hooks/payment-email'
@@ -440,6 +451,7 @@ export interface FileRouteTypes {
     | '/_authenticated/reports'
     | '/_authenticated/settings'
     | '/_authenticated/storage'
+    | '/_authenticated/support'
     | '/_authenticated/tenants'
     | '/api/public/hooks/complaint-email'
     | '/api/public/hooks/payment-email'
@@ -660,6 +672,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthenticatedStorageRouteImport
       parentRoute: typeof AuthenticatedRouteRoute
     }
+    '/_authenticated/support': {
+      id: '/_authenticated/support'
+      path: '/support'
+      fullPath: '/support'
+      preLoaderRoute: typeof AuthenticatedSupportRouteImport
+      parentRoute: typeof AuthenticatedRouteRoute
+    }
     '/_authenticated/tenants': {
       id: '/_authenticated/tenants'
       path: '/tenants'
@@ -737,6 +756,7 @@ interface AuthenticatedRouteRouteChildren {
   AuthenticatedReportsRoute: typeof AuthenticatedReportsRoute
   AuthenticatedSettingsRoute: typeof AuthenticatedSettingsRoute
   AuthenticatedStorageRoute: typeof AuthenticatedStorageRoute
+  AuthenticatedSupportRoute: typeof AuthenticatedSupportRoute
   AuthenticatedTenantsRoute: typeof AuthenticatedTenantsRoute
 }
 
@@ -765,6 +785,7 @@ const AuthenticatedRouteRouteChildren: AuthenticatedRouteRouteChildren = {
   AuthenticatedReportsRoute: AuthenticatedReportsRoute,
   AuthenticatedSettingsRoute: AuthenticatedSettingsRoute,
   AuthenticatedStorageRoute: AuthenticatedStorageRoute,
+  AuthenticatedSupportRoute: AuthenticatedSupportRoute,
   AuthenticatedTenantsRoute: AuthenticatedTenantsRoute,
 }
 

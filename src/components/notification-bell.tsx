@@ -24,6 +24,10 @@ async function loadItems(role: Parameters<typeof isCommittee>[0]): Promise<Item[
   const { data: cmp } = await supabase.from("complaints").select("id,title,status,updated_at").gte("updated_at", since).order("updated_at", { ascending: false }).limit(10);
   cmp?.forEach((c) => items.push({ id: `cmp-${c.id}-${c.updated_at}`, title: `Complaint: ${c.status.replace(/_/g, " ")}`, detail: c.title, at: c.updated_at, to: "/complaints" }));
 
+  if (role === "admin") {
+    const { data: sup } = await supabase.from("support_tickets").select("id,category,created_at").eq("status", "open").order("created_at", { ascending: false }).limit(10);
+    sup?.forEach((t) => items.push({ id: `sup-${t.id}`, title: "New technical support request", detail: t.category, at: t.created_at, to: "/support" }));
+  }
   if (isCommittee(role)) {
     const { data: props } = await supabase.from("change_proposals").select("id,module,action,submitted_at").eq("status", "pending").order("submitted_at", { ascending: false }).limit(10);
     props?.forEach((p) => items.push({ id: `prop-${p.id}`, title: "Waiting for approval", detail: `${p.action} in ${p.module.replace(/_/g, " ")}`, at: p.submitted_at, to: "/approvals" }));

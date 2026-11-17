@@ -1787,6 +1787,42 @@ export type Database = {
         }
         Relationships: []
       }
+      support_tickets: {
+        Row: {
+          category: string
+          created_at: string
+          created_by: string
+          created_email: string | null
+          description: string
+          id: string
+          image_path: string | null
+          resolved_at: string | null
+          status: string
+        }
+        Insert: {
+          category: string
+          created_at?: string
+          created_by?: string
+          created_email?: string | null
+          description: string
+          id?: string
+          image_path?: string | null
+          resolved_at?: string | null
+          status?: string
+        }
+        Update: {
+          category?: string
+          created_at?: string
+          created_by?: string
+          created_email?: string | null
+          description?: string
+          id?: string
+          image_path?: string | null
+          resolved_at?: string | null
+          status?: string
+        }
+        Relationships: []
+      }
       user_roles: {
         Row: {
           created_at: string
