@@ -116,7 +116,7 @@ function Deck() {
   useEffect(() => {
     const u = new URL(window.location.href); u.searchParams.set("slide", String(i + 1));
     window.history.replaceState(null, "", u);
-    document.title = `${i + 1}/${slides.length} — ${slides[i].title} | NestInLedger`;
+    document.title = `${i + 1}/${slides.length} — ${slides[i]!.title} | NestInLedger`;
   }, [i]);
   useEffect(() => {
     const fit = () => { const el = box.current; if (el) setScale(Math.min(el.clientWidth / 1920, el.clientHeight / 1080)); };
@@ -141,10 +141,10 @@ function Deck() {
         </div>
       </div>
       <div ref={box} className="flex-1 relative overflow-hidden"
-        onTouchStart={(e) => { touch.current = e.touches[0].clientX; }}
-        onTouchEnd={(e) => { if (touch.current == null) return; const dx = e.changedTouches[0].clientX - touch.current; if (Math.abs(dx) > 40) go(dx < 0 ? 1 : -1); touch.current = null; }}>
+        onTouchStart={(e) => { touch.current = e.touches[0]!.clientX; }}
+        onTouchEnd={(e) => { if (touch.current == null) return; const dx = e.changedTouches[0]!.clientX - touch.current; if (Math.abs(dx) > 40) go(dx < 0 ? 1 : -1); touch.current = null; }}>
         <div className="absolute left-1/2 top-1/2 w-[1920px] h-[1080px] -ml-[960px] -mt-[540px] shadow-2xl" style={{ transform: `scale(${scale})` }}>
-          {slides[i].el}
+          {slides[i]!.el}
         </div>
       </div>
       <div className="flex justify-center gap-2 py-3">
