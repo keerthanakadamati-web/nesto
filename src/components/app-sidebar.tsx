@@ -1,7 +1,7 @@
 import { Link, useLocation, useNavigate } from "@tanstack/react-router";
 import { VoiceAssistant } from "@/components/voice-assistant";
 import { useEffect, useState, type ReactNode } from "react";
-import { LayoutDashboard, Users, DoorOpen, UserRound, Megaphone, Wrench, CreditCard, Receipt, MessageSquare, Files, ChartNoAxesCombined, LogOut, Menu, X, Landmark, History, Settings, PanelLeftClose, PanelLeftOpen, Images, HardDrive, PhoneCall, Cog, Vote, BadgeCheck, LifeBuoy, type LucideIcon } from "lucide-react";
+import { LayoutDashboard, Users, DoorOpen, UserRound, Megaphone, Wrench, CreditCard, Receipt, MessageSquare, Files, ChartNoAxesCombined, LogOut, Menu, X, Landmark, History, Settings, PanelLeftClose, PanelLeftOpen, Images, HardDrive, PhoneCall, Cog, Vote, BadgeCheck, LifeBuoy, Presentation, type LucideIcon } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
 import { Sidebar, SidebarContent, SidebarFooter, SidebarHeader, SidebarMenu, SidebarMenuButton, SidebarMenuItem, SidebarProvider, useSidebar } from "@/components/ui/sidebar";
@@ -14,7 +14,7 @@ import { NotificationBell } from "@/components/notification-bell";
 import { LicenseGate } from "@/components/license-gate";
 import { BrandLogo, BrandMark } from "@/components/brand-logo";
 
-type Destination = "/license" | "/polls" | "/equipment" | "/directory" | "/gallery" | "/storage" | "/complaints" | "/documents" | "/owners" | "/tenants" | "/maintenance" | "/payments" | "/settings" | "/reports" | "/approvals" | "/dashboard" | "/my-flat" | "/expenses" | "/flats" | "/fund" | "/my-maintenance" | "/my-payments" | "/my-tenants" | "/announcements" | "/profile" | "/support";
+type Destination = "/license" | "/polls" | "/equipment" | "/directory" | "/gallery" | "/storage" | "/complaints" | "/documents" | "/owners" | "/tenants" | "/maintenance" | "/payments" | "/settings" | "/reports" | "/approvals" | "/dashboard" | "/my-flat" | "/expenses" | "/flats" | "/fund" | "/my-maintenance" | "/my-payments" | "/my-tenants" | "/announcements" | "/profile" | "/support" | "/demo";
 type MenuItem = { label: string; icon: LucideIcon; to?: Destination | undefined };
 
 function Navigation() {
@@ -57,6 +57,7 @@ function Navigation() {
     { label: "Proposals / History", icon: History, to: "/approvals" },
     { label: "Settings", icon: Settings, to: "/settings" },
     ...(role === "admin" || role === "president" || role === "secretary" ? [{ label: "Technical Support", icon: LifeBuoy, to: "/support" as Destination }] : []),
+    ...(role === "admin" ? [{ label: "Client Presentation", icon: Presentation, to: "/demo" as Destination }] : []),
     ...(role === "admin" ? [{ label: "Website Renewal", icon: BadgeCheck, to: "/license" as Destination }] : []),
   ] : [
     { label: "Dashboard", icon: LayoutDashboard, to: home },
