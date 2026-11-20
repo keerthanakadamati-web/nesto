@@ -1995,6 +1995,7 @@ export type Database = {
         }
         Returns: undefined
       }
+      poll_eligible_flats: { Args: never; Returns: number }
       poll_vote_counts: {
         Args: never
         Returns: {

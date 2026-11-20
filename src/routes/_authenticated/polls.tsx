@@ -11,9 +11,9 @@ export const Route = createFileRoute("/_authenticated/polls")({
   head: () => ({
     meta: [
       { title: "Polls & Voting — Labanya Enclave" },
-      { name: "description", content: "Society polls for Labanya Enclave. One vote per flat." },
+      { name: "description", content: "Society polls for Labanya Enclave. One vote per owner-occupied flat. Rented flats cannot vote." },
       { property: "og:title", content: "Polls & Voting — Labanya Enclave" },
-      { property: "og:description", content: "Society polls for Labanya Enclave. One vote per flat." },
+      { property: "og:description", content: "Society polls for Labanya Enclave. One vote per owner-occupied flat. Rented flats cannot vote." },
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary" },
     ],
@@ -24,7 +24,7 @@ export const Route = createFileRoute("/_authenticated/polls")({
 type Poll = { id: string; title: string; description: string | null; status: string; expires_at: string | null; created_at: string };
 type Option = { id: string; poll_id: string; label: string; sort_order: number };
 type Vote = { poll_id: string; option_id: string; flat_id: string };
-type Flat = { id: string; flat_number: string };
+type Flat = { id: string; flat_number: string; occupancy?: string };
 type FlatFull = Flat & { resident_name: string };
 type Count = { poll_id: string; option_id: string; votes: number };
 
@@ -34,6 +34,8 @@ const fmt = (d: string) => new Date(d).toLocaleDateString("en-IN", { day: "numer
 function Polls() {
   const { role, userId, loading } = useSessionRole();
   const canManage = canSubmitChanges(role);
+  const canSeeVoters = role === "president" || role === "secretary";
+  const [eligible, setEligible] = useState(0);
   const [polls, setPolls] = useState<Poll[] | null>(null);
   const [options, setOptions] = useState<Option[]>([]);
   const [votes, setVotes] = useState<Vote[]>([]);
@@ -47,19 +49,21 @@ function Polls() {
   const [form, setForm] = useState({ title: "", description: "", options: ["", ""], deadline: "" });
 
   const refresh = useCallback(async () => {
-    const [p, o, v, f, c, af] = await Promise.all([
+    const [p, o, v, f, c, af, el] = await Promise.all([
       supabase.from("society_polls").select("*").order("created_at", { ascending: false }),
       supabase.from("society_poll_options").select("*").order("sort_order"),
       supabase.from("society_poll_votes").select("poll_id, option_id, flat_id"),
-      userId ? supabase.from("flats").select("id, flat_number").eq("resident_user_id", userId) : Promise.resolve({ data: [], error: null }),
+      userId ? supabase.from("flats").select("id, flat_number, occupancy").eq("resident_user_id", userId) : Promise.resolve({ data: [], error: null }),
       supabase.rpc("poll_vote_counts"),
-      canManage ? supabase.from("flats").select("id, flat_number, resident_name").order("flat_number") : Promise.resolve({ data: [], error: null }),
+      canSeeVoters ? supabase.from("flats").select("id, flat_number, resident_name").eq("occupancy", "owner").order("flat_number") : Promise.resolve({ data: [], error: null }),
+      supabase.rpc("poll_eligible_flats"),
     ]);
     const e = p.error ?? o.error ?? v.error ?? c.error;
     if (e) { setErr(e.message); setPolls([]); return; }
-    setPolls(p.data as Poll[]); setOptions(o.data as Option[]); setVotes(v.data as Vote[]); setMyFlats((f.data ?? []) as Flat[]);
+    setPolls(p.data as Poll[]); setOptions(o.data as Option[]); setVotes(v.data as Vote[]); setMyFlats(((f.data ?? []) as Flat[]).filter((x) => x.occupancy === "owner"));
+    setEligible(Number(el.data ?? 0));
     setCounts((c.data ?? []) as Count[]); setAllFlats((af.data ?? []) as FlatFull[]);
-  }, [userId, canManage]);
+  }, [userId, canSeeVoters]);
   useEffect(() => { if (!loading) refresh(); }, [loading, refresh]);
 
   async function vote(poll: Poll) {
@@ -116,7 +120,7 @@ function Polls() {
             <h3 className="text-lg font-semibold">{p.title}</h3>
             {p.description ? <p className="mt-1 text-sm text-muted-foreground">{p.description}</p> : null}
             <p className="mt-1 text-xs text-muted-foreground">
-              {total} of 15 flats voted{p.expires_at ? ` · Ends ${fmt(p.expires_at)}` : ""}{!isOpen(p) ? " · Closed" : ""}
+              {total} of {eligible} owner flats voted{p.expires_at ? ` · Ends ${fmt(p.expires_at)}` : ""}{!isOpen(p) ? " · Closed" : ""}
             </p>
           </div>
           {canManage ? (
@@ -152,9 +156,9 @@ function Polls() {
             );
           })}
         </div>
-        {canManage && allFlats.length ? (
+        {canSeeVoters && allFlats.length ? (
           <details className="mt-4 rounded-lg ring-1 ring-border">
-            <summary className="cursor-pointer px-3 py-2 text-sm font-semibold">Who voted what (only committee sees this)</summary>
+            <summary className="cursor-pointer px-3 py-2 text-sm font-semibold">Who voted what (only President & Secretary see this)</summary>
             <div className="divide-y divide-border text-sm">
               {allFlats.map((fl) => {
                 const v = pv.find((x) => x.flat_id === fl.id);
@@ -179,7 +183,7 @@ function Polls() {
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <h1 className="font-display text-3xl font-bold tracking-tight">Polls & Voting</h1>
-          <p className="text-sm text-muted-foreground">One vote per flat.</p>
+          <p className="text-sm text-muted-foreground">One vote per owner-occupied flat. Rented flats cannot vote.</p>
         </div>
         {canManage ? <PrimaryButton onClick={() => { setErr(""); setCreating(true); }}>New poll</PrimaryButton> : null}
       </div>

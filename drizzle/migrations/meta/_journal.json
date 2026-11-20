@@ -365,6 +365,13 @@
       "when": 1794891911582,
       "tag": "0051_support_tickets",
       "breakpoints": true
+    },
+    {
+      "idx": 52,
+      "version": "7",
+      "when": 1795149823805,
+      "tag": "0052_owner_occupied_poll_voting",
+      "breakpoints": true
     }
   ]
 }
