@@ -25,7 +25,7 @@ export const assistantSections: { path: string; label: string; about: string; co
   { path: "/payments", label: "Payments", about: "record and confirm payments, UPI setup", committee: true },
   { path: "/expenses", label: "Expenses", about: "society expenses and bills", committee: true },
   { path: "/fund", label: "Corporate Fund", about: "society fund balance and history", committee: true },
-  { path: "/reports", label: "Financial Reports", about: "monthly/yearly financial report PDF and CSV downloads", committee: true },
+  { path: "/dashboard", label: "Dashboard reports (below the graph)", about: "monthly/yearly financial report PDF and CSV downloads", committee: true },
   { path: "/approvals", label: "Approvals", about: "pending approvals and history", committee: true },
   { path: "/settings", label: "Settings", about: "maintenance rate and reminder settings", committee: true },
   { path: "/storage", label: "Storage", about: "gallery storage health", committee: true },

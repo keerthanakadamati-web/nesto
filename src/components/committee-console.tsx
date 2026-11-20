@@ -1,5 +1,6 @@
 import { useNavigate } from "@tanstack/react-router";
 import { useServerFn } from "@tanstack/react-start";
+import { DashboardReports } from "@/components/dashboard-reports";
 import { BrandMark } from "@/components/brand-logo";
 import { ChevronLeft, ChevronRight } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
@@ -335,6 +336,7 @@ export function CommitteeConsole({ view }: { view: "overview" | "flats" | "owner
                 No payments or expenses recorded in this period yet.
               </p>
             )}
+            <DashboardReports mode={annual ? "yearly" : "monthly"} />
           </Panel>
         </section> : null}
 
