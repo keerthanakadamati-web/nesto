@@ -24,7 +24,7 @@ import { PushSettings } from "@/components/push-settings";
 import { disableThisDevice } from "@/lib/push-client";
 import { AnnouncementCard, loadAnnouncements, type Announcement } from "@/components/announcements-ui";
 import { societyDate } from "@/lib/accounting-date";
-import { submitPayment } from "@/lib/payment-submission";
+import { submitPayment, uploadPaymentProof, openPaymentProof } from "@/lib/payment-submission";
 
 function LatestAnnouncement() {
   const [latest, setLatest] = useState<Announcement | null | undefined>(undefined);
@@ -308,6 +308,9 @@ export function OwnerPortal({ view }: { view: OwnerView }) {
                     </div>
                     <div className="flex items-center gap-3">
                       <span className="font-mono text-sm">{rupees(p.amount)}</span>
+                      {p.method === "upi" ? (
+                        <button onClick={async () => { if (!(await openPaymentProof(p.flat_id, p.paid_on, p.id))) alert("No screenshot attached."); }} className="rounded-full bg-muted px-3 py-1.5 text-xs font-semibold ring-1 ring-border">Screenshot</button>
+                      ) : null}
                       {p.status === "confirmed" ? (
                         <button
                           onClick={() =>
@@ -439,6 +442,8 @@ function PayModal({
   const [paidOn, setPaidOn] = useState(societyDate());
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  const [proof, setProof] = useState<File | null>(null);
+  const [preview, setPreview] = useState("");
 
   // UPI IDs look like name@bank; a trailing ".com" etc. makes UPI apps reject the payment.
   const upiId = (settings?.upi_id?.trim() || "").replace(/^(.+@[a-z0-9]+)\.[a-z.]+$/i, "$1");
@@ -452,9 +457,11 @@ function PayModal({
 
   async function submit(e: React.FormEvent) {
     e.preventDefault();
+    if (method === "upi" && !proof) { setError("Please upload the payment screenshot."); return; }
+    if (proof && proof.size > 5 * 1024 * 1024) { setError("Screenshot must be under 5 MB."); return; }
     setBusy(true);
     setError("");
-    const { error: insertError } = await submitPayment({
+    const { error: insertError, paymentId } = await submitPayment({
       flat_id: account.id,
       amount: Number(amount),
       method,
@@ -463,11 +470,16 @@ function PayModal({
       ...(method === "upi" ? { reference: reference.trim() } : {}),
       month_covered: currentMonthLabel(),
     });
-    setBusy(false);
     if (insertError) {
+      setBusy(false);
       setError(insertError.message);
       return;
     }
+    if (method === "upi" && proof && paymentId) {
+      const up = await uploadPaymentProof(account.id, paidOn, paymentId, proof);
+      if (up.error && !/exists/i.test(up.error.message)) { setBusy(false); setError("Payment saved, but the screenshot could not be uploaded. Please press the button again."); return; }
+    }
+    setBusy(false);
     onDone();
   }
 
@@ -536,6 +548,16 @@ function PayModal({
             placeholder="e.g. 418273649201"
             onChange={(e) => setReference(e.target.value)}
           />
+        ) : null}
+        {method === "upi" ? (
+          <div>
+            <p className="mb-1.5 text-sm font-medium">Payment screenshot *</p>
+            <label className="flex cursor-pointer items-center justify-center rounded-2xl border-2 border-dashed border-primary bg-muted px-4 py-4 text-sm font-semibold text-primary">
+              {proof ? "Change screenshot" : "📷 Upload payment screenshot"}
+              <input type="file" accept="image/jpeg,image/png,image/webp" className="sr-only" onChange={(e) => { const f = e.target.files?.[0] ?? null; setProof(f); setPreview(f ? URL.createObjectURL(f) : ""); }} />
+            </label>
+            {preview ? <img src={preview} alt="Payment screenshot preview" className="mt-2 max-h-48 rounded-xl ring-1 ring-border" /> : null}
+          </div>
         ) : null}
         {error ? <Notice tone="error">{error}</Notice> : null}
         <PrimaryButton type="submit" className="w-full" disabled={busy}>

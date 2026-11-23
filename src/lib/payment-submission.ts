@@ -18,9 +18,28 @@ export async function submitPayment(values: Record<string, Json | undefined>, ca
     if (result.error) return { error: result.error, pending: false };
     const pending = typeof result.data === "object" && result.data !== null && !Array.isArray(result.data) && result.data['pending'] === true;
     if (pending) window.dispatchEvent(new Event("approvals-changed"));
+    const paymentId = typeof result.data === "object" && result.data !== null && !Array.isArray(result.data) ? String(result.data['payment_id'] ?? "") : "";
     // Keep the successful identity too: repeated clicks/reopens replay, never insert twice.
-    return { error: null, pending };
+    return { error: null, pending, paymentId };
   } catch {
     return { error: { message: "Could not confirm the submission. Retry the same details safely." }, pending: false };
   }
+}
+/** Screenshots live in month folders: YYYY-MM/<flat_id>/<payment_id>.<ext> */
+export function proofFolder(flatId: string, paidOn: string) { return `${paidOn.slice(0, 7)}/${flatId}`; }
+
+export async function uploadPaymentProof(flatId: string, paidOn: string, paymentId: string, file: File) {
+  const ext = file.type === "image/png" ? "png" : file.type === "image/webp" ? "webp" : "jpg";
+  return supabase.storage.from("payment-proofs").upload(`${proofFolder(flatId, paidOn)}/${paymentId}.${ext}`, file, { upsert: false });
+}
+
+export async function openPaymentProof(flatId: string, paidOn: string, paymentId: string) {
+  const folder = proofFolder(flatId, paidOn);
+  const { data } = await supabase.storage.from("payment-proofs").list(folder, { search: paymentId });
+  const file = data?.find((f) => f.name.startsWith(paymentId));
+  if (!file) return false;
+  const signed = await supabase.storage.from("payment-proofs").createSignedUrl(`${folder}/${file.name}`, 120);
+  if (!signed.data) return false;
+  window.open(signed.data.signedUrl, "_blank");
+  return true;
 }
