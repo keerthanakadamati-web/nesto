@@ -1,6 +1,8 @@
 import { createFileRoute } from "@tanstack/react-router";
 
 import { CommitteeConsole } from "@/components/committee-console";
+import { AdminHome } from "@/components/admin-home";
+import { useSessionRole } from "@/lib/session";
 
 export const Route = createFileRoute("/_authenticated/dashboard")({
   head: () => ({
@@ -20,9 +22,13 @@ export const Route = createFileRoute("/_authenticated/dashboard")({
       { name: "twitter:card", content: "summary" },
     ],
   }),
+  validateSearch: (s: Record<string, unknown>): { apartment?: string } => (s["apartment"] ? { apartment: String(s["apartment"]) } : {}),
   component: Dashboard,
 });
 
 function Dashboard() {
+  const { role, loading } = useSessionRole();
+  const { apartment } = Route.useSearch();
+  if (!loading && role === "admin" && !apartment) return <AdminHome />;
   return <CommitteeConsole view="overview" />;
 }

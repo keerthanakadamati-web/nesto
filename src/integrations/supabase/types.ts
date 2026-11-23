@@ -2138,6 +2138,13 @@ export type Database = {
       }
     }
     Functions: {
+      admin_platform_summary: {
+        Args: never
+        Returns: {
+          open_tickets: number
+          societies: number
+        }[]
+      }
       approval_fields: { Args: { _module: string }; Returns: string[] }
       bill_amount: { Args: { _flat: string; _month: string }; Returns: number }
       billed_total: {
@@ -2245,6 +2252,15 @@ export type Database = {
         }
       }
       measure_gallery_storage: { Args: never; Returns: Json }
+      my_society: {
+        Args: never
+        Returns: {
+          code: string
+          id: string
+          name: string
+          slug: string
+        }[]
+      }
       pay_recurring_entry: {
         Args: {
           _amount: number

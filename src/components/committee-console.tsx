@@ -65,7 +65,7 @@ export type Payment = {
 
 export function CommitteeConsole({ view }: { view: "overview" | "flats" | "owners" | "tenants" | "maintenance" | "payments" | "settings" }) {
   const navigate = useNavigate();
-  const { role, loading: roleLoading, name } = useSessionRole();
+  const { role, loading: roleLoading, name, societyName } = useSessionRole();
   const writable = canSubmitChanges(role);
   const [changeMessage, setChangeMessage] = useState("");
   const [ready, setReady] = useState(false);
@@ -206,7 +206,7 @@ export function CommitteeConsole({ view }: { view: "overview" | "flats" | "owner
             </div>
           </div>
           <div className="space-y-1">
-            <p className="text-base font-semibold text-foreground">Loading Labanya Enclave…</p>
+            <p className="text-base font-semibold text-foreground">Loading {societyName ?? "your apartment"}…</p>
             <p className="text-sm text-muted-foreground">Preparing accounts & committee summary</p>
           </div>
         </div>
@@ -243,9 +243,10 @@ export function CommitteeConsole({ view }: { view: "overview" | "flats" | "owner
       <div className="mx-auto max-w-6xl">
         <header className="flex flex-wrap items-end justify-between gap-4">
           <div>
+            {role === "admin" ? <a href="/dashboard" className="mb-2 inline-block text-sm font-medium text-primary underline">← Back to Admin home</a> : null}
             <Eyebrow>{view === "overview" ? "Dashboard" : view[0]?.toUpperCase() + view.slice(1)}</Eyebrow>
             <h1 className="font-display text-2xl font-semibold sm:text-3xl">
-              LABANYA ENCLAVE
+              {(societyName ?? "Your apartment").toUpperCase()}
             </h1>
             {!roleLoading && (
               <p className="mt-2 text-sm text-muted-foreground">

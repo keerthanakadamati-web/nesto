@@ -407,6 +407,13 @@
       "when": 1795412730826,
       "tag": "0057_apartment_isolation",
       "breakpoints": true
+    },
+    {
+      "idx": 58,
+      "version": "7",
+      "when": 1795413676448,
+      "tag": "0058_society_name_and_admin_summary",
+      "breakpoints": true
     }
   ]
 }

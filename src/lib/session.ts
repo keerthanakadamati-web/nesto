@@ -4,7 +4,7 @@ import { supabase } from "@/integrations/supabase/client";
 import { primaryRole, type Role } from "@/lib/permissions";
 export type { Role } from "@/lib/permissions";
 
-type SessionInfo = { userId: string | null; email: string | null; role: Role; name: string | null };
+type SessionInfo = { userId: string | null; email: string | null; role: Role; name: string | null; societyName: string | null };
 
 // One shared lookup per signed-in user, reused across page switches.
 // Display only: the database still checks permissions on every request.
@@ -14,16 +14,18 @@ let last: SessionInfo | null = null;
 async function fetchInfo(): Promise<SessionInfo> {
   const { data } = await supabase.auth.getSession();
   const user = data.session?.user;
-  if (!user) return { userId: null, email: null, role: null, name: null };
-  const [roles, profile] = await Promise.all([
+  if (!user) return { userId: null, email: null, role: null, name: null, societyName: null };
+  const [roles, profile, society] = await Promise.all([
     supabase.from("user_roles").select("role").eq("user_id", user.id),
     supabase.from("profiles").select("full_name").eq("user_id", user.id).maybeSingle(),
+    supabase.rpc("my_society"),
   ]);
   return {
     userId: user.id,
     email: user.email ?? null,
     role: primaryRole(roles.data ?? []),
     name: profile.data?.full_name?.trim() || null,
+    societyName: society.data?.[0]?.name ?? null,
   };
 }
 
@@ -62,6 +64,7 @@ export function useSessionRole() {
     email: info?.email ?? null,
     role: info?.role ?? null,
     name: info?.name ?? null,
+    societyName: info?.societyName ?? null,
   };
 }
 
