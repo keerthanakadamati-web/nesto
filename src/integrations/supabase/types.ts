@@ -2482,6 +2482,18 @@ export type Database = {
         Args: { _action: string; _id: string }
         Returns: undefined
       }
+      update_my_flat_details: {
+        Args: {
+          _flat_id: string
+          _floor: string
+          _house_tax_number: string
+          _mobile: string
+          _parking_slot: string
+          _vehicle_numbers: string
+          _vehicle_type: string
+        }
+        Returns: undefined
+      }
       update_my_flat_tenant: {
         Args: {
           _flat_id: string

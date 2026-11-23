@@ -428,6 +428,13 @@
       "when": 1795420144610,
       "tag": "0060_flat_registration_owner_email",
       "breakpoints": true
+    },
+    {
+      "idx": 61,
+      "version": "7",
+      "when": 1795421050330,
+      "tag": "0061_owner_update_flat_details",
+      "breakpoints": true
     }
   ]
 }

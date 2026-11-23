@@ -1,3 +1,4 @@
+import { MyFlatDetails } from "@/components/my-flat-details";
 import { CommitteeBoard } from "@/components/committee-board";
 import { PageLoader } from "@/components/page-loader";
 import { Link, useNavigate } from "@tanstack/react-router";
@@ -174,7 +175,7 @@ export function OwnerPortal({ view }: { view: OwnerView }) {
           </div>
         </header>
 
-        {view === "profile" ? (
+        {view === "profile" ? (<>
           <Panel className="mt-8">
             <p className="font-display text-xl font-semibold tracking-tight">My profile</p>
             <p className="mt-1 text-sm text-muted-foreground">Ask the committee if anything here is wrong.</p>
@@ -188,6 +189,8 @@ export function OwnerPortal({ view }: { view: OwnerView }) {
             {userId && <ProfileNameForm userId={userId} initialName={name ?? account.resident_name} />}
             {userId && <PushSettings userId={userId} />}
           </Panel>
+          {userId && <MyFlatDetails userId={userId} />}
+          </>
         ) : (<>
         {view === "dashboard" ? (
           <>
