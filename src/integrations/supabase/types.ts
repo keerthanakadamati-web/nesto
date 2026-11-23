@@ -2123,6 +2123,15 @@ export type Database = {
           society_id: string
         }[]
       }
+      society_public_info: {
+        Args: { _slug: string }
+        Returns: {
+          city: string
+          code: string
+          name: string
+          slug: string
+        }[]
+      }
       submit_change: {
         Args: { _action: string; _key: string; _module: string; _values?: Json }
         Returns: string

@@ -1,6 +1,6 @@
 import { BrandLogo } from "@/components/brand-logo";
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
 import { ArrowRight, ShieldCheck } from "lucide-react";
 
 import { Eyebrow, Panel } from "@/components/app-ui";
@@ -72,11 +72,39 @@ function Index() {
           <ArrowRight className="size-5" aria-hidden="true" />
         </Link>
 
+        <ApartmentFinder />
+
         <p className="mt-6 flex items-center justify-center gap-2 text-xs text-muted-foreground">
           <ShieldCheck className="size-4 shrink-0 text-primary" aria-hidden="true" />
           Each resident sees only their own flat.
         </p>
       </Panel>
     </main>
+  );
+}
+
+function ApartmentFinder() {
+  const navigate = useNavigate();
+  const [code, setCode] = useState("");
+  return (
+    <form
+      className="mt-6 flex gap-2"
+      onSubmit={(e) => {
+        e.preventDefault();
+        const slug = code.trim().toLowerCase().replace(/[^a-z0-9-]/g, "");
+        if (slug) navigate({ to: "/$slug", params: { slug } });
+      }}
+    >
+      <input
+        value={code}
+        onChange={(e) => setCode(e.target.value)}
+        placeholder="Apartment code, e.g. labanya"
+        aria-label="Apartment code"
+        className="min-w-0 flex-1 rounded-xl border border-input bg-background px-3 py-2 text-sm"
+      />
+      <button type="submit" className="rounded-xl border border-primary px-4 py-2 text-sm font-semibold text-primary">
+        Find
+      </button>
+    </form>
   );
 }
