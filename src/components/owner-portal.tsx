@@ -444,6 +444,7 @@ function PayModal({
   const [error, setError] = useState("");
   const [proof, setProof] = useState<File | null>(null);
   const [preview, setPreview] = useState("");
+  const [scan, setScan] = useState<{ state: "idle" | "scanning" | "ok" | "warn" | "block"; text: string }>({ state: "idle", text: "" });
 
   // UPI IDs look like name@bank; a trailing ".com" etc. makes UPI apps reject the payment.
   const upiId = (settings?.upi_id?.trim() || "").replace(/^(.+@[a-z0-9]+)\.[a-z.]+$/i, "$1");
@@ -455,8 +456,39 @@ function PayModal({
   const upiLink = upiId ? `upi://pay?${query}` : "";
   const phonePeLink = upiId ? `phonepe://pay?${query}` : "";
 
+  async function pickProof(f: File | null) {
+    setProof(f);
+    setPreview(f ? URL.createObjectURL(f) : "");
+    if (!f) { setScan({ state: "idle", text: "" }); return; }
+    setScan({ state: "scanning", text: "Scanning payment screenshot…" });
+    try {
+      const { scanPaymentScreenshot } = await import("@/lib/payment-scan");
+      const r = await scanPaymentScreenshot(f, { upiId, name: settings?.payee_name || "Labanya Enclave" });
+      if (r.utr) setReference(r.utr);
+      const [y, m] = paidOn.split("-").map(Number);
+      const label = r.month ? new Date(r.month.year, r.month.month - 1, 1).toLocaleString("en-IN", { month: "long", year: "numeric" }) : "";
+      if (r.month && (r.month.year !== y || r.month.month !== m)) {
+        setScan({ state: "block", text: `This screenshot is from ${label}. Please upload this month's payment screenshot.` });
+      } else if (r.failed && !r.success) {
+        setScan({ state: "block", text: "This screenshot shows the payment failed or pending. Please upload a successful payment." });
+      } else {
+        const notes: string[] = [];
+        if (!r.utr) notes.push("UTR not found — please type it");
+        if (!r.payeeMatch) notes.push("could not confirm it was paid to the society UPI — please check");
+        if (!r.month) notes.push("date not readable");
+        setScan(notes.length
+          ? { state: "warn", text: `Scanned${r.utr ? " • UTR filled" : ""}. Note: ${notes.join("; ")}.` }
+          : { state: "ok", text: `✓ Verified for ${label} • UTR auto-filled` });
+      }
+    } catch {
+      setScan({ state: "warn", text: "Could not scan the screenshot. Please type the UTR number." });
+    }
+  }
+
   async function submit(e: React.FormEvent) {
     e.preventDefault();
+    if (method === "upi" && scan.state === "block") { setError(scan.text); return; }
+    if (method === "upi" && scan.state === "scanning") { setError("Please wait, the screenshot is still being scanned."); return; }
     if (method === "upi" && !proof) { setError("Please upload the payment screenshot."); return; }
     if (proof && proof.size > 5 * 1024 * 1024) { setError("Screenshot must be under 5 MB."); return; }
     setBusy(true);
@@ -554,13 +586,14 @@ function PayModal({
             <p className="mb-1.5 text-sm font-medium">Payment screenshot *</p>
             <label className="flex cursor-pointer items-center justify-center rounded-2xl border-2 border-dashed border-primary bg-muted px-4 py-4 text-sm font-semibold text-primary">
               {proof ? "Change screenshot" : "📷 Upload payment screenshot"}
-              <input type="file" accept="image/jpeg,image/png,image/webp" className="sr-only" onChange={(e) => { const f = e.target.files?.[0] ?? null; setProof(f); setPreview(f ? URL.createObjectURL(f) : ""); }} />
+              <input type="file" accept="image/jpeg,image/png,image/webp" className="sr-only" onChange={(e) => { void pickProof(e.target.files?.[0] ?? null); }} />
             </label>
+            {scan.state !== "idle" ? <div className="mt-2"><Notice tone={scan.state === "block" || scan.state === "warn" ? "error" : "ok"}>{scan.text}</Notice></div> : null}
             {preview ? <img src={preview} alt="Payment screenshot preview" className="mt-2 max-h-48 rounded-xl ring-1 ring-border" /> : null}
           </div>
         ) : null}
         {error ? <Notice tone="error">{error}</Notice> : null}
-        <PrimaryButton type="submit" className="w-full" disabled={busy}>
+        <PrimaryButton type="submit" className="w-full" disabled={busy || (method === "upi" && (scan.state === "block" || scan.state === "scanning"))}>
           {busy ? "Saving…" : "I have paid — send for confirmation"}
         </PrimaryButton>
         <p className="text-xs text-muted-foreground">
