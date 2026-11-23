@@ -449,6 +449,13 @@
       "when": 1795430943845,
       "tag": "0063_payment_proofs_storage",
       "breakpoints": true
+    },
+    {
+      "idx": 64,
+      "version": "7",
+      "when": 1795434683942,
+      "tag": "0064_migration",
+      "breakpoints": true
     }
   ]
 }

@@ -2329,6 +2329,7 @@ export type Database = {
           previous_due: number
         }[]
       }
+      flat_in_current_society: { Args: { _flat: string }; Returns: boolean }
       freeze_monthly_bills: { Args: never; Returns: number }
       gallery_object_readable: { Args: { _path: string }; Returns: boolean }
       generate_recurring_entries: { Args: { _month: string }; Returns: number }
@@ -2344,6 +2345,7 @@ export type Database = {
         Args: { _rows: Json; _society: string }
         Returns: Json
       }
+      in_primary_society: { Args: never; Returns: boolean }
       is_society_member: { Args: never; Returns: boolean }
       maintenance_due_date: {
         Args: { _day: number; _month: string }
