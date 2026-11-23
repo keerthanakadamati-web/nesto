@@ -1,7 +1,7 @@
 import { Link, useLocation, useNavigate } from "@tanstack/react-router";
 import { VoiceAssistant } from "@/components/voice-assistant";
 import { useEffect, useState, type ReactNode } from "react";
-import { LayoutDashboard, Users, DoorOpen, UserRound, Megaphone, Wrench, CreditCard, Receipt, MessageSquare, Files, LogOut, Menu, X, Landmark, History, Settings, PanelLeftClose, PanelLeftOpen, Images, HardDrive, PhoneCall, Cog, Vote, BadgeCheck, LifeBuoy, Presentation, type LucideIcon } from "lucide-react";
+import { LayoutDashboard, Users, DoorOpen, UserRound, Megaphone, Wrench, CreditCard, Receipt, MessageSquare, Files, LogOut, Menu, X, Landmark, History, Settings, PanelLeftClose, PanelLeftOpen, Images, HardDrive, PhoneCall, Cog, Vote, BadgeCheck, LifeBuoy, type LucideIcon } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
 import { Sidebar, SidebarContent, SidebarFooter, SidebarHeader, SidebarMenu, SidebarMenuButton, SidebarMenuItem, SidebarProvider, useSidebar } from "@/components/ui/sidebar";
@@ -58,9 +58,7 @@ function Navigation() {
     { label: "Storage Management", icon: HardDrive, to: "/storage" },
     { label: "Proposals / History", icon: History, to: "/approvals" },
     { label: "Settings", icon: Settings, to: "/settings" },
-    ...(role === "admin" || role === "president" || role === "secretary" ? [{ label: "Technical Support", icon: LifeBuoy, to: "/support" as Destination }] : []),
-    ...(role === "admin" ? [{ label: "Client Presentation", icon: Presentation, to: "/demo" as Destination }] : []),
-    ...(role === "admin" ? [{ label: "Societies", icon: BadgeCheck, to: "/societies" as Destination }, { label: "Website Renewal", icon: BadgeCheck, to: "/license" as Destination }] : []),
+    { label: "Technical Support", icon: LifeBuoy, to: "/support" },
   ] : [
     { label: "Dashboard", icon: LayoutDashboard, to: home },
     { label: "Maintenance", icon: Wrench, to: "/my-maintenance" },
