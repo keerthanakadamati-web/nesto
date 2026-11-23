@@ -15,7 +15,6 @@ export const assistantSections: { path: string; label: string; about: string; co
   { path: "/complaints", label: "Complaints", about: "raise and track complaints" },
   { path: "/announcements", label: "Announcements", about: "notices, events and meetings" },
   { path: "/polls", label: "Polls & Voting", about: "vote in society polls" },
-  { path: "/gallery", label: "Gallery", about: "event photos" },
   { path: "/directory", label: "Emergency Directory", about: "watchman, plumber, electrician, hospital and other phone numbers" },
   { path: "/documents", label: "Documents", about: "society files: agreements, AMC contracts, bills, certificates, minutes" },
   { path: "/equipment", label: "Equipment & AMC", about: "lift, motor, generator service log and AMC dates" },
@@ -28,7 +27,6 @@ export const assistantSections: { path: string; label: string; about: string; co
   { path: "/dashboard", label: "Dashboard reports (below the graph)", about: "monthly/yearly financial report PDF and CSV downloads", committee: true },
   { path: "/approvals", label: "Approvals", about: "pending approvals and history", committee: true },
   { path: "/settings", label: "Settings", about: "maintenance rate and reminder settings", committee: true },
-  { path: "/storage", label: "Storage", about: "gallery storage health", committee: true },
 ];
 
 export type AssistantReply = {

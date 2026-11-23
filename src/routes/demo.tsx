@@ -1,6 +1,6 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
-import { ChevronLeft, ChevronRight, Maximize, Wallet, ShieldCheck, Receipt, MessageSquare, Bot, Bell, Images, FileText, Users, Vote, PhoneCall, Smartphone, CheckCircle2, Building2, LifeBuoy } from "lucide-react";
+import { ChevronLeft, ChevronRight, Maximize, Wallet, ShieldCheck, Receipt, MessageSquare, Bot, Bell, FileText, Users, Vote, PhoneCall, Smartphone, CheckCircle2, Building2, LifeBuoy } from "lucide-react";
 
 export const Route = createFileRoute("/demo")({
   head: () => ({
@@ -78,7 +78,7 @@ const slides: { title: string; el: ReactNode }[] = [
     <Frame>
       <Kicker>Community features</Kicker>
       <Title>A connected society</Title>
-      <Grid items={[[Images, "Event gallery", "Share festival and event photos privately."], [Vote, "Polls & voting", "Decide together with simple online votes."], [PhoneCall, "Emergency directory", "Plumbers, electricians and emergency numbers in one place."]]} />
+      <Grid items={[[Vote, "Polls & voting", "Decide together with simple online votes."], [PhoneCall, "Emergency directory", "Plumbers, electricians and emergency numbers in one place."]]} />
     </Frame>) },
   { title: "Reports", el: (
     <Frame>

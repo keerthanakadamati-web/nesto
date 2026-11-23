@@ -9,7 +9,6 @@ import { useSessionRole, signOutEverything } from "@/lib/session";
 import { isCommittee, roleLabel } from "@/lib/permissions";
 import { ApprovalNotification } from "@/components/approval-notification";
 import { ComplaintNotification } from "@/components/complaint-notification";
-import { GalleryNotification } from "@/components/gallery-notification";
 import { NotificationBell } from "@/components/notification-bell";
 import { LicenseGate } from "@/components/license-gate";
 import { BrandLogo, BrandMark } from "@/components/brand-logo";
@@ -37,7 +36,6 @@ function Navigation() {
     { label: "Documents", icon: Files, to: "/documents" },
     { label: "Finance Settings", icon: Settings, to: "/settings" },
     { label: "Proposals / History", icon: History, to: "/approvals" },
-    { label: "Gallery / Event Photos", icon: Images, to: "/gallery" },
     { label: "Emergency Directory", icon: PhoneCall, to: "/directory" },
     { label: "Equipment & AMC", icon: Cog, to: "/equipment" },
     { label: "Polls & Voting", icon: Vote, to: "/polls" },
@@ -51,11 +49,9 @@ function Navigation() {
     { label: "Corporate Fund", icon: Landmark, to: "/fund" },
     { label: "Complaints", icon: MessageSquare, to: "/complaints" },
     { label: "Documents", icon: Files, to: "/documents" },
-    { label: "Gallery / Event Photos", icon: Images, to: "/gallery" },
     { label: "Emergency Directory", icon: PhoneCall, to: "/directory" },
     { label: "Equipment & AMC", icon: Cog, to: "/equipment" },
     { label: "Polls & Voting", icon: Vote, to: "/polls" },
-    { label: "Storage Management", icon: HardDrive, to: "/storage" },
     { label: "Proposals / History", icon: History, to: "/approvals" },
     { label: "Settings", icon: Settings, to: "/settings" },
     { label: "Technical Support", icon: LifeBuoy, to: "/support" },
@@ -68,7 +64,6 @@ function Navigation() {
     { label: "Complaints", icon: MessageSquare, to: "/complaints" },
     { label: "Documents", icon: Files, to: "/documents" },
     { label: "Profile", icon: UserRound, to: "/profile" },
-    { label: "Gallery / Event Photos", icon: Images, to: "/gallery" },
     { label: "Emergency Directory", icon: PhoneCall, to: "/directory" },
     { label: "Equipment & AMC", icon: Cog, to: "/equipment" },
     { label: "Polls & Voting", icon: Vote, to: "/polls" },
@@ -134,5 +129,5 @@ function MobileMenu() {
 }
 
 export function AppSidebarLayout({ children }: { children: ReactNode }) {
-  return <SidebarProvider className="app-navigation"><Navigation /><div className="relative min-w-0 flex-1"><MobileMenu /><div className="absolute right-4 top-3 z-20 hidden md:block"><NotificationBell className="border border-border bg-card shadow-sm" /></div><ApprovalNotification /><ComplaintNotification /><GalleryNotification /><LicenseGate>{children}</LicenseGate><VoiceAssistant /></div></SidebarProvider>;
+  return <SidebarProvider className="app-navigation"><Navigation /><div className="relative min-w-0 flex-1"><MobileMenu /><div className="absolute right-4 top-3 z-20 hidden md:block"><NotificationBell className="border border-border bg-card shadow-sm" /></div><ApprovalNotification /><ComplaintNotification /><LicenseGate>{children}</LicenseGate><VoiceAssistant /></div></SidebarProvider>;
 }
