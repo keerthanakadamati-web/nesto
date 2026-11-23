@@ -1,7 +1,7 @@
 import { Link, useLocation, useNavigate } from "@tanstack/react-router";
 import { VoiceAssistant } from "@/components/voice-assistant";
 import { useEffect, useState, type ReactNode } from "react";
-import { LayoutDashboard, Users, DoorOpen, UserRound, Megaphone, Wrench, CreditCard, Receipt, MessageSquare, Files, LogOut, Menu, X, Landmark, History, Settings, PanelLeftClose, PanelLeftOpen, Images, HardDrive, PhoneCall, Cog, Vote, BadgeCheck, LifeBuoy, type LucideIcon } from "lucide-react";
+import { LayoutDashboard, Users, DoorOpen, UserRound, Megaphone, Wrench, CreditCard, Receipt, MessageSquare, Files, LogOut, Menu, X, Landmark, History, Settings, PanelLeftClose, PanelLeftOpen, Images, HardDrive, PhoneCall, Vote, BadgeCheck, LifeBuoy, type LucideIcon } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
 import { Sidebar, SidebarContent, SidebarFooter, SidebarHeader, SidebarMenu, SidebarMenuButton, SidebarMenuItem, SidebarProvider, useSidebar } from "@/components/ui/sidebar";
@@ -12,6 +12,7 @@ import { ComplaintNotification } from "@/components/complaint-notification";
 import { NotificationBell } from "@/components/notification-bell";
 import { LicenseGate } from "@/components/license-gate";
 import { FinanceTabs, FINANCE_PATHS } from "@/components/finance-tabs";
+import { HelpTabs, HELP_PATHS } from "@/components/help-tabs";
 import { BrandLogo, BrandMark } from "@/components/brand-logo";
 
 type Destination = "/societies" | "/license" | "/polls" | "/equipment" | "/directory" | "/gallery" | "/storage" | "/complaints" | "/documents" | "/owners" | "/tenants" | "/maintenance" | "/payments" | "/settings" | "/reports" | "/approvals" | "/dashboard" | "/my-flat" | "/expenses" | "/flats" | "/fund" | "/my-maintenance" | "/my-payments" | "/my-tenants" | "/announcements" | "/profile" | "/support" | "/demo";
@@ -35,8 +36,7 @@ function Navigation() {
     { label: "Documents", icon: Files, to: "/documents" },
     { label: "Finance Settings", icon: Settings, to: "/settings" },
     { label: "Proposals / History", icon: History, to: "/approvals" },
-    { label: "Emergency Directory", icon: PhoneCall, to: "/directory" },
-    { label: "Equipment & AMC", icon: Cog, to: "/equipment" },
+    { label: "Maintenance & Help", icon: PhoneCall, to: "/directory" },
     { label: "Polls & Voting", icon: Vote, to: "/polls" },
   ] : isCommittee(role) ? [
     { label: "Dashboard", icon: LayoutDashboard, to: home },
@@ -46,8 +46,7 @@ function Navigation() {
     { label: "Finances", icon: Landmark, to: "/fund" },
     { label: "Complaints", icon: MessageSquare, to: "/complaints" },
     { label: "Documents", icon: Files, to: "/documents" },
-    { label: "Emergency Directory", icon: PhoneCall, to: "/directory" },
-    { label: "Equipment & AMC", icon: Cog, to: "/equipment" },
+    { label: "Maintenance & Help", icon: PhoneCall, to: "/directory" },
     { label: "Polls & Voting", icon: Vote, to: "/polls" },
     { label: "Proposals / History", icon: History, to: "/approvals" },
     { label: "Settings", icon: Settings, to: "/settings" },
@@ -61,8 +60,7 @@ function Navigation() {
     { label: "Complaints", icon: MessageSquare, to: "/complaints" },
     { label: "Documents", icon: Files, to: "/documents" },
     { label: "Profile", icon: UserRound, to: "/profile" },
-    { label: "Emergency Directory", icon: PhoneCall, to: "/directory" },
-    { label: "Equipment & AMC", icon: Cog, to: "/equipment" },
+    { label: "Maintenance & Help", icon: PhoneCall, to: "/directory" },
     { label: "Polls & Voting", icon: Vote, to: "/polls" },
   ];
 
@@ -92,7 +90,7 @@ function Navigation() {
             {!loading && items.map(({ label, icon: Icon, to }) => (
               <SidebarMenuItem key={label}>
                 {to ? (
-                  <SidebarMenuButton asChild isActive={pathname === to || (to === "/fund" && FINANCE_PATHS.includes(pathname))} tooltip={label} className="relative h-9 rounded-lg transition-colors data-[active=true]:bg-sidebar-accent data-[active=true]:text-sidebar-accent-foreground data-[active=true]:font-medium data-[active=true]:before:absolute data-[active=true]:before:left-0 data-[active=true]:before:top-2 data-[active=true]:before:bottom-2 data-[active=true]:before:w-[3px] data-[active=true]:before:rounded-full data-[active=true]:before:bg-sidebar-primary">
+                  <SidebarMenuButton asChild isActive={pathname === to || (to === "/fund" && FINANCE_PATHS.includes(pathname)) || (to === "/directory" && HELP_PATHS.includes(pathname))} tooltip={label} className="relative h-9 rounded-lg transition-colors data-[active=true]:bg-sidebar-accent data-[active=true]:text-sidebar-accent-foreground data-[active=true]:font-medium data-[active=true]:before:absolute data-[active=true]:before:left-0 data-[active=true]:before:top-2 data-[active=true]:before:bottom-2 data-[active=true]:before:w-[3px] data-[active=true]:before:rounded-full data-[active=true]:before:bg-sidebar-primary">
                     <Link to={to} aria-current={pathname === to ? "page" : undefined} onClick={() => setOpenMobile(false)}><Icon /><span>{label}</span></Link>
                   </SidebarMenuButton>
                 ) : (
@@ -126,5 +124,5 @@ function MobileMenu() {
 }
 
 export function AppSidebarLayout({ children }: { children: ReactNode }) {
-  return <SidebarProvider className="app-navigation"><Navigation /><div className="relative min-w-0 flex-1"><MobileMenu /><div className="absolute right-4 top-3 z-20 hidden md:block"><NotificationBell className="border border-border bg-card shadow-sm" /></div><ApprovalNotification /><ComplaintNotification /><LicenseGate><FinanceTabs />{children}</LicenseGate><VoiceAssistant /></div></SidebarProvider>;
+  return <SidebarProvider className="app-navigation"><Navigation /><div className="relative min-w-0 flex-1"><MobileMenu /><div className="absolute right-4 top-3 z-20 hidden md:block"><NotificationBell className="border border-border bg-card shadow-sm" /></div><ApprovalNotification /><ComplaintNotification /><LicenseGate><FinanceTabs /><HelpTabs />{children}</LicenseGate><VoiceAssistant /></div></SidebarProvider>;
 }
