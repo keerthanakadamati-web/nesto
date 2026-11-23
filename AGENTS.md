@@ -36,4 +36,4 @@
 
 - Approval routing lives in database can_decide_module (mirrored by canDecideModule): payment confirmations/proposals go to Treasurer (legacy Admin kept), expense and complaint proposals to President with Secretary as backup (never their own), everything else President-only; decide_change/decide_payment set a transaction flag that the live-change guard honours so approved changes can apply.
 - Societies table is Admin-only; flats.society_id defaults to s1 by trigger, keeping existing data intact until per-table isolation.
-- Committee board (society_board) is one row per society: members read via current_society(), only President/Admin write. Public flat registrations go only through submit_flat_registration (anon RPC, no table insert grant); committee reads via RLS and only President/Admin turn them into flats with decide_flat_registration, so Aadhaar never becomes publicly readable.
+- Committee board: members read, President/Admin write. Public flat registrations enter only via an anon RPC; only President/Admin convert them to flats, keeping Aadhaar private.
