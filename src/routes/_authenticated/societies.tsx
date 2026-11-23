@@ -6,6 +6,7 @@ import { Field, Modal, Notice } from "@/components/app-ui";
 import { supabase } from "@/integrations/supabase/client";
 import { useSessionRole } from "@/lib/session";
 import { nextSocietyCode } from "@/lib/society-code";
+import { FlatExcelImport } from "@/components/flat-excel-import";
 
 export const Route = createFileRoute("/_authenticated/societies")({
   head: () => ({ meta: [
@@ -28,6 +29,7 @@ function SocietiesPage() {
   const [counts, setCounts] = useState<Record<string, number>>({});
   const [editing, setEditing] = useState<Society | "new" | null>(null);
   const [error, setError] = useState("");
+  const [importing, setImporting] = useState<Society | null>(null);
   async function load() {
     const [s, c] = await Promise.all([
       supabase.from("societies").select("*").order("created_at"),
@@ -53,9 +55,10 @@ function SocietiesPage() {
         <p className="mt-2 break-all text-sm">nestinledger.com/<span className="font-medium">{s.slug}</span></p>
         <p className="mt-2 text-sm">Flats added: <b>{counts[s.id] ?? 0}</b> of {s.total_flats}</p>
         <p className="text-sm text-muted-foreground">President: {s.president_name || "—"}{s.president_email ? ` · ${s.president_email}` : ""}</p>
-        <Button variant="outline" className="mt-4 w-full" onClick={() => setEditing(s)}>Edit</Button>
+        <div className="mt-4 grid grid-cols-2 gap-2"><Button variant="outline" onClick={() => setEditing(s)}>Edit</Button><Button onClick={() => setImporting(s)}>Upload Excel</Button></div>
       </article>)}
     </div>}
+    {importing && <FlatExcelImport societyId={importing.id} societyName={importing.name} onClose={() => setImporting(null)} onDone={() => void load()} />}
     {editing && <SocietyForm society={editing === "new" ? undefined : editing} code={editing === "new" ? nextSocietyCode((rows ?? []).map((r) => r.code)) : editing.code} onClose={() => setEditing(null)} onSaved={async () => { setEditing(null); await load(); }} />}
   </main>;
 }

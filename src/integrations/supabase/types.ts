@@ -2031,6 +2031,10 @@ export type Database = {
         }
         Returns: boolean
       }
+      import_society_flats: {
+        Args: { _rows: Json; _society: string }
+        Returns: Json
+      }
       is_society_member: { Args: never; Returns: boolean }
       maintenance_due_date: {
         Args: { _day: number; _month: string }

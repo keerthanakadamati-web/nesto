@@ -379,6 +379,13 @@
       "when": 1795409003922,
       "tag": "0053_societies_and_flat_details",
       "breakpoints": true
+    },
+    {
+      "idx": 54,
+      "version": "7",
+      "when": 1795409671409,
+      "tag": "0054_society_flat_import",
+      "breakpoints": true
     }
   ]
 }
