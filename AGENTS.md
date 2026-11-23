@@ -35,4 +35,4 @@
 - Web push: VAPID/aes128gcm via Web Crypto, keys derived from VAPID_SEED, notification-only public/push-sw.js (no page caching), owner-scoped device rows and an (event, device)-unique delivery log; free, deduplicated and retry-safe.
 
 - Approval routing lives in database can_decide_module (mirrored by canDecideModule): payment confirmations/proposals go to Treasurer (legacy Admin kept), expense and complaint proposals to President with Secretary as backup (never their own), everything else President-only; decide_change/decide_payment set a transaction flag that the live-change guard honours so approved changes can apply.
-- Multi-society: public.societies (code s1, s2…, unique slug) is Admin-only; flats.society_id links each flat (inserts default to s1 via trigger) so existing single-society data stays intact until per-table society isolation is added.
+- Societies table is Admin-only; flats.society_id defaults to s1 by trigger, keeping existing data intact until per-table isolation.
