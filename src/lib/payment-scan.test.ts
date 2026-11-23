@@ -9,6 +9,11 @@ describe("parsePaymentText", () => {
     expect(r.payeeMatch).toBe(true);
     expect(r.success).toBe(true);
   });
+  it("prefers Transaction ID over UTR and uses the top date", () => {
+    const r = parsePaymentText("10:15 am on 23 Nov 2026 Paid to Labanya Enclave Transaction ID T2611231015123456789 UTR: 418273649201 Debited 01 Oct 2026", payee);
+    expect(r.utr).toBe("T2611231015123456789");
+    expect(r.month).toEqual({ year: 2026, month: 11 });
+  });
   it("reads numeric date and flags failed", () => {
     const r = parsePaymentText("Payment failed 05/10/2026 to someone", payee);
     expect(r.month).toEqual({ year: 2026, month: 10 });

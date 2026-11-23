@@ -473,15 +473,15 @@ function PayModal({
         setScan({ state: "block", text: "This screenshot shows the payment failed or pending. Please upload a successful payment." });
       } else {
         const notes: string[] = [];
-        if (!r.utr) notes.push("UTR not found — please type it");
+        if (!r.utr) notes.push("Transaction ID not found — please type it");
         if (!r.payeeMatch) notes.push("could not confirm it was paid to the society UPI — please check");
         if (!r.month) notes.push("date not readable");
         setScan(notes.length
-          ? { state: "warn", text: `Scanned${r.utr ? " • UTR filled" : ""}. Note: ${notes.join("; ")}.` }
-          : { state: "ok", text: `✓ Verified for ${label} • UTR auto-filled` });
+          ? { state: "warn", text: `Scanned${r.utr ? " • Transaction ID filled" : ""}. Note: ${notes.join("; ")}.` }
+          : { state: "ok", text: `✓ Verified for ${label} • Transaction ID auto-filled` });
       }
     } catch {
-      setScan({ state: "warn", text: "Could not scan the screenshot. Please type the UTR number." });
+      setScan({ state: "warn", text: "Could not scan the screenshot. Please type the Transaction ID." });
     }
   }
 
@@ -574,10 +574,10 @@ function PayModal({
         />
         {method === "upi" ? (
           <Field
-            label="UPI reference / transaction number"
+            label="Transaction ID"
             value={reference}
             required
-            placeholder="e.g. 418273649201"
+            placeholder="e.g. T2611231015123456789"
             onChange={(e) => setReference(e.target.value)}
           />
         ) : null}
