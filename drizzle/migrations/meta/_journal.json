@@ -393,6 +393,13 @@
       "when": 1795410023632,
       "tag": "0055_public_society_lookup",
       "breakpoints": true
+    },
+    {
+      "idx": 56,
+      "version": "7",
+      "when": 1795411321944,
+      "tag": "0056_society_committee",
+      "breakpoints": true
     }
   ]
 }
