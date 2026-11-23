@@ -1,4 +1,4 @@
-import { createFileRoute } from "@tanstack/react-router";
+import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
 import { Building2, Plus } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -29,6 +29,13 @@ function SocietiesPage() {
   const [rows, setRows] = useState<Society[] | null>(null);
   const [counts, setCounts] = useState<Record<string, number>>({});
   const [editing, setEditing] = useState<Society | "new" | null>(null);
+  const navigate = useNavigate();
+  async function openSociety(id: string) {
+    const r = await supabase.rpc("set_active_society", { _society: id });
+    if (r.error) { alert("Could not switch apartment. Please try again."); return; }
+    await navigate({ to: "/dashboard" });
+    window.location.reload();
+  }
   const [error, setError] = useState("");
   const [importing, setImporting] = useState<Society | null>(null);
   const [committee, setCommittee] = useState<Society | null>(null);
@@ -57,7 +64,7 @@ function SocietiesPage() {
         <p className="mt-2 break-all text-sm">nestinledger.com/<span className="font-medium">{s.slug}</span></p>
         <p className="mt-2 text-sm">Flats added: <b>{counts[s.id] ?? 0}</b> of {s.total_flats}</p>
         <p className="text-sm text-muted-foreground">President: {s.president_name || "—"}{s.president_email ? ` · ${s.president_email}` : ""}</p>
-        <div className="mt-4 grid grid-cols-2 gap-2"><Button variant="outline" onClick={() => setEditing(s)}>Edit</Button><Button onClick={() => setImporting(s)}>Upload Excel</Button><Button className="col-span-2" variant="secondary" onClick={() => setCommittee(s)}>Manage Committee</Button></div>
+        <div className="mt-4 grid grid-cols-2 gap-2"><Button variant="outline" onClick={() => setEditing(s)}>Edit</Button><Button onClick={() => setImporting(s)}>Upload Excel</Button><Button className="col-span-2" variant="secondary" onClick={() => setCommittee(s)}>Manage Committee</Button><Button className="col-span-2" variant="outline" onClick={() => openSociety(s.id)}>Open this apartment</Button></div>
       </article>)}
     </div>}
     {importing && <FlatExcelImport societyId={importing.id} societyName={importing.name} onClose={() => setImporting(null)} onDone={() => void load()} />}

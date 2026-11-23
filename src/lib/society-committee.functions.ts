@@ -43,10 +43,8 @@ export const saveSocietyCommitteeMember = createServerFn({ method: "POST" })
     if (saved.error) return { ok: false as const, error: saved.error.message };
     await supabaseAdmin.from("profiles").upsert({ user_id: userId, full_name: data.fullName }, { onConflict: "user_id" });
 
-    // Only Labanya Enclave (s1) has its own data today, so only there does the role open committee pages.
-    if (society.data.code === "s1") {
-      const r = await context.supabase.rpc("set_committee_role", { _user_id: userId, _role: data.role });
-      if (r.error) return { ok: false as const, error: r.error.message };
-    }
-    return { ok: true as const, active: society.data.code === "s1" };
+    // Each apartment's records are separated in the database, so the role is safe to activate everywhere.
+    const r = await context.supabase.rpc("set_committee_role", { _user_id: userId, _role: data.role });
+    if (r.error) return { ok: false as const, error: r.error.message };
+    return { ok: true as const, active: true };
   });
