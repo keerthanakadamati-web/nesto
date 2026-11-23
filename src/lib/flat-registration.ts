@@ -19,5 +19,18 @@ export function validateRegistration(v: Registration): string | null {
 }
 export const maskAadhaar = (a: string) => `XXXX XXXX ${a.slice(-4)}`;
 export function whatsappInvite(societyName: string, link: string) {
-  return `https://wa.me/?text=${encodeURIComponent(`Dear residents of ${societyName}, please fill your flat details for our society portal: ${link}`)}`;
+  const text = [
+    `🏢 *${societyName} – Flat Details*`,
+    "",
+    "Dear Residents,",
+    "Please fill your flat details for our society portal. It takes only 2 minutes and no login is needed.",
+    "",
+    `👉 ${link}`,
+    "",
+    "Your details are private and seen only by the committee.",
+    "",
+    "Thank you,",
+    "Managing Committee",
+  ].join("\n");
+  return `https://wa.me/?text=${encodeURIComponent(text)}`;
 }

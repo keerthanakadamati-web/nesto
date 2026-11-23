@@ -25,7 +25,7 @@ export function FlatRegistrations() {
   }, []);
   useEffect(() => { if (visible) void load(); }, [visible, load]);
   if (!visible || !society) return null;
-  const link = `${window.location.origin}/onboard/${society.slug}`;
+  const link = `https://nestinledger.com/onboard/${society.slug}`;
   const pending = rows.filter((r) => r.status === "pending");
 
   async function decide(id: string, ok: boolean) {
