@@ -435,6 +435,13 @@
       "when": 1795421050330,
       "tag": "0061_owner_update_flat_details",
       "breakpoints": true
+    },
+    {
+      "idx": 62,
+      "version": "7",
+      "when": 1795426887613,
+      "tag": "0062_president_flat_register",
+      "breakpoints": true
     }
   ]
 }

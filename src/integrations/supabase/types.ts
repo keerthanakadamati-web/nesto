@@ -2401,6 +2401,26 @@ export type Database = {
         Args: { _start: string; _type: string }
         Returns: string
       }
+      president_flat_register: {
+        Args: never
+        Returns: {
+          aadhaar_number: string
+          flat_number: string
+          floor: string
+          house_tax_number: string
+          id: string
+          mobile: string
+          occupancy: string
+          owner_email: string
+          parking_slot: string
+          resident_name: string
+          tenant_email: string
+          tenant_name: string
+          tenant_phone: string
+          vehicle_numbers: string
+          vehicle_type: string
+        }[]
+      }
       proposal_snapshot: {
         Args: { _key: string; _module: string }
         Returns: Json
