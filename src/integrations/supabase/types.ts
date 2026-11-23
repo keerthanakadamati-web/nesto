@@ -533,51 +533,80 @@ export type Database = {
       }
       flats: {
         Row: {
+          aadhaar_number: string | null
           billing_start: string
           created_at: string
           flat_number: string
+          floor: string | null
+          house_tax_number: string | null
           id: string
           mobile: string
           occupancy: string
+          parking_slot: string | null
           resident_name: string
           resident_user_id: string | null
+          society_id: string | null
           tenant_email: string | null
           tenant_end: string | null
           tenant_name: string | null
           tenant_phone: string | null
           tenant_start: string | null
+          vehicle_numbers: string | null
+          vehicle_type: string | null
         }
         Insert: {
+          aadhaar_number?: string | null
           billing_start?: string
           created_at?: string
           flat_number: string
+          floor?: string | null
+          house_tax_number?: string | null
           id?: string
           mobile: string
           occupancy?: string
+          parking_slot?: string | null
           resident_name: string
           resident_user_id?: string | null
+          society_id?: string | null
           tenant_email?: string | null
           tenant_end?: string | null
           tenant_name?: string | null
           tenant_phone?: string | null
           tenant_start?: string | null
+          vehicle_numbers?: string | null
+          vehicle_type?: string | null
         }
         Update: {
+          aadhaar_number?: string | null
           billing_start?: string
           created_at?: string
           flat_number?: string
+          floor?: string | null
+          house_tax_number?: string | null
           id?: string
           mobile?: string
           occupancy?: string
+          parking_slot?: string | null
           resident_name?: string
           resident_user_id?: string | null
+          society_id?: string | null
           tenant_email?: string | null
           tenant_end?: string | null
           tenant_name?: string | null
           tenant_phone?: string | null
           tenant_start?: string | null
+          vehicle_numbers?: string | null
+          vehicle_type?: string | null
         }
-        Relationships: []
+        Relationships: [
+          {
+            foreignKeyName: "flats_society_id_fkey"
+            columns: ["society_id"]
+            isOneToOne: false
+            referencedRelation: "societies"
+            referencedColumns: ["id"]
+          },
+        ]
       }
       fund_years: {
         Row: {
@@ -1458,6 +1487,48 @@ export type Database = {
         }
         Relationships: []
       }
+      societies: {
+        Row: {
+          city: string | null
+          code: string
+          created_at: string
+          id: string
+          name: string
+          president_email: string | null
+          president_name: string | null
+          slug: string
+          status: string
+          total_flats: number
+          updated_at: string
+        }
+        Insert: {
+          city?: string | null
+          code: string
+          created_at?: string
+          id?: string
+          name: string
+          president_email?: string | null
+          president_name?: string | null
+          slug: string
+          status?: string
+          total_flats?: number
+          updated_at?: string
+        }
+        Update: {
+          city?: string | null
+          code?: string
+          created_at?: string
+          id?: string
+          name?: string
+          president_email?: string | null
+          president_name?: string | null
+          slug?: string
+          status?: string
+          total_flats?: number
+          updated_at?: string
+        }
+        Relationships: []
+      }
       society_directory: {
         Row: {
           availability: string
@@ -2040,6 +2111,13 @@ export type Database = {
       set_payment_configuration: {
         Args: { _payee_name: string; _upi_id: string }
         Returns: undefined
+      }
+      society_flat_counts: {
+        Args: never
+        Returns: {
+          flats: number
+          society_id: string
+        }[]
       }
       submit_change: {
         Args: { _action: string; _key: string; _module: string; _values?: Json }

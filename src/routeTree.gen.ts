@@ -37,6 +37,7 @@ import { Route as AuthenticatedPollsRouteImport } from './routes/_authenticated/
 import { Route as AuthenticatedProfileRouteImport } from './routes/_authenticated/profile'
 import { Route as AuthenticatedReportsRouteImport } from './routes/_authenticated/reports'
 import { Route as AuthenticatedSettingsRouteImport } from './routes/_authenticated/settings'
+import { Route as AuthenticatedSocietiesRouteImport } from './routes/_authenticated/societies'
 import { Route as AuthenticatedStorageRouteImport } from './routes/_authenticated/storage'
 import { Route as AuthenticatedSupportRouteImport } from './routes/_authenticated/support'
 import { Route as AuthenticatedTenantsRouteImport } from './routes/_authenticated/tenants'
@@ -189,6 +190,11 @@ const AuthenticatedSettingsRoute = AuthenticatedSettingsRouteImport.update({
   path: '/settings',
   getParentRoute: () => AuthenticatedRouteRoute,
 } as any)
+const AuthenticatedSocietiesRoute = AuthenticatedSocietiesRouteImport.update({
+  id: '/societies',
+  path: '/societies',
+  getParentRoute: () => AuthenticatedRouteRoute,
+} as any)
 const AuthenticatedStorageRoute = AuthenticatedStorageRouteImport.update({
   id: '/storage',
   path: '/storage',
@@ -267,6 +273,7 @@ export interface FileRoutesByFullPath {
   '/profile': typeof AuthenticatedProfileRoute
   '/reports': typeof AuthenticatedReportsRoute
   '/settings': typeof AuthenticatedSettingsRoute
+  '/societies': typeof AuthenticatedSocietiesRoute
   '/storage': typeof AuthenticatedStorageRoute
   '/support': typeof AuthenticatedSupportRoute
   '/tenants': typeof AuthenticatedTenantsRoute
@@ -305,6 +312,7 @@ export interface FileRoutesByTo {
   '/profile': typeof AuthenticatedProfileRoute
   '/reports': typeof AuthenticatedReportsRoute
   '/settings': typeof AuthenticatedSettingsRoute
+  '/societies': typeof AuthenticatedSocietiesRoute
   '/storage': typeof AuthenticatedStorageRoute
   '/support': typeof AuthenticatedSupportRoute
   '/tenants': typeof AuthenticatedTenantsRoute
@@ -345,6 +353,7 @@ export interface FileRoutesById {
   '/_authenticated/profile': typeof AuthenticatedProfileRoute
   '/_authenticated/reports': typeof AuthenticatedReportsRoute
   '/_authenticated/settings': typeof AuthenticatedSettingsRoute
+  '/_authenticated/societies': typeof AuthenticatedSocietiesRoute
   '/_authenticated/storage': typeof AuthenticatedStorageRoute
   '/_authenticated/support': typeof AuthenticatedSupportRoute
   '/_authenticated/tenants': typeof AuthenticatedTenantsRoute
@@ -385,6 +394,7 @@ export interface FileRouteTypes {
     | '/profile'
     | '/reports'
     | '/settings'
+    | '/societies'
     | '/storage'
     | '/support'
     | '/tenants'
@@ -423,6 +433,7 @@ export interface FileRouteTypes {
     | '/profile'
     | '/reports'
     | '/settings'
+    | '/societies'
     | '/storage'
     | '/support'
     | '/tenants'
@@ -462,6 +473,7 @@ export interface FileRouteTypes {
     | '/_authenticated/profile'
     | '/_authenticated/reports'
     | '/_authenticated/settings'
+    | '/_authenticated/societies'
     | '/_authenticated/storage'
     | '/_authenticated/support'
     | '/_authenticated/tenants'
@@ -685,6 +697,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthenticatedSettingsRouteImport
       parentRoute: typeof AuthenticatedRouteRoute
     }
+    '/_authenticated/societies': {
+      id: '/_authenticated/societies'
+      path: '/societies'
+      fullPath: '/societies'
+      preLoaderRoute: typeof AuthenticatedSocietiesRouteImport
+      parentRoute: typeof AuthenticatedRouteRoute
+    }
     '/_authenticated/storage': {
       id: '/_authenticated/storage'
       path: '/storage'
@@ -775,6 +794,7 @@ interface AuthenticatedRouteRouteChildren {
   AuthenticatedProfileRoute: typeof AuthenticatedProfileRoute
   AuthenticatedReportsRoute: typeof AuthenticatedReportsRoute
   AuthenticatedSettingsRoute: typeof AuthenticatedSettingsRoute
+  AuthenticatedSocietiesRoute: typeof AuthenticatedSocietiesRoute
   AuthenticatedStorageRoute: typeof AuthenticatedStorageRoute
   AuthenticatedSupportRoute: typeof AuthenticatedSupportRoute
   AuthenticatedTenantsRoute: typeof AuthenticatedTenantsRoute
@@ -804,6 +824,7 @@ const AuthenticatedRouteRouteChildren: AuthenticatedRouteRouteChildren = {
   AuthenticatedProfileRoute: AuthenticatedProfileRoute,
   AuthenticatedReportsRoute: AuthenticatedReportsRoute,
   AuthenticatedSettingsRoute: AuthenticatedSettingsRoute,
+  AuthenticatedSocietiesRoute: AuthenticatedSocietiesRoute,
   AuthenticatedStorageRoute: AuthenticatedStorageRoute,
   AuthenticatedSupportRoute: AuthenticatedSupportRoute,
   AuthenticatedTenantsRoute: AuthenticatedTenantsRoute,

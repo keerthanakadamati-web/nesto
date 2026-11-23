@@ -372,6 +372,13 @@
       "when": 1795149823805,
       "tag": "0052_owner_occupied_poll_voting",
       "breakpoints": true
+    },
+    {
+      "idx": 53,
+      "version": "7",
+      "when": 1795409003922,
+      "tag": "0053_societies_and_flat_details",
+      "breakpoints": true
     }
   ]
 }

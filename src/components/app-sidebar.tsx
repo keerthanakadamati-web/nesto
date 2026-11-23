@@ -14,7 +14,7 @@ import { NotificationBell } from "@/components/notification-bell";
 import { LicenseGate } from "@/components/license-gate";
 import { BrandLogo, BrandMark } from "@/components/brand-logo";
 
-type Destination = "/license" | "/polls" | "/equipment" | "/directory" | "/gallery" | "/storage" | "/complaints" | "/documents" | "/owners" | "/tenants" | "/maintenance" | "/payments" | "/settings" | "/reports" | "/approvals" | "/dashboard" | "/my-flat" | "/expenses" | "/flats" | "/fund" | "/my-maintenance" | "/my-payments" | "/my-tenants" | "/announcements" | "/profile" | "/support" | "/demo";
+type Destination = "/societies" | "/license" | "/polls" | "/equipment" | "/directory" | "/gallery" | "/storage" | "/complaints" | "/documents" | "/owners" | "/tenants" | "/maintenance" | "/payments" | "/settings" | "/reports" | "/approvals" | "/dashboard" | "/my-flat" | "/expenses" | "/flats" | "/fund" | "/my-maintenance" | "/my-payments" | "/my-tenants" | "/announcements" | "/profile" | "/support" | "/demo";
 type MenuItem = { label: string; icon: LucideIcon; to?: Destination | undefined };
 
 function Navigation() {
@@ -56,7 +56,7 @@ function Navigation() {
     { label: "Settings", icon: Settings, to: "/settings" },
     ...(role === "admin" || role === "president" || role === "secretary" ? [{ label: "Technical Support", icon: LifeBuoy, to: "/support" as Destination }] : []),
     ...(role === "admin" ? [{ label: "Client Presentation", icon: Presentation, to: "/demo" as Destination }] : []),
-    ...(role === "admin" ? [{ label: "Website Renewal", icon: BadgeCheck, to: "/license" as Destination }] : []),
+    ...(role === "admin" ? [{ label: "Societies", icon: BadgeCheck, to: "/societies" as Destination }, { label: "Website Renewal", icon: BadgeCheck, to: "/license" as Destination }] : []),
   ] : [
     { label: "Dashboard", icon: LayoutDashboard, to: home },
     { label: "Maintenance", icon: Wrench, to: "/my-maintenance" },
