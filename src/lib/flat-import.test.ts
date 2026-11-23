@@ -16,3 +16,17 @@ describe("flat excel import", () => {
     expect(r?.errors).toEqual([]);
   });
 });
+
+import { makeTempPassword as mtp, parseFlatGrid as pfg, FLAT_COLUMNS as FC } from "./flat-import";
+describe("owner login email column", () => {
+  it("rejects an invalid email and keeps a valid one lowercased", () => {
+    const base = ["101", "1", "Owner", "Ram", "", "9876543210", "", "", "", "", "123412341234"];
+    const rows = pfg([[...FC], [...base, "Ram@Mail.com"], ["102", ...base.slice(1), "bad-email"]]);
+    expect(rows[0]?.row.email).toBe("ram@mail.com");
+    expect(rows[0]?.errors).toEqual([]);
+    expect(rows[1]?.errors).toContain("Login email is not valid");
+  });
+  it("makes a password with flat number, symbol and digits", () => {
+    expect(mtp("A-101", () => 0)).toBe("FlatA101#1000aa");
+  });
+});
