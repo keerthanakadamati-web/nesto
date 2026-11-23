@@ -2,6 +2,7 @@
 export type ScanResult = {
   utr: string | null;
   month: { year: number; month: number } | null; // month 1-12
+  date: string | null; // YYYY-MM-DD of the top-most date
   success: boolean;
   failed: boolean;
   payeeMatch: boolean;
@@ -26,18 +27,21 @@ export function parsePaymentText(raw: string, payee: { upiId: string; name: stri
     }
   }
   // Date: use the first (top-most) date shown on the screenshot.
-  const found: { at: number; m: { year: number; month: number } }[] = [];
-  for (const x of low.matchAll(/\b(\d{1,2})(?:st|nd|rd|th)?\s*(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*,?\s*(20\d{2})/g)) if (x[2] && x[3]) found.push({ at: x.index ?? 0, m: { year: Number(x[3]), month: MONTHS.indexOf(x[2]) + 1 } });
-  for (const x of low.matchAll(/\b(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\s*(\d{1,2}),?\s*(20\d{2})/g)) if (x[1] && x[3]) found.push({ at: x.index ?? 0, m: { year: Number(x[3]), month: MONTHS.indexOf(x[1]) + 1 } });
-  for (const x of low.matchAll(/\b(\d{1,2})[/.-](\d{1,2})[/.-](20\d{2})\b/g)) if (x[2] && x[3]) found.push({ at: x.index ?? 0, m: { year: Number(x[3]), month: Number(x[2]) } });
+  const found: { at: number; m: { year: number; month: number }; d: number }[] = [];
+  for (const x of low.matchAll(/\b(\d{1,2})(?:st|nd|rd|th)?\s*(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*,?\s*(20\d{2})/g)) if (x[2] && x[3]) found.push({ at: x.index ?? 0, m: { year: Number(x[3]), month: MONTHS.indexOf(x[2]) + 1 }, d: Number(x[1]) });
+  for (const x of low.matchAll(/\b(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\s*(\d{1,2}),?\s*(20\d{2})/g)) if (x[1] && x[2] && x[3]) found.push({ at: x.index ?? 0, m: { year: Number(x[3]), month: MONTHS.indexOf(x[1]) + 1 }, d: Number(x[2]) });
+  for (const x of low.matchAll(/\b(\d{1,2})[/.-](\d{1,2})[/.-](20\d{2})\b/g)) if (x[1] && x[2] && x[3]) found.push({ at: x.index ?? 0, m: { year: Number(x[3]), month: Number(x[2]) }, d: Number(x[1]) });
   found.sort((a, b) => a.at - b.at);
-  const month: ScanResult["month"] = found[0]?.m ?? null;
+  const top = found[0];
+  const month: ScanResult["month"] = top?.m ?? null;
+  const date = top && top.d >= 1 && top.d <= 31 && top.m.month >= 1 && top.m.month <= 12
+    ? `${top.m.year}-${String(top.m.month).padStart(2, "0")}-${String(top.d).padStart(2, "0")}` : null;
   const failed = /\b(failed|declined|cancelled|pending|processing)\b/.test(low);
   const success = /(successful|success|completed|paid to|money sent|sent successfully|paid)/.test(low);
   const id = payee.upiId.toLowerCase().trim();
   const words = payee.name.toLowerCase().split(/\s+/).filter((w) => w.length >= 4);
   const payeeMatch = (!!id && low.replace(/\s/g, "").includes(id)) || words.some((w) => low.includes(w));
-  return { utr, month, success, failed, payeeMatch };
+  return { utr, month, date, success, failed, payeeMatch };
 }
 
 export async function scanPaymentScreenshot(file: File, payee: { upiId: string; name: string }): Promise<ScanResult> {

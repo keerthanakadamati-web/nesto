@@ -465,7 +465,8 @@ function PayModal({
       const { scanPaymentScreenshot } = await import("@/lib/payment-scan");
       const r = await scanPaymentScreenshot(f, { upiId, name: settings?.payee_name || "Labanya Enclave" });
       if (r.utr) setReference(r.utr);
-      const [y, m] = paidOn.split("-").map(Number);
+      if (r.date && r.date <= societyDate()) setPaidOn(r.date);
+      const [y, m] = societyDate().split("-").map(Number);
       const label = r.month ? new Date(r.month.year, r.month.month - 1, 1).toLocaleString("en-IN", { month: "long", year: "numeric" }) : "";
       if (r.month && (r.month.year !== y || r.month.month !== m)) {
         setScan({ state: "block", text: `This screenshot is from ${label}. Please upload this month's payment screenshot.` });
