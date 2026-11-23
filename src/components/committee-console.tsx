@@ -1,6 +1,8 @@
 import { useNavigate } from "@tanstack/react-router";
 import { useServerFn } from "@tanstack/react-start";
 import { DashboardReports } from "@/components/dashboard-reports";
+import { CommitteeBoard } from "@/components/committee-board";
+import { FlatRegistrations } from "@/components/flat-registrations";
 import { BrandMark } from "@/components/brand-logo";
 import { ChevronLeft, ChevronRight } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
@@ -340,6 +342,7 @@ export function CommitteeConsole({ view }: { view: "overview" | "flats" | "owner
             <DashboardReports mode={annual ? "yearly" : "monthly"} />
           </Panel>
         </section> : null}
+        {view === "overview" ? <><CommitteeBoard /><FlatRegistrations /></> : null}
 
         {(view === "overview" || view === "payments") && pending.length > 0 ? (
           <Panel className="mt-6">

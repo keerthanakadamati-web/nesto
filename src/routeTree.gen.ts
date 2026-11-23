@@ -42,6 +42,7 @@ import { Route as AuthenticatedSocietiesRouteImport } from './routes/_authentica
 import { Route as AuthenticatedStorageRouteImport } from './routes/_authenticated/storage'
 import { Route as AuthenticatedSupportRouteImport } from './routes/_authenticated/support'
 import { Route as AuthenticatedTenantsRouteImport } from './routes/_authenticated/tenants'
+import { Route as OnboardSlugRouteImport } from './routes/onboard.$slug'
 import { Route as ApiPublicHooksComplaintEmailRouteImport } from './routes/api/public/hooks/complaint-email'
 import { Route as ApiPublicHooksPaymentEmailRouteImport } from './routes/api/public/hooks/payment-email'
 import { Route as ApiPublicHooksPushEventRouteImport } from './routes/api/public/hooks/push-event'
@@ -216,6 +217,11 @@ const AuthenticatedTenantsRoute = AuthenticatedTenantsRouteImport.update({
   path: '/tenants',
   getParentRoute: () => AuthenticatedRouteRoute,
 } as any)
+const OnboardSlugRoute = OnboardSlugRouteImport.update({
+  id: '/onboard/$slug',
+  path: '/onboard/$slug',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const ApiPublicHooksComplaintEmailRoute =
   ApiPublicHooksComplaintEmailRouteImport.update({
     id: '/api/public/hooks/complaint-email',
@@ -284,6 +290,7 @@ export interface FileRoutesByFullPath {
   '/storage': typeof AuthenticatedStorageRoute
   '/support': typeof AuthenticatedSupportRoute
   '/tenants': typeof AuthenticatedTenantsRoute
+  '/onboard/$slug': typeof OnboardSlugRoute
   '/api/public/hooks/complaint-email': typeof ApiPublicHooksComplaintEmailRoute
   '/api/public/hooks/payment-email': typeof ApiPublicHooksPaymentEmailRoute
   '/api/public/hooks/push-event': typeof ApiPublicHooksPushEventRoute
@@ -324,6 +331,7 @@ export interface FileRoutesByTo {
   '/storage': typeof AuthenticatedStorageRoute
   '/support': typeof AuthenticatedSupportRoute
   '/tenants': typeof AuthenticatedTenantsRoute
+  '/onboard/$slug': typeof OnboardSlugRoute
   '/api/public/hooks/complaint-email': typeof ApiPublicHooksComplaintEmailRoute
   '/api/public/hooks/payment-email': typeof ApiPublicHooksPaymentEmailRoute
   '/api/public/hooks/push-event': typeof ApiPublicHooksPushEventRoute
@@ -366,6 +374,7 @@ export interface FileRoutesById {
   '/_authenticated/storage': typeof AuthenticatedStorageRoute
   '/_authenticated/support': typeof AuthenticatedSupportRoute
   '/_authenticated/tenants': typeof AuthenticatedTenantsRoute
+  '/onboard/$slug': typeof OnboardSlugRoute
   '/api/public/hooks/complaint-email': typeof ApiPublicHooksComplaintEmailRoute
   '/api/public/hooks/payment-email': typeof ApiPublicHooksPaymentEmailRoute
   '/api/public/hooks/push-event': typeof ApiPublicHooksPushEventRoute
@@ -408,6 +417,7 @@ export interface FileRouteTypes {
     | '/storage'
     | '/support'
     | '/tenants'
+    | '/onboard/$slug'
     | '/api/public/hooks/complaint-email'
     | '/api/public/hooks/payment-email'
     | '/api/public/hooks/push-event'
@@ -448,6 +458,7 @@ export interface FileRouteTypes {
     | '/storage'
     | '/support'
     | '/tenants'
+    | '/onboard/$slug'
     | '/api/public/hooks/complaint-email'
     | '/api/public/hooks/payment-email'
     | '/api/public/hooks/push-event'
@@ -489,6 +500,7 @@ export interface FileRouteTypes {
     | '/_authenticated/storage'
     | '/_authenticated/support'
     | '/_authenticated/tenants'
+    | '/onboard/$slug'
     | '/api/public/hooks/complaint-email'
     | '/api/public/hooks/payment-email'
     | '/api/public/hooks/push-event'
@@ -504,6 +516,7 @@ export interface RootRouteChildren {
   AuthRoute: typeof AuthRoute
   DemoRoute: typeof DemoRoute
   ResetPasswordRoute: typeof ResetPasswordRoute
+  OnboardSlugRoute: typeof OnboardSlugRoute
   ApiPublicHooksComplaintEmailRoute: typeof ApiPublicHooksComplaintEmailRoute
   ApiPublicHooksPaymentEmailRoute: typeof ApiPublicHooksPaymentEmailRoute
   ApiPublicHooksPushEventRoute: typeof ApiPublicHooksPushEventRoute
@@ -745,6 +758,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthenticatedTenantsRouteImport
       parentRoute: typeof AuthenticatedRouteRoute
     }
+    '/onboard/$slug': {
+      id: '/onboard/$slug'
+      path: '/onboard/$slug'
+      fullPath: '/onboard/$slug'
+      preLoaderRoute: typeof OnboardSlugRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/api/public/hooks/complaint-email': {
       id: '/api/public/hooks/complaint-email'
       path: '/api/public/hooks/complaint-email'
@@ -860,6 +880,7 @@ const rootRouteChildren: RootRouteChildren = {
   AuthRoute: AuthRoute,
   DemoRoute: DemoRoute,
   ResetPasswordRoute: ResetPasswordRoute,
+  OnboardSlugRoute: OnboardSlugRoute,
   ApiPublicHooksComplaintEmailRoute: ApiPublicHooksComplaintEmailRoute,
   ApiPublicHooksPaymentEmailRoute: ApiPublicHooksPaymentEmailRoute,
   ApiPublicHooksPushEventRoute: ApiPublicHooksPushEventRoute,

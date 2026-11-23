@@ -414,6 +414,13 @@
       "when": 1795413676448,
       "tag": "0058_society_name_and_admin_summary",
       "breakpoints": true
+    },
+    {
+      "idx": 59,
+      "version": "7",
+      "when": 1795417988149,
+      "tag": "0059_committee_board_and_flat_registrations",
+      "breakpoints": true
     }
   ]
 }

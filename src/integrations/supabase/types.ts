@@ -601,6 +601,71 @@ export type Database = {
         }
         Relationships: []
       }
+      flat_registrations: {
+        Row: {
+          aadhaar_number: string
+          created_at: string
+          flat_number: string
+          floor: string | null
+          house_tax_number: string | null
+          id: string
+          mobile: string
+          occupancy: string
+          owner_name: string
+          parking_slot: string | null
+          society_id: string
+          status: string
+          tenant_name: string | null
+          tenant_phone: string | null
+          vehicle_numbers: string | null
+          vehicle_type: string | null
+        }
+        Insert: {
+          aadhaar_number: string
+          created_at?: string
+          flat_number: string
+          floor?: string | null
+          house_tax_number?: string | null
+          id?: string
+          mobile: string
+          occupancy: string
+          owner_name: string
+          parking_slot?: string | null
+          society_id: string
+          status?: string
+          tenant_name?: string | null
+          tenant_phone?: string | null
+          vehicle_numbers?: string | null
+          vehicle_type?: string | null
+        }
+        Update: {
+          aadhaar_number?: string
+          created_at?: string
+          flat_number?: string
+          floor?: string | null
+          house_tax_number?: string | null
+          id?: string
+          mobile?: string
+          occupancy?: string
+          owner_name?: string
+          parking_slot?: string | null
+          society_id?: string
+          status?: string
+          tenant_name?: string | null
+          tenant_phone?: string | null
+          vehicle_numbers?: string | null
+          vehicle_type?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "flat_registrations_society_id_fkey"
+            columns: ["society_id"]
+            isOneToOne: false
+            referencedRelation: "societies"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       flats: {
         Row: {
           aadhaar_number: string | null
@@ -1621,6 +1686,50 @@ export type Database = {
         }
         Relationships: []
       }
+      society_board: {
+        Row: {
+          association_name: string
+          meeting_date: string | null
+          members: Json
+          office_address: string
+          registration_details: string
+          society_id: string
+          term: string
+          updated_at: string
+          updated_by: string | null
+        }
+        Insert: {
+          association_name?: string
+          meeting_date?: string | null
+          members?: Json
+          office_address?: string
+          registration_details?: string
+          society_id: string
+          term?: string
+          updated_at?: string
+          updated_by?: string | null
+        }
+        Update: {
+          association_name?: string
+          meeting_date?: string | null
+          members?: Json
+          office_address?: string
+          registration_details?: string
+          society_id?: string
+          term?: string
+          updated_at?: string
+          updated_by?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "society_board_society_id_fkey"
+            columns: ["society_id"]
+            isOneToOne: true
+            referencedRelation: "societies"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       society_committee: {
         Row: {
           created_at: string
@@ -2188,6 +2297,10 @@ export type Database = {
         }
         Returns: undefined
       }
+      decide_flat_registration: {
+        Args: { _id: string; _import: boolean }
+        Returns: undefined
+      }
       decide_payment: {
         Args: { _confirm: boolean; _id: string }
         Returns: undefined
@@ -2335,6 +2448,7 @@ export type Database = {
           slug: string
         }[]
       }
+      society_public_name: { Args: { _slug: string }; Returns: string }
       submit_change: {
         Args: { _action: string; _key: string; _module: string; _values?: Json }
         Returns: string
@@ -2352,6 +2466,10 @@ export type Database = {
           _title: string
         }
         Returns: string
+      }
+      submit_flat_registration: {
+        Args: { _slug: string; _v: Json }
+        Returns: undefined
       }
       submit_payment: {
         Args: { _cash_reviewed?: boolean; _request: string; _values: Json }

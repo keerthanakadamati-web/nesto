@@ -1,3 +1,4 @@
+import { CommitteeBoard } from "@/components/committee-board";
 import { PageLoader } from "@/components/page-loader";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { useCallback, useEffect, useRef, useState } from "react";
@@ -192,6 +193,7 @@ export function OwnerPortal({ view }: { view: OwnerView }) {
           <>
             <AccountOverview accounts={accounts} occupancyById={occupancyById} ownerName={name ?? account.resident_name} />
             <LatestAnnouncement />
+            <CommitteeBoard />
           </>
         ) : null}
         {view !== "dashboard" && (<>
