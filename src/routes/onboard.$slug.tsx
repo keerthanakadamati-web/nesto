@@ -21,7 +21,7 @@ export const Route = createFileRoute("/onboard/$slug")({
   component: Onboard,
 });
 
-const empty: Registration = { flat_number: "", floor: "", owner_name: "", mobile: "", occupancy: "owner", tenant_name: "", tenant_phone: "", parking_slot: "", vehicle_type: "none", vehicle_numbers: "", house_tax_number: "", aadhaar_number: "" };
+const empty: Registration = { flat_number: "", floor: "", owner_name: "", mobile: "", owner_email: "", occupancy: "owner", tenant_name: "", tenant_phone: "", parking_slot: "", vehicle_type: "none", vehicle_numbers: "", house_tax_number: "", aadhaar_number: "" };
 const selectClass = "mt-1.5 w-full rounded-lg bg-card px-3 py-2.5 ring-1 ring-input";
 
 function Onboard() {
@@ -57,7 +57,8 @@ function Onboard() {
           <form onSubmit={submit} className="mt-5 space-y-4">
             <div className="grid grid-cols-2 gap-3"><Field label="Flat number *" value={v.flat_number} onChange={set("flat_number")} maxLength={20} /><Field label="Floor" value={v.floor} onChange={set("floor")} maxLength={20} /></div>
             <Field label="Owner name *" value={v.owner_name} onChange={set("owner_name")} maxLength={100} />
-            <Field label="Owner mobile *" inputMode="numeric" value={v.mobile} onChange={set("mobile")} maxLength={10} />
+            <Field label="Owner mobile *" inputMode="numeric" value={v.mobile} onChange={set("mobile")} maxLength={10} hint="Your mobile number will be your first password." />
+            <Field label="Owner email *" type="email" value={v.owner_email} onChange={set("owner_email")} maxLength={200} hint="You will log in with this email." />
             <label className="block"><span className="text-sm font-medium text-muted-foreground">Who lives in the flat?</span>
               <select className={selectClass} value={v.occupancy} onChange={set("occupancy")}><option value="owner">Owner lives here</option><option value="rented">Rented to tenant</option></select></label>
             {v.occupancy === "rented" && <div className="grid grid-cols-2 gap-3"><Field label="Tenant name *" value={v.tenant_name} onChange={set("tenant_name")} maxLength={100} /><Field label="Tenant mobile" inputMode="numeric" value={v.tenant_phone} onChange={set("tenant_phone")} maxLength={10} /></div>}

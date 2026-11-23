@@ -611,6 +611,7 @@ export type Database = {
           id: string
           mobile: string
           occupancy: string
+          owner_email: string | null
           owner_name: string
           parking_slot: string | null
           society_id: string
@@ -629,6 +630,7 @@ export type Database = {
           id?: string
           mobile: string
           occupancy: string
+          owner_email?: string | null
           owner_name: string
           parking_slot?: string | null
           society_id: string
@@ -647,6 +649,7 @@ export type Database = {
           id?: string
           mobile?: string
           occupancy?: string
+          owner_email?: string | null
           owner_name?: string
           parking_slot?: string | null
           society_id?: string

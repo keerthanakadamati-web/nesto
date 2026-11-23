@@ -121,3 +121,38 @@ export const updateResidentLogin = createServerFn({ method: "POST" })
     }
     return { ok: true as const };
   });
+
+
+export const approveFlatRegistration = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((data: unknown) => z.object({ id: z.string().uuid() }).parse(data))
+  .handler(async ({ data, context }) => {
+    const { data: reg, error: regError } = await context.supabase
+      .from("flat_registrations").select("flat_number, mobile, owner_email, society_id").eq("id", data.id).maybeSingle();
+    if (regError || !reg) throw new Error("Submission not found.");
+    const { error: decideError } = await context.supabase.rpc("decide_flat_registration", { _id: data.id, _import: true });
+    if (decideError) throw new Error(decideError.message);
+    if (!reg.owner_email) return { ok: true as const, login: "no-email" as const };
+    const { data: flat } = await context.supabase.from("flats").select("id, resident_user_id")
+      .eq("society_id", reg.society_id).ilike("flat_number", reg.flat_number.trim()).maybeSingle();
+    if (!flat) return { ok: true as const, login: "failed" as const, error: "Flat added, but could not find it to create the login." };
+    if (flat.resident_user_id) return { ok: true as const, login: "exists" as const };
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    const email = reg.owner_email.toLowerCase();
+    let userId: string | null = null;
+    for (let page = 1; page <= 20 && !userId; page++) {
+      const { data: list, error } = await supabaseAdmin.auth.admin.listUsers({ page, perPage: 200 });
+      if (error) break;
+      userId = list.users.find((u) => (u.email ?? "").toLowerCase() === email)?.id ?? null;
+      if (list.users.length < 200) break;
+    }
+    if (!userId) {
+      const { data: created, error } = await supabaseAdmin.auth.admin.createUser({ email, password: reg.mobile, email_confirm: true });
+      if (error || !created?.user) return { ok: true as const, login: "failed" as const, error: /weak|guess|pwned/i.test(error?.message ?? "") ? "Flat added, but the mobile number is too common to use as a password. Use Create login to set another password." : `Flat added, but login could not be created: ${error?.message ?? "unknown error"}` };
+      userId = created.user.id;
+    }
+    await supabaseAdmin.from("user_roles").upsert({ user_id: userId, role: "resident" }, { onConflict: "user_id,role", ignoreDuplicates: true });
+    const { error: linkError } = await supabaseAdmin.from("flats").update({ resident_user_id: userId }).eq("id", flat.id);
+    if (linkError) return { ok: true as const, login: "failed" as const, error: "Flat added, but login could not be linked." };
+    return { ok: true as const, login: "created" as const, email };
+  });
