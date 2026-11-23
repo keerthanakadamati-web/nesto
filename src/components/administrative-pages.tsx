@@ -121,7 +121,7 @@ export function AdministrativePage({ page }: { page: Page }) {
         {userId && <ProfileNameForm userId={userId} initialName={name} />}
         {userId && <PushSettings userId={userId} />}
       </section>
-      {role === "treasurer" ? <RecurringSchedulesSettings role={role} writable /> : settings && <GeneralSettings settings={settings} rates={rates} onSaved={load} writable={writable} role={role} />}
+      {role === "admin" ? <RoleSettings /> : role === "treasurer" ? <RecurringSchedulesSettings role={role} writable /> : settings && <GeneralSettings settings={settings} rates={rates} onSaved={load} writable={writable} role={role} />}
     </> : <>
       <div className="mt-6 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
         {finance && <Field label="Month and year" type="month" value={month} onChange={(e) => { if (e.target.value) setMonth(e.target.value); }} />}

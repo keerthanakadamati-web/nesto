@@ -24,7 +24,11 @@ function Navigation() {
   const { state, isMobile, setOpenMobile, toggleSidebar } = useSidebar();
   const [loggingOut, setLoggingOut] = useState(false);
   const home: Destination = isCommittee(role) ? "/dashboard" : "/my-flat";
-  const items: MenuItem[] = role === "treasurer" ? [
+  const items: MenuItem[] = role === "admin" ? [
+    { label: "Dashboard", icon: LayoutDashboard, to: "/dashboard" },
+    { label: "Technical Support", icon: LifeBuoy, to: "/support" },
+    { label: "Website Renewal", icon: BadgeCheck, to: "/license" },
+  ] : role === "treasurer" ? [
     { label: "Dashboard", icon: LayoutDashboard, to: home },
     { label: "Maintenance", icon: Wrench, to: "/maintenance" },
     { label: "Payments", icon: CreditCard, to: "/payments" },
@@ -117,6 +121,7 @@ function Navigation() {
           </div>
         )}
         <SidebarMenu>
+          {role === "admin" && <SidebarMenuItem><SidebarMenuButton asChild isActive={pathname === "/settings"} tooltip="Settings" className="h-10"><Link to="/settings" onClick={() => setOpenMobile(false)}><Settings /><span>Settings</span></Link></SidebarMenuButton></SidebarMenuItem>}
           <SidebarMenuItem><SidebarMenuButton onClick={logout} disabled={loggingOut} tooltip="Sign out" className="h-10"><LogOut /><span>{loggingOut ? "Signing out…" : "Sign out"}</span></SidebarMenuButton></SidebarMenuItem>
           {!isMobile && <SidebarMenuItem><SidebarMenuButton onClick={toggleSidebar} tooltip={state === "expanded" ? "Collapse menu" : "Expand menu"} aria-label={state === "expanded" ? "Collapse menu" : "Expand menu"} className="h-10">{state === "expanded" ? <PanelLeftClose /> : <PanelLeftOpen />}<span>Collapse menu</span></SidebarMenuButton></SidebarMenuItem>}
         </SidebarMenu>
