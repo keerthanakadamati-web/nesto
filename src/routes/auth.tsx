@@ -8,9 +8,25 @@ import { supabase } from "@/integrations/supabase/client";
 import { isCommittee, primaryRole } from "@/lib/permissions";
 import { PasswordField } from "@/components/password-field";
 import { Button } from "@/components/ui/button";
+import { Checkbox } from "@/components/ui/checkbox";
+import { queryOptions, useSuspenseQuery, useQueryClient } from "@tanstack/react-query";
+import { parsePilotTerms, signInWithPilotAcceptance } from "@/lib/pilot-terms";
+import { clearSessionCache } from "@/lib/session";
+
+const publicPilotTerms = queryOptions({
+  queryKey: ["public-pilot-terms"],
+  queryFn: async () => {
+    const result = await supabase.rpc("pilot_terms_document");
+    if (result.error) throw new Error("Could not load the pilot terms. Please refresh and try again.");
+    if (!result.data || typeof result.data !== "object" || Array.isArray(result.data)) throw new Error("Could not load the pilot terms.");
+    return parsePilotTerms({ ...result.data, accepted_at: null });
+  },
+  staleTime: 60_000,
+});
 
 export const Route = createFileRoute("/auth")({
   ssr: false,
+  loader: ({ context }) => context.queryClient.ensureQueryData(publicPilotTerms),
   head: () => ({
     meta: [
       { title: "Sign in — NestInLedger" },
@@ -83,6 +99,9 @@ function AuthPage() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [ok, setOk] = useState("");
+  const [acknowledged, setAcknowledged] = useState(false);
+  const { data: terms } = useSuspenseQuery(publicPilotTerms);
+  const queryClient = useQueryClient();
 
   async function routeByRole(userId: string) {
     const { data: roles } = await supabase
@@ -108,12 +127,26 @@ function AuthPage() {
         return;
       }
 
-      const { data, error: signInError } = await supabase.auth.signInWithPassword({
-        email,
-        password,
+      const user = await signInWithPilotAcceptance({
+        acknowledged,
+        version: terms.version,
+        signIn: async () => {
+          const result = await supabase.auth.signInWithPassword({ email, password });
+          if (result.error) throw result.error;
+          return result.data.user;
+        },
+        accept: async version => {
+          const result = await supabase.rpc("accept_pilot_terms", { _version: version, _acknowledged: true });
+          if (result.error || !result.data) throw result.error ?? new Error("Acceptance could not be saved. Please try again.");
+        },
+        signOut: async () => {
+          await queryClient.cancelQueries();
+          queryClient.clear();
+          clearSessionCache();
+          await supabase.auth.signOut();
+        },
       });
-      if (signInError) throw signInError;
-      await routeByRole(data.user.id);
+      await routeByRole(user.id);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Something went wrong. Please try again.");
     } finally {
@@ -169,7 +202,21 @@ function AuthPage() {
             )}
             {error ? <Notice tone="error">{error}</Notice> : null}
             {ok ? <Notice tone="ok">{ok}</Notice> : null}
-            <PrimaryButton type="submit" className="w-full" disabled={busy}>
+            {mode === "signin" && <div className="space-y-3 border-t border-border pt-4">
+              <p className="text-sm font-semibold text-primary">Pilot testing acknowledgment</p>
+              <details className="rounded-lg border border-border bg-background p-3">
+                <summary className="cursor-pointer text-sm font-medium">Read Terms & Conditions</summary>
+                <div tabIndex={0} aria-label="Pilot terms and conditions" className="mt-3 max-h-64 overflow-y-auto text-sm leading-6 text-muted-foreground">
+                  <p className="mb-3 font-semibold text-foreground">{terms.title} · {terms.version}</p>
+                  {terms.text.split("\n\n").map((paragraph, index) => <p key={index} className="mb-4 whitespace-pre-line last:mb-0">{paragraph}</p>)}
+                </div>
+              </details>
+              <label htmlFor="pre-login-terms" className="flex cursor-pointer items-start gap-3 text-sm leading-6">
+                <Checkbox id="pre-login-terms" className="mt-1 size-5 shrink-0" checked={acknowledged} disabled={busy} onCheckedChange={value => setAcknowledged(value === true)} />
+                <span>I have read, understood and accept the Terms & Conditions, and acknowledge that this application is in pilot mode for testing.</span>
+              </label>
+            </div>}
+            <PrimaryButton type="submit" className="w-full" disabled={busy || (mode === "signin" && !acknowledged)}>
               {busy ? "Please wait…" : mode === "forgot" ? "Send reset email" : "Sign in"}
             </PrimaryButton>
           </form>

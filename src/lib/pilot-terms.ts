@@ -12,6 +12,23 @@ export function parsePilotTerms(value: unknown): PilotTerms {
   return { version: value.version, title: value.title, text: value.text, accepted_at: value.accepted_at };
 }
 export function requiresPilotAcceptance(terms: PilotTerms) { return terms.accepted_at === null; }
+export async function signInWithPilotAcceptance<T>(options: {
+  acknowledged: boolean;
+  version: string;
+  signIn: () => Promise<T>;
+  accept: (version: string) => Promise<void>;
+  signOut: () => Promise<void>;
+}): Promise<T> {
+  if (!options.acknowledged || !options.version) throw new Error("Please read and accept the pilot terms before signing in.");
+  const account = await options.signIn();
+  try {
+    await options.accept(options.version);
+  } catch (error) {
+    await options.signOut();
+    throw error;
+  }
+  return account;
+}
 export function canDownloadAcknowledgments(role: Role) { return role === "admin"; }
 export function acknowledgmentCsv(rows: Acknowledgment[]) {
   const cell = (value: unknown) => {

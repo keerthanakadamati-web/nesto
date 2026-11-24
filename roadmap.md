@@ -1,6 +1,7 @@
 # Roadmap
 
 ## Pilot acknowledgment
+- [x] Show terms and require agreement before sign-in; verified mobile/desktop login and 16 acceptance/access tests
 - [x] Add versioned first-login terms acceptance with protected timestamp and Admin-only export
 - [x] Add blocking agreement screen and Admin settings download
 - [x] Verify acceptance persistence and non-Admin export restrictions (13 tests passed; signed-in mobile acceptance and PDF/CSV downloads checked)

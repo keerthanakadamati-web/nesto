@@ -484,6 +484,13 @@
       "when": 1795505244204,
       "tag": "0068_pilot_acceptance_rpc_only_grants",
       "breakpoints": true
+    },
+    {
+      "idx": 69,
+      "version": "7",
+      "when": 1795505531038,
+      "tag": "0069_public_pilot_terms_read",
+      "breakpoints": true
     }
   ]
 }
