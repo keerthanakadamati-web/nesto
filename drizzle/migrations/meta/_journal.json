@@ -470,6 +470,20 @@
       "when": 1795496411043,
       "tag": "0066_legal_document_direct_write_lock",
       "breakpoints": true
+    },
+    {
+      "idx": 67,
+      "version": "7",
+      "when": 1795505045494,
+      "tag": "0067_pilot_terms_acceptance",
+      "breakpoints": true
+    },
+    {
+      "idx": 68,
+      "version": "7",
+      "when": 1795505244204,
+      "tag": "0068_pilot_acceptance_rpc_only_grants",
+      "breakpoints": true
     }
   ]
 }

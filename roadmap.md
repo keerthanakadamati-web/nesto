@@ -1,5 +1,10 @@
 # Roadmap
 
+## Pilot acknowledgment
+- [x] Add versioned first-login terms acceptance with protected timestamp and Admin-only export
+- [x] Add blocking agreement screen and Admin settings download
+- [x] Verify acceptance persistence and non-Admin export restrictions (13 tests passed; signed-in mobile acceptance and PDF/CSV downloads checked)
+
 ## Legal Documents vault
 - [x] Add society-isolated private storage and President-only uploads; exclude Admin and residents
 - [x] Add Legal Documents view/download in Documents for President, Secretary and Treasurer

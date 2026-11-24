@@ -2256,6 +2256,44 @@ export type Database = {
         }
         Relationships: []
       }
+      user_terms_acceptance: {
+        Row: {
+          accepted_at: string
+          email: string
+          society_id: string | null
+          terms_hash: string
+          terms_text: string
+          terms_version: string
+          user_id: string
+        }
+        Insert: {
+          accepted_at?: string
+          email: string
+          society_id?: string | null
+          terms_hash: string
+          terms_text: string
+          terms_version: string
+          user_id: string
+        }
+        Update: {
+          accepted_at?: string
+          email?: string
+          society_id?: string | null
+          terms_hash?: string
+          terms_text?: string
+          terms_version?: string
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "user_terms_acceptance_society_id_fkey"
+            columns: ["society_id"]
+            isOneToOne: false
+            referencedRelation: "societies"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
     }
     Views: {
       finance_accounts: {
@@ -2294,6 +2332,10 @@ export type Database = {
       }
     }
     Functions: {
+      accept_pilot_terms: {
+        Args: { _acknowledged: boolean; _version: string }
+        Returns: string
+      }
       admin_platform_summary: {
         Args: never
         Returns: {
@@ -2357,6 +2399,7 @@ export type Database = {
         Returns: undefined
       }
       delete_license_renewal: { Args: { _id: string }; Returns: undefined }
+      export_pilot_acknowledgments: { Args: never; Returns: Json }
       financial_report_snapshot: {
         Args: { _end: string; _start: string }
         Returns: Json
@@ -2442,6 +2485,8 @@ export type Database = {
         }
         Returns: undefined
       }
+      pilot_terms_document: { Args: never; Returns: Json }
+      pilot_terms_status: { Args: never; Returns: Json }
       poll_eligible_flats: { Args: never; Returns: number }
       poll_vote_counts: {
         Args: never

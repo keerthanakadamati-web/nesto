@@ -24,6 +24,7 @@ import { societyDate } from "@/lib/accounting-date";
 import { suspectedPaymentGroups } from "@/lib/payment-review";
 import { ManageLoginForm } from "@/components/manage-login";
 import { PresidentFlatTools } from "@/components/president-flat-register";
+import { PilotAcknowledgments } from "@/components/pilot-acknowledgments";
 
 type Page = "owners" | "flats" | "tenants" | "maintenance" | "payments" | "settings";
 type Flat = Account & { occupancy: string; floor?: string | null; parking_slot?: string | null; vehicle_type?: string | null; vehicle_numbers?: string | null; house_tax_number?: string | null; aadhaar_number?: string | null; tenant_start?: string | null; tenant_end?: string | null };
@@ -124,7 +125,7 @@ export function AdministrativePage({ page }: { page: Page }) {
         {userId && <ProfileNameForm userId={userId} initialName={name} />}
         {userId && <PushSettings userId={userId} />}
       </section>
-      {role === "admin" ? <RoleSettings /> : role === "treasurer" ? <RecurringSchedulesSettings role={role} writable /> : settings && <GeneralSettings settings={settings} rates={rates} onSaved={load} writable={writable} role={role} />}
+      {role === "admin" ? <><RoleSettings /><PilotAcknowledgments role={role} /></> : role === "treasurer" ? <RecurringSchedulesSettings role={role} writable /> : settings && <GeneralSettings settings={settings} rates={rates} onSaved={load} writable={writable} role={role} />}
     </> : <>
       <div className="mt-6 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
         {finance && <Field label="Month and year" type="month" value={month} onChange={(e) => { if (e.target.value) setMonth(e.target.value); }} />}
