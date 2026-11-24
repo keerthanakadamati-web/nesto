@@ -14,6 +14,7 @@ import { LicenseGate } from "@/components/license-gate";
 import { FinanceTabs, FINANCE_PATHS } from "@/components/finance-tabs";
 import { HelpTabs, HELP_PATHS } from "@/components/help-tabs";
 import { BrandLogo, BrandMark } from "@/components/brand-logo";
+import { settingsDestination } from "@/lib/settings-access";
 
 type Destination = "/societies" | "/license" | "/polls" | "/equipment" | "/directory" | "/gallery" | "/storage" | "/complaints" | "/documents" | "/owners" | "/tenants" | "/maintenance" | "/payments" | "/settings" | "/reports" | "/approvals" | "/dashboard" | "/my-flat" | "/expenses" | "/flats" | "/fund" | "/my-maintenance" | "/my-payments" | "/my-tenants" | "/announcements" | "/profile" | "/support" | "/demo";
 type MenuItem = { label: string; icon: LucideIcon; to?: Destination | undefined };
@@ -34,7 +35,6 @@ function Navigation() {
     { label: "Maintenance", icon: Wrench, to: "/maintenance" },
     { label: "Finances", icon: Landmark, to: "/fund" },
     { label: "Documents", icon: Files, to: "/documents" },
-    { label: "Finance Settings", icon: Settings, to: "/settings" },
     { label: "Proposals / History", icon: History, to: "/approvals" },
     { label: "Society Care", icon: PhoneCall, to: "/directory" },
     { label: "Polls & Voting", icon: Vote, to: "/polls" },
@@ -49,7 +49,6 @@ function Navigation() {
     { label: "Society Care", icon: PhoneCall, to: "/directory" },
     { label: "Polls & Voting", icon: Vote, to: "/polls" },
     { label: "Proposals / History", icon: History, to: "/approvals" },
-    { label: "Settings", icon: Settings, to: "/settings" },
     { label: "Technical Support", icon: LifeBuoy, to: "/support" },
   ] : [
     { label: "Dashboard", icon: LayoutDashboard, to: home },
@@ -59,7 +58,6 @@ function Navigation() {
     { label: "Tenants", icon: Users, to: "/my-tenants" },
     { label: "Complaints", icon: MessageSquare, to: "/complaints" },
     { label: "Documents", icon: Files, to: "/documents" },
-    { label: "Profile", icon: UserRound, to: "/profile" },
     { label: "Society Care", icon: PhoneCall, to: "/directory" },
     { label: "Polls & Voting", icon: Vote, to: "/polls" },
   ];
@@ -108,13 +106,14 @@ function Navigation() {
       </SidebarContent>
       <SidebarFooter className="border-t border-sidebar-border p-2">
         {!loading && (
-          <div className="px-2 pb-2 group-data-[collapsible=icon]:hidden">
-            <p className="truncate text-sm font-semibold">{name ?? "Name not set"}</p>
-            <p className="text-xs text-sidebar-foreground/70">{roleLabel(role)}</p>
+          <div className="flex items-center gap-2 px-2 pb-2 group-data-[collapsible=icon]:hidden">
+            <div className="min-w-0 flex-1"><p className="truncate text-sm font-semibold">{name ?? "Name not set"}</p>
+            <p className="text-xs text-sidebar-foreground/70">{roleLabel(role)}</p></div>
+            <Button asChild variant="ghost" size="icon" className="shrink-0 text-sidebar-foreground hover:bg-sidebar-accent hover:text-sidebar-accent-foreground"><Link to={settingsDestination(role)} aria-label="Settings" title="Settings" onClick={() => setOpenMobile(false)}><Settings className="size-4" /></Link></Button>
           </div>
         )}
         <SidebarMenu>
-          {role === "admin" && <SidebarMenuItem><SidebarMenuButton asChild isActive={pathname === "/settings"} tooltip="Settings" className="h-10"><Link to="/settings" onClick={() => setOpenMobile(false)}><Settings /><span>Settings</span></Link></SidebarMenuButton></SidebarMenuItem>}
+          <SidebarMenuItem className="hidden group-data-[collapsible=icon]:block"><SidebarMenuButton asChild tooltip="Settings" isActive={pathname === settingsDestination(role)}><Link to={settingsDestination(role)} aria-label="Settings" onClick={() => setOpenMobile(false)}><Settings /></Link></SidebarMenuButton></SidebarMenuItem>
           <SidebarMenuItem><SidebarMenuButton onClick={logout} disabled={loggingOut} tooltip="Sign out" className="h-10"><LogOut /><span>{loggingOut ? "Signing out…" : "Sign out"}</span></SidebarMenuButton></SidebarMenuItem>
           {!isMobile && <SidebarMenuItem><SidebarMenuButton onClick={toggleSidebar} tooltip={state === "expanded" ? "Collapse menu" : "Expand menu"} aria-label={state === "expanded" ? "Collapse menu" : "Expand menu"} className="h-10">{state === "expanded" ? <PanelLeftClose /> : <PanelLeftOpen />}<span>Collapse menu</span></SidebarMenuButton></SidebarMenuItem>}
         </SidebarMenu>

@@ -1,5 +1,10 @@
 # Roadmap
 
+## Unified Settings
+- [ ] Replace role-specific menu entries with a Settings icon beside the signed-in name
+- [ ] Make Settings show existing role-appropriate controls without depending on Labanya-only configuration
+- [ ] Verify other-society and owner Settings on mobile and desktop
+
 ## Pilot acknowledgment
 - [x] Show terms and require agreement before sign-in; verified mobile/desktop login and 16 acceptance/access tests
 - [x] Add versioned first-login terms acceptance with protected timestamp and Admin-only export

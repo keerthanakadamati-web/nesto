@@ -170,7 +170,7 @@ export function OwnerPortal({ view }: { view: OwnerView }) {
           <div>
             <Eyebrow>Society accounts</Eyebrow>
             <h1 className="font-display text-2xl font-semibold sm:text-3xl">
-              {(societyName ?? "Your apartment").toUpperCase()}
+              {view === "profile" ? "Settings" : (societyName ?? "Your apartment").toUpperCase()}
             </h1>
           </div>
         </header>

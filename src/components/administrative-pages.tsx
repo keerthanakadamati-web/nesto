@@ -25,6 +25,7 @@ import { suspectedPaymentGroups } from "@/lib/payment-review";
 import { ManageLoginForm } from "@/components/manage-login";
 import { PresidentFlatTools } from "@/components/president-flat-register";
 import { PilotAcknowledgments } from "@/components/pilot-acknowledgments";
+import { settingsSections } from "@/lib/settings-access";
 
 type Page = "owners" | "flats" | "tenants" | "maintenance" | "payments" | "settings";
 type Flat = Account & { occupancy: string; floor?: string | null; parking_slot?: string | null; vehicle_type?: string | null; vehicle_numbers?: string | null; house_tax_number?: string | null; aadhaar_number?: string | null; tenant_start?: string | null; tenant_end?: string | null };
@@ -77,12 +78,16 @@ export function AdministrativePage({ page }: { page: Page }) {
     try {
       const flatsQuery = page === "settings" ? null : role === "treasurer" ? supabase.from("finance_accounts").select("*").order("flat_number") : finance ? supabase.from("flat_accounts").select("*").order("flat_number") : supabase.from("flats").select("*").order("flat_number");
       const paymentsQuery = finance ? supabase.from("payments").select("*").order("paid_on", { ascending: false }) : null;
-      const settingsQuery = page === "settings" || page === "payments" ? supabase.from("society_settings").select("*").eq("id", true).single() : null;
-      const [configuration, flatsResult, paymentsResult, settingsResult] = await Promise.all([loadBillingConfiguration(), flatsQuery, paymentsQuery, settingsQuery]);
+      const settingsQuery = page === "settings" || page === "payments" ? supabase.from("society_settings").select("*").eq("id", true).maybeSingle() : null;
+      const [configuration, flatsResult, paymentsResult, settingsResult] = await Promise.all([page === "settings" ? Promise.resolve({ rates: [], bills: [] }) : loadBillingConfiguration(), flatsQuery, paymentsQuery, settingsQuery]);
       setRates(configuration.rates); setBills(configuration.bills);
       if (flatsResult) { if (flatsResult.error) throw flatsResult.error; setFlats((flatsResult.data ?? []) as unknown as Flat[]); }
       if (paymentsResult) { if (paymentsResult.error) throw paymentsResult.error; setPayments((paymentsResult.data ?? []) as Payment[]); }
       if (settingsResult) { if (settingsResult.error) throw settingsResult.error; setSettings(settingsResult.data); }
+      if (page === "settings" && settingsResult?.data && (role === "president" || role === "secretary")) {
+        const configuration = await loadBillingConfiguration();
+        setRates(configuration.rates); setBills(configuration.bills);
+      }
     } catch { setError("Could not load these records. Please try again."); }
   }, [page, role, finance]);
   useEffect(() => {
@@ -115,18 +120,23 @@ export function AdministrativePage({ page }: { page: Page }) {
   const selectedPayment = details && "flat_id" in details ? details : undefined;
   const paymentFlat = selectedPayment ? flats.find((f) => f.id === selectedPayment.flat_id) : undefined;
   const suspects = suspectedPaymentGroups(payments);
+  const sections = settingsSections(role, settings !== null);
 
   return <main className="min-h-screen px-4 py-8 md:px-10"><div className="mx-auto max-w-6xl">
     <header className="flex flex-wrap items-end justify-between gap-4"><div><p className="text-sm uppercase text-muted-foreground">{societyName ?? "Your apartment"}</p><h1 className="mt-1 font-display text-4xl font-bold capitalize">{page === "flats" ? "Flats & Residents" : page}</h1>{page === "flats" && <p className="mt-1 text-sm text-muted-foreground">Flat, owner, login and tenant details in one place.</p>}</div>{page === "flats" && role === "president" && <PresidentFlatTools onReveal={setFullAadhaar} />}{page === "flats" && <Button disabled={!writable || flats.length >= 15} onClick={() => setEditing("new")}>Add flat</Button>}{page === "payments" && <Selector label="Record cash for flat" value="" onChange={(id) => setCash(flats.find((f) => f.id === id) ?? null)} options={[{ value: "", label: "Select flat" }, ...(writable ? flats.map((f) => ({ value: f.id, label: f.flat_number })) : [])]} />}</header>
     {error && <div className="mt-4"><Notice tone="error">{error}</Notice><Button variant="outline" onClick={load}>Retry</Button></div>}{message && <div className="mt-4"><Notice tone="ok">{message}</Notice></div>}
-    {page === "settings" && (role === "treasurer" || settings) ? <>
+    {page === "settings" ? <>
       <section className="mt-6 rounded-3xl border border-border bg-card p-6">
         <h2 className="text-xl font-semibold">My profile</h2>
         <p className="mt-1 text-sm text-muted-foreground">{name ?? "Name not set"} · {roleLabel(role)} · {email}</p>
         {userId && <ProfileNameForm userId={userId} initialName={name} />}
         {userId && <PushSettings userId={userId} />}
       </section>
-      {role === "admin" ? <><RoleSettings /><PilotAcknowledgments role={role} /></> : role === "treasurer" ? <RecurringSchedulesSettings role={role} writable /> : settings && <GeneralSettings settings={settings} rates={rates} onSaved={load} writable={writable} role={role} />}
+      {sections.roles && <RoleSettings />}
+      {sections.acknowledgments && <PilotAcknowledgments role={role} />}
+      {sections.recurring && <RecurringSchedulesSettings role={role} writable />}
+      {sections.apartment && settings && <GeneralSettings settings={settings} rates={rates} onSaved={load} writable={writable} role={role} />}
+      {!settings && (role === "president" || role === "secretary") && <p className="mt-6 text-sm text-muted-foreground">Maintenance and reminder configuration is not available for this society yet.</p>}
     </> : <>
       <div className="mt-6 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
         {finance && <Field label="Month and year" type="month" value={month} onChange={(e) => { if (e.target.value) setMonth(e.target.value); }} />}
