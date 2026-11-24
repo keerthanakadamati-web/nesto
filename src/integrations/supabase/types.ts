@@ -1155,6 +1155,7 @@ export type Database = {
           fy_start_month: number
           id: string
           monthly_amount: number
+          society_id: string
         }
         Insert: {
           approved_by?: string | null
@@ -1164,6 +1165,7 @@ export type Database = {
           fy_start_month: number
           id?: string
           monthly_amount: number
+          society_id?: string
         }
         Update: {
           approved_by?: string | null
@@ -1173,8 +1175,17 @@ export type Database = {
           fy_start_month?: number
           id?: string
           monthly_amount?: number
+          society_id?: string
         }
-        Relationships: []
+        Relationships: [
+          {
+            foreignKeyName: "maintenance_rates_society_id_fkey"
+            columns: ["society_id"]
+            isOneToOne: false
+            referencedRelation: "societies"
+            referencedColumns: ["id"]
+          },
+        ]
       }
       maintenance_reminders: {
         Row: {
@@ -2146,6 +2157,7 @@ export type Database = {
           reminder_time: string
           reminder_timezone: string
           reminders_enabled: boolean
+          society_id: string
           society_name: string
           updated_at: string
           upi_id: string
@@ -2164,6 +2176,7 @@ export type Database = {
           reminder_time?: string
           reminder_timezone?: string
           reminders_enabled?: boolean
+          society_id: string
           society_name?: string
           updated_at?: string
           upi_id?: string
@@ -2182,11 +2195,20 @@ export type Database = {
           reminder_time?: string
           reminder_timezone?: string
           reminders_enabled?: boolean
+          society_id?: string
           society_name?: string
           updated_at?: string
           upi_id?: string
         }
-        Relationships: []
+        Relationships: [
+          {
+            foreignKeyName: "society_settings_society_id_fkey"
+            columns: ["society_id"]
+            isOneToOne: true
+            referencedRelation: "societies"
+            referencedColumns: ["id"]
+          },
+        ]
       }
       support_tickets: {
         Row: {
@@ -2446,24 +2468,45 @@ export type Database = {
         Args: { _day: number; _month: string }
         Returns: string
       }
-      maintenance_rate: {
-        Args: { _month: string }
-        Returns: {
-          approved_by: string | null
-          created_at: string
-          due_day: number
-          effective_month: string
-          fy_start_month: number
-          id: string
-          monthly_amount: number
-        }
-        SetofOptions: {
-          from: "*"
-          to: "maintenance_rates"
-          isOneToOne: true
-          isSetofReturn: false
-        }
-      }
+      maintenance_rate:
+        | {
+            Args: { _month: string }
+            Returns: {
+              approved_by: string | null
+              created_at: string
+              due_day: number
+              effective_month: string
+              fy_start_month: number
+              id: string
+              monthly_amount: number
+              society_id: string
+            }
+            SetofOptions: {
+              from: "*"
+              to: "maintenance_rates"
+              isOneToOne: true
+              isSetofReturn: false
+            }
+          }
+        | {
+            Args: { _month: string; _society?: string }
+            Returns: {
+              approved_by: string | null
+              created_at: string
+              due_day: number
+              effective_month: string
+              fy_start_month: number
+              id: string
+              monthly_amount: number
+              society_id: string
+            }
+            SetofOptions: {
+              from: "*"
+              to: "maintenance_rates"
+              isOneToOne: true
+              isSetofReturn: false
+            }
+          }
       measure_gallery_storage: { Args: never; Returns: Json }
       my_society: {
         Args: never
@@ -2541,7 +2584,9 @@ export type Database = {
         Args: { _name: string; _path: string; _title: string }
         Returns: string
       }
-      reminder_is_due: { Args: { _at: string }; Returns: boolean }
+      reminder_is_due:
+        | { Args: { _at: string }; Returns: boolean }
+        | { Args: { _at: string; _society?: string }; Returns: boolean }
       renew_license: {
         Args: { _new_date: string; _note?: string }
         Returns: undefined
