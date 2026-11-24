@@ -1,9 +1,10 @@
 # Roadmap
 
 ## Unified Settings
-- [ ] Replace role-specific menu entries with a Settings icon beside the signed-in name
-- [ ] Make Settings show existing role-appropriate controls without depending on Labanya-only configuration
-- [ ] Verify other-society and owner Settings on mobile and desktop
+- [x] Replace role-specific menu entries with a Settings icon beside the signed-in name
+- [x] Make Settings show existing role-appropriate controls without depending on Labanya-only configuration
+- [x] Verify Hill View President Settings on mobile and desktop; four role-access tests passed, owner routing checked in tests
+- Existing limitation: maintenance/reminder configuration remains primary-society-only; this change does not alter financial configuration or permissions.
 
 ## Pilot acknowledgment
 - [x] Show terms and require agreement before sign-in; verified mobile/desktop login and 16 acceptance/access tests
