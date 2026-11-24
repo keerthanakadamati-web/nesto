@@ -13,8 +13,8 @@ export function HelpTabs() {
   if (!HELP_PATHS.includes(pathname)) return null;
   return (
     <div className="mx-auto w-full max-w-5xl px-4 pt-6 md:px-8">
-      <p className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">Maintenance & Help</p>
-      <nav aria-label="Maintenance & Help" className="mt-2 grid grid-cols-2 gap-2 rounded-xl border border-border bg-card p-1.5 shadow-sm">
+      <p className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">Society Care</p>
+      <nav aria-label="Society Care" className="mt-2 grid grid-cols-2 gap-2 rounded-xl border border-border bg-card p-1.5 shadow-sm">
         {TABS.map(({ to, label, hint, icon: Icon }) => {
           const active = pathname === to;
           return (

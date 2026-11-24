@@ -36,7 +36,7 @@ function Navigation() {
     { label: "Documents", icon: Files, to: "/documents" },
     { label: "Finance Settings", icon: Settings, to: "/settings" },
     { label: "Proposals / History", icon: History, to: "/approvals" },
-    { label: "Maintenance & Help", icon: PhoneCall, to: "/directory" },
+    { label: "Society Care", icon: PhoneCall, to: "/directory" },
     { label: "Polls & Voting", icon: Vote, to: "/polls" },
   ] : isCommittee(role) ? [
     { label: "Dashboard", icon: LayoutDashboard, to: home },
@@ -46,7 +46,7 @@ function Navigation() {
     { label: "Finances", icon: Landmark, to: "/fund" },
     { label: "Complaints", icon: MessageSquare, to: "/complaints" },
     { label: "Documents", icon: Files, to: "/documents" },
-    { label: "Maintenance & Help", icon: PhoneCall, to: "/directory" },
+    { label: "Society Care", icon: PhoneCall, to: "/directory" },
     { label: "Polls & Voting", icon: Vote, to: "/polls" },
     { label: "Proposals / History", icon: History, to: "/approvals" },
     { label: "Settings", icon: Settings, to: "/settings" },
@@ -60,7 +60,7 @@ function Navigation() {
     { label: "Complaints", icon: MessageSquare, to: "/complaints" },
     { label: "Documents", icon: Files, to: "/documents" },
     { label: "Profile", icon: UserRound, to: "/profile" },
-    { label: "Maintenance & Help", icon: PhoneCall, to: "/directory" },
+    { label: "Society Care", icon: PhoneCall, to: "/directory" },
     { label: "Polls & Voting", icon: Vote, to: "/polls" },
   ];
 
