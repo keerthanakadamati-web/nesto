@@ -77,7 +77,7 @@ export function CommitteeConsole({ view }: { view: "overview" | "flats" | "owner
   const [pending, setPending] = useState<Payment[]>([]);
   const [settings, setSettings] = useState<{ upi_id: string; payee_name: string }>({
     upi_id: "",
-    payee_name: "Labanya Enclave",
+    payee_name: "",
   });
   const [addOpen, setAddOpen] = useState(false);
   const [cashFor, setCashFor] = useState<Account | null>(null);
@@ -776,6 +776,7 @@ export function LoginForm({
 }
 
 function FlatHistory({ flat, onClose }: { flat: Account; onClose: () => void }) {
+  const { societyName } = useSessionRole();
   const [payments, setPayments] = useState<Payment[]>([]);
   const [tenant, setTenant] = useState<{ occupancy: string; tenant_name: string | null; tenant_phone: string | null; tenant_email: string | null } | null>(null);
 
@@ -838,6 +839,7 @@ function FlatHistory({ flat, onClose }: { flat: Account; onClose: () => void }) 
                     paidOn: p.paid_on,
                     monthCovered: p.month_covered,
                     reference: p.reference,
+                    ...(societyName ? { societyName } : {}),
                   })
                 }
               >

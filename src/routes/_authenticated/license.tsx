@@ -10,14 +10,14 @@ import { useSessionRole } from "@/lib/session";
 import { daysLeft, extendBy } from "@/lib/license";
 
 export const Route = createFileRoute("/_authenticated/license")({
-  head: () => ({ meta: [{ title: "Website Renewal — Labanya Enclave" }, { name: "description", content: "Admin controls for the yearly website subscription and renewals." }, { property: "og:title", content: "Website Renewal — Labanya Enclave" }, { property: "og:description", content: "Renew the society website subscription." }, { property: "og:type", content: "website" }, { name: "twitter:card", content: "summary" }] }),
+  head: () => ({ meta: [{ title: "Website Renewal — NestInLedger" }, { name: "description", content: "Admin controls for the yearly website subscription and renewals." }, { property: "og:title", content: "Website Renewal — NestInLedger" }, { property: "og:description", content: "Renew the society website subscription." }, { property: "og:type", content: "website" }, { name: "twitter:card", content: "summary" }] }),
   component: LicensePage,
 });
 
 type Renewal = { id: string; old_expires_on: string; new_expires_on: string; note: string | null; renewed_at: string };
 
 function LicensePage() {
-  const { role } = useSessionRole();
+  const { role, societyName } = useSessionRole();
   const [expires, setExpires] = useState<string | null>(null);
   const [history, setHistory] = useState<Renewal[]>([]);
   const [custom, setCustom] = useState(""), [note, setNote] = useState("");
@@ -49,7 +49,7 @@ function LicensePage() {
     if (r.error) setError(r.error.message); else { setMessage(id ? "Entry deleted." : "History cleared."); await load(); }
   }
   return <main className="min-h-screen px-4 py-8 md:px-10"><div className="mx-auto max-w-3xl">
-    <p className="text-sm font-semibold text-muted-foreground">LABANYA ENCLAVE</p>
+    <p className="text-sm font-semibold uppercase text-muted-foreground">{societyName ?? "NestInLedger"}</p>
     <h1 className="mt-1 flex items-center gap-3 text-3xl font-bold"><BadgeCheck className="size-7 text-primary" />Website Renewal</h1>
     <section className="mt-6 rounded-xl border border-border bg-card p-5 shadow-sm">
       <h2 className="text-lg font-semibold">Status: <span className={status.tone}>{status.label}</span></h2>

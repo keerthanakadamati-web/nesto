@@ -19,7 +19,7 @@ const options = queryOptions({ queryKey: ["approval-history"], queryFn: () => li
 export const Route = createFileRoute("/_authenticated/approvals")({
   head: () => ({ meta: [
     { title: "President approvals and history — NestInLedger" },
-    { name: "description", content: "Review proposed Labanya Enclave changes and their decision history." },
+    { name: "description", content: "Review proposed apartment changes and their decision history." },
     { property: "og:title", content: "President approvals and history — NestInLedger" },
     { property: "og:description", content: "Secretary proposals, President decisions and change history." },
     { property: "og:type", content: "website" }, { name: "twitter:card", content: "summary" },
@@ -36,7 +36,7 @@ function Values({ value, names = {} }: { value: Json | null; names?: Record<stri
 }
 
 function Approvals() {
-  const { role, userId } = useSessionRole();
+  const { role, userId, societyName } = useSessionRole();
   const { data, refetch } = useSuspenseQuery(options);
   const [status, setStatus] = useState("pending");
   const [search, setSearch] = useState("");
@@ -65,7 +65,7 @@ function Approvals() {
     finally { setBusy(null); }
   }
   return <main className="min-h-screen px-4 py-8 md:px-10"><div className="mx-auto max-w-5xl">
-    <header className="flex flex-wrap items-center justify-between gap-4"><div><p className="text-sm text-muted-foreground">LABANYA ENCLAVE</p><h1 className="font-display text-3xl font-bold">{role === "president" || role === "treasurer" ? "Pending Approvals" : role === "admin" ? "Proposals / History" : "My proposed changes"}</h1></div>{role === "secretary" ? <PrimaryButton onClick={() => setComposing(true)}>Propose a change</PrimaryButton> : null}</header>
+    <header className="flex flex-wrap items-center justify-between gap-4"><div><p className="text-sm uppercase text-muted-foreground">{societyName ?? "Your apartment"}</p><h1 className="font-display text-3xl font-bold">{role === "president" || role === "treasurer" ? "Pending Approvals" : role === "admin" ? "Proposals / History" : "My proposed changes"}</h1></div>{role === "secretary" ? <PrimaryButton onClick={() => setComposing(true)}>Propose a change</PrimaryButton> : null}</header>
     <div className="my-6 flex flex-wrap items-end gap-3"><div className="min-w-0 flex-1"><Field label="Search history" value={search} onChange={(e) => setSearch(e.target.value)} /></div><QuietButton onClick={() => refetch()}>Refresh</QuietButton></div>
     <div className="mb-5 flex flex-wrap gap-2">{["pending", "approved", "rejected", "all"].map((s) => <Button key={s} variant={s === status ? "default" : "outline"} onClick={() => setStatus(s)}>{s === "all" ? "All history" : s[0]?.toUpperCase() + s.slice(1)} ({data.proposals.filter((p) => s === "all" || p.status === s).length})</Button>)}</div>
     {error ? <Notice tone="error">{error}</Notice> : null}

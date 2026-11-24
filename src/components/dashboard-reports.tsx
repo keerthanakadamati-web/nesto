@@ -9,10 +9,12 @@ import { listFinancialReports } from "@/lib/reports.functions";
 import { reportPeriod, reportPdf, reportCsv, downloadReport, reportFileName, summaryFields, type FinancialReport } from "@/lib/report-downloads";
 import { fyStartOf, rupees, shortDate } from "@/lib/format";
 import { rateForMonth } from "@/lib/billing-config";
+import { useSessionRole } from "@/lib/session";
 
 const reportsQuery = queryOptions({ queryKey: ["financial-reports"], queryFn: () => listFinancialReports(), retry: false });
 
 export function DashboardReports({ mode }: { mode: "monthly" | "yearly" }) {
+  const { societyName } = useSessionRole();
   const { data: raw, refetch, isError } = useQuery(reportsQuery);
   const data = raw ?? { roles: [] as string[], reports: [] as unknown[], rates: [] as never[] };
   const treasurer = data.roles.includes("treasurer");
@@ -51,7 +53,7 @@ export function DashboardReports({ mode }: { mode: "monthly" | "yearly" }) {
   }
   async function makePdf(report: FinancialReport) {
     setBusy(true); setError("");
-    try { const blob = await reportPdf(report); setPdf({ id: report.id, blob }); downloadReport(new Blob([blob], { type: "application/pdf" }), reportFileName(report, "pdf")); }
+    try { const blob = await reportPdf(report, societyName); setPdf({ id: report.id, blob }); downloadReport(new Blob([blob], { type: "application/pdf" }), reportFileName(report, "pdf", societyName)); }
     catch { setError("Could not create the PDF. Please try again."); }
     finally { setBusy(false); }
   }
@@ -70,8 +72,8 @@ export function DashboardReports({ mode }: { mode: "monthly" | "yearly" }) {
     {selected && <section className="mt-8 border-t border-border pt-6">
       <div className="flex flex-wrap items-start justify-between gap-4"><div><h2 className="text-xl font-bold">{reportPeriod(selected)}</h2><p className="mt-1 text-sm text-muted-foreground">Generated {shortDate(selected.generated_at)} · Prepared by {selected.prepared_email}</p><p className="mt-1 text-sm capitalize">{selected.status} · As of {selected.snapshot.asOf}</p></div>
         <div className="flex flex-wrap gap-2">
-          {pdf?.id === selected.id ? <Button onClick={() => downloadReport(new Blob([pdf.blob], { type: "application/pdf" }), reportFileName(selected, "pdf"))}><Download />Download PDF</Button> : <Button variant="outline" disabled={busy} onClick={() => makePdf(selected)}><Download />{busy ? "Preparing…" : "Download PDF"}</Button>}
-          <Button variant="outline" onClick={() => downloadReport(new Blob([reportCsv(selected)], { type: "text/csv;charset=utf-8" }), reportFileName(selected, "csv"))}><FileSpreadsheet />Download spreadsheet</Button>
+          {pdf?.id === selected.id ? <Button onClick={() => downloadReport(new Blob([pdf.blob], { type: "application/pdf" }), reportFileName(selected, "pdf", societyName))}><Download />Download PDF</Button> : <Button variant="outline" disabled={busy} onClick={() => makePdf(selected)}><Download />{busy ? "Preparing…" : "Download PDF"}</Button>}
+          <Button variant="outline" onClick={() => downloadReport(new Blob([reportCsv(selected, societyName)], { type: "text/csv;charset=utf-8" }), reportFileName(selected, "csv", societyName))}><FileSpreadsheet />Download spreadsheet</Button>
           {treasurer && selected.status === "prepared" && <Button disabled={busy} onClick={() => transition(selected, "submit")}><Send />Submit to President &amp; Secretary</Button>}
           {(president || secretary) && ["submitted", "reviewed"].includes(selected.status) && !(president ? selected.president_reviewed_at : selected.secretary_reviewed_at) && <Button variant="outline" disabled={busy} onClick={() => transition(selected, "review")}><Check />Mark reviewed</Button>}
           {president && selected.status === "reviewed" && selected.president_reviewed_at && <Button disabled={busy} onClick={async () => { if (await ask({ title: "Approve financial report?", description: "Once approved, this report is locked and cannot be removed.", confirmLabel: "Approve report" })) void transition(selected, "approve"); }}><Check />Approve report</Button>}

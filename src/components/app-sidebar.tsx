@@ -19,7 +19,7 @@ type Destination = "/societies" | "/license" | "/polls" | "/equipment" | "/direc
 type MenuItem = { label: string; icon: LucideIcon; to?: Destination | undefined };
 
 function Navigation() {
-  const { role, loading, name } = useSessionRole();
+  const { role, loading, name, societyName } = useSessionRole();
   const { pathname } = useLocation();
   const navigate = useNavigate();
   const { state, isMobile, setOpenMobile, toggleSidebar } = useSidebar();
@@ -83,6 +83,11 @@ function Navigation() {
           <BrandLogo className="text-base group-data-[collapsible=icon]:hidden" />
           {isMobile && <Button variant="ghost" size="icon" className="ml-auto text-sidebar-foreground hover:bg-sidebar-accent hover:text-sidebar-accent-foreground" aria-label="Close menu" onClick={() => setOpenMobile(false)}><X /></Button>}
         </div>
+        {!loading && societyName && role !== "admin" ? (
+          <p className="mt-1 truncate px-1 text-xs font-medium uppercase tracking-wide text-sidebar-foreground/75 group-data-[collapsible=icon]:hidden" title={societyName}>
+            {societyName}
+          </p>
+        ) : null}
       </SidebarHeader>
       <SidebarContent className="px-2 py-3">
         <nav aria-label="Pages">

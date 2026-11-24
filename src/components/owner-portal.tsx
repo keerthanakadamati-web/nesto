@@ -78,7 +78,7 @@ type Payment = {
 export type OwnerView = "dashboard" | "maintenance" | "payments" | "tenants" | "profile";
 
 export function OwnerPortal({ view }: { view: OwnerView }) {
-  const { email, name, role, userId } = useSessionRole();
+  const { email, name, role, userId, societyName } = useSessionRole();
   const navigate = useNavigate();
   const [accounts, setAccounts] = useState<Account[]>([]);
   const [occupancyById, setOccupancyById] = useState<Record<string, string>>({});
@@ -170,7 +170,7 @@ export function OwnerPortal({ view }: { view: OwnerView }) {
           <div>
             <Eyebrow>Society accounts</Eyebrow>
             <h1 className="font-display text-2xl font-semibold sm:text-3xl">
-              LABANYA ENCLAVE
+              {(societyName ?? "Your apartment").toUpperCase()}
             </h1>
           </div>
         </header>
@@ -323,6 +323,7 @@ export function OwnerPortal({ view }: { view: OwnerView }) {
                               paidOn: p.paid_on,
                               monthCovered: p.month_covered,
                               reference: p.reference,
+                              ...(societyName ? { societyName } : {}),
                             })
                           }
                           className="rounded-full bg-muted px-3 py-1.5 text-xs font-semibold text-clay-deep ring-1 ring-border"
@@ -347,6 +348,7 @@ export function OwnerPortal({ view }: { view: OwnerView }) {
         <PayModal
           account={account}
           settings={settings}
+          societyName={societyName}
           onClose={() => setPayOpen(false)}
           onDone={async () => {
             setPayOpen(false);
@@ -428,11 +430,13 @@ function AccountOverview({
 function PayModal({
   account,
   settings,
+  societyName,
   onClose,
   onDone,
 }: {
   account: Account;
   settings: { upi_id: string; payee_name: string } | null;
+  societyName?: string | null;
   onClose: () => void;
   onDone: () => void;
 }) {
@@ -448,8 +452,9 @@ function PayModal({
 
   // UPI IDs look like name@bank; a trailing ".com" etc. makes UPI apps reject the payment.
   const upiId = (settings?.upi_id?.trim() || "").replace(/^(.+@[a-z0-9]+)\.[a-z.]+$/i, "$1");
+  const payeeDisplay = settings?.payee_name || societyName || "Society Maintenance";
   const query = `pa=${encodeURIComponent(upiId)}&pn=${encodeURIComponent(
-    settings?.payee_name || "Labanya Enclave",
+    payeeDisplay,
   )}&am=${encodeURIComponent(Number(amount || 0).toFixed(2))}&cu=INR&tn=${encodeURIComponent(
     `Maintenance ${account.flat_number}`,
   )}`;
@@ -463,7 +468,7 @@ function PayModal({
     setScan({ state: "scanning", text: "Scanning payment screenshot…" });
     try {
       const { scanPaymentScreenshot } = await import("@/lib/payment-scan");
-      const r = await scanPaymentScreenshot(f, { upiId, name: settings?.payee_name || "Labanya Enclave" });
+      const r = await scanPaymentScreenshot(f, { upiId, name: payeeDisplay });
       if (r.utr) setReference(r.utr);
       if (r.date && r.date <= societyDate()) setPaidOn(r.date);
       const [y, m] = societyDate().split("-").map(Number);

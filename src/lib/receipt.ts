@@ -86,7 +86,7 @@ function footer(doc: jsPDF, note: string) {
 
 export function downloadReceipt(input: ReceiptInput) {
   const doc = new jsPDF({ unit: "pt", format: "a4" });
-  header(doc, input.societyName || "Labanya Enclave", "Maintenance Payment Receipt", `Receipt No: ${input.receiptNo}`);
+  header(doc, input.societyName || "Apartment Society", "Maintenance Payment Receipt", `Receipt No: ${input.receiptNo}`);
   let y = statusBadge(doc, 130, "PAYMENT RECEIVED", true);
   y = table(doc, y, "Resident details", [
     ["Flat number", input.flatNumber],
@@ -117,11 +117,12 @@ export type StatementInput = {
   status: string;
   payments: Array<{ date: string; amount: number | string; method: string; status: string; receiptNo?: string | null }>;
   fileName: string;
+  societyName?: string;
 };
 
 export function downloadStatement(s: StatementInput) {
   const doc = new jsPDF({ unit: "pt", format: "a4" });
-  header(doc, "Labanya Enclave", "Maintenance Statement", `${s.monthLabel} | Flat ${s.flatNumber}`);
+  header(doc, s.societyName || "Apartment Society", "Maintenance Statement", `${s.monthLabel} | Flat ${s.flatNumber}`);
   const due = Number(s.outstanding) > 0;
   const label = due ? (Number(s.outstanding) < Number(s.billed) + Number(s.previous) ? "PARTIALLY PAID" : "OUTSTANDING") : "PAID";
   let y = statusBadge(doc, 130, label, !due);

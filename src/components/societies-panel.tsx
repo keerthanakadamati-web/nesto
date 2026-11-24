@@ -4,7 +4,7 @@ import { Building2, Plus } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Field, Modal, Notice } from "@/components/app-ui";
 import { supabase } from "@/integrations/supabase/client";
-import { useSessionRole } from "@/lib/session";
+import { clearSessionCache, useSessionRole } from "@/lib/session";
 import { nextSocietyCode } from "@/lib/society-code";
 import { FlatExcelImport } from "@/components/flat-excel-import";
 import { CommitteeManager } from "@/components/society-committee";
@@ -21,6 +21,7 @@ export function SocietiesPage({ embedded = false }: { embedded?: boolean } = {})
   async function openSociety(id: string) {
     const r = await supabase.rpc("set_active_society", { _society: id });
     if (r.error) { alert("Could not switch apartment. Please try again."); return; }
+    clearSessionCache();
     void navigate;
     window.location.href = "/dashboard?apartment=1";
   }

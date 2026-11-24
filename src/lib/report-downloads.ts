@@ -30,9 +30,10 @@ export function csvCell(value: unknown) {
   const safe = /^[\s]*[=+@-]/.test(text) ? `'${text}` : text;
   return `"${safe.replaceAll('"', '""')}"`;
 }
-export function reportCsv(report: FinancialReport) {
+export function reportCsv(report: FinancialReport, societyName?: string | null) {
   const s = report.snapshot;
-  const rows: unknown[][] = [["NestInLedger", "LABANYA ENCLAVE"], ["Report period", reportPeriod(report)], ["Report type", report.period_type], ["As of", s.asOf], ["Generated at", report.generated_at], ["Prepared by", report.prepared_email], ["Status", report.status], ["Submitted at", report.submitted_at], ["Secretary reviewed at", report.secretary_reviewed_at], ["President reviewed at", report.president_reviewed_at], ["Approved at", report.approved_at], [], ["Summary", "Amount (INR)"]];
+  const soc = (societyName?.trim() || "Apartment Society").toUpperCase();
+  const rows: unknown[][] = [["NestInLedger", soc], ["Report period", reportPeriod(report)], ["Report type", report.period_type], ["As of", s.asOf], ["Generated at", report.generated_at], ["Prepared by", report.prepared_email], ["Status", report.status], ["Submitted at", report.submitted_at], ["Secretary reviewed at", report.secretary_reviewed_at], ["President reviewed at", report.president_reviewed_at], ["Approved at", report.approved_at], [], ["Summary", "Amount (INR)"]];
   summaryFields.forEach(([label, key]) => rows.push([label, s[key]]));
   if (s.openingAdvanceCredit !== undefined) rows.push(["Opening advance credit", s.openingAdvanceCredit], ["Closing advance credit", s.closingAdvanceCredit ?? 0]);
   rows.push([], ["Accounting basis", s.basis], ["Opening fund balance", s.openingBalanceRecorded ? "Recorded" : "No opening balance recorded; existing zero default used"], [], ["Expense category", "Amount (INR)"]);
@@ -42,10 +43,11 @@ export function reportCsv(report: FinancialReport) {
   return "\uFEFF" + rows.map((row) => row.map(csvCell).join(",")).join("\r\n");
 }
 const MONTHS = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
-export function reportFileName(report: FinancialReport, ext: "pdf" | "csv") {
+export function reportFileName(report: FinancialReport, ext: "pdf" | "csv", societyName?: string | null) {
   const [y = 0, m = 1] = report.period_start.split("-").map(Number);
   const label = report.period_type === "yearly" ? `FY${y}-${String((y + 1) % 100).padStart(2, "0")}` : `${MONTHS[m - 1]}-${y}`;
-  return `Labanya-Enclave-Financial-Report-${label}.${ext}`;
+  const prefix = (societyName?.trim() || "Society").replace(/[^a-zA-Z0-9]+/g, "-").replace(/^-|-$/g, "") || "Society";
+  return `${prefix}-Financial-Report-${label}.${ext}`;
 }
 function niceDate(v: string | null) {
   if (!v) return "-";
@@ -57,7 +59,7 @@ type RGB = [number, number, number];
 const NAVY: RGB = [15, 35, 75], GREEN: RGB = [16, 150, 100], RED: RGB = [200, 50, 50], AMBER: RGB = [210, 140, 20], GREY: RGB = [110, 115, 125], LIGHT: RGB = [242, 245, 249], LINE: RGB = [220, 225, 232];
 const PALETTE: RGB[] = [[15, 35, 75], [16, 150, 100], [210, 140, 20], [80, 110, 190], [200, 50, 50], [120, 80, 160], [40, 150, 170]];
 
-export async function reportPdf(report: FinancialReport) {
+export async function reportPdf(report: FinancialReport, societyName?: string | null) {
   const { jsPDF } = await import("jspdf");
   const pdf = new jsPDF({ unit: "mm", format: "a4" });
   const s = report.snapshot; const W = 210, M = 14, CW = W - 2 * M; let y = 0;
@@ -68,7 +70,8 @@ export async function reportPdf(report: FinancialReport) {
 
   // Header
   fill(NAVY); pdf.rect(0, 0, W, 36, "F");
-  pdf.setTextColor(255, 255, 255); pdf.setFont("helvetica", "bold"); pdf.setFontSize(18); pdf.text("LABANYA ENCLAVE", M, 14);
+  const soc = (societyName?.trim() || "Apartment Society").toUpperCase();
+  pdf.setTextColor(255, 255, 255); pdf.setFont("helvetica", "bold"); pdf.setFontSize(18); pdf.text(soc, M, 14);
   pdf.setFont("helvetica", "normal"); pdf.setFontSize(11);
   const [py = 0, pm = 1] = report.period_start.split("-").map(Number);
   const title = report.period_type === "yearly" ? `Financial Year Report ${py}-${String((py + 1) % 100).padStart(2, "0")}` : `Monthly Financial Report - ${MONTHS[pm - 1]} ${py}`;
