@@ -1,5 +1,10 @@
 # Roadmap
 
+## Legal Documents vault
+- [x] Add society-isolated private storage and President-only uploads; exclude Admin and residents
+- [x] Add Legal Documents view/download in Documents for President, Secretary and Treasurer
+- [x] Verify permission tests and signed-in upload/view/download (12 tests passed; mobile and desktop checks; temporary records removed)
+
 ## Accounting integrity fixes (2 Nov 2026)
 - [x] Report evidenced root causes and proposed safe changes before implementation
 - [ ] Enforce 15-flat ceiling, normalized flat uniqueness and retry-safe payment/bill writes

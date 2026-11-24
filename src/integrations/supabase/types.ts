@@ -1026,6 +1026,50 @@ export type Database = {
         }
         Relationships: []
       }
+      legal_documents: {
+        Row: {
+          created_at: string
+          file_name: string
+          file_path: string
+          file_size: number
+          id: string
+          mime_type: string
+          society_id: string
+          title: string
+          uploaded_by: string
+        }
+        Insert: {
+          created_at?: string
+          file_name: string
+          file_path: string
+          file_size: number
+          id?: string
+          mime_type: string
+          society_id: string
+          title: string
+          uploaded_by: string
+        }
+        Update: {
+          created_at?: string
+          file_name?: string
+          file_path?: string
+          file_size?: number
+          id?: string
+          mime_type?: string
+          society_id?: string
+          title?: string
+          uploaded_by?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "legal_documents_society_id_fkey"
+            columns: ["society_id"]
+            isOneToOne: false
+            referencedRelation: "societies"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       license_renewals: {
         Row: {
           id: string
@@ -2263,6 +2307,10 @@ export type Database = {
         Args: { _end: string; _flat: string; _start: string }
         Returns: number
       }
+      can_access_legal_documents: {
+        Args: { _society: string; _write?: boolean }
+        Returns: boolean
+      }
       can_access_recurring_finance: { Args: never; Returns: boolean }
       can_decide_module: { Args: { _module: string }; Returns: boolean }
       can_manage_society_files: { Args: never; Returns: boolean }
@@ -2347,6 +2395,10 @@ export type Database = {
       }
       in_primary_society: { Args: never; Returns: boolean }
       is_society_member: { Args: never; Returns: boolean }
+      legal_document_object_access: {
+        Args: { _path: string; _write?: boolean }
+        Returns: boolean
+      }
       maintenance_due_date: {
         Args: { _day: number; _month: string }
         Returns: string
@@ -2440,6 +2492,10 @@ export type Database = {
       record_and_email_reminders: { Args: never; Returns: number }
       record_maintenance_reminders: { Args: never; Returns: number }
       recurring_pending_entries: { Args: never; Returns: string[] }
+      register_legal_document: {
+        Args: { _name: string; _path: string; _title: string }
+        Returns: string
+      }
       reminder_is_due: { Args: { _at: string }; Returns: boolean }
       renew_license: {
         Args: { _new_date: string; _note?: string }
