@@ -82,12 +82,12 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
       { title: "NestInLedger" },
       {
         name: "description",
-        content: "Maintenance accounts for Labanya Enclave residents and committee.",
+        content: "Maintenance accounts for apartment residents and committees.",
       },
       { property: "og:title", content: "NestInLedger" },
       {
         property: "og:description",
-        content: "Maintenance accounts for Labanya Enclave residents and committee.",
+        content: "Maintenance accounts for apartment residents and committees.",
       },
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary_large_image" },

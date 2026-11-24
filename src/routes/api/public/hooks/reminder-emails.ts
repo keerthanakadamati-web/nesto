@@ -5,7 +5,7 @@ export const Route = createFileRoute("/api/public/hooks/reminder-emails")({
   server: {
     handlers: {
       POST: async ({ request }) => {
-        const { verifyHookToken, ownerEmail, sendGmail, inr } = await import("@/lib/email-hooks.server");
+        const { verifyHookToken, ownerEmail, sendGmail, inr, societyNameForFlat } = await import("@/lib/email-hooks.server");
         if (!(await verifyHookToken(request))) return new Response("Unauthorized", { status: 401 });
         const body = z.object({ run_id: z.string().uuid().optional(), scheduled_date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional() }).safeParse(await request.json().catch(() => ({})));
         if (!body.success) return Response.json({ error: "Invalid reminder request" }, { status: 400 });
@@ -47,6 +47,7 @@ export const Route = createFileRoute("/api/public/hooks/reminder-emails")({
           else if (Number(a.outstanding ?? 0) <= 0) err = "Already paid — no email needed";
           else if (!to) err = "No owner login email linked to this flat";
           else {
+            const socName = await societyNameForFlat(r.flat_id);
             const body = [
               `Dear ${a.resident_name},`,
               "",
@@ -65,9 +66,9 @@ export const Route = createFileRoute("/api/public/hooks/reminder-emails")({
               "",
               "If you have already paid, please ignore this email.",
               "",
-              "Labanya Enclave Committee",
+              `${socName} Committee`,
             ].join("\n");
-            err = await sendGmail(to, `NestInLedger – Labanya Enclave: Maintenance due for Flat ${a.flat_number} — ${inr(a.outstanding)}`, body);
+            err = await sendGmail(to, `NestInLedger – ${socName}: Maintenance due for Flat ${a.flat_number} — ${inr(a.outstanding)}`, body, socName);
           }
           const skipped = err === "Already paid — no email needed";
           await supabaseAdmin

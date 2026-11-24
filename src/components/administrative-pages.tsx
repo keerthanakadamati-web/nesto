@@ -152,7 +152,9 @@ export function AdministrativePage({ page }: { page: Page }) {
 }
 
 function GeneralSettings({ settings, rates, onSaved, writable, role }: { settings: SocietyConfiguration; rates: MaintenanceRate[]; onSaved: () => Promise<void>; writable: boolean; role: string | null }) {
-  const [name, setName] = useState(settings.society_name);
+  const { societyName } = useSessionRole();
+  const [name, setName] = useState(societyName || settings.society_name);
+  useEffect(() => { if (societyName) setName(societyName); }, [societyName]);
   const [message, setMessage] = useState("");
   const [busy, setBusy] = useState(false);
   return <>

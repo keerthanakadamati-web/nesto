@@ -1,8 +1,8 @@
 {
   "id": "/",
-  "name": "NestInLedger – Labanya Enclave",
+  "name": "NestInLedger",
   "short_name": "NestInLedger",
-  "description": "Maintenance accounts for Labanya Enclave residents and committee.",
+  "description": "Maintenance accounts for apartment residents and committees.",
   "start_url": "/dashboard",
   "scope": "/",
   "display": "standalone",

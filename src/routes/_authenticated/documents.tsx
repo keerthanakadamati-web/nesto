@@ -5,8 +5,8 @@ import { useSessionRole } from "@/lib/session";
 export const Route = createFileRoute("/_authenticated/documents")({
   loader: ({ context }) => context.queryClient.ensureQueryData(legalDocumentsQuery),
   head: () => ({ meta: [
-    { title: "Documents — NestInLedger" }, { name: "description", content: "Labanya Enclave society documents and records." },
-    { property: "og:title", content: "Documents — NestInLedger" }, { property: "og:description", content: "Society documents and records for Labanya Enclave." },
+    { title: "Documents — NestInLedger" }, { name: "description", content: "Society documents and records." },
+    { property: "og:title", content: "Documents — NestInLedger" }, { property: "og:description", content: "Society documents and records." },
     { property: "og:type", content: "website" }, { name: "twitter:card", content: "summary" },
   ] }),
   component: DocumentsPage,

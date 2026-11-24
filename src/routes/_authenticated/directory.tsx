@@ -11,9 +11,9 @@ export const Route = createFileRoute("/_authenticated/directory")({
   head: () => ({
     meta: [
       { title: "Emergency & Vendor Directory — NestInLedger" },
-      { name: "description", content: "Important phone numbers for Labanya Enclave residents." },
+      { name: "description", content: "Important phone numbers for apartment residents." },
       { property: "og:title", content: "Emergency & Vendor Directory — NestInLedger" },
-      { property: "og:description", content: "Important phone numbers for Labanya Enclave residents." },
+      { property: "og:description", content: "Important phone numbers for apartment residents." },
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary" },
     ],

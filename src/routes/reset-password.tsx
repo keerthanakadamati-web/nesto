@@ -8,7 +8,7 @@ import { passwordConfirmationError } from "@/lib/account-actions";
 export const Route = createFileRoute("/reset-password")({
   ssr: false,
   head: () => ({ meta: [
-    { title: "Reset password — NestInLedger" }, { name: "description", content: "Securely reset your NestInLedger account password for Labanya Enclave." },
+    { title: "Reset password — NestInLedger" }, { name: "description", content: "Securely reset your NestInLedger account password." },
     { property: "og:title", content: "Reset password — NestInLedger" }, { property: "og:description", content: "Choose a new password for your NestInLedger account." },
     { property: "og:type", content: "website" }, { name: "twitter:card", content: "summary" },
   ] }), component: ResetPassword,

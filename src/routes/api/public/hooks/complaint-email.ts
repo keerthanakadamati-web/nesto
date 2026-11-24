@@ -3,7 +3,7 @@ import { z } from "zod";
 
 export const Route = createFileRoute("/api/public/hooks/complaint-email")({
   server: { handlers: { POST: async ({ request }) => {
-    const { verifyHookToken, sendGmail, ownerEmail } = await import("@/lib/email-hooks.server");
+    const { verifyHookToken, sendGmail, ownerEmail, societyNameForFlat } = await import("@/lib/email-hooks.server");
     if (!(await verifyHookToken(request))) return new Response("Unauthorized", { status: 401 });
     const input = z.object({ notification_id: z.string().uuid() }).safeParse(await request.json().catch(() => null));
     if (!input.success) return Response.json({ error: "Invalid notification" }, { status: 400 });
@@ -22,7 +22,8 @@ export const Route = createFileRoute("/api/public/hooks/complaint-email")({
     else if (!to) error = "No registered email for this account";
     else {
       const flat = await supabaseAdmin.from("flats").select("flat_number").eq("id", complaint.data.flat_id).single();
-      error = flat.error ? "Flat details unavailable" : await sendGmail(to, `NestInLedger – Labanya Enclave: ${n.message}`, ["LABANYA ENCLAVE", "", n.message, `Flat: ${flat.data.flat_number}`, `Status: ${complaint.data.status}`, event.data?.comment ?? "", complaint.data.resolution_details ?? "", "", "Sign in to NestInLedger to view the complaint and its history."].filter(Boolean).join("\n"));
+      const socName = flat.error ? "Apartment Society" : await societyNameForFlat(complaint.data.flat_id);
+      error = flat.error ? "Flat details unavailable" : await sendGmail(to, `NestInLedger – ${socName}: ${n.message}`, [socName.toUpperCase(), "", n.message, `Flat: ${flat.data.flat_number}`, `Status: ${complaint.data.status}`, event.data?.comment ?? "", complaint.data.resolution_details ?? "", "", "Sign in to NestInLedger to view the complaint and its history."].filter(Boolean).join("\n"), socName);
     }
     const recorded = await supabaseAdmin.from("complaint_notifications").update({ email_status: error ? "failed" : "accepted", email_error: error, email_accepted_at: error ? null : new Date().toISOString() }).eq("id", n.id);
     if (recorded.error) return Response.json({ error: "Could not record email outcome" }, { status: 500 });

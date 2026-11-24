@@ -11,9 +11,9 @@ export const Route = createFileRoute("/_authenticated/equipment")({
   head: () => ({
     meta: [
       { title: "Equipment & AMC Logbook — NestInLedger" },
-      { name: "description", content: "Lift, pumps, generator and safety equipment service records for Labanya Enclave." },
+      { name: "description", content: "Lift, pumps, generator and safety equipment service records." },
       { property: "og:title", content: "Equipment & AMC Logbook — NestInLedger" },
-      { property: "og:description", content: "Lift, pumps, generator and safety equipment service records for Labanya Enclave." },
+      { property: "og:description", content: "Lift, pumps, generator and safety equipment service records." },
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary" },
     ],

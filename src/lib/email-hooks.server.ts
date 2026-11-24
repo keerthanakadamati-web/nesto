@@ -23,16 +23,23 @@ export async function ownerEmail(userId: string | null): Promise<string | null> 
   return data.user?.email ?? null;
 }
 
+export async function societyNameForFlat(flatId: string): Promise<string> {
+  const { data: flat } = await supabaseAdmin.from("flats").select("society_id").eq("id", flatId).maybeSingle();
+  if (!flat?.society_id) return "Apartment Society";
+  const { data: soc } = await supabaseAdmin.from("societies").select("name").eq("id", flat.society_id).maybeSingle();
+  return soc?.name?.trim() || "Apartment Society";
+}
+
 const b64 = (s: string) =>
   btoa(Array.from(new TextEncoder().encode(s), (b) => String.fromCharCode(b)).join(""));
 const header = (v: string) => (/^[\x00-\x7F]*$/.test(v) ? v : `=?UTF-8?B?${b64(v)}?=`);
 
 /** Returns null on confirmed success, otherwise the error text. */
-export async function sendGmail(to: string, subject: string, body: string): Promise<string | null> {
+export async function sendGmail(to: string, subject: string, body: string, societyName?: string): Promise<string | null> {
   // Prefer the society's own domain (nestinledger.com); fall back to Gmail only if it is not ready.
   try {
     const { sendTemplateEmail } = await import("@/lib/email-templates/send-email");
-    const r = await sendTemplateEmail("society-notice", to, { templateData: { subject, body } });
+    const r = await sendTemplateEmail("society-notice", to, { templateData: { subject, body, ...(societyName ? { societyName } : {}) } });
     return r.sent ? null : "Recipient has unsubscribed or bounced";
   } catch (e) {
     const code = (e as { code?: string } | null)?.code;

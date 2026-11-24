@@ -14,7 +14,7 @@ export const Route = createFileRoute("/")({
       {
         name: "description",
         content:
-          "Residents of Labanya Enclave can check their maintenance dues and pay online. The committee records cash payments and issues receipts.",
+          "Residents can check their maintenance dues and pay online. The committee records cash payments and issues receipts.",
       },
       { property: "og:title", content: "NestInLedger" },
       {

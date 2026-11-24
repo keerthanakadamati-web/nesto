@@ -5,7 +5,7 @@ self.addEventListener("activate", (event) => event.waitUntil(self.clients.claim(
 self.addEventListener("push", (event) => {
   let data = {};
   try { data = event.data ? event.data.json() : {}; } catch { data = { body: event.data && event.data.text() }; }
-  const title = data.title || "NestInLedger – Labanya Enclave";
+  const title = data.title || "NestInLedger";
   event.waitUntil(
     self.registration.showNotification(title, {
       body: data.body || "",

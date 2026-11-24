@@ -12,9 +12,9 @@ export const Route = createFileRoute("/_authenticated/announcements")({
   head: () => ({
     meta: [
       { title: "Announcements — NestInLedger" },
-      { name: "description", content: "Notices from the Labanya Enclave committee." },
+      { name: "description", content: "Notices from your apartment committee." },
       { property: "og:title", content: "Announcements — NestInLedger" },
-      { property: "og:description", content: "Notices from the Labanya Enclave committee." },
+      { property: "og:description", content: "Notices from your apartment committee." },
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary" },
     ],

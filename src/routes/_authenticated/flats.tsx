@@ -9,12 +9,12 @@ export const Route = createFileRoute("/_authenticated/flats")({
       {
         name: "description",
         content:
-          "Flat details, occupancy and linked owners for Labanya Enclave.",
+          "Flat details, occupancy and linked owners for your apartment society.",
       },
       { property: "og:title", content: "Flats — NestInLedger" },
       {
         property: "og:description",
-        content: "Labanya Enclave flat records and occupancy.",
+        content: "Apartment flat records and occupancy.",
       },
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary" },

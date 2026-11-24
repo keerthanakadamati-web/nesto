@@ -35,7 +35,7 @@ export const Route = createFileRoute("/auth")({
         content: "Sign in to see your flat's maintenance dues or to open the committee dashboard.",
       },
       { property: "og:title", content: "Sign in — NestInLedger" },
-      { property: "og:description", content: "Sign in to Labanya Enclave maintenance accounts." },
+      { property: "og:description", content: "Sign in to your apartment maintenance accounts." },
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary" },
     ],

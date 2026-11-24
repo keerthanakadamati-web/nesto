@@ -5,7 +5,7 @@ export const Route = createFileRoute("/api/public/hooks/payment-email")({
   server: {
     handlers: {
       POST: async ({ request }) => {
-        const { verifyHookToken, ownerEmail, sendGmail, inr } = await import("@/lib/email-hooks.server");
+        const { verifyHookToken, ownerEmail, sendGmail, inr, societyNameForFlat } = await import("@/lib/email-hooks.server");
         if (!(await verifyHookToken(request))) return new Response("Unauthorized", { status: 401 });
         const parsed = z.object({ payment_id: z.string().uuid() }).safeParse(await request.json().catch(() => ({})));
         if (!parsed.success) {
@@ -35,9 +35,10 @@ export const Route = createFileRoute("/api/public/hooks/payment-email")({
         else if (!f) err = "Flat not found";
         else if (!to) err = "No owner login email linked to this flat";
         else {
+          const socName = await societyNameForFlat(p.flat_id);
           err = await sendGmail(
             to,
-            `NestInLedger – Labanya Enclave: Payment received — Flat ${f.flat_number} — ${inr(p.amount)}`,
+            `NestInLedger – ${socName}: Payment received — Flat ${f.flat_number} — ${inr(p.amount)}`,
             [
               `Dear ${f.resident_name},`,
               "",
@@ -53,8 +54,9 @@ export const Route = createFileRoute("/api/public/hooks/payment-email")({
               "",
               "You can download your receipt after signing in to NestInLedger.",
               "",
-              "Labanya Enclave Committee",
+              `${socName} Committee`,
             ].join("\n"),
+            socName,
           );
         }
         await supabaseAdmin

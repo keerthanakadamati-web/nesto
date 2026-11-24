@@ -16,7 +16,7 @@ export const Route = createFileRoute("/_authenticated/dashboard")({
       { property: "og:title", content: "Committee dashboard — NestInLedger" },
       {
         property: "og:description",
-        content: "Maintenance collection overview for the Labanya Enclave committee.",
+        content: "Maintenance collection overview for your apartment committee.",
       },
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary" },
