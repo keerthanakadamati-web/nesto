@@ -1,7 +1,7 @@
 import { Link, useLocation, useNavigate } from "@tanstack/react-router";
 import { VoiceAssistant } from "@/components/voice-assistant";
 import { useEffect, useState, type ReactNode } from "react";
-import { LayoutDashboard, Users, DoorOpen, UserRound, Megaphone, createLucideIcon, CreditCard, Receipt, MessageSquare, Files, LogOut, Menu, X, Landmark, History, Settings, PanelLeftClose, PanelLeftOpen, Images, HardDrive, PhoneCall, Vote, BadgeCheck, LifeBuoy, type LucideIcon } from "lucide-react";
+import { LayoutDashboard, Users, DoorOpen, UserRound, Megaphone, HandCoins, CreditCard, Receipt, MessageSquare, Files, LogOut, Menu, X, Landmark, History, Settings, PanelLeftClose, PanelLeftOpen, Images, HardDrive, PhoneCall, Vote, BadgeCheck, LifeBuoy, type LucideIcon } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
 import { Sidebar, SidebarContent, SidebarFooter, SidebarHeader, SidebarMenu, SidebarMenuButton, SidebarMenuItem, SidebarProvider, useSidebar } from "@/components/ui/sidebar";
@@ -19,14 +19,6 @@ import { settingsDestination } from "@/lib/settings-access";
 type Destination = "/societies" | "/license" | "/polls" | "/equipment" | "/directory" | "/gallery" | "/storage" | "/complaints" | "/documents" | "/owners" | "/tenants" | "/maintenance" | "/payments" | "/settings" | "/reports" | "/approvals" | "/dashboard" | "/my-flat" | "/expenses" | "/flats" | "/fund" | "/my-maintenance" | "/my-payments" | "/my-tenants" | "/announcements" | "/profile" | "/support" | "/demo";
 type MenuItem = { label: string; icon: LucideIcon; to?: Destination | undefined };
 
-const BulkCash = createLucideIcon("BulkCash", [
-  ["rect", { x: "2", y: "3", width: "20", height: "12", rx: "2", key: "front-note" }],
-  ["path", { d: "M2 17v1a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-1", key: "lower-notes" }],
-  ["path", { d: "M2 13v2a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-2", key: "middle-notes" }],
-  ["path", { d: "M9 3v12M15 3v12", key: "bundle-band" }],
-  ["path", { d: "M5 9h1M18 9h1", key: "note-details" }],
-]);
-
 function Navigation() {
   const { role, loading, name, societyName } = useSessionRole();
   const { pathname } = useLocation();
@@ -40,7 +32,7 @@ function Navigation() {
     { label: "Website Renewal", icon: BadgeCheck, to: "/license" },
   ] : role === "treasurer" ? [
     { label: "Dashboard", icon: LayoutDashboard, to: home },
-    { label: "Maintenance", icon: BulkCash, to: "/maintenance" },
+    { label: "Maintenance", icon: HandCoins, to: "/maintenance" },
     { label: "Finances", icon: Landmark, to: "/fund" },
     { label: "Documents", icon: Files, to: "/documents" },
     { label: "Proposals / History", icon: History, to: "/approvals" },
@@ -50,7 +42,7 @@ function Navigation() {
     { label: "Dashboard", icon: LayoutDashboard, to: home },
     { label: "Flats & Residents", icon: DoorOpen, to: "/flats" },
     { label: "Announcements", icon: Megaphone, to: "/announcements" },
-    { label: "Maintenance", icon: BulkCash, to: "/maintenance" },
+    { label: "Maintenance", icon: HandCoins, to: "/maintenance" },
     { label: "Finances", icon: Landmark, to: "/fund" },
     { label: "Complaints", icon: MessageSquare, to: "/complaints" },
     { label: "Documents", icon: Files, to: "/documents" },
@@ -60,7 +52,7 @@ function Navigation() {
     { label: "Technical Support", icon: LifeBuoy, to: "/support" },
   ] : [
     { label: "Dashboard", icon: LayoutDashboard, to: home },
-    { label: "Maintenance", icon: BulkCash, to: "/my-maintenance" },
+    { label: "Maintenance", icon: HandCoins, to: "/my-maintenance" },
     { label: "Payments", icon: CreditCard, to: "/my-payments" },
     { label: "Announcements", icon: Megaphone, to: "/announcements" },
     { label: "Tenants", icon: Users, to: "/my-tenants" },
