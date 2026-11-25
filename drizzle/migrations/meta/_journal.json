@@ -498,6 +498,13 @@
       "when": 1795509290555,
       "tag": "0070_multi_society_maintenance_settings",
       "breakpoints": true
+    },
+    {
+      "idx": 71,
+      "version": "7",
+      "when": 1795588849319,
+      "tag": "0071_complaint_resolution_photo_upload_policy",
+      "breakpoints": true
     }
   ]
 }
