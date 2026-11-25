@@ -1,5 +1,10 @@
 # Roadmap
 
+## Period-specific report presentation
+- [x] Keep annual CA statements; simplify monthly and quarterly PDF, spreadsheet and preview with one combined maintenance receipt and complete expense particulars
+- [x] Seven calculation/format-rule tests passed; Treasurer downloaded real monthly and quarterly one-page PDFs and annual five-page audit PDF; mobile/desktop previews and PDF layouts checked without changing live finances
+- Oversized summaries fail clearly and offer the complete spreadsheet rather than omitting particulars or producing unreadably small text.
+
 ## Unified Settings
 - [x] Replace role-specific menu entries with a Settings icon beside the signed-in name
 - [x] Make Settings show existing role-appropriate controls without depending on Labanya-only configuration

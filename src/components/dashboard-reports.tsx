@@ -6,7 +6,7 @@ import { Field, Notice } from "@/components/app-ui";
 import { useConfirm } from "@/components/confirm-dialog";
 import { supabase } from "@/integrations/supabase/client";
 import { listFinancialReports } from "@/lib/reports.functions";
-import { buildAuditLedger, reportPeriod, reportPeriodLabel, reportPdf, reportCsv, downloadReport, reportFileName, type FinancialReport } from "@/lib/report-downloads";
+import { buildAuditLedger, buildSummaryStatement, reportDuesRows, reportFormat, reportPeriod, reportPeriodLabel, reportPdf, reportCsv, downloadReport, reportFileName, type FinancialReport } from "@/lib/report-downloads";
 import { fyStartOf, rupees, shortDate } from "@/lib/format";
 import { rateForMonth } from "@/lib/billing-config";
 import { useSessionRole } from "@/lib/session";
@@ -86,14 +86,13 @@ export function DashboardReports({ mode }: { mode: "monthly" | "yearly" }) {
   async function makePdf(report: FinancialReport) {
     setBusy(true); setError("");
     try { const blob = await reportPdf(report, reportOrgName, data.societyCity); setPdf({ id: report.id, blob }); downloadReport(new Blob([blob], { type: "application/pdf" }), reportFileName(report, "pdf", reportOrgName)); }
-    catch { setError("Could not create the PDF. Please try again."); }
+    catch (caught) { setError(caught instanceof Error ? caught.message : "Could not create the PDF. Please try again."); }
     finally { setBusy(false); }
   }
   return <section className="mt-6 border-t border-border pt-6">
     <div className="flex flex-wrap items-center justify-between gap-3">
       <div>
-        <h2 className="font-display text-xl font-semibold tracking-tight">Audit &amp; financial reports</h2>
-        <p className="text-sm text-muted-foreground">CA-ready Receipts &amp; Payments, Income &amp; Expenditure, and Balance Sheet.</p>
+        <h2 className="font-display text-xl font-semibold tracking-tight">{type === "yearly" ? "Annual CA audit reports" : "Financial reports"}</h2>
       </div>
       <div className="flex flex-wrap gap-2">
         {([["monthly", "Monthly"], ["quarterly", "Quarterly"], ["yearly", "Annual"]] as const).map(([key, label]) => (
@@ -127,7 +126,7 @@ export function DashboardReports({ mode }: { mode: "monthly" | "yearly" }) {
     {selected && ledger && <section className="mt-8 border-t border-border pt-6">
       <div className="flex flex-wrap items-start justify-between gap-4"><div><h2 className="text-xl font-bold">{reportPeriodLabel(selected, fyMonth)} ({reportPeriod(selected)})</h2><p className="mt-1 text-sm text-muted-foreground">Generated {shortDate(selected.generated_at)} · Prepared by {selected.prepared_email}</p><p className="mt-1 text-sm capitalize">{selected.status} · As of {selected.snapshot.asOf}</p></div>
         <div className="flex flex-wrap gap-2">
-          {pdf?.id === selected.id ? <Button onClick={() => downloadReport(new Blob([pdf.blob], { type: "application/pdf" }), reportFileName(selected, "pdf", reportOrgName))}><Download />Download Audit PDF</Button> : <Button variant="outline" disabled={busy} onClick={() => makePdf(selected)}><Download />{busy ? "Preparing…" : "Download Audit PDF"}</Button>}
+          {pdf?.id === selected.id ? <Button onClick={() => downloadReport(new Blob([pdf.blob], { type: "application/pdf" }), reportFileName(selected, "pdf", reportOrgName))}><Download />{selected.period_type === "yearly" ? "Download Audit PDF" : "Download Summary PDF"}</Button> : <Button variant="outline" disabled={busy} onClick={() => makePdf(selected)}><Download />{busy ? "Preparing…" : selected.period_type === "yearly" ? "Download Audit PDF" : "Download Summary PDF"}</Button>}
           <Button variant="outline" onClick={() => downloadReport(new Blob([reportCsv(selected, reportOrgName)], { type: "text/csv;charset=utf-8" }), reportFileName(selected, "csv", reportOrgName))}><FileSpreadsheet />Download spreadsheet</Button>
           {treasurer && selected.status === "prepared" && <Button disabled={busy} onClick={() => transition(selected, "submit")}><Send />Submit to President &amp; Secretary</Button>}
           {(president || secretary) && ["submitted", "reviewed"].includes(selected.status) && !(president ? selected.president_reviewed_at : selected.secretary_reviewed_at) && <Button variant="outline" disabled={busy} onClick={() => transition(selected, "review")}><Check />Mark reviewed</Button>}
@@ -137,7 +136,12 @@ export function DashboardReports({ mode }: { mode: "monthly" | "yearly" }) {
           {confirmDialog}
         </div>
       </div>
-      <div className="mt-6 space-y-6">
+      {reportFormat(selected) === "period-summary" ? <div className="mt-6">
+        <h3 className="text-base font-semibold">{selected.period_type === "quarterly" ? "Quarterly" : "Monthly"} financial summary</h3>
+        <table className="mt-3 w-full text-left text-sm"><thead className="border-b border-border text-muted-foreground"><tr><th className="p-3">Particulars</th><th className="p-3 text-right">Amount</th></tr></thead><tbody>
+          {[...buildSummaryStatement(selected.snapshot), { label: "Maintenance dues", emphasis: true }, ...reportDuesRows(selected.snapshot)].map((r, i) => <tr key={i} className={`border-b border-border ${r.emphasis ? "bg-muted/40 font-semibold" : ""}`}><td className="p-3 break-words">{r.label}{r.detail && <span className="mt-1 block text-xs font-normal text-muted-foreground">{r.detail}</span>}</td><td className="p-3 text-right whitespace-nowrap tabular-nums">{r.amount !== undefined ? rupees(r.amount) : ""}</td></tr>)}
+        </tbody></table>
+      </div> : <><div className="mt-6 space-y-6">
         <div>
           <h3 className="text-base font-semibold">1. Receipts &amp; Payments Account</h3>
           <div className="mt-2 grid grid-cols-1 gap-4 md:grid-cols-2">
@@ -181,8 +185,9 @@ export function DashboardReports({ mode }: { mode: "monthly" | "yearly" }) {
         </div>
       </div>
       <p className="mt-4 text-sm text-muted-foreground">Outstanding dues: {rupees(selected.snapshot.outstandingDues)} (Opening {rupees(selected.snapshot.openingOutstanding)} · Billed {rupees(selected.snapshot.maintenanceBilled)} · Collected {rupees(selected.snapshot.maintenanceCollected)}).</p>
+      </>}
       <div className="mt-5 space-y-1 text-sm"><p>Secretary review: {selected.secretary_reviewed_at ? shortDate(selected.secretary_reviewed_at) : "Not reviewed"}</p><p>President review: {selected.president_reviewed_at ? shortDate(selected.president_reviewed_at) : "Not reviewed"}</p><p>Approval: {selected.approved_at ? shortDate(selected.approved_at) : "Not approved"}</p></div>
-      <h3 className="mt-6 text-base font-semibold">4. Simple Transaction Ledger</h3><div className="mt-3 overflow-x-auto"><table className="w-full text-left text-sm"><thead className="border-b border-border text-muted-foreground"><tr>{["Date", "Type / flat", "Particulars", "Mode", "Reference", "Amount"].map((label) => <th key={label} className="p-3">{label}</th>)}</tr></thead><tbody>{selected.snapshot.transactions.map((t) => <tr key={t.id} className="border-b border-border"><td className="p-3 whitespace-nowrap">{t.date}</td><td className="p-3">{t.kind}{t.flat ? ` / ${t.flat}` : ""}</td><td className="p-3">{t.description}</td><td className="p-3 uppercase">{t.method}</td><td className="p-3 break-all">{t.reference ?? "—"}</td><td className="p-3 whitespace-nowrap">{rupees(t.amount)}</td></tr>)}</tbody></table></div>
+      {selected.period_type === "yearly" && <><h3 className="mt-6 text-base font-semibold">4. Simple Transaction Ledger</h3><div className="mt-3 overflow-x-auto"><table className="w-full text-left text-sm"><thead className="border-b border-border text-muted-foreground"><tr>{["Date", "Type / flat", "Particulars", "Mode", "Reference", "Amount"].map((label) => <th key={label} className="p-3">{label}</th>)}</tr></thead><tbody>{selected.snapshot.transactions.map((t) => <tr key={t.id} className="border-b border-border"><td className="p-3 whitespace-nowrap">{t.date}</td><td className="p-3">{t.kind}{t.flat ? ` / ${t.flat}` : ""}</td><td className="p-3">{t.description}</td><td className="p-3 uppercase">{t.method}</td><td className="p-3 break-all">{t.reference ?? "—"}</td><td className="p-3 whitespace-nowrap">{rupees(t.amount)}</td></tr>)}</tbody></table></div></>}
     </section>}
   </section>;
 }

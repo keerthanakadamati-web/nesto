@@ -47,6 +47,46 @@ export function buildAuditLedger(s: ReportSnapshot): AuditLedger {
 const MONTHS = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
 const SHORT_MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 
+export function reportFormat(report: FinancialReport) {
+  return report.period_type === "yearly" ? "annual-audit" : "period-summary";
+}
+
+export type SummaryRow = { label: string; amount?: number; detail?: string; emphasis?: boolean };
+
+// Presentation only: totals always come from the immutable report snapshot.
+export function buildSummaryStatement(s: ReportSnapshot): SummaryRow[] {
+  const expenses = s.transactions.filter((t) => t.kind === "Expense").sort((a, b) => a.date.localeCompare(b.date));
+  return [
+    { label: "Opening balance (Cash & Bank / Corpus Fund)", amount: s.openingBalance, emphasis: true },
+    { label: "Receipts", emphasis: true },
+    { label: "Maintenance collection — all flats", amount: s.maintenanceCollected },
+    ...(s.otherReceipts > 0 ? [{ label: "Other receipts", amount: s.otherReceipts }] : []),
+    { label: "Total receipts", amount: s.maintenanceCollected + s.otherReceipts, emphasis: true },
+    { label: "Total available (Opening + Receipts)", amount: s.openingBalance + s.maintenanceCollected + s.otherReceipts, emphasis: true },
+    { label: "Expenses / payments", emphasis: true },
+    ...(expenses.length ? expenses.map((t) => ({
+      label: t.description || "Expense",
+      detail: `${dmy(t.date)}${t.reference ? ` · ${t.reference}` : ""}`,
+      amount: t.amount,
+    })) : s.expenseCategories.length ? s.expenseCategories.map((e) => ({ label: e.category, amount: e.amount })) : [{ label: "No expenses recorded", amount: 0 }]),
+    { label: "Total expenses", amount: s.totalExpenses, emphasis: true },
+    { label: "Closing balance (Cash & Bank / Corpus Fund)", amount: s.closingBalance, emphasis: true },
+  ];
+}
+
+export function reportDuesRows(s: ReportSnapshot): SummaryRow[] {
+  return [
+    { label: "Opening outstanding dues", amount: s.openingOutstanding },
+    { label: "Maintenance billed", amount: s.maintenanceBilled },
+    { label: "Maintenance collected", amount: s.maintenanceCollected },
+    { label: "Closing outstanding dues", amount: s.outstandingDues },
+    ...(s.closingAdvanceCredit !== undefined ? [
+      { label: "Opening advance credit", amount: s.openingAdvanceCredit ?? 0 },
+      { label: "Closing advance credit", amount: s.closingAdvanceCredit },
+    ] : []),
+  ];
+}
+
 export function reportPeriodLabel(report: FinancialReport, fyStartMonth = 4) {
   const [y = 0, m = 1] = report.period_start.split("-").map(Number);
   if (report.period_type === "yearly") return `FY ${y}-${String((y + 1) % 100).padStart(2, "0")}`;
@@ -85,6 +125,20 @@ export function reportCsv(report: FinancialReport, societyName?: string | null) 
   const s = report.snapshot;
   const L = buildAuditLedger(s);
   const soc = (societyName?.trim() || "Apartment Society").toUpperCase();
+  if (reportFormat(report) === "period-summary") {
+    const rows: unknown[][] = [
+      [soc],
+      ["Financial Summary", reportPeriodLabel(report), `${dmy(report.period_start)} to ${dmy(periodEndIso(report))}`],
+      ["As of", s.asOf, "Prepared by", report.prepared_email, "Status", report.status],
+      [], ["Particulars", "Date / Reference", "Amount (INR)"],
+      ...buildSummaryStatement(s).map((r) => [r.label, r.detail ?? "", r.amount ?? ""]),
+      [], ["MAINTENANCE DUES", "", "Amount (INR)"],
+      ...reportDuesRows(s).map((r) => [r.label, "", r.amount]),
+      [], ["Accounting basis", s.basis],
+      ["President signature", "Secretary signature", "Treasurer signature"],
+    ];
+    return "\uFEFF" + rows.map((row) => row.map(csvCell).join(",")).join("\r\n");
+  }
   const rows: unknown[][] = [
     [soc],
     ["Audited Ledger Report", reportPeriodLabel(report), `${dmy(report.period_start)} to ${dmy(periodEndIso(report))}`],
@@ -146,7 +200,7 @@ export function reportFileName(report: FinancialReport, ext: "pdf" | "csv", soci
         ? `Q${Math.floor((((m - 4) % 12) + 12) % 12 / 3) + 1}-${y}`
         : `${MONTHS[m - 1]}-${y}`;
   const prefix = (societyName?.trim() || "Society").replace(/[^a-zA-Z0-9]+/g, "-").replace(/^-|-$/g, "") || "Society";
-  return `${prefix}-Audit-Ledger-${label}.${ext}`;
+  return `${prefix}-${reportFormat(report) === "annual-audit" ? "Audit-Ledger" : "Financial-Summary"}-${label}.${ext}`;
 }
 
 const amt = (n: number) => Math.round(Number(n) || 0).toLocaleString("en-IN");
@@ -162,6 +216,78 @@ export async function reportPdf(report: FinancialReport, societyName?: string | 
   const fromStr = dmy(report.period_start);
   const toStr = dmy(periodEndIso(report));
   const placeText = place?.trim() ? `Place: ${place.trim()}` : "Place: ________________";
+
+  if (reportFormat(report) === "period-summary") {
+    pdf.setFont("times", "bold");
+    pdf.setFontSize(13);
+    const heading = pdf.splitTextToSize(soc, CW) as string[];
+    pdf.text(heading, W / 2, 16, { align: "center" });
+    let y = 16 + heading.length * 5;
+    pdf.setFontSize(11);
+    pdf.text(`${report.period_type === "quarterly" ? "Quarterly" : "Monthly"} Financial Summary`, W / 2, y, { align: "center" });
+    y += 5;
+    pdf.setFont("times", "normal");
+    pdf.setFontSize(9);
+    pdf.text(`${fromStr} to ${toStr}`, W / 2, y, { align: "center" });
+    y += 6;
+    const metadata = pdf.splitTextToSize(`Prepared by: ${report.prepared_email} | ${report.status.toUpperCase()} | As of: ${dmy(s.asOf)}`, CW) as string[];
+    pdf.text(metadata, M, y);
+    y += metadata.length * 4 + 4;
+
+    const statement = buildSummaryStatement(s);
+    const dues = reportDuesRows(s);
+    const rows: SummaryRow[] = [...statement, { label: "Maintenance dues (separate from fund balance)", emphasis: true }, ...dues];
+    // Measure before drawing; never drop particulars or add transaction annexures.
+    const tableTop = y;
+    const available = 239 - tableTop;
+    const layout = (font: number) => {
+      pdf.setFontSize(font);
+      const lineH = font * 0.3528 * 1.25;
+      const measured = rows.map((r) => {
+        pdf.setFont("times", r.emphasis ? "bold" : "normal");
+        const lines = pdf.splitTextToSize(r.detail ? `${r.label}\n${r.detail}` : r.label, CW - 40) as string[];
+        return { r, lines, h: Math.max(5.5, lines.length * lineH + 2.4) };
+      });
+      return { measured, lineH, height: measured.reduce((sum, r) => sum + r.h, 7), font };
+    };
+    let fitted = layout(10);
+    for (let font = 9.5; fitted.height > available && font >= 7; font -= 0.5) fitted = layout(font);
+    if (fitted.height > available) throw new Error("There are too many expense particulars to fit legibly on one page. Please download the spreadsheet for the complete report.");
+    pdf.setLineWidth(0.2);
+    pdf.rect(M, y, CW, 7);
+    pdf.setFont("times", "bold");
+    pdf.setFontSize(10);
+    pdf.text("Particulars", M + 2, y + 4.8);
+    pdf.text("Amount (Rs.)", W - M - 2, y + 4.8, { align: "right" });
+    y += 7;
+    fitted.measured.forEach(({ r, lines, h }) => {
+      pdf.rect(M, y, CW, h);
+      pdf.line(W - M - 36, y, W - M - 36, y + h);
+      pdf.setFont("times", r.emphasis ? "bold" : "normal");
+      pdf.setFontSize(fitted.font);
+      pdf.text(lines, M + 2, y + fitted.lineH + 0.8);
+      if (r.amount !== undefined) pdf.text(amt(r.amount), W - M - 2, y + fitted.lineH + 0.8, { align: "right" });
+      y += h;
+    });
+    pdf.setFont("times", "normal");
+    pdf.setFontSize(8);
+    const basis = pdf.splitTextToSize(s.basis, CW) as string[];
+    pdf.text(basis, M, y + 5);
+    const signatureY = Math.max(258, y + 8 + basis.length * 3.5);
+    if (signatureY > 270) throw new Error("The report notes are too long for a readable single page. Please download the complete spreadsheet.");
+    pdf.text(placeText, M, signatureY);
+    pdf.text("Date: ________________", W - M, signatureY, { align: "right" });
+    pdf.setFont("times", "bold");
+    ["President", "Secretary", "Treasurer"].forEach((role, i) => {
+      const x = M + i * CW / 3 + CW / 6;
+      pdf.line(x - 22, signatureY + 13, x + 22, signatureY + 13);
+      pdf.text(role, x, signatureY + 17, { align: "center" });
+    });
+    pdf.setFont("times", "normal");
+    pdf.text(`Generated via NestInLedger | ${dmy(report.generated_at)}`, M, 290);
+    pdf.text("Page 1 of 1", W - M, 290, { align: "right" });
+    return pdf.output("blob");
+  }
 
   const drawHeader = (subtitle: string) => {
     pdf.setTextColor(0, 0, 0);

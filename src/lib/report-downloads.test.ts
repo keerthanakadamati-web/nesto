@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { buildAuditLedger, reportCsv, reportFileName, reportPeriodLabel, type FinancialReport } from "./report-downloads";
+import { buildAuditLedger, buildSummaryStatement, reportFormat, reportCsv, reportFileName, reportPeriodLabel, type FinancialReport } from "./report-downloads";
 
 const baseReport: FinancialReport = {
   id: "r1",
@@ -61,18 +61,45 @@ describe("CA audit ledger helpers", () => {
 
   it("formats monthly, quarterly, and annual labels and filenames", () => {
     expect(reportPeriodLabel(baseReport, 4)).toBe("Q1 (Apr–Jun 2026)");
-    expect(reportFileName(baseReport, "pdf", "Labanya Enclave")).toBe("Labanya-Enclave-Audit-Ledger-Q1-2026.pdf");
+    expect(reportFileName(baseReport, "pdf", "Labanya Enclave")).toBe("Labanya-Enclave-Financial-Summary-Q1-2026.pdf");
     expect(reportPeriodLabel({ ...baseReport, period_type: "monthly" })).toBe("April 2026");
     expect(reportPeriodLabel({ ...baseReport, period_type: "yearly" })).toBe("FY 2026-27");
     expect(reportFileName({ ...baseReport, period_type: "yearly" }, "csv", "Labanya Enclave")).toBe("Labanya-Enclave-Audit-Ledger-FY2026-27.csv");
   });
 
   it("exports CA-structured CSV with all three statements and ledger", () => {
-    const csv = reportCsv(baseReport, "Labanya Enclave");
+    const csv = reportCsv({ ...baseReport, period_type: "yearly" }, "Labanya Enclave");
     expect(csv).toContain("RECEIPTS & PAYMENTS ACCOUNT");
     expect(csv).toContain("INCOME & EXPENDITURE ACCOUNT");
     expect(csv).toContain("BALANCE SHEET");
     expect(csv).toContain("TRANSACTION LEDGER");
     expect(csv).toContain("By Watchmen Salary");
+  });
+
+  it("uses CA format only for annual reports", () => {
+    expect(reportFormat({ ...baseReport, period_type: "yearly" })).toBe("annual-audit");
+    expect(reportFormat({ ...baseReport, period_type: "monthly" })).toBe("period-summary");
+    expect(reportFormat(baseReport)).toBe("period-summary");
+  });
+
+  it("combines all flats and payment methods into one maintenance receipt", () => {
+    const rows = buildSummaryStatement(baseReport.snapshot);
+    const receipts = rows.filter((r) => r.label.startsWith("Maintenance collection"));
+    expect(receipts).toHaveLength(1);
+    expect(receipts[0]?.amount).toBe(60000);
+    expect(rows.find((r) => r.label.startsWith("Total available"))?.amount).toBe(160000);
+    expect(rows.find((r) => r.label.startsWith("Closing balance"))?.amount).toBe(118000);
+  });
+
+  it("preserves every expense particular and the frozen expense total", () => {
+    const rows = buildSummaryStatement({ ...baseReport.snapshot, transactions: [
+      ...baseReport.snapshot.transactions,
+      { id: "e1", kind: "Expense", flat: null, date: "2026-04-10", accounting_month: "2026-04", amount: 24000, method: "bank", reference: "V-01", description: "Watchmen Salary: April salary" },
+      { id: "e2", kind: "Expense", flat: null, date: "2026-04-11", accounting_month: "2026-04", amount: 18000, method: "bank", reference: "V-02", description: "Water Bill: Tanker supply" },
+    ] });
+    const details = rows.filter((r) => r.detail !== undefined);
+    expect(details.map((r) => r.amount)).toEqual([24000, 18000]);
+    expect(details[0]?.detail).toBe("10-04-2026 · V-01");
+    expect(rows.find((r) => r.label === "Total expenses")?.amount).toBe(42000);
   });
 });
