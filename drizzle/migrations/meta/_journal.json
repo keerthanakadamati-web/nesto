@@ -519,6 +519,13 @@
       "when": 1795595297657,
       "tag": "0073_add_quarterly_financial_reports",
       "breakpoints": true
+    },
+    {
+      "idx": 74,
+      "version": "7",
+      "when": 1795596155185,
+      "tag": "0074_drop_ambiguous_maintenance_rate_and_reminder_overloads",
+      "breakpoints": true
     }
   ]
 }

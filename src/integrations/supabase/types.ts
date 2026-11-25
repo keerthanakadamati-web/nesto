@@ -2468,45 +2468,25 @@ export type Database = {
         Args: { _day: number; _month: string }
         Returns: string
       }
-      maintenance_rate:
-        | {
-            Args: { _month: string }
-            Returns: {
-              approved_by: string | null
-              created_at: string
-              due_day: number
-              effective_month: string
-              fy_start_month: number
-              id: string
-              monthly_amount: number
-              society_id: string
-            }
-            SetofOptions: {
-              from: "*"
-              to: "maintenance_rates"
-              isOneToOne: true
-              isSetofReturn: false
-            }
-          }
-        | {
-            Args: { _month: string; _society?: string }
-            Returns: {
-              approved_by: string | null
-              created_at: string
-              due_day: number
-              effective_month: string
-              fy_start_month: number
-              id: string
-              monthly_amount: number
-              society_id: string
-            }
-            SetofOptions: {
-              from: "*"
-              to: "maintenance_rates"
-              isOneToOne: true
-              isSetofReturn: false
-            }
-          }
+      maintenance_rate: {
+        Args: { _month: string; _society?: string }
+        Returns: {
+          approved_by: string | null
+          created_at: string
+          due_day: number
+          effective_month: string
+          fy_start_month: number
+          id: string
+          monthly_amount: number
+          society_id: string
+        }
+        SetofOptions: {
+          from: "*"
+          to: "maintenance_rates"
+          isOneToOne: true
+          isSetofReturn: false
+        }
+      }
       measure_gallery_storage: { Args: never; Returns: Json }
       my_society: {
         Args: never
@@ -2584,9 +2564,10 @@ export type Database = {
         Args: { _name: string; _path: string; _title: string }
         Returns: string
       }
-      reminder_is_due:
-        | { Args: { _at: string }; Returns: boolean }
-        | { Args: { _at: string; _society?: string }; Returns: boolean }
+      reminder_is_due: {
+        Args: { _at: string; _society?: string }
+        Returns: boolean
+      }
       renew_license: {
         Args: { _new_date: string; _note?: string }
         Returns: undefined

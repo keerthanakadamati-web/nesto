@@ -65,7 +65,13 @@ export function DashboardReports({ mode }: { mode: "monthly" | "yearly" }) {
       const { data: id, error: err } = await supabase.rpc("prepare_financial_report", { _type: type, _start: start });
       if (err) throw err;
       await refetch(); setSelectedId(id);
-    } catch { setError("Could not prepare this report. Choose a current or previous month, quarter, or financial year."); }
+    } catch (caught) {
+      const msg = caught && typeof caught === "object" && "message" in caught ? String(caught.message) : "";
+      const periodIssue = /reporting period|Invalid report period|Invalid quarter/i.test(msg);
+      setError(periodIssue || !msg
+        ? "Could not prepare this report. Choose a current or previous month, quarter, or financial year."
+        : `Could not prepare this report: ${msg}`);
+    }
     finally { setBusy(false); }
   }
   async function transition(report: FinancialReport, action: "submit" | "review" | "approve" | "reject" | "withdraw") {
