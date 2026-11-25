@@ -505,6 +505,13 @@
       "when": 1795588849319,
       "tag": "0071_complaint_resolution_photo_upload_policy",
       "breakpoints": true
+    },
+    {
+      "idx": 72,
+      "version": "7",
+      "when": 1795589253118,
+      "tag": "0072_restrict_poll_and_option_reads_to_society_members",
+      "breakpoints": true
     }
   ]
 }
