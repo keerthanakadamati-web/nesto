@@ -24,9 +24,9 @@ import { expenseAccountingMonth, societyDate } from "@/lib/accounting-date";
 export const Route = createFileRoute("/_authenticated/fund")({
   head: () => ({
     meta: [
-      { title: "Corporate Fund — NestInLedger" },
+      { title: "Corpus Fund — NestInLedger" },
       { name: "description", content: "Opening balance, money received, money spent and current balance." },
-      { property: "og:title", content: "Corporate Fund — NestInLedger" },
+      { property: "og:title", content: "Corpus Fund — NestInLedger" },
       { property: "og:description", content: "Society fund balance for the committee." },
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary" },
@@ -98,7 +98,7 @@ function FundPage() {
   }, [load, navigate]);
 
   if (loadError) return <main className="p-10"><Notice tone="error">{loadError}</Notice><QuietButton onClick={load}>Retry</QuietButton></main>;
-  if (!ready || !fund) return <PageLoader title="Loading Corporate Fund…" subtitle="Calculating current reserves" />;
+  if (!ready || !fund) return <PageLoader title="Loading Corpus Fund…" subtitle="Calculating current reserves" />;
 
   async function save(e: React.FormEvent) {
     e.preventDefault();
@@ -123,7 +123,7 @@ function FundPage() {
         <header className="flex flex-wrap items-end justify-between gap-4">
           <div>
             <Eyebrow>Committee only</Eyebrow>
-            <h1 className="font-display text-4xl font-bold tracking-tight">Corporate Fund</h1>
+            <h1 className="font-display text-4xl font-bold tracking-tight">Corpus Fund</h1>
           </div>
           <Link to="/dashboard">
             <QuietButton>Back to dashboard</QuietButton>

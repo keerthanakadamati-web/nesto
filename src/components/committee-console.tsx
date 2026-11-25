@@ -297,8 +297,8 @@ export function CommitteeConsole({ view }: { view: "overview" | "flats" | "owner
             <Tile label="Outstanding this month" value={rupees(monthOutstanding)} tone="clay" />
             <Tile label="Expenses this month" value={rupees(spent)} tone="clay" />
             <Tile label="Current financial year" value={fyLabel(fyStartOf(new Date(selY ?? 2026, (selM ?? 1) - 1, 1), fyMonth))} />
-            <Tile label="Corporate Fund opening balance" value={fund?.openingRecorded ? rupees(fund.opening) : "Not recorded"} />
-            <Tile label="Corporate Fund balance now" value={rupees(fund?.balance ?? 0)} tone="sage" />
+            <Tile label="Corpus Fund opening balance" value={fund?.openingRecorded ? rupees(fund.opening) : "Not recorded"} />
+            <Tile label="Corpus Fund balance now" value={rupees(fund?.balance ?? 0)} tone="sage" />
           </div>
           <p className="mt-3 text-sm text-muted-foreground">As of {shortDate(periodCutoff(ym))} · Advance credit {rupees(monthAccounts.reduce((sum, a) => sum + a.credit, 0))}</p>
           <Panel className="mt-4">

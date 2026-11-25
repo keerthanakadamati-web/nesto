@@ -32,7 +32,7 @@ export const approvalModules: { value: ApprovalModule; label: string; fields: { 
     { key: "description", label: "Description" }, { key: "event_date", label: "Date", type: "date" }, { key: "event_time", label: "Time", type: "time" },
     { key: "location", label: "Location" }, { key: "expires_on", label: "Expiry date", type: "date" }, { key: "published", label: "Published", options: ["true", "false"] },
   ] },
-  { value: "fund_years", label: "Corporate Fund", fields: [{ key: "opening_balance", label: "Opening balance", type: "number" }] },
+  { value: "fund_years", label: "Corpus Fund", fields: [{ key: "opening_balance", label: "Opening balance", type: "number" }] },
   { value: "society_settings", label: "Maintenance and society settings", fields: [
     { key: "society_name", label: "Apartment name" }, { key: "monthly_amount", label: "Monthly maintenance", type: "number" },
     { key: "upi_id", label: "UPI ID" }, { key: "payee_name", label: "Payee name" },

@@ -84,7 +84,7 @@ const slides: { title: string; el: ReactNode }[] = [
     <Frame>
       <Kicker>Clear accounts</Kicker>
       <Title>Reports anyone can understand</Title>
-      <Grid items={[[FileText, "PDF & Excel", "Monthly and yearly reports with charts."], [ShieldCheck, "Locked once approved", "Approved reports can never be changed."], [Wallet, "Corporate fund", "See the society's savings at a glance."]]} />
+      <Grid items={[[FileText, "PDF & Excel", "Monthly and yearly reports with charts."], [ShieldCheck, "Locked once approved", "Approved reports can never be changed."], [Wallet, "Corpus Fund", "See the society's savings at a glance."]]} />
     </Frame>) },
   { title: "Nestbot", el: (
     <Frame>

@@ -5,7 +5,7 @@ import { expenseAccountingMonth, societyDate } from "./accounting-date";
 
 export type FundSummary = { opening: number; received: number; spent: number; balance: number; openingRecorded: boolean; asOf: string };
 
-/** Corporate Fund for one financial year: opening + received − spent. */
+/** Corpus Fund for one financial year: opening + received − spent. */
 export async function loadFund(fy: number, startMonth = 4, asOf = societyDate()): Promise<FundSummary> {
   const { from, to } = fyRange(fy, startMonth);
   const [openingResult, paymentResult, expenseResult] = await Promise.all([
