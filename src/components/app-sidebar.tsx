@@ -1,7 +1,7 @@
 import { Link, useLocation, useNavigate } from "@tanstack/react-router";
 import { VoiceAssistant } from "@/components/voice-assistant";
 import { useEffect, useState, type ReactNode } from "react";
-import { LayoutDashboard, Users, DoorOpen, UserRound, Megaphone, Wrench, CreditCard, Receipt, MessageSquare, Files, LogOut, Menu, X, Landmark, History, Settings, PanelLeftClose, PanelLeftOpen, Images, HardDrive, PhoneCall, Vote, BadgeCheck, LifeBuoy, type LucideIcon } from "lucide-react";
+import { LayoutDashboard, Users, DoorOpen, UserRound, Megaphone, HandCoins, CreditCard, Receipt, MessageSquare, Files, LogOut, Menu, X, Landmark, History, Settings, PanelLeftClose, PanelLeftOpen, Images, HardDrive, PhoneCall, Vote, BadgeCheck, LifeBuoy, type LucideIcon } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
 import { Sidebar, SidebarContent, SidebarFooter, SidebarHeader, SidebarMenu, SidebarMenuButton, SidebarMenuItem, SidebarProvider, useSidebar } from "@/components/ui/sidebar";
@@ -32,7 +32,7 @@ function Navigation() {
     { label: "Website Renewal", icon: BadgeCheck, to: "/license" },
   ] : role === "treasurer" ? [
     { label: "Dashboard", icon: LayoutDashboard, to: home },
-    { label: "Maintenance", icon: Wrench, to: "/maintenance" },
+    { label: "Maintenance", icon: HandCoins, to: "/maintenance" },
     { label: "Finances", icon: Landmark, to: "/fund" },
     { label: "Documents", icon: Files, to: "/documents" },
     { label: "Proposals / History", icon: History, to: "/approvals" },
@@ -42,7 +42,7 @@ function Navigation() {
     { label: "Dashboard", icon: LayoutDashboard, to: home },
     { label: "Flats & Residents", icon: DoorOpen, to: "/flats" },
     { label: "Announcements", icon: Megaphone, to: "/announcements" },
-    { label: "Maintenance", icon: Wrench, to: "/maintenance" },
+    { label: "Maintenance", icon: HandCoins, to: "/maintenance" },
     { label: "Finances", icon: Landmark, to: "/fund" },
     { label: "Complaints", icon: MessageSquare, to: "/complaints" },
     { label: "Documents", icon: Files, to: "/documents" },
@@ -52,7 +52,7 @@ function Navigation() {
     { label: "Technical Support", icon: LifeBuoy, to: "/support" },
   ] : [
     { label: "Dashboard", icon: LayoutDashboard, to: home },
-    { label: "Maintenance", icon: Wrench, to: "/my-maintenance" },
+    { label: "Maintenance", icon: HandCoins, to: "/my-maintenance" },
     { label: "Payments", icon: CreditCard, to: "/my-payments" },
     { label: "Announcements", icon: Megaphone, to: "/announcements" },
     { label: "Tenants", icon: Users, to: "/my-tenants" },
