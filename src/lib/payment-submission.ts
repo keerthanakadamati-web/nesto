@@ -28,18 +28,30 @@ export async function submitPayment(values: Record<string, Json | undefined>, ca
 /** Screenshots live in month folders: YYYY-MM/<flat_id>/<payment_id>.<ext> */
 export function proofFolder(flatId: string, paidOn: string) { return `${paidOn.slice(0, 7)}/${flatId}`; }
 
+export function proofDownloadName(flatNumber: string | undefined, paidOn: string, ext: string) {
+  const safeFlat = (flatNumber ?? "flat").trim().replace(/[^a-zA-Z0-9-]+/g, "_") || "flat";
+  const safeDate = paidOn.slice(0, 10).replace(/[^0-9-]+/g, "") || "payment";
+  return `Payment-Proof-${safeFlat}-${safeDate}.${ext}`;
+}
+
 export async function uploadPaymentProof(flatId: string, paidOn: string, paymentId: string, file: File) {
   const ext = file.type === "image/png" ? "png" : file.type === "image/webp" ? "webp" : "jpg";
   return supabase.storage.from("payment-proofs").upload(`${proofFolder(flatId, paidOn)}/${paymentId}.${ext}`, file, { upsert: false });
 }
 
-export async function openPaymentProof(flatId: string, paidOn: string, paymentId: string) {
+export type LoadedPaymentProof =
+  | { status: "ok"; blob: Blob; ext: string }
+  | { status: "missing" }
+  | { status: "error"; message: string };
+
+export async function loadPaymentProof(flatId: string, paidOn: string, paymentId: string): Promise<LoadedPaymentProof> {
   const folder = proofFolder(flatId, paidOn);
-  const { data } = await supabase.storage.from("payment-proofs").list(folder, { search: paymentId });
+  const { data, error: listError } = await supabase.storage.from("payment-proofs").list(folder, { search: paymentId });
+  if (listError) return { status: "error", message: listError.message };
   const file = data?.find((f) => f.name.startsWith(paymentId));
-  if (!file) return false;
-  const signed = await supabase.storage.from("payment-proofs").createSignedUrl(`${folder}/${file.name}`, 120);
-  if (!signed.data) return false;
-  window.open(signed.data.signedUrl, "_blank");
-  return true;
+  if (!file) return { status: "missing" };
+  const { data: blob, error: dlError } = await supabase.storage.from("payment-proofs").download(`${folder}/${file.name}`);
+  if (dlError || !blob) return { status: "error", message: dlError?.message ?? "Could not load screenshot." };
+  const ext = file.name.split(".").pop()?.toLowerCase() || "jpg";
+  return { status: "ok", blob, ext };
 }

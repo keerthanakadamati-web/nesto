@@ -24,7 +24,8 @@ import { PushSettings } from "@/components/push-settings";
 import { disableThisDevice } from "@/lib/push-client";
 import { AnnouncementCard, loadAnnouncements, type Announcement } from "@/components/announcements-ui";
 import { societyDate } from "@/lib/accounting-date";
-import { submitPayment, uploadPaymentProof, openPaymentProof } from "@/lib/payment-submission";
+import { submitPayment, uploadPaymentProof } from "@/lib/payment-submission";
+import { PaymentProofModal, type PaymentProofTarget } from "@/components/payment-proof-modal";
 
 function LatestAnnouncement() {
   const [latest, setLatest] = useState<Announcement | null | undefined>(undefined);
@@ -87,6 +88,7 @@ export function OwnerPortal({ view }: { view: OwnerView }) {
   const [settings, setSettings] = useState<{ upi_id: string; payee_name: string } | null>(null);
   const [loading, setLoading] = useState(true);
   const [payOpen, setPayOpen] = useState(false);
+  const [proofTarget, setProofTarget] = useState<PaymentProofTarget | null>(null);
   const [loadError, setLoadError] = useState("");
   const paymentVersion = useRef(0);
 
@@ -309,7 +311,7 @@ export function OwnerPortal({ view }: { view: OwnerView }) {
                     <div className="flex items-center gap-3">
                       <span className="font-mono text-sm">{rupees(p.amount)}</span>
                       {p.method === "upi" ? (
-                        <button onClick={async () => { if (!(await openPaymentProof(p.flat_id, p.paid_on, p.id))) alert("No screenshot attached."); }} className="rounded-full bg-muted px-3 py-1.5 text-xs font-semibold ring-1 ring-border">Screenshot</button>
+                        <button onClick={() => setProofTarget({ paymentId: p.id, flatId: p.flat_id, paidOn: p.paid_on, flatNumber: account.flat_number, amount: p.amount, reference: p.reference })} className="rounded-full bg-muted px-3 py-1.5 text-xs font-semibold ring-1 ring-border">Screenshot</button>
                       ) : null}
                       {p.status === "confirmed" ? (
                         <button
@@ -357,6 +359,7 @@ export function OwnerPortal({ view }: { view: OwnerView }) {
           }}
         />
       ) : null}
+      <PaymentProofModal target={proofTarget} onClose={() => setProofTarget(null)} />
     </main>
   );
 }

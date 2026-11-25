@@ -35,6 +35,7 @@ import { maintenanceStatement } from "@/lib/maintenance";
 import { rateForMonth, type MaintenanceRate, type MaintenanceBill } from "@/lib/billing-config";
 import { expenseAccountingMonth, periodCutoff, societyDate } from "@/lib/accounting-date";
 import { submitPayment } from "@/lib/payment-submission";
+import { PaymentProofModal, type PaymentProofTarget } from "@/components/payment-proof-modal";
 
 export type Account = {
   id: string;
@@ -84,6 +85,7 @@ export function CommitteeConsole({ view }: { view: "overview" | "flats" | "owner
   const [editFlat, setEditFlat] = useState<Account | null>(null);
   const [loginFor, setLoginFor] = useState<Account | null>(null);
   const [historyFor, setHistoryFor] = useState<Account | null>(null);
+  const [proofTarget, setProofTarget] = useState<PaymentProofTarget | null>(null);
 
   const [collected, setCollected] = useState(0);
   const [spent, setSpent] = useState(0);
@@ -366,7 +368,21 @@ export function CommitteeConsole({ view }: { view: "overview" | "flats" | "owner
                         Reference {p.reference || "—"} · {shortDate(p.paid_on)}
                       </p>
                     </div>
-                    <div className="flex gap-2">
+                    <div className="flex flex-wrap gap-2">
+                      <QuietButton
+                        onClick={() =>
+                          setProofTarget({
+                            paymentId: p.id,
+                            flatId: p.flat_id,
+                            paidOn: p.paid_on,
+                            ...(flat?.flat_number ? { flatNumber: flat.flat_number } : {}),
+                            amount: p.amount,
+                            reference: p.reference,
+                          })
+                        }
+                      >
+                        View proof
+                      </QuietButton>
                       <PrimaryButton
                         disabled={!canConfirmPayments(role)}
                         className="px-4 py-2.5 text-sm"
@@ -408,6 +424,8 @@ export function CommitteeConsole({ view }: { view: "overview" | "flats" | "owner
           }}
         />
       ) : null}
+
+      <PaymentProofModal target={proofTarget} onClose={() => setProofTarget(null)} />
 
       {editFlat ? (
         <FlatForm
