@@ -1,0 +1,78 @@
+import { describe, expect, it } from "vitest";
+import { buildAuditLedger, reportCsv, reportFileName, reportPeriodLabel, type FinancialReport } from "./report-downloads";
+
+const baseReport: FinancialReport = {
+  id: "r1",
+  period_type: "quarterly",
+  period_start: "2026-04-01",
+  period_end: "2026-07-01",
+  generated_at: "2026-07-02T10:00:00Z",
+  prepared_email: "treasurer@example.com",
+  prepared_by: "u1",
+  status: "prepared",
+  submitted_at: null,
+  secretary_reviewed_at: null,
+  president_reviewed_at: null,
+  approved_at: null,
+  snapshot: {
+    periodStart: "2026-04-01",
+    periodEnd: "2026-07-01",
+    asOf: "2026-07-02",
+    basis: "Confirmed receipts and recorded expenses.",
+    openingOutstanding: 3000,
+    maintenanceBilled: 67500,
+    maintenanceCollected: 60000,
+    outstandingDues: 10500,
+    otherReceipts: 0,
+    totalIncome: 60000,
+    totalExpenses: 42000,
+    openingBalance: 100000,
+    closingBalance: 118000,
+    openingBalanceRecorded: true,
+    expenseCategories: [
+      { category: "Watchmen Salary", amount: 24000 },
+      { category: "Water Bill", amount: 18000 },
+    ],
+    transactions: [
+      { id: "t1", date: "2026-04-05", kind: "Maintenance", flat: "101", amount: 15000, method: "cash", reference: "RCP-1", description: "Apr 2026", accounting_month: "2026-04" },
+      { id: "t2", date: "2026-04-06", kind: "Maintenance", flat: "102", amount: 45000, method: "upi", reference: "UTR123", description: "Apr 2026", accounting_month: "2026-04" },
+    ],
+  },
+};
+
+describe("CA audit ledger helpers", () => {
+  it("splits maintenance receipts into cash vs bank/UPI and balances T-accounts", () => {
+    const L = buildAuditLedger(baseReport.snapshot);
+    expect(L.cashMaintenance).toBe(15000);
+    expect(L.bankMaintenance).toBe(45000);
+    expect(L.receiptsTotal).toBe(160000);
+    expect(L.paymentsTotal).toBe(160000);
+    expect(L.surplus).toBe(18000);
+    expect(L.ieTotal).toBe(60000);
+    expect(L.bsTotal).toBe(118000);
+  });
+
+  it("handles deficit in Income & Expenditure", () => {
+    const deficit = buildAuditLedger({ ...baseReport.snapshot, totalIncome: 20000, totalExpenses: 35000, closingBalance: 85000 });
+    expect(deficit.surplus).toBe(-15000);
+    expect(deficit.ieTotal).toBe(35000);
+    expect(deficit.bsTotal).toBe(85000);
+  });
+
+  it("formats monthly, quarterly, and annual labels and filenames", () => {
+    expect(reportPeriodLabel(baseReport, 4)).toBe("Q1 (Apr–Jun 2026)");
+    expect(reportFileName(baseReport, "pdf", "Labanya Enclave")).toBe("Labanya-Enclave-Audit-Ledger-Q1-2026.pdf");
+    expect(reportPeriodLabel({ ...baseReport, period_type: "monthly" })).toBe("April 2026");
+    expect(reportPeriodLabel({ ...baseReport, period_type: "yearly" })).toBe("FY 2026-27");
+    expect(reportFileName({ ...baseReport, period_type: "yearly" }, "csv", "Labanya Enclave")).toBe("Labanya-Enclave-Audit-Ledger-FY2026-27.csv");
+  });
+
+  it("exports CA-structured CSV with all three statements and ledger", () => {
+    const csv = reportCsv(baseReport, "Labanya Enclave");
+    expect(csv).toContain("RECEIPTS & PAYMENTS ACCOUNT");
+    expect(csv).toContain("INCOME & EXPENDITURE ACCOUNT");
+    expect(csv).toContain("BALANCE SHEET");
+    expect(csv).toContain("TRANSACTION LEDGER");
+    expect(csv).toContain("By Watchmen Salary");
+  });
+});

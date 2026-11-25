@@ -512,6 +512,13 @@
       "when": 1795589253118,
       "tag": "0072_restrict_poll_and_option_reads_to_society_members",
       "breakpoints": true
+    },
+    {
+      "idx": 73,
+      "version": "7",
+      "when": 1795595297657,
+      "tag": "0073_add_quarterly_financial_reports",
+      "breakpoints": true
     }
   ]
 }

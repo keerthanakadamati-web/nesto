@@ -21,156 +21,376 @@ export const summaryFields = [
   ["Opening fund balance", "openingBalance"], ["Closing fund balance", "closingBalance"],
 ] as const;
 
+export type AuditLedger = {
+  cashMaintenance: number;
+  bankMaintenance: number;
+  receiptsTotal: number;
+  paymentsTotal: number;
+  surplus: number;
+  ieTotal: number;
+  bsTotal: number;
+};
+
+export function buildAuditLedger(s: ReportSnapshot): AuditLedger {
+  const cashMaintenance = s.transactions
+    .filter((t) => t.kind === "Maintenance" && (t.method || "").toLowerCase() === "cash")
+    .reduce((sum, t) => sum + Number(t.amount || 0), 0);
+  const bankMaintenance = Math.max(0, Number(s.maintenanceCollected || 0) - cashMaintenance);
+  const receiptsTotal = Number(s.openingBalance || 0) + Number(s.maintenanceCollected || 0) + Number(s.otherReceipts || 0);
+  const paymentsTotal = Number(s.totalExpenses || 0) + Number(s.closingBalance || 0);
+  const surplus = Number(s.totalIncome || 0) - Number(s.totalExpenses || 0);
+  const ieTotal = Math.max(Number(s.totalIncome || 0), Number(s.totalExpenses || 0));
+  const bsTotal = Number(s.closingBalance || 0);
+  return { cashMaintenance, bankMaintenance, receiptsTotal, paymentsTotal, surplus, ieTotal, bsTotal };
+}
+
+const MONTHS = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
+const SHORT_MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+
+export function reportPeriodLabel(report: FinancialReport, fyStartMonth = 4) {
+  const [y = 0, m = 1] = report.period_start.split("-").map(Number);
+  if (report.period_type === "yearly") return `FY ${y}-${String((y + 1) % 100).padStart(2, "0")}`;
+  if (report.period_type === "quarterly") {
+    const offset = (((m - fyStartMonth) % 12) + 12) % 12;
+    const q = Math.floor(offset / 3) + 1;
+    const endM = ((m + 1) % 12) + 1;
+    return `Q${q} (${SHORT_MONTHS[m - 1]}–${SHORT_MONTHS[endM - 1]} ${y})`;
+  }
+  return `${MONTHS[m - 1] ?? ""} ${y}`.trim();
+}
+
 export function reportPeriod(report: FinancialReport) {
   const end = new Date(`${report.period_end}T00:00:00Z`); end.setUTCDate(end.getUTCDate() - 1);
   return `${report.period_start} to ${end.toISOString().slice(0, 10)}`;
 }
+
+function dmy(iso: string) {
+  const [y, m, d] = iso.slice(0, 10).split("-");
+  return d && m && y ? `${d}-${m}-${y}` : iso;
+}
+
+function periodEndIso(report: FinancialReport) {
+  const end = new Date(`${report.period_end}T00:00:00Z`);
+  end.setUTCDate(end.getUTCDate() - 1);
+  return end.toISOString().slice(0, 10);
+}
+
 export function csvCell(value: unknown) {
   const text = String(value ?? "");
   const safe = /^[\s]*[=+@-]/.test(text) ? `'${text}` : text;
   return `"${safe.replaceAll('"', '""')}"`;
 }
+
 export function reportCsv(report: FinancialReport, societyName?: string | null) {
   const s = report.snapshot;
+  const L = buildAuditLedger(s);
   const soc = (societyName?.trim() || "Apartment Society").toUpperCase();
-  const rows: unknown[][] = [["NestInLedger", soc], ["Report period", reportPeriod(report)], ["Report type", report.period_type], ["As of", s.asOf], ["Generated at", report.generated_at], ["Prepared by", report.prepared_email], ["Status", report.status], ["Submitted at", report.submitted_at], ["Secretary reviewed at", report.secretary_reviewed_at], ["President reviewed at", report.president_reviewed_at], ["Approved at", report.approved_at], [], ["Summary", "Amount (INR)"]];
+  const rows: unknown[][] = [
+    [soc],
+    ["Audited Ledger Report", reportPeriodLabel(report), `${dmy(report.period_start)} to ${dmy(periodEndIso(report))}`],
+    ["As of", s.asOf, "Prepared by", report.prepared_email, "Status", report.status],
+    [],
+    ["RECEIPTS & PAYMENTS ACCOUNT"],
+    ["Receipts", "Amount (INR)", "Payments", "Amount (INR)"],
+    ["Opening Balance (Cash & Bank)", s.openingBalance, ...(s.expenseCategories[0] ? [`By ${s.expenseCategories[0].category}`, s.expenseCategories[0].amount] : ["Closing Balance (Cash & Bank)", s.closingBalance])],
+  ];
+  const leftR: [string, number][] = [
+    ["To Monthly Maintenance - Cash", L.cashMaintenance],
+    ["To Monthly Maintenance - Bank / UPI", L.bankMaintenance],
+    ...(s.otherReceipts > 0 ? [["To Other Receipts", s.otherReceipts] as [string, number]] : []),
+  ];
+  const rightP: [string, number][] = [
+    ...s.expenseCategories.slice(1).map((e) => [`By ${e.category}`, e.amount] as [string, number]),
+    ...(s.expenseCategories.length > 0 ? [["Closing Balance (Cash & Bank)", s.closingBalance] as [string, number]] : []),
+  ];
+  for (let i = 0; i < Math.max(leftR.length, rightP.length); i++) {
+    rows.push([leftR[i]?.[0] ?? "", leftR[i]?.[1] ?? "", rightP[i]?.[0] ?? "", rightP[i]?.[1] ?? ""]);
+  }
+  rows.push(["Total Receipts", L.receiptsTotal, "Total Payments", L.paymentsTotal], []);
+  rows.push(["INCOME & EXPENDITURE ACCOUNT"], ["Expenditure", "Amount (INR)", "Income", "Amount (INR)"]);
+  const expRows: [string, number][] = [
+    ...s.expenseCategories.map((e) => [`To ${e.category}`, e.amount] as [string, number]),
+    ...(L.surplus >= 0 ? [["To Excess of Income Over Expenditure", L.surplus] as [string, number]] : []),
+  ];
+  const incRows: [string, number][] = [
+    ["By Monthly Maintenance", s.maintenanceCollected],
+    ...(s.otherReceipts > 0 ? [["By Other Receipts", s.otherReceipts] as [string, number]] : []),
+    ...(L.surplus < 0 ? [["By Excess of Expenditure Over Income", Math.abs(L.surplus)] as [string, number]] : []),
+  ];
+  for (let i = 0; i < Math.max(expRows.length, incRows.length); i++) {
+    rows.push([expRows[i]?.[0] ?? "", expRows[i]?.[1] ?? "", incRows[i]?.[0] ?? "", incRows[i]?.[1] ?? ""]);
+  }
+  rows.push(["Total Expenditure", L.ieTotal, "Total Income", L.ieTotal], []);
+  rows.push(
+    ["BALANCE SHEET", `As on ${dmy(periodEndIso(report))}`],
+    ["Liabilities", "Amount (INR)", "Assets", "Amount (INR)"],
+    ["Corpus Fund (Opening Balance)", s.openingBalance, "Cash & Bank Balance (Closing Fund)", s.closingBalance],
+    [L.surplus >= 0 ? "Add: Excess of Income Over Expenditure" : "Less: Excess of Expenditure Over Income", L.surplus, "", ""],
+    ["Total Liabilities", L.bsTotal, "Total Assets", L.bsTotal],
+    [],
+    ["RECONCILIATION & DUES SUMMARY", "Amount (INR)"],
+  );
   summaryFields.forEach(([label, key]) => rows.push([label, s[key]]));
   if (s.openingAdvanceCredit !== undefined) rows.push(["Opening advance credit", s.openingAdvanceCredit], ["Closing advance credit", s.closingAdvanceCredit ?? 0]);
-  rows.push([], ["Accounting basis", s.basis], ["Opening fund balance", s.openingBalanceRecorded ? "Recorded" : "No opening balance recorded; existing zero default used"], [], ["Expense category", "Amount (INR)"]);
-  s.expenseCategories.forEach((e) => rows.push([e.category, e.amount]));
-  rows.push([], ["Transaction ID", "Date", "Type", "Flat", "Amount (INR)", "Method", "Reference", "Description / month covered", "Accounting month"]);
+  rows.push([], ["Accounting basis", s.basis], [], ["TRANSACTION LEDGER"], ["Transaction ID", "Date", "Type", "Flat", "Amount (INR)", "Method", "Reference", "Particulars", "Accounting month"]);
   s.transactions.forEach((t) => rows.push([t.id, t.date, t.kind, t.flat, t.amount, t.method, t.reference, t.description, t.accounting_month]));
   return "\uFEFF" + rows.map((row) => row.map(csvCell).join(",")).join("\r\n");
 }
-const MONTHS = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
+
 export function reportFileName(report: FinancialReport, ext: "pdf" | "csv", societyName?: string | null) {
   const [y = 0, m = 1] = report.period_start.split("-").map(Number);
-  const label = report.period_type === "yearly" ? `FY${y}-${String((y + 1) % 100).padStart(2, "0")}` : `${MONTHS[m - 1]}-${y}`;
+  const label =
+    report.period_type === "yearly"
+      ? `FY${y}-${String((y + 1) % 100).padStart(2, "0")}`
+      : report.period_type === "quarterly"
+        ? `Q${Math.floor((((m - 4) % 12) + 12) % 12 / 3) + 1}-${y}`
+        : `${MONTHS[m - 1]}-${y}`;
   const prefix = (societyName?.trim() || "Society").replace(/[^a-zA-Z0-9]+/g, "-").replace(/^-|-$/g, "") || "Society";
-  return `${prefix}-Financial-Report-${label}.${ext}`;
+  return `${prefix}-Audit-Ledger-${label}.${ext}`;
 }
-function niceDate(v: string | null) {
-  if (!v) return "-";
-  const d = new Date(v.length <= 10 ? `${v}T00:00:00` : v);
-  return isNaN(d.getTime()) ? v : d.toLocaleDateString("en-IN", { day: "2-digit", month: "short", year: "numeric" });
-}
-const rs = (n: number) => `Rs. ${Math.round(Number(n) || 0).toLocaleString("en-IN")}`;
-type RGB = [number, number, number];
-const NAVY: RGB = [15, 35, 75], GREEN: RGB = [16, 150, 100], RED: RGB = [200, 50, 50], AMBER: RGB = [210, 140, 20], GREY: RGB = [110, 115, 125], LIGHT: RGB = [242, 245, 249], LINE: RGB = [220, 225, 232];
-const PALETTE: RGB[] = [[15, 35, 75], [16, 150, 100], [210, 140, 20], [80, 110, 190], [200, 50, 50], [120, 80, 160], [40, 150, 170]];
 
-export async function reportPdf(report: FinancialReport, societyName?: string | null) {
+const amt = (n: number) => Math.round(Number(n) || 0).toLocaleString("en-IN");
+type TRow = { label: string; inner?: string; outer?: string; bold?: boolean; indent?: boolean; underlineInner?: boolean };
+
+export async function reportPdf(report: FinancialReport, societyName?: string | null, place?: string | null) {
   const { jsPDF } = await import("jspdf");
   const pdf = new jsPDF({ unit: "mm", format: "a4" });
-  const s = report.snapshot; const W = 210, M = 14, CW = W - 2 * M; let y = 0;
-  const fill = (c: RGB) => pdf.setFillColor(c[0], c[1], c[2]);
-  const color = (c: RGB) => pdf.setTextColor(c[0], c[1], c[2]);
-  const ensure = (h: number) => { if (y + h > 280) { pdf.addPage(); y = 16; } };
-  const heading = (t: string) => { ensure(14); y += 4; pdf.setFont("helvetica", "bold"); pdf.setFontSize(12); color(NAVY); pdf.text(t, M, y); fill(GREEN); pdf.rect(M, y + 1.5, 18, 0.8, "F"); y += 7; };
+  const s = report.snapshot;
+  const L = buildAuditLedger(s);
+  const W = 210, M = 14, CW = W - 2 * M;
+  const soc = (societyName?.trim() || "APARTMENT OWNERS ASSOCIATION").toUpperCase();
+  const fromStr = dmy(report.period_start);
+  const toStr = dmy(periodEndIso(report));
+  const placeText = place?.trim() ? `Place: ${place.trim()}` : "Place: ________________";
 
-  // Header
-  fill(NAVY); pdf.rect(0, 0, W, 36, "F");
-  const soc = (societyName?.trim() || "Apartment Society").toUpperCase();
-  pdf.setTextColor(255, 255, 255); pdf.setFont("helvetica", "bold"); pdf.setFontSize(18); pdf.text(soc, M, 14);
-  pdf.setFont("helvetica", "normal"); pdf.setFontSize(11);
-  const [py = 0, pm = 1] = report.period_start.split("-").map(Number);
-  const title = report.period_type === "yearly" ? `Financial Year Report ${py}-${String((py + 1) % 100).padStart(2, "0")}` : `Monthly Financial Report - ${MONTHS[pm - 1]} ${py}`;
-  pdf.text(title, M, 22); pdf.setFontSize(9);
-  const end = new Date(`${report.period_end}T00:00:00Z`); end.setUTCDate(end.getUTCDate() - 1);
-  pdf.text(`Period: ${niceDate(report.period_start)} to ${niceDate(end.toISOString().slice(0, 10))}   |   Prepared by: ${report.prepared_email}`, M, 30);
-  const status = report.approved_at ? "APPROVED" : report.status.toUpperCase();
-  const sc = report.approved_at ? GREEN : report.status === "prepared" ? GREY : AMBER;
-  pdf.setFont("helvetica", "bold"); pdf.setFontSize(9); const sw = pdf.getTextWidth(status) + 8;
-  fill(sc); pdf.roundedRect(W - M - sw, 9, sw, 7, 3, 3, "F"); pdf.setTextColor(255, 255, 255); pdf.text(status, W - M - sw + 4, 13.8);
-  y = 44;
-
-  // KPI cards
-  const net = s.totalIncome - s.totalExpenses;
-  const kpis: [string, number, RGB][] = [["Total income", s.totalIncome, GREEN], ["Total expenses", s.totalExpenses, RED], ["Net for period", net, net >= 0 ? GREEN : RED], ["Closing fund balance", s.closingBalance, NAVY]];
-  const kw = (CW - 9) / 4;
-  kpis.forEach(([label, val, c], i) => {
-    const x = M + i * (kw + 3); fill(LIGHT); pdf.roundedRect(x, y, kw, 22, 2, 2, "F"); fill(c); pdf.rect(x, y, 1.6, 22, "F");
-    pdf.setFont("helvetica", "normal"); pdf.setFontSize(8); color(GREY); pdf.text(label, x + 5, y + 7);
-    pdf.setFont("helvetica", "bold"); pdf.setFontSize(12); color(c); pdf.text(rs(val), x + 5, y + 16);
-  });
-  y += 30;
-
-  // Bars
-  const bar = (label: string, value: number, total: number, c: RGB, right: string) => {
-    ensure(14); pdf.setFont("helvetica", "normal"); pdf.setFontSize(9); color([40, 40, 50]); pdf.text(label, M, y);
-    pdf.setFont("helvetica", "bold"); pdf.text(right, W - M, y, { align: "right" }); y += 2.5;
-    fill(LINE); pdf.roundedRect(M, y, CW, 4.5, 2, 2, "F");
-    const w = total > 0 ? Math.max(0, Math.min(1, value / total)) * CW : 0;
-    if (w > 0) { fill(c); pdf.roundedRect(M, y, Math.max(w, 4), 4.5, 2, 2, "F"); }
-    y += 10;
+  const drawHeader = (subtitle: string) => {
+    pdf.setTextColor(0, 0, 0);
+    pdf.setFont("times", "bold");
+    pdf.setFontSize(12.5);
+    pdf.text(soc, W / 2, 16, { align: "center" });
+    pdf.setFontSize(10.5);
+    pdf.text(subtitle, W / 2, 22, { align: "center" });
   };
-  heading("Collection overview");
-  const due = s.maintenanceBilled + s.openingOutstanding;
-  const pct = due > 0 ? Math.round((Math.min(s.maintenanceCollected, due) / due) * 100) : 100;
-  bar("Maintenance collected vs due (incl. old dues)", s.maintenanceCollected, due, GREEN, `${rs(s.maintenanceCollected)} of ${rs(due)}  (${pct}%)`);
-  const big = Math.max(s.totalIncome, s.totalExpenses, 1);
-  bar("Money in", s.totalIncome, big, GREEN, rs(s.totalIncome));
-  bar("Money out", s.totalExpenses, big, RED, rs(s.totalExpenses));
 
-  // Summary table
-  const table = (head: string[], rows: string[][], widths: number[], alignRight: number[], highlightLast = false) => {
-    const row = (cells: string[], isHead: boolean, i: number) => {
-      const lines = cells.map((c, j) => pdf.splitTextToSize(c, (widths[j] ?? 20) - 4) as string[]);
-      const h = Math.max(7, Math.max(...lines.map((l) => l.length)) * 4 + 3);
-      if (!isHead && y + h > 280) { pdf.addPage(); y = 16; row(head, true, -1); }
-      ensure(h);
-      if (isHead) fill(NAVY); else if (highlightLast && i === rows.length - 1) fill([225, 245, 236]); else fill(i % 2 ? [255, 255, 255] : LIGHT);
-      pdf.rect(M, y, CW, h, "F");
-      pdf.setFont("helvetica", isHead || (highlightLast && i === rows.length - 1) ? "bold" : "normal"); pdf.setFontSize(8.5);
-      if (isHead) pdf.setTextColor(255, 255, 255); else color([35, 35, 45]);
-      let x = M;
-      lines.forEach((l, j) => { const r = alignRight.includes(j); pdf.text(l, r ? x + (widths[j] ?? 0) - 2 : x + 2, y + 4.8, { align: r ? "right" : "left" }); x += widths[j] ?? 0; });
-      y += h;
-    };
-    row(head, true, -1); rows.forEach((r, i) => row(r, false, i)); y += 4;
+  const drawSignatures = (startY: number) => {
+    const y = Math.min(Math.max(startY + 8, 224), 240);
+    pdf.setTextColor(0, 0, 0);
+    pdf.setFont("times", "bold");
+    pdf.setFontSize(9.5);
+    pdf.text(placeText, M, y);
+    pdf.text(`For ${soc}`, W - M, y, { align: "right" });
+    pdf.setFont("times", "normal");
+    pdf.text("Date: ________________", M, y + 5.5);
+
+    const sigY = y + 24;
+    pdf.setFont("times", "bold");
+    pdf.setFontSize(9.5);
+    pdf.text("President", W - M - 72, sigY);
+    pdf.text("Secretary", W - M - 40, sigY);
+    pdf.text("Treasurer", W - M, sigY, { align: "right" });
+
+    pdf.text("Chartered Accountants / Auditor", M, sigY + 6);
+    pdf.setFont("times", "normal");
+    pdf.setFontSize(8.5);
+    pdf.text("Signature & Seal: _______________________", M, sigY + 14);
+    pdf.text("Firm Reg. No. / M. No. / UDIN: ____________", M, sigY + 20);
   };
-  heading("Financial summary");
-  const sumRows = summaryFields.map(([label, key]) => [label, rs(s[key])]);
-  if (s.openingAdvanceCredit !== undefined) sumRows.push(["Opening advance credit", rs(s.openingAdvanceCredit)], ["Closing advance credit", rs(s.closingAdvanceCredit ?? 0)]);
-  table(["Item", "Amount"], sumRows, [CW * 0.65, CW * 0.35], [1], true);
 
-  // Expense chart
-  heading("Expenses by category");
-  if (!s.expenseCategories.length) { pdf.setFont("helvetica", "normal"); pdf.setFontSize(9); color(GREY); pdf.text("No expenses in this period.", M, y); y += 8; }
-  else {
-    const total = s.expenseCategories.reduce((a, e) => a + Number(e.amount), 0) || 1;
-    const maxE = Math.max(...s.expenseCategories.map((e) => Number(e.amount)), 1);
-    [...s.expenseCategories].sort((a, b) => b.amount - a.amount).forEach((e, i) => {
-      ensure(12); const c = PALETTE[i % PALETTE.length] ?? NAVY;
-      pdf.setFont("helvetica", "normal"); pdf.setFontSize(9); color([40, 40, 50]);
-      pdf.text((pdf.splitTextToSize(e.category, 70) as string[])[0] ?? "", M, y + 3.5);
-      const bx = M + 72, bw = CW - 72 - 42;
-      fill(LINE); pdf.rect(bx, y, bw, 5, "F"); fill(c); pdf.rect(bx, y, Math.max(1, (e.amount / maxE) * bw), 5, "F");
-      pdf.setFont("helvetica", "bold"); pdf.text(`${rs(e.amount)} (${Math.round((e.amount / total) * 100)}%)`, W - M, y + 3.8, { align: "right" });
-      y += 9;
+  const drawTAccount = (
+    subtitle: string,
+    leftTitle: string,
+    rightTitle: string,
+    leftRows: TRow[],
+    rightRows: TRow[],
+    leftTotal: number,
+    rightTotal: number,
+  ) => {
+    drawHeader(subtitle);
+    const cols = [51, 20, 20, 51, 20, 20];
+    const xs: number[] = [];
+    cols.reduce((acc, w) => { xs.push(acc); return acc + w; }, M);
+    const topY = 26;
+    const headH = 7.5;
+    pdf.setDrawColor(0, 0, 0);
+    pdf.setLineWidth(0.35);
+    pdf.rect(M, topY, CW, headH);
+    pdf.setFont("times", "bold");
+    pdf.setFontSize(9.5);
+    [leftTitle, "Amount", "Amount", rightTitle, "Amount", "Amount"].forEach((h, i) => {
+      pdf.text(h, (xs[i] ?? M) + (cols[i] ?? 20) / 2, topY + 5, { align: "center" });
     });
-  }
 
-  // Transactions
-  heading("Transaction details");
-  if (!s.transactions.length) { pdf.setFont("helvetica", "normal"); pdf.setFontSize(9); color(GREY); pdf.text("No payments or expenses in this period.", M, y); y += 8; }
-  else {
-    const rows = [...s.transactions].sort((a, b) => a.date.localeCompare(b.date)).map((t) => [niceDate(t.date), t.kind === "Maintenance" ? "Maint." : t.kind, t.flat ? `Flat ${t.flat}` : "-", t.description, (t.method || "-").toUpperCase(), t.reference ?? "-", rs(t.amount)]);
-    table(["Date", "Type", "Flat", "Details", "Mode", "Reference", "Amount"], rows, [21, 24, 15, 50, 16, 32, CW - 158], [6]);
-  }
+    const count = Math.max(leftRows.length, rightRows.length, 1);
+    const lineH = count > 24 ? 4.2 : 4.8;
+    const padY = count > 24 ? 1.6 : 2.0;
+    const bodyTop = topY + headH;
+    let y = bodyTop;
+    for (let i = 0; i < count; i++) {
+      const lr = leftRows[i];
+      const rr = rightRows[i];
+      const wrap = (r: TRow | undefined, c0: number) => {
+        if (!r || !r.label) return [] as string[];
+        pdf.setFont("times", r.bold ? "bold" : "normal");
+        pdf.setFontSize(9);
+        const maxW = (cols[c0] ?? 50) - (r.indent ? 6 : 3);
+        return pdf.splitTextToSize(r.label, maxW) as string[];
+      };
+      const lLines = wrap(lr, 0);
+      const rLines = wrap(rr, 3);
+      const linesCount = Math.max(lLines.length, rLines.length, 1);
+      const rowH = linesCount * lineH + padY;
+      const drawSide = (r: TRow | undefined, lines: string[], c0: number, c1: number, c2: number) => {
+        if (!r) return;
+        pdf.setFont("times", r.bold ? "bold" : "normal");
+        pdf.setFontSize(9);
+        if (lines.length) {
+          lines.forEach((ln, idx) => pdf.text(ln, (xs[c0] ?? M) + (r.indent ? 4.5 : 2), y + lineH * (idx + 1)));
+        }
+        const numY = y + lineH * Math.max(lines.length, 1);
+        if (r.inner) {
+          pdf.text(r.inner, (xs[c1] ?? M) + (cols[c1] ?? 20) - 2, numY, { align: "right" });
+          if (r.underlineInner) pdf.line((xs[c1] ?? M) + 1.5, numY + 1.2, (xs[c1] ?? M) + (cols[c1] ?? 20) - 1.5, numY + 1.2);
+        }
+        if (r.outer) pdf.text(r.outer, (xs[c2] ?? M) + (cols[c2] ?? 20) - 2, numY, { align: "right" });
+      };
+      drawSide(lr, lLines, 0, 1, 2);
+      drawSide(rr, rLines, 3, 4, 5);
+      y += rowH;
+    }
+    const bodyBottom = Math.max(y + 4, bodyTop + 125);
+    const totalH = 7.5;
+    pdf.rect(M, bodyTop, CW, bodyBottom - bodyTop);
+    pdf.rect(M, bodyBottom, CW, totalH);
+    for (let i = 1; i < xs.length; i++) {
+      pdf.line(xs[i] ?? M, topY, xs[i] ?? M, bodyBottom + totalH);
+    }
+    pdf.setFont("times", "bold");
+    pdf.setFontSize(9.5);
+    pdf.text("Total", (xs[0] ?? M) + (cols[0] ?? 50) / 2, bodyBottom + 5, { align: "center" });
+    pdf.text(amt(leftTotal), (xs[2] ?? M) + (cols[2] ?? 20) - 2, bodyBottom + 5, { align: "right" });
+    pdf.text("Total", (xs[3] ?? M) + (cols[3] ?? 50) / 2, bodyBottom + 5, { align: "center" });
+    pdf.text(amt(rightTotal), (xs[5] ?? M) + (cols[5] ?? 20) - 2, bodyBottom + 5, { align: "right" });
+    return bodyBottom + totalH;
+  };
 
-  // Review status
-  heading("Review and approval");
-  table(["Step", "Date"], [["Submitted by Treasurer", niceDate(report.submitted_at)], ["Reviewed by Secretary", niceDate(report.secretary_reviewed_at)], ["Reviewed by President", niceDate(report.president_reviewed_at)], ["Approved", niceDate(report.approved_at)]], [CW * 0.65, CW * 0.35], [1]);
-  ensure(16); pdf.setFont("helvetica", "italic"); pdf.setFontSize(7.5); color(GREY);
-  const note = (pdf.splitTextToSize(`Note: ${s.basis}${s.openingBalanceRecorded ? "" : " No opening fund balance was recorded, so zero is used."}`, CW) as string[]);
-  pdf.text(note, M, y);
+  // Page 1: Receipts & Payments Account
+  const rpLeft: TRow[] = [
+    { label: "Opening Balance:", bold: true },
+    { label: "Cash & Bank (Corpus Fund)", outer: amt(s.openingBalance), indent: true },
+    { label: "" },
+    { label: "To Monthly Maintenance", bold: true },
+    { label: "Collected in Cash", inner: amt(L.cashMaintenance), indent: true },
+    { label: "Collected in Bank / UPI", inner: amt(L.bankMaintenance), outer: amt(s.maintenanceCollected), indent: true, underlineInner: true },
+    ...(s.otherReceipts > 0 ? [{ label: "" }, { label: "To Other Receipts", outer: amt(s.otherReceipts) }] : []),
+  ];
+  const rpRight: TRow[] = [
+    ...s.expenseCategories.map((e) => ({ label: `By ${e.category}`, outer: amt(e.amount) })),
+    ...(s.expenseCategories.length === 0 ? [{ label: "No expenses recorded in period" }] : []),
+    { label: "" },
+    { label: "Closing Balance:", bold: true },
+    { label: "Cash & Bank (Corpus Fund)", outer: amt(s.closingBalance), indent: true },
+  ];
+  const rpEnd = drawTAccount(`Receipts & Payments Account for the Period ${fromStr} to ${toStr}`, "RECEIPTS", "PAYMENTS", rpLeft, rpRight, L.receiptsTotal, L.paymentsTotal);
+  drawSignatures(rpEnd);
+
+  // Page 2: Income & Expenditure Account
+  pdf.addPage();
+  const ieLeft: TRow[] = [
+    ...s.expenseCategories.map((e) => ({ label: `To ${e.category}`, outer: amt(e.amount) })),
+    ...(L.surplus >= 0 ? [{ label: "" }, { label: "To Excess of Income Over Expenditure", outer: amt(L.surplus), bold: true }] : []),
+  ];
+  const ieRight: TRow[] = [
+    { label: "By Monthly Maintenance", outer: amt(s.maintenanceCollected) },
+    ...(s.otherReceipts > 0 ? [{ label: "By Other Receipts", outer: amt(s.otherReceipts) }] : []),
+    ...(L.surplus < 0 ? [{ label: "" }, { label: "By Excess of Expenditure Over Income", outer: amt(Math.abs(L.surplus)), bold: true }] : []),
+  ];
+  const ieEnd = drawTAccount(`Income & Expenditure Account for the Period ${fromStr} to ${toStr}`, "EXPENDITURE", "INCOME", ieLeft, ieRight, L.ieTotal, L.ieTotal);
+  drawSignatures(ieEnd);
+
+  // Page 3: Balance Sheet
+  pdf.addPage();
+  const bsLeft: TRow[] = [
+    { label: "Corpus Fund (Opening Balance)", inner: amt(s.openingBalance), bold: true },
+    {
+      label: L.surplus >= 0 ? "Add: Excess of Income Over Expenditure" : "Less: Excess of Expenditure Over Income",
+      inner: amt(Math.abs(L.surplus)),
+      outer: amt(L.bsTotal),
+      underlineInner: true,
+    },
+  ];
+  const bsRight: TRow[] = [
+    { label: "Cash & Bank Balance", bold: true },
+    { label: "Closing Corpus Fund Balance", outer: amt(s.closingBalance), indent: true },
+  ];
+  const bsEnd = drawTAccount(`Balance Sheet as on ${toStr}`, "LIABILITIES", "ASSETS", bsLeft, bsRight, L.bsTotal, L.bsTotal);
+
+  const noteY = bsEnd + 7;
+  pdf.setFont("times", "bold");
+  pdf.setFontSize(9);
+  pdf.text("Notes to Accounts (For Quick Auditor Verification):", M, noteY);
+  pdf.setFont("times", "normal");
+  pdf.setFontSize(8.5);
+  const notes = [
+    `1. Maintenance Dues: Opening Outstanding Rs. ${amt(s.openingOutstanding)} | Billed Rs. ${amt(s.maintenanceBilled)} | Collected Rs. ${amt(s.maintenanceCollected)} | Closing Outstanding Rs. ${amt(s.outstandingDues)}.`,
+    ...(s.closingAdvanceCredit !== undefined ? [`2. Advance Maintenance Credit: Opening Rs. ${amt(s.openingAdvanceCredit ?? 0)} | Closing Rs. ${amt(s.closingAdvanceCredit)}.`] : []),
+    `3. Prepared by: ${report.prepared_email} | Status: ${report.status.toUpperCase()} | As of: ${dmy(s.asOf)}.`,
+  ];
+  let ny = noteY + 5;
+  notes.forEach((line) => {
+    const wrapped = pdf.splitTextToSize(line, CW) as string[];
+    pdf.text(wrapped, M, ny);
+    ny += wrapped.length * 4.2;
+  });
+  drawSignatures(Math.max(bsEnd, ny));
+
+  // Page 4+: Simple Transaction Ledger Annexure
+  pdf.addPage();
+  drawHeader(`Annexure: Simple Transaction Ledger (${fromStr} to ${toStr})`);
+  const tCols = [22, 24, 62, 18, 30, 26];
+  const tHead = ["Date", "Type / Flat", "Particulars", "Mode", "Reference", "Amount (Rs.)"];
+  let y = 28;
+  const drawLedgerRow = (cells: string[], isHead: boolean) => {
+    const wrapped = cells.map((c, j) => pdf.splitTextToSize(c, (tCols[j] ?? 20) - 3) as string[]);
+    const h = Math.max(6.5, Math.max(...wrapped.map((l) => l.length)) * 3.8 + 2.6);
+    if (!isHead && y + h > 276) {
+      pdf.addPage();
+      drawHeader(`Annexure: Simple Transaction Ledger (${fromStr} to ${toStr}) (Contd.)`);
+      y = 28;
+      drawLedgerRow(tHead, true);
+    }
+    pdf.setDrawColor(0, 0, 0);
+    pdf.setLineWidth(isHead ? 0.35 : 0.2);
+    pdf.rect(M, y, CW, h);
+    pdf.setFont("times", isHead ? "bold" : "normal");
+    pdf.setFontSize(8.5);
+    let x = M;
+    wrapped.forEach((lines, j) => {
+      if (j > 0) pdf.line(x, y, x, y + h);
+      const right = j === 5;
+      pdf.text(lines, right ? x + (tCols[j] ?? 20) - 1.8 : x + 1.8, y + 4.3, { align: right ? "right" : "left" });
+      x += tCols[j] ?? 20;
+    });
+    y += h;
+  };
+  drawLedgerRow(tHead, true);
+  if (!s.transactions.length) {
+    drawLedgerRow(["-", "-", "No transactions recorded in this period.", "-", "-", "0"], false);
+  } else {
+    [...s.transactions]
+      .sort((a, b) => a.date.localeCompare(b.date))
+      .forEach((t) => {
+        drawLedgerRow([dmy(t.date), t.flat ? `${t.kind === "Maintenance" ? "Maint." : t.kind} / ${t.flat}` : t.kind, t.description, (t.method || "-").toUpperCase(), t.reference ?? "-", amt(t.amount)], false);
+      });
+  }
 
   const pages = pdf.getNumberOfPages();
   for (let i = 1; i <= pages; i++) {
-    pdf.setPage(i); pdf.setDrawColor(LINE[0], LINE[1], LINE[2]); pdf.line(M, 287, W - M, 287);
-    pdf.setFont("helvetica", "normal"); pdf.setFontSize(7.5); color(GREY);
-    pdf.text(`NestInLedger | Generated ${niceDate(report.generated_at)}`, M, 291); pdf.text(`Page ${i} of ${pages}`, W - M, 291, { align: "right" });
+    pdf.setPage(i);
+    pdf.setFont("times", "normal");
+    pdf.setFontSize(8);
+    pdf.setTextColor(60, 60, 60);
+    pdf.text(`Generated via NestInLedger | ${dmy(report.generated_at)}`, M, 290);
+    pdf.text(`Page ${i} of ${pages}`, W - M, 290, { align: "right" });
   }
   return pdf.output("blob");
 }
