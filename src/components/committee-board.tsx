@@ -36,7 +36,7 @@ function OwnerPicker({ member, owners, loading, onChange }: { member: Member; ow
         </Command>
       </PopoverContent>
     </Popover>
-    <Field label="Name" value={member.name} onChange={(e) => onChange({ name: e.target.value, designation: member.designation })} />
+    <Field label="Name" value={member.name} onChange={(e) => onChange({ ...member, name: e.target.value })} />
   </div>;
 }
 

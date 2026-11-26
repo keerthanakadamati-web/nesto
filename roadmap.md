@@ -1,5 +1,9 @@
 # Roadmap
 
+## Elected-member committee notices
+- [x] Include selected owner logins in committee notice access and push recipients; preserve selection on name edits
+- [x] Eight live access tests passed; signed-in elected owner sees the committee notice while ordinary owner does not. Admin and other societies excluded; push recipient list verified, actual device delivery requires enabled notifications.
+
 ## Period-specific report presentation
 - [x] Keep annual CA statements; simplify monthly and quarterly PDF, spreadsheet and preview with one combined maintenance receipt and complete expense particulars
 - [x] Seven calculation/format-rule tests passed; Treasurer downloaded real monthly and quarterly one-page PDFs and annual five-page audit PDF; mobile/desktop previews and PDF layouts checked without changing live finances

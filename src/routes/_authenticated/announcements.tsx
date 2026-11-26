@@ -204,7 +204,7 @@ function AnnouncementForm({
             </div>
             <p className="mt-1.5 text-xs text-muted-foreground">
               {audience === "committee"
-                ? "Only President, Secretary, and Treasurer accounts will see this notice. Flat owners will not see it."
+                ? "Visible to President, Secretary, Treasurer and owners selected in the Elected Managing Committee. Other owners and Admin cannot see it."
                 : "Visible to all flat owners and residents."}
             </p>
           </div>

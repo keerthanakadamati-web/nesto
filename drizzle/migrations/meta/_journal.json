@@ -540,6 +540,13 @@
       "when": 1795663963155,
       "tag": "0076_restrict_committee_announcements_to_roles",
       "breakpoints": true
+    },
+    {
+      "idx": 77,
+      "version": "7",
+      "when": 1795667432085,
+      "tag": "0077_include_linked_elected_owners_in_committee_notices",
+      "breakpoints": true
     }
   ]
 }
