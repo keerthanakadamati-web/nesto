@@ -1,5 +1,10 @@
 # Roadmap
 
+## Labanya manual-test reset
+- [ ] Remove Labanya flat/registration details and associated live operational records; preserve saved report snapshots and society configuration
+- [ ] Remove Labanya-only resident/committee accounts except the requested President; preserve shared platform Admin and all other societies
+- [ ] Verify empty flats, unchanged saved reports, remaining account access and other-society records
+
 ## Elected-member committee notices
 - [x] Include selected owner logins in committee notice access and push recipients; preserve selection on name edits
 - [x] Eight live access tests passed; signed-in elected owner sees the committee notice while ordinary owner does not. Admin and other societies excluded; push recipient list verified, actual device delivery requires enabled notifications.
