@@ -1,9 +1,10 @@
 # Roadmap
 
 ## Labanya manual-test reset
-- [ ] Remove Labanya flat/registration details and associated live operational records; preserve saved report snapshots and society configuration
-- [ ] Remove Labanya-only resident/committee accounts except the requested President; preserve shared platform Admin and all other societies
-- [ ] Verify empty flats, unchanged saved reports, remaining account access and other-society records
+- [x] Removed 15 flats, registrations, live payments/bills/expenses/complaints and scoped operational records; preserved 11 saved report snapshots and society configuration; reset legacy opening balance to zero
+- [x] Deleted 15 confirmed Labanya-only resident/committee accounts and their role/notification remnants; retained requested President, shared platform Admin and other societies
+- [x] Four read-only opt-in verification tests passed; President dashboard shows zero flats and balances and opens the historical submitted report; all 11 other-society committee accounts remain
+- Existing private storage files and unassigned legacy/test accounts were not deleted; no new manual-test submissions were created.
 
 ## Elected-member committee notices
 - [x] Include selected owner logins in committee notice access and push recipients; preserve selection on name edits
