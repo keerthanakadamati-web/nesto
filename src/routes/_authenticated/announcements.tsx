@@ -108,6 +108,7 @@ function Announcements() {
       {isAdmin && editing ? (
         <AnnouncementForm
           initial={editing === "new" ? null : editing}
+          defaultAudience={filter === "committee" ? "committee" : "all"}
           canTargetCommittee={canSeeCommittee}
           onClose={() => setEditing(null)}
           onSaved={() => {
@@ -122,11 +123,13 @@ function Announcements() {
 
 function AnnouncementForm({
   initial,
+  defaultAudience,
   canTargetCommittee,
   onClose,
   onSaved,
 }: {
   initial: Announcement | null;
+  defaultAudience: AnnouncementAudience;
   canTargetCommittee: boolean;
   onClose: () => void;
   onSaved: () => void;
@@ -134,7 +137,7 @@ function AnnouncementForm({
   const today = new Date().toISOString().slice(0, 10);
   const [title, setTitle] = useState(initial?.title ?? "");
   const [category, setCategory] = useState(initial?.category ?? CATEGORIES[0]);
-  const [audience, setAudience] = useState<AnnouncementAudience>(initial?.audience ?? "all");
+  const [audience, setAudience] = useState<AnnouncementAudience>(initial?.audience ?? defaultAudience);
   const [description, setDescription] = useState(initial?.description ?? "");
   const [date, setDate] = useState(initial?.event_date ?? today);
   const [time, setTime] = useState(initial?.event_time?.slice(0, 5) ?? "");
@@ -175,6 +178,37 @@ function AnnouncementForm({
   return (
     <Modal title={initial ? "Edit announcement" : "New announcement"} onClose={onClose}>
       <form onSubmit={save} className="space-y-4">
+        {canTargetCommittee ? (
+          <div className="block">
+            <span className="text-sm font-medium text-muted-foreground">Send to</span>
+            <div className="mt-1.5 grid grid-cols-2 gap-2" role="radiogroup" aria-label="Announcement audience">
+              {([
+                ["all", "All Owners & Residents"],
+                ["committee", "Committee Members Only"],
+              ] as const).map(([val, label]) => (
+                <button
+                  key={val}
+                  type="button"
+                  role="radio"
+                  aria-checked={audience === val}
+                  onClick={() => setAudience(val)}
+                  className={
+                    audience === val
+                      ? "rounded-xl bg-primary px-3 py-2.5 text-sm font-semibold text-primary-foreground ring-2 ring-primary"
+                      : "rounded-xl bg-muted px-3 py-2.5 text-sm font-medium text-muted-foreground ring-1 ring-input hover:text-foreground"
+                  }
+                >
+                  {label}
+                </button>
+              ))}
+            </div>
+            <p className="mt-1.5 text-xs text-muted-foreground">
+              {audience === "committee"
+                ? "Only President, Secretary, and Treasurer accounts will see this notice. Flat owners will not see it."
+                : "Visible to all flat owners and residents."}
+            </p>
+          </div>
+        ) : null}
         <Field label="Title" value={title} onChange={(e) => setTitle(e.target.value)} required />
         <label className="block">
           <span className="text-sm font-medium text-muted-foreground">Category</span>
@@ -184,19 +218,6 @@ function AnnouncementForm({
             ))}
           </select>
         </label>
-        {canTargetCommittee ? (
-          <label className="block">
-            <span className="text-sm font-medium text-muted-foreground">Send to</span>
-            <select
-              className={inputClass}
-              value={audience}
-              onChange={(e) => setAudience(e.target.value as AnnouncementAudience)}
-            >
-              <option value="all">All Owners & Residents</option>
-              <option value="committee">Committee Members Only (Elected Managing Committee)</option>
-            </select>
-          </label>
-        ) : null}
         <label className="block">
           <span className="text-sm font-medium text-muted-foreground">Description</span>
           <textarea className={inputClass} rows={4} value={description} onChange={(e) => setDescription(e.target.value)} />

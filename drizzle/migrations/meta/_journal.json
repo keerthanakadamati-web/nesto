@@ -533,6 +533,13 @@
       "when": 1795660260001,
       "tag": "0075_announcement_audience_committee_board",
       "breakpoints": true
+    },
+    {
+      "idx": 76,
+      "version": "7",
+      "when": 1795663963155,
+      "tag": "0076_restrict_committee_announcements_to_roles",
+      "breakpoints": true
     }
   ]
 }
