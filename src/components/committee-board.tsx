@@ -1,14 +1,44 @@
 import { useCallback, useEffect, useState } from "react";
-import { Pencil, Plus, Printer, Trash2, ArrowUp } from "lucide-react";
+import { Pencil, Plus, Printer, Trash2, ArrowUp, ChevronsUpDown, Check } from "lucide-react";
 import { Field, Modal, Notice, Panel } from "@/components/app-ui";
 import { Button } from "@/components/ui/button";
 import { supabase } from "@/integrations/supabase/client";
 import { useSessionRole } from "@/lib/session";
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
+import { Command, CommandInput, CommandList, CommandEmpty, CommandGroup, CommandItem } from "@/components/ui/command";
 
-type Member = { name: string; designation: string };
+type Member = { name: string; designation: string; flat_id?: string };
+type Owner = { id: string; flat_number: string; resident_name: string };
 type Board = { association_name: string; registration_details: string; office_address: string; meeting_date: string | null; term: string; members: Member[] };
 const DESIGNATIONS = ["President", "Vice President", "Secretary", "Joint Secretary", "Treasurer", "Joint Treasurer", "Adviser", "Legal Adviser", "Executive Member"];
 const fmt = (d: string | null) => (d ? d.split("-").reverse().join(".") : "");
+
+function OwnerPicker({ member, owners, loading, onChange }: { member: Member; owners: Owner[]; loading: boolean; onChange: (member: Member) => void }) {
+  const [open, setOpen] = useState(false);
+  const selected = owners.find((owner) => owner.id === member.flat_id);
+  return <div className="min-w-0 space-y-2">
+    <span className="text-sm font-medium">Select owner</span>
+    <Popover open={open} onOpenChange={setOpen}>
+      <PopoverTrigger asChild>
+        <Button variant="outline" role="combobox" aria-label="Select owner" aria-expanded={open} disabled={loading} className="h-auto min-h-10 w-full justify-between whitespace-normal text-left">
+          <span className="min-w-0 break-words">{loading ? "Loading owners…" : selected ? `Flat ${selected.flat_number} – ${selected.resident_name}` : member.name || "Select owner"}</span><ChevronsUpDown className="shrink-0" />
+        </Button>
+      </PopoverTrigger>
+      <PopoverContent align="start" className="z-60 w-[var(--radix-popover-trigger-width)] p-0">
+        <Command filter={(value, search) => value.toLocaleLowerCase().includes(search.trim().toLocaleLowerCase()) ? 1 : 0}>
+          <CommandInput placeholder="Search owner or flat number…" />
+          <CommandList>
+            <CommandEmpty>No owners found.</CommandEmpty>
+            <CommandGroup>{owners.map((owner) => <CommandItem key={owner.id} value={`${owner.flat_number} ${owner.resident_name}`} onSelect={() => { onChange({ ...member, name: owner.resident_name, flat_id: owner.id }); setOpen(false); }}>
+              <span className="min-w-0 break-words">Flat {owner.flat_number} – {owner.resident_name}</span>{selected?.id === owner.id && <Check className="ml-auto shrink-0" />}
+            </CommandItem>)}</CommandGroup>
+          </CommandList>
+        </Command>
+      </PopoverContent>
+    </Popover>
+    <Field label="Name" value={member.name} onChange={(e) => onChange({ name: e.target.value, designation: member.designation })} />
+  </div>;
+}
 
 export function CommitteeBoard() {
   const { role } = useSessionRole();
@@ -18,6 +48,31 @@ export function CommitteeBoard() {
   const [editing, setEditing] = useState<Board | null>(null);
   const [msg, setMsg] = useState("");
   const [loaded, setLoaded] = useState(false);
+  const [owners, setOwners] = useState<Owner[]>([]);
+  const [ownersLoading, setOwnersLoading] = useState(false);
+  const [ownersError, setOwnersError] = useState("");
+
+  useEffect(() => {
+    if (!editing || !societyId || !canEdit) return;
+    let cancelled = false;
+    setOwners([]);
+    setOwnersLoading(true);
+    setOwnersError("");
+    void (async () => {
+      const rows: Owner[] = [];
+      for (let offset = 0; ; offset += 500) {
+        const result = await supabase.from("flats").select("id, flat_number, resident_name").eq("society_id", societyId).order("id").range(offset, offset + 499);
+        if (cancelled) return;
+        if (result.error) { setOwnersError("Could not load owners. Close and reopen Committee details to try again."); setOwnersLoading(false); return; }
+        rows.push(...(result.data ?? []));
+        if ((result.data?.length ?? 0) < 500) break;
+      }
+      if (cancelled) return;
+      setOwners(rows.sort((a, b) => a.flat_number.localeCompare(b.flat_number, undefined, { numeric: true })));
+      setOwnersLoading(false);
+    })();
+    return () => { cancelled = true; };
+  }, [societyId, canEdit, Boolean(editing)]);
 
   const load = useCallback(async () => {
     const s = await supabase.rpc("my_society");
@@ -34,7 +89,7 @@ export function CommitteeBoard() {
 
   async function save() {
     if (!editing || !societyId) return;
-    const members = editing.members.map((m) => ({ name: m.name.trim(), designation: m.designation.trim() })).filter((m) => m.name);
+    const members = editing.members.map((m) => ({ name: m.name.trim(), designation: m.designation.trim(), ...(m.flat_id ? { flat_id: m.flat_id } : {}) })).filter((m) => m.name);
     const row = { society_id: societyId, ...editing, members, updated_at: new Date().toISOString() };
     const r = await supabase.from("society_board").upsert(row);
     if (r.error) { setMsg("Could not save. Please try again."); return; }
@@ -80,14 +135,17 @@ export function CommitteeBoard() {
             </div>
             <Field label="Registered office address (optional)" value={editing.office_address} onChange={(e) => setEditing({ ...editing, office_address: e.target.value })} />
             <p className="text-sm font-semibold">Members</p>
+            {ownersError && <Notice tone="error">{ownersError}</Notice>}
             <datalist id="designations">{DESIGNATIONS.map((d) => <option key={d} value={d} />)}</datalist>
             {editing.members.map((m, i) => (
-              <div key={i} className="flex items-end gap-2">
+              <div key={i} className="grid grid-cols-[minmax(0,1fr)_auto] items-end gap-3 border-b border-border pb-4 sm:grid-cols-[auto_minmax(0,1fr)_minmax(0,1fr)_auto]">
                 <span className="pb-3 text-sm text-muted-foreground">{i + 1}.</span>
-                <div className="flex-1"><Field label="Name" value={m.name} onChange={(e) => setEditing({ ...editing, members: editing.members.map((x, j) => (j === i ? { ...x, name: e.target.value } : x)) })} /></div>
-                <div className="flex-1"><Field label="Post" list="designations" value={m.designation} onChange={(e) => setEditing({ ...editing, members: editing.members.map((x, j) => (j === i ? { ...x, designation: e.target.value } : x)) })} /></div>
-                <Button variant="outline" size="icon" aria-label="Move up" disabled={i === 0} onClick={() => { const a = [...editing.members]; [a[i - 1], a[i]] = [a[i]!, a[i - 1]!]; setEditing({ ...editing, members: a }); }}><ArrowUp /></Button>
+                <div className="col-span-2 min-w-0 sm:col-span-1"><OwnerPicker member={m} owners={owners} loading={ownersLoading} onChange={(member) => setEditing({ ...editing, members: editing.members.map((x, j) => j === i ? member : x) })} /></div>
+                <div className="min-w-0"><Field label="Post" list="designations" value={m.designation} onChange={(e) => setEditing({ ...editing, members: editing.members.map((x, j) => (j === i ? { ...x, designation: e.target.value } : x)) })} /></div>
+                <div className="flex gap-2">
+                <Button variant="outline" size="icon" aria-label="Move up" disabled={i === 0} onClick={() => { const a = [...editing.members]; const current = a[i]; const previous = a[i - 1]; if (!current || !previous) return; a[i - 1] = current; a[i] = previous; setEditing({ ...editing, members: a }); }}><ArrowUp /></Button>
                 <Button variant="outline" size="icon" aria-label="Remove member" onClick={() => setEditing({ ...editing, members: editing.members.filter((_, j) => j !== i) })}><Trash2 /></Button>
+                </div>
               </div>
             ))}
             <Button variant="outline" onClick={() => setEditing({ ...editing, members: [...editing.members, { name: "", designation: "Executive Member" }] })}><Plus />Add member</Button>
