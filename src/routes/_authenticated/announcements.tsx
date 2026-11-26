@@ -1,7 +1,7 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { useCallback, useEffect, useState } from "react";
 
-import { AnnouncementCard, CATEGORIES, loadAnnouncements, type Announcement } from "@/components/announcements-ui";
+import { AnnouncementCard, CATEGORIES, loadAnnouncements, type Announcement, type AnnouncementAudience } from "@/components/announcements-ui";
 import { Field, Modal, Notice, Panel, PrimaryButton, QuietButton } from "@/components/app-ui";
 import { supabase } from "@/integrations/supabase/client";
 import { useSessionRole } from "@/lib/session";
@@ -28,9 +28,16 @@ function Announcements() {
   const [message, setMessage] = useState("");
   const [items, setItems] = useState<Announcement[]>([]);
   const [editing, setEditing] = useState<Announcement | "new" | null>(null);
+  const [canSeeCommittee, setCanSeeCommittee] = useState(false);
+  const [filter, setFilter] = useState<"all_tabs" | AnnouncementAudience>("all_tabs");
 
   const refresh = useCallback(async () => {
-    setItems(await loadAnnouncements(!isAdmin));
+    const [list, eligible] = await Promise.all([
+      loadAnnouncements(!isAdmin),
+      supabase.rpc("can_view_committee_announcements"),
+    ]);
+    setItems(list);
+    setCanSeeCommittee(Boolean(eligible.data));
   }, [isAdmin]);
 
   useEffect(() => {
@@ -44,6 +51,8 @@ function Announcements() {
     refresh();
   }
 
+  const visibleItems = filter === "all_tabs" ? items : items.filter((a) => a.audience === filter);
+
   return (
     <main className="min-h-screen px-4 py-8 md:px-10">
       <div className="mx-auto max-w-3xl">
@@ -51,13 +60,39 @@ function Announcements() {
           <h1 className="font-display text-4xl font-bold tracking-tight">Announcements</h1>
           {isAdmin ? <PrimaryButton onClick={() => setEditing("new")}>New announcement</PrimaryButton> : null}
         </div>
+        {canSeeCommittee ? (
+          <div className="mt-5 flex flex-wrap gap-2" role="tablist" aria-label="Filter announcements by audience">
+            {([
+              ["all_tabs", "All"],
+              ["all", "General"],
+              ["committee", "Committee Only"],
+            ] as const).map(([key, label]) => (
+              <button
+                key={key}
+                type="button"
+                role="tab"
+                aria-selected={filter === key}
+                onClick={() => setFilter(key)}
+                className={
+                  filter === key
+                    ? "rounded-full bg-primary px-4 py-1.5 text-sm font-semibold text-primary-foreground"
+                    : "rounded-full bg-muted px-4 py-1.5 text-sm font-medium text-muted-foreground hover:text-foreground"
+                }
+              >
+                {label}
+              </button>
+            ))}
+          </div>
+        ) : null}
         {message ? <Notice tone="ok">{message}</Notice> : null}
-        {items.length === 0 ? (
+        {visibleItems.length === 0 ? (
           <Panel className="mt-8">
-            <p className="text-muted-foreground">No announcements yet.</p>
+            <p className="text-muted-foreground">
+              {filter === "committee" ? "No committee announcements yet." : "No announcements yet."}
+            </p>
           </Panel>
         ) : (
-          items.map((a) => (
+          visibleItems.map((a) => (
             <Panel key={a.id} className="mt-6">
               <AnnouncementCard a={a} />
               {isAdmin ? (
@@ -73,6 +108,7 @@ function Announcements() {
       {isAdmin && editing ? (
         <AnnouncementForm
           initial={editing === "new" ? null : editing}
+          canTargetCommittee={canSeeCommittee}
           onClose={() => setEditing(null)}
           onSaved={() => {
             setEditing(null);
@@ -86,16 +122,19 @@ function Announcements() {
 
 function AnnouncementForm({
   initial,
+  canTargetCommittee,
   onClose,
   onSaved,
 }: {
   initial: Announcement | null;
+  canTargetCommittee: boolean;
   onClose: () => void;
   onSaved: () => void;
 }) {
   const today = new Date().toISOString().slice(0, 10);
   const [title, setTitle] = useState(initial?.title ?? "");
   const [category, setCategory] = useState(initial?.category ?? CATEGORIES[0]);
+  const [audience, setAudience] = useState<AnnouncementAudience>(initial?.audience ?? "all");
   const [description, setDescription] = useState(initial?.description ?? "");
   const [date, setDate] = useState(initial?.event_date ?? today);
   const [time, setTime] = useState(initial?.event_time?.slice(0, 5) ?? "");
@@ -113,6 +152,7 @@ function AnnouncementForm({
     const row = {
       title: title.trim(),
       category,
+      audience: canTargetCommittee ? audience : "all",
       description: description.trim(),
       event_date: date,
       event_time: time || null,
@@ -144,6 +184,19 @@ function AnnouncementForm({
             ))}
           </select>
         </label>
+        {canTargetCommittee ? (
+          <label className="block">
+            <span className="text-sm font-medium text-muted-foreground">Send to</span>
+            <select
+              className={inputClass}
+              value={audience}
+              onChange={(e) => setAudience(e.target.value as AnnouncementAudience)}
+            >
+              <option value="all">All Owners & Residents</option>
+              <option value="committee">Committee Members Only (Elected Managing Committee)</option>
+            </select>
+          </label>
+        ) : null}
         <label className="block">
           <span className="text-sm font-medium text-muted-foreground">Description</span>
           <textarea className={inputClass} rows={4} value={description} onChange={(e) => setDescription(e.target.value)} />
@@ -162,7 +215,7 @@ function AnnouncementForm({
         />
         <label className="flex items-center gap-2 text-sm font-medium">
           <input type="checkbox" checked={published} onChange={(e) => setPublished(e.target.checked)} />
-          Publish (owners can see it)
+          {audience === "committee" ? "Publish (committee members can see it)" : "Publish (owners can see it)"}
         </label>
         <Notice tone="error">{error}</Notice>
         <PrimaryButton type="submit" disabled={saving} className="w-full">

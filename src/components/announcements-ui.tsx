@@ -9,6 +9,8 @@ export const CATEGORIES = [
   "Urgent Notices",
 ] as const;
 
+export type AnnouncementAudience = "all" | "committee";
+
 export type Announcement = {
   id: string;
   title: string;
@@ -19,6 +21,7 @@ export type Announcement = {
   location: string | null;
   expires_on: string | null;
   published: boolean;
+  audience: AnnouncementAudience;
   created_at: string;
 };
 
@@ -37,6 +40,7 @@ export async function loadAnnouncements(onlyPublished: boolean, limit?: number) 
 
 export function AnnouncementCard({ a }: { a: Announcement }) {
   const urgent = a.category === "Urgent Notices";
+  const committeeOnly = a.audience === "committee";
   return (
     <div>
       <div className="flex flex-wrap items-center gap-2">
@@ -49,6 +53,11 @@ export function AnnouncementCard({ a }: { a: Announcement }) {
         >
           {a.category}
         </span>
+        {committeeOnly ? (
+          <span className="rounded-full bg-accent px-3 py-1 text-xs font-semibold text-accent-foreground ring-1 ring-primary/20">
+            Committee Only
+          </span>
+        ) : null}
         {!a.published ? (
           <span className="rounded-full bg-muted px-3 py-1 text-xs font-semibold text-muted-foreground">Draft</span>
         ) : null}

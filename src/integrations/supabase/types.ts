@@ -42,6 +42,7 @@ export type Database = {
       }
       announcements: {
         Row: {
+          audience: string
           category: string
           created_at: string
           created_by: string | null
@@ -57,6 +58,7 @@ export type Database = {
           updated_at: string
         }
         Insert: {
+          audience?: string
           category: string
           created_at?: string
           created_by?: string | null
@@ -72,6 +74,7 @@ export type Database = {
           updated_at?: string
         }
         Update: {
+          audience?: string
           category?: string
           created_at?: string
           created_by?: string | null
@@ -2378,6 +2381,10 @@ export type Database = {
       can_access_recurring_finance: { Args: never; Returns: boolean }
       can_decide_module: { Args: { _module: string }; Returns: boolean }
       can_manage_society_files: { Args: never; Returns: boolean }
+      can_view_committee_announcements: {
+        Args: { _society_id?: string }
+        Returns: boolean
+      }
       cast_poll_vote: {
         Args: { _flat: string; _option: string; _poll: string }
         Returns: undefined
@@ -2392,6 +2399,12 @@ export type Database = {
           _request: string
         }
         Returns: string
+      }
+      committee_announcement_recipients: {
+        Args: { _society_id: string }
+        Returns: {
+          user_id: string
+        }[]
       }
       current_society: { Args: never; Returns: string }
       decide_change: {
@@ -2459,6 +2472,10 @@ export type Database = {
         Returns: Json
       }
       in_primary_society: { Args: never; Returns: boolean }
+      is_committee_announcement_member: {
+        Args: { _society_id: string; _user_id: string }
+        Returns: boolean
+      }
       is_society_member: { Args: never; Returns: boolean }
       legal_document_object_access: {
         Args: { _path: string; _write?: boolean }

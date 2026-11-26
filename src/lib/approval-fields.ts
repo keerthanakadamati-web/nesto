@@ -29,6 +29,7 @@ export const approvalModules: { value: ApprovalModule; label: string; fields: { 
   ] },
   { value: "announcements", label: "Announcements and meetings", fields: [
     { key: "title", label: "Title" }, { key: "category", label: "Category", options: ["Meetings", "Maintenance & Repairs", "Important Notices", "Events", "Urgent Notices"] },
+    { key: "audience", label: "Send to", options: ["all", "committee"] },
     { key: "description", label: "Description" }, { key: "event_date", label: "Date", type: "date" }, { key: "event_time", label: "Time", type: "time" },
     { key: "location", label: "Location" }, { key: "expires_on", label: "Expiry date", type: "date" }, { key: "published", label: "Published", options: ["true", "false"] },
   ] },

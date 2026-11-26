@@ -15,8 +15,8 @@ async function loadItems(role: Parameters<typeof isCommittee>[0]): Promise<Item[
   const items: Item[] = [];
   const since = new Date(Date.now() - 30 * 86400000).toISOString();
 
-  const { data: ann } = await supabase.from("announcements").select("id,title,created_at").eq("published", true).gte("created_at", since).order("created_at", { ascending: false }).limit(10);
-  ann?.forEach((a) => items.push({ id: `ann-${a.id}`, title: "New announcement", detail: a.title, at: a.created_at, to: "/announcements" }));
+  const { data: ann } = await supabase.from("announcements").select("id,title,audience,created_at").eq("published", true).gte("created_at", since).order("created_at", { ascending: false }).limit(10);
+  ann?.forEach((a) => items.push({ id: `ann-${a.id}`, title: a.audience === "committee" ? "Committee notice" : "New announcement", detail: a.title, at: a.created_at, to: "/announcements" }));
 
   const { data: polls } = await supabase.from("society_polls").select("id,title,created_at,expires_at").eq("status", "active").gte("created_at", since).limit(10);
   polls?.forEach((p) => { if (!p.expires_at || new Date(p.expires_at) > new Date()) items.push({ id: `poll-${p.id}`, title: "New poll — please vote", detail: p.title, at: p.created_at, to: "/polls" }); });

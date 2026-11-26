@@ -61,9 +61,18 @@ export const Route = createFileRoute("/api/public/hooks/push-event")({
         }
 
         if (kind === "announcement") {
-          const { data: a } = await db.from("announcements").select("title, category, published").eq("id", id).maybeSingle();
+          const { data: a } = await db.from("announcements").select("title, category, published, audience, society_id").eq("id", id).maybeSingle();
           if (!a?.published) return Response.json({ skipped: "not published" });
-          const owners = ((await db.from("flats").select("resident_user_id")).data ?? []).map((f) => f.resident_user_id);
+          if (a.audience === "committee") {
+            if (!a.society_id) return Response.json({ skipped: "no society" });
+            const { data: members } = await db.rpc("committee_announcement_recipients", { _society_id: a.society_id });
+            const committeeUsers = (members ?? []).map((m) => m.user_id);
+            return Response.json(await send(committeeUsers, `Committee notice: ${a.category}`, a.title, "/announcements"));
+          }
+          const flatsQuery = a.society_id
+            ? db.from("flats").select("resident_user_id").eq("society_id", a.society_id)
+            : db.from("flats").select("resident_user_id");
+          const owners = ((await flatsQuery).data ?? []).map((f) => f.resident_user_id);
           const all = [...owners, ...(await usersWithRoles(["admin", "president", "secretary", "treasurer", "resident"]))];
           return Response.json(await send(all, `New notice: ${a.category}`, a.title, "/announcements"));
         }
