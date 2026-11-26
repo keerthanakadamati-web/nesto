@@ -1,5 +1,9 @@
 # Roadmap
 
+## Narrated resident walkthrough video
+- [ ] Produce a downloadable English-narrated walkthrough of form submission, President approval, initial login, password recovery, new login and resident features without changing live records
+- [ ] Inspect the resulting video and deliver the MP4, noting any simulated steps
+
 ## Labanya manual-test reset
 - [x] Removed 15 flats, registrations, live payments/bills/expenses/complaints and scoped operational records; preserved 11 saved report snapshots and society configuration; reset legacy opening balance to zero
 - [x] Deleted 15 confirmed Labanya-only resident/committee accounts and their role/notification remnants; retained requested President, shared platform Admin and other societies
