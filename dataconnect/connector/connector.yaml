@@ -1,0 +1,5 @@
+connectorId: "nesto"
+generate:
+  javascriptSdk:
+    outputDir: "../../src/generated/dataconnect"
+    package: "@nesto/dataconnect"

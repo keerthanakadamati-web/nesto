@@ -1,0 +1,11 @@
+query MyRoles @auth(level: USER) {
+  userRoles(where: { userId: { eq_expr: "auth.uid" } }) {
+    role
+  }
+}
+
+query MyProfile @auth(level: USER) {
+  profiles(where: { userId: { eq_expr: "auth.uid" } }) {
+    fullName
+  }
+}

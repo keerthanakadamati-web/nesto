@@ -1,0 +1,21 @@
+enum CommitteeRole {
+  ADMIN
+  PRESIDENT
+  SECRETARY
+  TREASURER
+  RESIDENT
+}
+
+type UserRole @table(name: "user_roles") @unique(fields: ["userId", "role"]) {
+  id: UUID! @default(expr: "uuidV4()")
+  userId: String! @col(name: "user_id")
+  role: CommitteeRole!
+  createdAt: Timestamp! @default(expr: "request.time") @col(name: "created_at")
+}
+
+type Profile @table(name: "profiles") {
+  id: UUID! @default(expr: "uuidV4()")
+  userId: String! @unique @col(name: "user_id")
+  fullName: String! @default(value: "") @col(name: "full_name")
+  updatedAt: Timestamp! @default(expr: "request.time") @col(name: "updated_at")
+}

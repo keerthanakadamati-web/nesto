@@ -33,6 +33,39 @@ const TYPES: { label: string; icon: LucideIcon; hint: string }[] = [
 
 type Ticket = { id: string; category: string; description: string; status: string; created_at: string; created_email: string | null; image_path: string | null };
 
+const SUPPORT_SCREENSHOTS_ENDPOINT = "https://us-central1-nestin-dc3c1.cloudfunctions.net/supportScreenshots";
+
+async function getSupportAccessToken() {
+  const { data: { session } } = await supabase.auth.getSession();
+  if (!session?.access_token) throw new Error("A signed-in session is required.");
+  return session.access_token;
+}
+
+async function uploadFirebaseScreenshot(file: File) {
+  const accessToken = await getSupportAccessToken();
+  const response = await fetch(`${SUPPORT_SCREENSHOTS_ENDPOINT}?action=upload`, {
+    method: "POST",
+    headers: { Authorization: `Bearer ${accessToken}`, "Content-Type": file.type },
+    body: file,
+  });
+  if (!response.ok) throw new Error(`Screenshot upload failed with status ${response.status}.`);
+
+  const result: unknown = await response.json();
+  if (!result || typeof result !== "object" || !("path" in result) || typeof result.path !== "string") {
+    throw new Error("Screenshot upload returned an invalid response.");
+  }
+  return result.path;
+}
+
+async function deleteFirebaseScreenshot(path: string) {
+  const accessToken = await getSupportAccessToken();
+  const response = await fetch(
+    `${SUPPORT_SCREENSHOTS_ENDPOINT}?action=delete&path=${encodeURIComponent(path)}`,
+    { method: "DELETE", headers: { Authorization: `Bearer ${accessToken}` } },
+  );
+  if (!response.ok) throw new Error(`Screenshot cleanup failed with status ${response.status}.`);
+}
+
 function SupportPage() {
   const { role, loading, userId, email } = useSessionRole();
   const notify = useServerFn(notifySupportTicket);
@@ -66,13 +99,33 @@ function SupportPage() {
     setBusy(true); setMsg(null);
     let image_path: string | null = null;
     if (file) {
-      const ext = file.type === "image/png" ? "png" : file.type === "image/webp" ? "webp" : "jpg";
-      image_path = `${userId}/${crypto.randomUUID()}.${ext}`;
-      const up = await supabase.storage.from("support-screenshots").upload(image_path, file);
-      if (up.error) { setBusy(false); return setMsg({ ok: false, text: "Could not upload the picture. Please try again." }); }
+      try {
+        image_path = await uploadFirebaseScreenshot(file);
+      } catch (error) {
+        console.error("support screenshot upload failed", error);
+        setBusy(false);
+        return setMsg({ ok: false, text: "Could not upload the picture. Please try again." });
+      }
     }
     const ins = await supabase.from("support_tickets").insert({ category: type, description: text.trim(), image_path, created_email: email, created_by: userId! }).select("id").single();
-    if (ins.error || !ins.data) { setBusy(false); return setMsg({ ok: false, text: "Could not send the request. Please try again." }); }
+    if (ins.error || !ins.data) {
+      let cleanupFailed = false;
+      if (image_path?.startsWith("firebase/")) {
+        try {
+          await deleteFirebaseScreenshot(image_path);
+        } catch (error) {
+          cleanupFailed = true;
+          console.error("support screenshot cleanup failed", error);
+        }
+      }
+      setBusy(false);
+      return setMsg({
+        ok: false,
+        text: cleanupFailed
+          ? "Could not send the request, and the private screenshot could not be removed. Please contact support."
+          : "Could not send the request. Please try again.",
+      });
+    }
     const r = await notify({ data: { id: ins.data.id } });
     setBusy(false);
     setMsg(r.ok ? { ok: true, text: "Sent! The website developer has been emailed and notified." } : { ok: false, text: r.error });
@@ -80,7 +133,31 @@ function SupportPage() {
   };
 
   const resolve = async (id: string) => { await supabase.from("support_tickets").update({ status: "resolved", resolved_at: new Date().toISOString() }).eq("id", id); void load(); };
-  const openShot = async (path: string) => { const s = await supabase.storage.from("support-screenshots").createSignedUrl(path, 120); if (s.data) window.open(s.data.signedUrl, "_blank"); };
+  const openShot = async (path: string) => {
+    if (!path.startsWith("firebase/")) {
+      const s = await supabase.storage.from("support-screenshots").createSignedUrl(path, 120);
+      if (s.data) window.open(s.data.signedUrl, "_blank");
+      return;
+    }
+
+    const popup = window.open("about:blank", "_blank");
+    if (!popup) return setMsg({ ok: false, text: "Allow pop-ups to view the screenshot." });
+    try {
+      const accessToken = await getSupportAccessToken();
+      const response = await fetch(
+        `${SUPPORT_SCREENSHOTS_ENDPOINT}?action=view&path=${encodeURIComponent(path)}`,
+        { headers: { Authorization: `Bearer ${accessToken}` } },
+      );
+      if (!response.ok) throw new Error(`Screenshot view failed with status ${response.status}.`);
+      const objectUrl = URL.createObjectURL(await response.blob());
+      popup.location.href = objectUrl;
+      window.setTimeout(() => URL.revokeObjectURL(objectUrl), 60_000);
+    } catch (error) {
+      popup.close();
+      console.error("support screenshot view failed", error);
+      setMsg({ ok: false, text: "Could not open the screenshot. Please try again." });
+    }
+  };
 
   return (
     <main className="mx-auto max-w-4xl p-4 sm:p-6">

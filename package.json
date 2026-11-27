@@ -9,7 +9,8 @@
     "build:dev": "vite build --mode development",
     "preview": "vite preview",
     "lint": "eslint .",
-    "format": "prettier --write ."
+    "format": "prettier --write .",
+    "firestore:mirror": "node scripts/mirror-supabase-to-firestore.mjs"
   },
   "overrides": {
     "rolldown": "1.2.1"
@@ -59,7 +60,9 @@
     "cmdk": "^1.1.1",
     "date-fns": "^4.1.0",
     "embla-carousel-react": "^8.6.0",
+    "firebase": "^13.4.0",
     "input-otp": "^1.4.2",
+    "jose": "^6.2.18",
     "jspdf": "^4.2.1",
     "jszip": "^3.10.2",
     "lucide-react": "^0.575.0",
@@ -93,6 +96,7 @@
     "eslint-plugin-prettier": "^5.2.6",
     "eslint-plugin-react-hooks": "^5.2.0",
     "eslint-plugin-react-refresh": "^0.4.20",
+    "firebase-admin": "^14.5.1",
     "globals": "^15.15.0",
     "nitro": "3.0.260603-beta",
     "postgres": "^3.4.9",
@@ -101,10 +105,5 @@
     "typescript-eslint": "^8.56.1",
     "vite": "8.1.5",
     "vitest": "^5.1.0"
-  },
-  "pnpm": {
-    "overrides": {
-      "entities": "4.5.0"
-    }
   }
 }

@@ -2,10 +2,15 @@
 import { createMiddleware } from '@tanstack/react-start'
 import { getRequest } from '@tanstack/react-start/server'
 import { createClient } from '@supabase/supabase-js'
+import { createRemoteJWKSet, jwtVerify } from 'jose'
 import type { Database } from './types'
 
-
-
+const FIREBASE_PROJECT_ID = 'nestin-dc3c1'
+const FIREBASE_ISSUER = `https://securetoken.google.com/${FIREBASE_PROJECT_ID}`
+const FIREBASE_JWKS = createRemoteJWKSet(
+  new URL('https://www.googleapis.com/service_accounts/v1/jwk/securetoken@system.gserviceaccount.com'),
+)
+const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i
 
 function isNewSupabaseApiKey(value: string): boolean {
   return value.startsWith('sb_publishable_') || value.startsWith('sb_secret_');
@@ -33,7 +38,6 @@ function createSupabaseFetch(supabaseKey: string): typeof fetch {
 
 export const requireSupabaseAuth = createMiddleware({ type: 'function' }).server(
   async ({ next }) => {
-    
     const SUPABASE_URL = process.env['SUPABASE_URL'];
     const SUPABASE_PUBLISHABLE_KEY = process.env['SUPABASE_PUBLISHABLE_KEY'];
 
@@ -54,57 +58,49 @@ export const requireSupabaseAuth = createMiddleware({ type: 'function' }).server
     }
 
 
-    const authHeader = request.headers.get('authorization');
+    const match = /^Bearer\s+(\S+)$/i.exec(request.headers.get('authorization') ?? '');
+    if (!match) throw new Error('Unauthorized: A bearer token is required');
+    const token = match[1];
 
-    if (!authHeader) {
-      throw new Error('Unauthorized: No authorization header provided');
+    let claims;
+    try {
+      ({ payload: claims } = await jwtVerify(token, FIREBASE_JWKS, {
+        audience: FIREBASE_PROJECT_ID,
+        issuer: FIREBASE_ISSUER,
+      }));
+    } catch {
+      throw new Error('Unauthorized: Invalid Firebase token');
     }
 
-    if (!authHeader.startsWith('Bearer ')) {
-      throw new Error('Unauthorized: Only Bearer tokens are supported');
+    if (typeof claims.sub !== 'string' || !UUID_PATTERN.test(claims.sub)) {
+      throw new Error('Unauthorized: Invalid Firebase user ID');
     }
-
-    const token = authHeader.replace('Bearer ', '');
-    if (!token) {
-      throw new Error('Unauthorized: No token provided');
-    }
-
-    if (token.split('.').length !== 3) {
-      throw new Error('Unauthorized: Invalid token');
+    if (claims.role !== 'authenticated') {
+      throw new Error('Unauthorized: Firebase account is not enabled for Supabase access');
     }
 
     const supabase = createClient<Database>(
       SUPABASE_URL!,
       SUPABASE_PUBLISHABLE_KEY!,
       {
+        accessToken: async () => token,
         global: {
           fetch: createSupabaseFetch(SUPABASE_PUBLISHABLE_KEY!),
-          headers: {
-            Authorization: `Bearer ${token}`,
-          },
         },
         auth: {
-          storage: undefined,
           persistSession: false,
           autoRefreshToken: false,
+          detectSessionInUrl: false,
         },
-      }
+      },
     );
-
-    const { data, error } = await supabase.auth.getClaims(token);
-    if (error || !data?.claims) {
-      throw new Error('Unauthorized: Invalid token');
-    }
-
-    if (!data.claims.sub) {
-      throw new Error('Unauthorized: No user ID found in token');
-    }
 
     return next({
       context: {
         supabase,
-        userId: data.claims.sub,
-        claims: data.claims,
+        userId: claims.sub,
+        claims,
+        firebaseToken: token,
       },
     });
   },

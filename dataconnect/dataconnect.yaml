@@ -1,0 +1,12 @@
+specVersion: "v1"
+serviceId: "nesto"
+location: "asia-south1"
+schema:
+  source: "./schema"
+  datasource:
+    postgresql:
+      database: "nesto"
+      cloudSql:
+        instanceId: "nesto"
+connectorDirs:
+  - "./connector"
