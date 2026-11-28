@@ -3,7 +3,7 @@
 @import "tw-animate-css";
 
 /*
- * NestInLedger — Labanya Enclave premium corporate design system.
+ * SadanCloud — Labanya Enclave premium corporate design system.
  * White surfaces on a neutral canvas, navy primary and navigation,
  * green = paid, red = outstanding, Inter throughout.
  * All colours are oklch tokens. Never hardcode colours in components.
@@ -96,25 +96,25 @@
   --secondary-foreground: oklch(0.33 0.08 256);
   --muted: oklch(0.961 0.005 250);
   --muted-foreground: var(--ash);
-  --accent: oklch(0.93 0.025 256);
-  --accent-foreground: oklch(0.33 0.08 256);
+  --accent: oklch(0.83 0.04 256);
+  --accent-foreground: oklch(0.20 0.09 256);
   --destructive: oklch(0.577 0.21 27);
   --destructive-foreground: oklch(1 0 0);
   --border: oklch(0.55 0.02 255 / 0.13);
   --input: oklch(0.55 0.02 255 / 0.22);
   --ring: var(--primary);
 
-  /* deep navy sidebar with emerald selected highlight */
-  --sidebar: oklch(0.24 0.05 256);
-  --sidebar-foreground: oklch(0.9 0.012 250);
-  --sidebar-primary: oklch(0.6 0.14 163);
+  /* white sidebar with navy blue section names */
+  --sidebar: oklch(1 0 0);
+  --sidebar-foreground: oklch(0.26 0.085 256);
+  --sidebar-primary: oklch(0.33 0.085 256);
   --sidebar-primary-foreground: oklch(0.98 0 0);
-  --sidebar-accent: oklch(0.3 0.055 256);
-  --sidebar-accent-foreground: oklch(0.97 0 0);
-  --sidebar-active: oklch(0.55 0.13 163);
+  --sidebar-accent: oklch(0.88 0.032 256);
+  --sidebar-accent-foreground: oklch(0.20 0.09 256);
+  --sidebar-active: oklch(0.33 0.085 256);
   --sidebar-active-foreground: oklch(0.98 0 0);
-  --sidebar-border: oklch(1 0 0 / 0.12);
-  --sidebar-ring: oklch(0.6 0.14 163);
+  --sidebar-border: oklch(0.45 0.05 256 / 0.28);
+  --sidebar-ring: oklch(0.33 0.085 256);
 }
 
 @layer base {
@@ -205,4 +205,57 @@
     animation-duration: 0.01ms !important;
     transition-duration: 0.01ms !important;
   }
+}
+
+@keyframes sadan-3d-open {
+  0% {
+    opacity: 0;
+    transform: perspective(900px) rotateY(-28deg) rotateX(12deg) scale(0.86);
+  }
+  55% {
+    opacity: 1;
+    transform: perspective(900px) rotateY(8deg) rotateX(-4deg) scale(1.03);
+  }
+  100% {
+    opacity: 1;
+    transform: perspective(900px) rotateY(0deg) rotateX(0deg) scale(1);
+  }
+}
+
+@keyframes sadan-3d-float {
+  0%, 100% {
+    transform: perspective(900px) rotateY(-6deg) rotateX(3deg) translateY(0px);
+  }
+  50% {
+    transform: perspective(900px) rotateY(6deg) rotateX(-3deg) translateY(-4px);
+  }
+}
+
+.logo-3d-open {
+  transform-style: preserve-3d;
+  animation: sadan-3d-open 0.85s cubic-bezier(0.22, 1, 0.36, 1) forwards, sadan-3d-float 4.2s ease-in-out 0.9s infinite;
+  filter: drop-shadow(0 12px 22px rgba(19, 35, 74, 0.22));
+}
+
+@keyframes sadan-edge-sparkle {
+  from {
+    stroke-dashoffset: 0;
+  }
+  to {
+    stroke-dashoffset: -100;
+  }
+}
+
+.logo-edge-sparkle {
+  animation: sadan-edge-sparkle 2.8s linear infinite;
+}
+
+.logo-3d-sparkle {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  transform-style: preserve-3d;
+  animation: sadan-3d-open 0.85s cubic-bezier(0.22, 1, 0.36, 1) forwards, sadan-3d-float 4.2s ease-in-out 0.9s infinite;
+  filter: drop-shadow(0 10px 20px rgba(19, 35, 74, 0.16));
 }

@@ -1,11 +1,15 @@
 import { getApp, getApps, initializeApp } from "firebase/app";
 import { getAuth, type Auth, type User } from "firebase/auth";
+import { getFirestore, initializeFirestore, persistentLocalCache, persistentMultipleTabManager, type Firestore } from "firebase/firestore";
 
 const firebaseConfig = {
-  apiKey: import.meta.env.VITE_FIREBASE_API_KEY,
-  authDomain: import.meta.env.VITE_FIREBASE_AUTH_DOMAIN,
-  projectId: import.meta.env.VITE_FIREBASE_PROJECT_ID,
-  appId: import.meta.env.VITE_FIREBASE_APP_ID,
+  apiKey: import.meta.env["VITE_FIREBASE_API_KEY"],
+  authDomain: import.meta.env["VITE_FIREBASE_AUTH_DOMAIN"],
+  projectId: import.meta.env["VITE_FIREBASE_PROJECT_ID"],
+  storageBucket:
+    import.meta.env["VITE_FIREBASE_STORAGE_BUCKET"] ||
+    `${import.meta.env["VITE_FIREBASE_PROJECT_ID"]}.firebasestorage.app`,
+  appId: import.meta.env["VITE_FIREBASE_APP_ID"],
 };
 
 const missingFirebaseConfig = Object.entries(firebaseConfig)
@@ -21,6 +25,7 @@ const firebaseApp = getApps().some((app) => app.name === "[DEFAULT]")
   : initializeApp(firebaseConfig);
 
 let authInstance: Auth | null = null;
+let firestoreInstance: Firestore | null = null;
 
 export function getFirebaseAuth() {
   if (typeof window === "undefined") {
@@ -28,6 +33,23 @@ export function getFirebaseAuth() {
   }
   authInstance ??= getAuth(firebaseApp);
   return authInstance;
+}
+
+export function getFirebaseFirestore() {
+  if (!firestoreInstance) {
+    if (typeof window !== "undefined") {
+      try {
+        firestoreInstance = initializeFirestore(firebaseApp, {
+          localCache: persistentLocalCache({ tabManager: persistentMultipleTabManager() }),
+        });
+      } catch {
+        firestoreInstance = getFirestore(firebaseApp);
+      }
+    } else {
+      firestoreInstance = getFirestore(firebaseApp);
+    }
+  }
+  return firestoreInstance;
 }
 
 export async function getFirebaseUser(): Promise<User | null> {

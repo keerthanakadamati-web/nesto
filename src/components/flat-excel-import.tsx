@@ -1,8 +1,9 @@
 import { useState } from "react";
 import { Download, Upload } from "lucide-react";
+import { addDoc, collection, doc, getDocs, query, updateDoc, where } from "firebase/firestore";
 import { Button } from "@/components/ui/button";
 import { Modal, Notice } from "@/components/app-ui";
-import { supabase } from "@/integrations/supabase/client";
+import { getFirebaseFirestore } from "@/integrations/firebase/client";
 import { useServerFn } from "@tanstack/react-start";
 import { FLAT_COLUMNS, makeTempPassword, parseFlatGrid, type ParsedRow } from "@/lib/flat-import";
 import { createResidentLogin } from "@/lib/residents.functions";
@@ -48,29 +49,63 @@ export function FlatExcelImport({ societyId, societyName, onClose, onDone }: { s
   const good = rows?.filter((r) => !r.errors.length) ?? [];
   async function save() {
     setBusy(true); setError(""); setLogins([]);
-    const { data, error: e } = await supabase.rpc("import_society_flats", { _society: societyId, _rows: good.map(({ row: { email: _e, ...rest } }) => rest) });
-    if (e) { setBusy(false); return setError(e.message); }
-    const d = data as { added: number; updated: number };
+    const db = getFirebaseFirestore();
+    let added = 0;
+    let updated = 0;
+    const flatByNumber = new Map<string, { id: string; resident_user_id: string | null }>();
+    try {
+      const existingSnap = await getDocs(query(collection(db, "flats"), where("society_id", "==", societyId)));
+      existingSnap.docs.forEach((d) => {
+        const data = d.data();
+        const key = String(data["flat_number"] ?? "").trim().toLowerCase();
+        if (key) {
+          flatByNumber.set(key, {
+            id: d.id,
+            resident_user_id: typeof data["resident_user_id"] === "string" ? data["resident_user_id"] : null,
+          });
+        }
+      });
+      const now = new Date().toISOString();
+      for (const item of good) {
+        const { email: _e, ...rest } = item.row;
+        const key = rest.flat_number.trim().toLowerCase();
+        const existing = flatByNumber.get(key);
+        if (existing) {
+          await updateDoc(doc(db, "flats", existing.id), { ...rest, updated_at: now });
+          updated++;
+        } else {
+          const ref = await addDoc(collection(db, "flats"), {
+            ...rest,
+            society_id: societyId,
+            resident_user_id: null,
+            created_at: now,
+            updated_at: now,
+          });
+          flatByNumber.set(key, { id: ref.id, resident_user_id: null });
+          added++;
+        }
+      }
+    } catch (err) {
+      setBusy(false);
+      return setError(err instanceof Error ? err.message : "Could not save flats.");
+    }
     const withEmail = good.filter((r) => r.row.email);
     const results: LoginResult[] = [];
-    if (withEmail.length) {
-      const { data: flats } = await supabase.from("flats").select("id, flat_number, resident_user_id").eq("society_id", societyId);
-      for (const r of withEmail) {
-        const f = (flats ?? []).find((x) => x.flat_number.trim().toLowerCase() === r.row.flat_number.trim().toLowerCase());
-        const base = { flat: r.row.flat_number, name: r.row.owner_name, email: r.row.email, password: "" };
-        if (!f) { results.push({ ...base, status: "Flat not found" }); continue; }
-        if (f.resident_user_id) { results.push({ ...base, status: "Already has a login" }); continue; }
-        const password = makeTempPassword(r.row.flat_number);
-        try {
-          const res = await createLogin({ data: { flatId: f.id, email: r.row.email, password } });
-          if (res.ok) results.push({ ...base, password: res.linkedExisting ? "(their existing password)" : password, status: res.linkedExisting ? "Linked to existing login" : "Login created" });
-          else results.push({ ...base, status: res.error });
-        } catch (err) { results.push({ ...base, status: err instanceof Error ? err.message : "Could not create login" }); }
-      }
+    for (const r of withEmail) {
+      const f = flatByNumber.get(r.row.flat_number.trim().toLowerCase());
+      const base = { flat: r.row.flat_number, name: r.row.owner_name, email: r.row.email, password: "" };
+      if (!f) { results.push({ ...base, status: "Flat not found" }); continue; }
+      if (f.resident_user_id) { results.push({ ...base, status: "Already has a login" }); continue; }
+      const password = makeTempPassword(r.row.flat_number);
+      try {
+        const res = await createLogin({ data: { flatId: f.id, email: r.row.email, password } });
+        if (res.ok) results.push({ ...base, password: res.linkedExisting ? "(their existing password)" : password, status: res.linkedExisting ? "Linked to existing login" : "Login created" });
+        else results.push({ ...base, status: res.error });
+      } catch (err) { results.push({ ...base, status: err instanceof Error ? err.message : "Could not create login" }); }
     }
     setBusy(false); setLogins(results);
     const made = results.filter((x) => x.status === "Login created" || x.status === "Linked to existing login").length;
-    setDone(`Saved: ${d.added} new flats added, ${d.updated} flats updated.${withEmail.length ? ` ${made} of ${withEmail.length} owner logins ready.` : ""}${bad.length ? ` ${bad.length} rows skipped.` : ""}`);
+    setDone(`Saved: ${added} new flats added, ${updated} flats updated.${withEmail.length ? ` ${made} of ${withEmail.length} owner logins ready.` : ""}${bad.length ? ` ${bad.length} rows skipped.` : ""}`);
     setRows(null); onDone();
   }
   return <Modal title={`Upload flats · ${societyName}`} onClose={onClose}>

@@ -1,4 +1,4 @@
-import { expect, test } from "bun:test";
+import { expect, test } from "vitest";
 import { GALLERY_BUDGET, MAX_EDGE, THUMB_EDGE, JPEG_QUALITY, MAX_INPUT_BYTES, MAX_STORED_BYTES, resizedDimensions, crossedThresholds, albumInput } from "../src/lib/gallery-rules";
 import { jpegDimensions } from "../src/lib/gallery-jpeg";
 test("gallery warning budget is exactly 1 GB, not provider quota", () => { expect(GALLERY_BUDGET).toBe(1000000000); });

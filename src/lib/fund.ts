@@ -1,31 +1,50 @@
-import { supabase } from "@/integrations/supabase/client";
+import { collection, doc, getDoc, getDocs, query, where } from "firebase/firestore";
+import { getFirebaseFirestore } from "@/integrations/firebase/client";
 
 import { fyRange } from "./format";
 import { expenseAccountingMonth, societyDate } from "./accounting-date";
+import { belongsToSociety } from "./society-scope";
 
 export type FundSummary = { opening: number; received: number; spent: number; balance: number; openingRecorded: boolean; asOf: string };
 
 /** Corpus Fund for one financial year: opening + received − spent. */
-export async function loadFund(fy: number, startMonth = 4, asOf = societyDate()): Promise<FundSummary> {
+export async function loadFund(
+  fy: number,
+  startMonth = 4,
+  asOf = societyDate(),
+  societyId?: string | null,
+): Promise<FundSummary> {
   const { from, to } = fyRange(fy, startMonth);
-  const [openingResult, paymentResult, expenseResult] = await Promise.all([
-    supabase.from("fund_years").select("opening_balance").eq("fy_start", fy).maybeSingle(),
-    supabase
-      .from("payments")
-      .select("amount")
-      .eq("status", "confirmed")
-      .gte("paid_on", from)
-      .lt("paid_on", to).lte("paid_on", asOf),
-    supabase.from("expenses").select("amount,expense_month,expense_date"),
+  const db = getFirebaseFirestore();
+  const [openingSnap, paymentSnap, expenseSnap] = await Promise.all([
+    getDoc(doc(db, "fund_years", String(fy))),
+    getDocs(query(collection(db, "payments"), where("status", "==", "confirmed"))),
+    getDocs(collection(db, "expenses")),
   ]);
-  if (openingResult.error || paymentResult.error || expenseResult.error) throw new Error("Could not load fund records. Please try again.");
-  const row = openingResult.data, pays = paymentResult.data;
-  const exps = (expenseResult.data ?? []).filter((e) => {
-    const month = expenseAccountingMonth(e);
-    return month >= from.slice(0, 7) && month < to.slice(0, 7) && month <= asOf.slice(0, 7);
-  });
-  const opening = Number(row?.opening_balance ?? 0);
-  const received = (pays ?? []).reduce((t, p) => t + Number(p.amount), 0);
-  const spent = (exps ?? []).reduce((t, e) => t + Number(e.amount), 0);
-  return { opening, received, spent, balance: opening + received - spent, openingRecorded: row !== null, asOf };
+  const pays = paymentSnap.docs
+    .map((d) => d.data())
+    .filter((p) => {
+      if (!belongsToSociety(p["society_id"], societyId)) return false;
+      const paidOn = String(p["paid_on"] ?? "");
+      return paidOn >= from && paidOn < to && paidOn <= asOf;
+    });
+  const exps = expenseSnap.docs
+    .map((d) => {
+      const data = d.data();
+      return {
+        society_id: data["society_id"],
+        amount: Number(data["amount"] ?? 0),
+        expense_month: typeof data["expense_month"] === "string" ? data["expense_month"] : null,
+        expense_date: String(data["expense_date"] ?? ""),
+      };
+    })
+    .filter((e) => {
+      if (!belongsToSociety(e.society_id, societyId)) return false;
+      const month = expenseAccountingMonth(e);
+      return month >= from.slice(0, 7) && month < to.slice(0, 7) && month <= asOf.slice(0, 7);
+    });
+  const opening = openingSnap.exists() ? Number(openingSnap.data()["opening_balance"] ?? 0) : 0;
+  const received = pays.reduce((t, p) => t + Number(p["amount"] ?? 0), 0);
+  const spent = exps.reduce((t, e) => t + Number(e.amount), 0);
+  return { opening, received, spent, balance: opening + received - spent, openingRecorded: openingSnap.exists(), asOf };
 }

@@ -3,7 +3,8 @@ import { Pencil } from "lucide-react";
 import { Notice, Panel } from "@/components/app-ui";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { supabase } from "@/integrations/supabase/client";
+import { collection, doc, getDocs, query, updateDoc, where } from "firebase/firestore";
+import { getFirebaseFirestore } from "@/integrations/firebase/client";
 
 type Details = { id: string; flat_number: string; mobile: string; floor: string | null; parking_slot: string | null; vehicle_type: string | null; vehicle_numbers: string | null; house_tax_number: string | null; aadhaar_number: string | null };
 const vehicleLabel: Record<string, string> = { none: "No vehicle", "2-wheeler": "2-wheeler", "4-wheeler": "4-wheeler", both: "2 & 4-wheeler" };
@@ -12,8 +13,25 @@ export function MyFlatDetails({ userId }: { userId: string }) {
   const [flats, setFlats] = useState<Details[]>([]);
   const [editing, setEditing] = useState<string | null>(null);
   const load = useCallback(async () => {
-    const r = await supabase.from("flats").select("id, flat_number, mobile, floor, parking_slot, vehicle_type, vehicle_numbers, house_tax_number, aadhaar_number").eq("resident_user_id", userId).order("flat_number");
-    setFlats(r.data ?? []);
+    const db = getFirebaseFirestore();
+    const snap = await getDocs(query(collection(db, "flats"), where("resident_user_id", "==", userId)));
+    const rows: Details[] = snap.docs
+      .map((d) => {
+        const data = d.data();
+        return {
+          id: d.id,
+          flat_number: String(data["flat_number"] ?? ""),
+          mobile: String(data["mobile"] ?? ""),
+          floor: typeof data["floor"] === "string" ? data["floor"] : null,
+          parking_slot: typeof data["parking_slot"] === "string" ? data["parking_slot"] : null,
+          vehicle_type: typeof data["vehicle_type"] === "string" ? data["vehicle_type"] : null,
+          vehicle_numbers: typeof data["vehicle_numbers"] === "string" ? data["vehicle_numbers"] : null,
+          house_tax_number: typeof data["house_tax_number"] === "string" ? data["house_tax_number"] : null,
+          aadhaar_number: typeof data["aadhaar_number"] === "string" ? data["aadhaar_number"] : null,
+        };
+      })
+      .sort((a, b) => a.flat_number.localeCompare(b.flat_number));
+    setFlats(rows);
   }, [userId]);
   useEffect(() => { void load(); }, [load]);
   if (!flats.length) return null;
@@ -33,8 +51,24 @@ function EditForm({ flat, onDone }: { flat: Details; onDone: () => Promise<void>
   const set = (k: keyof typeof v) => (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>) => setV({ ...v, [k]: e.target.value });
   return <Panel className="mt-6"><p className="font-display text-xl font-semibold tracking-tight">Edit flat {flat.flat_number}</p>
     <form className="mt-4 grid gap-3 sm:grid-cols-2" onSubmit={async (e) => { e.preventDefault(); setBusy(true); setError("");
-      const r = await supabase.rpc("update_my_flat_details", { _flat_id: flat.id, _mobile: v.mobile.replace(/\D/g, ""), _floor: v.floor, _parking_slot: v.parking, _vehicle_type: v.type, _vehicle_numbers: v.type === "none" ? "" : v.numbers, _house_tax_number: v.tax });
-      setBusy(false); if (r.error) setError(r.error.message.includes("10 digits") ? "Mobile must be 10 digits." : "Could not save. Please try again."); else await onDone(); }}>
+      const cleanedMobile = v.mobile.replace(/\D/g, "");
+      if (cleanedMobile.length !== 10) { setBusy(false); setError("Mobile must be 10 digits."); return; }
+      try {
+        await updateDoc(doc(getFirebaseFirestore(), "flats", flat.id), {
+          mobile: cleanedMobile,
+          floor: v.floor.trim() || null,
+          parking_slot: v.parking.trim() || null,
+          vehicle_type: v.type,
+          vehicle_numbers: v.type === "none" ? null : v.numbers.trim() || null,
+          house_tax_number: v.tax.trim() || null,
+          updated_at: new Date().toISOString(),
+        });
+        setBusy(false);
+        await onDone();
+      } catch {
+        setBusy(false);
+        setError("Could not save. Please try again.");
+      } }}>
       <label className="text-sm">Mobile<Input inputMode="numeric" maxLength={10} required value={v.mobile} onChange={set("mobile")} /></label>
       <label className="text-sm">Floor<Input maxLength={20} value={v.floor} onChange={set("floor")} /></label>
       <label className="text-sm">Parking slot<Input maxLength={30} value={v.parking} onChange={set("parking")} /></label>

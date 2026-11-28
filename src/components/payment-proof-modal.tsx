@@ -4,6 +4,7 @@ import { Modal, Notice } from "@/components/app-ui";
 import { Button } from "@/components/ui/button";
 import { rupees, shortDate } from "@/lib/format";
 import { loadPaymentProof, proofDownloadName } from "@/lib/payment-submission";
+import { loadDocumentBlob } from "@/components/document-preview-modal";
 
 export type PaymentProofTarget = {
   paymentId: string;
@@ -19,14 +20,13 @@ export function PaymentProofModal({ target, onClose }: { target: PaymentProofTar
     | { kind: "loading" }
     | { kind: "missing" }
     | { kind: "error"; message: string }
-    | { kind: "ready"; url: string; blob: Blob; fileName: string; canShare: boolean }
+    | { kind: "ready"; url: string; blob?: Blob; fileName: string; canShare: boolean }
   >({ kind: "loading" });
   const [shareNote, setShareNote] = useState("");
 
   useEffect(() => {
     if (!target) return;
     let active = true;
-    let objectUrl = "";
     setState({ kind: "loading" });
     setShareNote("");
     (async () => {
@@ -34,15 +34,27 @@ export function PaymentProofModal({ target, onClose }: { target: PaymentProofTar
       if (!active) return;
       if (res.status === "missing") { setState({ kind: "missing" }); return; }
       if (res.status === "error") { setState({ kind: "error", message: res.message }); return; }
-      objectUrl = URL.createObjectURL(res.blob);
       const fileName = proofDownloadName(target.flatNumber, target.paidOn, res.ext);
-      const shareFile = new File([res.blob], fileName, { type: res.blob.type || "image/jpeg" });
-      const canShare = typeof navigator !== "undefined" && typeof navigator.canShare === "function" && navigator.canShare({ files: [shareFile] });
-      setState({ kind: "ready", url: objectUrl, blob: res.blob, fileName, canShare });
+      let blob = res.blob;
+      let canShare = false;
+      if (!blob) {
+        try {
+          blob = await loadDocumentBlob(res.url);
+        } catch {
+          // Fall back to direct URL if proxy fetch fails.
+        }
+      }
+      if (!active) return;
+      let displayUrl = res.url;
+      if (blob) {
+        displayUrl = URL.createObjectURL(blob);
+        const shareFile = new File([blob], fileName, { type: blob.type || "image/jpeg" });
+        canShare = typeof navigator !== "undefined" && typeof navigator.canShare === "function" && navigator.canShare({ files: [shareFile] });
+      }
+      setState({ kind: "ready", url: displayUrl, ...(blob ? { blob } : {}), fileName, canShare });
     })();
     return () => {
       active = false;
-      if (objectUrl) URL.revokeObjectURL(objectUrl);
     };
   }, [target]);
 
@@ -51,7 +63,7 @@ export function PaymentProofModal({ target, onClose }: { target: PaymentProofTar
   function saveToPhone() {
     if (state.kind !== "ready") return;
     const a = document.createElement("a");
-    a.href = state.url;
+    a.href = state.blob ? URL.createObjectURL(state.blob) : state.url;
     a.download = state.fileName;
     document.body.appendChild(a);
     a.click();
@@ -59,7 +71,7 @@ export function PaymentProofModal({ target, onClose }: { target: PaymentProofTar
   }
 
   async function shareProof() {
-    if (state.kind !== "ready") return;
+    if (state.kind !== "ready" || !state.blob) return;
     setShareNote("");
     try {
       const file = new File([state.blob], state.fileName, { type: state.blob.type || "image/jpeg" });

@@ -1,11 +1,17 @@
-import { supabaseAdmin } from "@/integrations/supabase/client.server";
+import {
+  adminFsCreateDoc,
+  adminFsDeleteDoc,
+  adminFsGetDoc,
+  adminFsListCollection,
+  adminFsPatchDoc,
+} from "@/integrations/firebase/admin-rest.server";
 import { classifyPushResponse, MAX_PUSH_ATTEMPTS, nextAttemptAt } from "./push-rules";
 import { b64url, deriveVapidKeys, encryptPayload, sha256Hex, vapidAuthorization, type VapidKeys } from "./web-push-crypto";
 
 export type PushPayload = { title: string; body: string; url?: string; tag?: string };
 export type PushEvent = { eventType: string; eventId: string };
 
-const SUBJECT = "mailto:notify@nestinledger.com";
+const SUBJECT = "mailto:notify@SadanCloud.com";
 
 let cached: Promise<VapidKeys> | null = null;
 function vapidKeys(): Promise<VapidKeys> {
@@ -17,6 +23,36 @@ function vapidKeys(): Promise<VapidKeys> {
 
 export async function vapidPublicKey(): Promise<string> {
   return b64url((await vapidKeys()).publicKey);
+}
+
+/** Sends a direct Web Push test notification to one subscription without requiring service-account Firestore access. */
+export async function sendTestPushToSubscription(sub: {
+  endpoint: string;
+  p256dh: string;
+  auth: string;
+}): Promise<{ accepted: number; status: number; detail?: string }> {
+  const keys = await vapidKeys();
+  const payload: PushPayload = {
+    title: "SadanCloud",
+    body: "Notifications are working on this device.",
+    url: "/settings",
+    tag: "sadancloud-test",
+  };
+  const body = await encryptPayload(JSON.stringify(payload), sub.p256dh, sub.auth);
+  const res = await fetch(sub.endpoint, {
+    method: "POST",
+    headers: {
+      TTL: "86400",
+      Urgency: "high",
+      "Content-Encoding": "aes128gcm",
+      "Content-Type": "application/octet-stream",
+      Authorization: await vapidAuthorization(sub.endpoint, keys, SUBJECT),
+    },
+    body: body as unknown as BodyInit,
+    signal: AbortSignal.timeout(10_000),
+  });
+  const detail = res.ok ? undefined : (await res.text().catch(() => "")).slice(0, 140) || `HTTP ${res.status}`;
+  return { accepted: res.ok ? 1 : 0, status: res.status, ...(detail ? { detail } : {}) };
 }
 
 type Sub = { id: string; endpoint: string; p256dh: string; auth: string };
@@ -46,9 +82,9 @@ async function deliver(logId: string, sub: Sub, payload: PushPayload, attempts: 
   const outcome = status ? classifyPushResponse(status) : "retry";
   const tries = attempts + 1;
   if (outcome === "expired") {
-    await supabaseAdmin.from("push_subscriptions").delete().eq("id", sub.id);
+    await adminFsDeleteDoc(`push_subscriptions/${sub.id}`);
   }
-  await supabaseAdmin.from("push_delivery_logs").update({
+  await adminFsPatchDoc(`push_delivery_logs/${logId}`, {
     status: outcome === "accepted" ? "accepted" : outcome === "expired" ? "expired" : "failed",
     attempts: tries,
     http_status: status || null,
@@ -56,7 +92,7 @@ async function deliver(logId: string, sub: Sub, payload: PushPayload, attempts: 
     accepted_at: outcome === "accepted" ? new Date().toISOString() : null,
     next_attempt_at: outcome === "retry" ? nextAttemptAt(tries) : null,
     updated_at: new Date().toISOString(),
-  }).eq("id", logId);
+  });
   return outcome;
 }
 
@@ -69,16 +105,22 @@ export async function sendPushToUsers(userIds: string[], payload: PushPayload, e
   const ids = [...new Set(userIds)].filter(Boolean);
   const result = { accepted: 0, failed: 0, expired: 0, skipped: 0 };
   if (!ids.length) return result;
+  const idSet = new Set(ids);
   const tagged = { ...payload, tag: payload.tag ?? `${event.eventType}-${event.eventId}` };
-  const { data: subs, error } = await supabaseAdmin
-    .from("push_subscriptions")
-    .select("id, user_id, endpoint, p256dh, auth")
-    .in("user_id", ids)
-    .eq("enabled", true);
-  if (error) throw new Error("Could not load notification devices");
-  for (const sub of subs ?? []) {
+  const allSubs = await adminFsListCollection("push_subscriptions");
+  const subs = allSubs
+    .filter((d) => idSet.has(String(d["user_id"] ?? "")) && Boolean(d["enabled"]))
+    .map((d) => ({
+      id: String(d["id"] ?? ""),
+      user_id: String(d["user_id"] ?? ""),
+      endpoint: String(d["endpoint"] ?? ""),
+      p256dh: String(d["p256dh"] ?? ""),
+      auth: String(d["auth"] ?? ""),
+    }));
+  for (const sub of subs) {
     const endpointHash = await sha256Hex(sub.endpoint);
-    const claim = await supabaseAdmin.from("push_delivery_logs").insert({
+    const logId = `${event.eventType}__${event.eventId}__${sub.id}`;
+    const created = await adminFsCreateDoc("push_delivery_logs", logId, {
       event_type: event.eventType,
       event_id: event.eventId,
       recipient_id: sub.user_id,
@@ -86,9 +128,14 @@ export async function sendPushToUsers(userIds: string[], payload: PushPayload, e
       endpoint_hash: endpointHash,
       status: "sending",
       payload: tagged,
-    }).select("id").maybeSingle();
-    if (claim.error || !claim.data) { result.skipped++; continue; } // already handled for this device
-    const outcome = await deliver(claim.data.id, sub, tagged, 0);
+      attempts: 0,
+      created_at: new Date().toISOString(),
+    });
+    if (!created) {
+      result.skipped++;
+      continue;
+    }
+    const outcome = await deliver(logId, sub, tagged, 0);
     if (outcome === "accepted") result.accepted++;
     else if (outcome === "expired") result.expired++;
     else result.failed++;
@@ -98,30 +145,41 @@ export async function sendPushToUsers(userIds: string[], payload: PushPayload, e
 
 /** Retries temporary failures that are due, at most MAX_PUSH_ATTEMPTS per device. */
 export async function retryDuePushes(limit = 50) {
-  const { data, error } = await supabaseAdmin
-    .from("push_delivery_logs")
-    .select("id, attempts, payload, subscription_id")
-    .eq("status", "failed")
-    .lt("attempts", MAX_PUSH_ATTEMPTS)
-    .not("next_attempt_at", "is", null)
-    .lte("next_attempt_at", new Date().toISOString())
-    .limit(limit);
-  if (error) throw new Error("Could not load notification retries");
+  const nowIso = new Date().toISOString();
+  const allLogs = await adminFsListCollection("push_delivery_logs");
+  const dueDocs = allLogs
+    .filter((d) => {
+      const attempts = Number(d["attempts"] ?? 0);
+      const nextAttempt = typeof d["next_attempt_at"] === "string" ? d["next_attempt_at"] : null;
+      return d["status"] === "failed" && attempts < MAX_PUSH_ATTEMPTS && nextAttempt !== null && nextAttempt <= nowIso;
+    })
+    .slice(0, limit);
   let retried = 0;
-  for (const row of data ?? []) {
-    // Claim the row so overlapping retry runs cannot send twice.
-    const claim = await supabaseAdmin.from("push_delivery_logs")
-      .update({ status: "sending", updated_at: new Date().toISOString() })
-      .eq("id", row.id).eq("status", "failed").select("id").maybeSingle();
-    if (!claim.data) continue;
-    const sub = row.subscription_id
-      ? (await supabaseAdmin.from("push_subscriptions").select("id, endpoint, p256dh, auth, enabled").eq("id", row.subscription_id).maybeSingle()).data
-      : null;
-    if (!sub || !sub.enabled) {
-      await supabaseAdmin.from("push_delivery_logs").update({ status: "expired", next_attempt_at: null, error_message: "Device no longer signed up" }).eq("id", row.id);
+  for (const row of dueDocs) {
+    const rowId = String(row["id"] ?? "");
+    if (!rowId) continue;
+    await adminFsPatchDoc(`push_delivery_logs/${rowId}`, { status: "sending", updated_at: new Date().toISOString() });
+    const subId = typeof row["subscription_id"] === "string" ? row["subscription_id"] : null;
+    const subData = subId ? await adminFsGetDoc(`push_subscriptions/${subId}`) : null;
+    if (!subData || !subData["enabled"]) {
+      await adminFsPatchDoc(`push_delivery_logs/${rowId}`, {
+        status: "expired",
+        next_attempt_at: null,
+        error_message: "Device no longer signed up",
+      });
       continue;
     }
-    await deliver(row.id, sub, row.payload as PushPayload, row.attempts);
+    await deliver(
+      rowId,
+      {
+        id: String(subData["id"] ?? subId ?? ""),
+        endpoint: String(subData["endpoint"] ?? ""),
+        p256dh: String(subData["p256dh"] ?? ""),
+        auth: String(subData["auth"] ?? ""),
+      },
+      row["payload"] as PushPayload,
+      Number(row["attempts"] ?? 0),
+    );
     retried++;
   }
   return { retried };

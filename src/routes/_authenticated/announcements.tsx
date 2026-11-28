@@ -1,19 +1,21 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { useCallback, useEffect, useState } from "react";
 
+import { addDoc, collection, deleteDoc, doc, updateDoc } from "firebase/firestore";
 import { AnnouncementCard, CATEGORIES, loadAnnouncements, type Announcement, type AnnouncementAudience } from "@/components/announcements-ui";
 import { Field, Modal, Notice, Panel, PrimaryButton, QuietButton } from "@/components/app-ui";
-import { supabase } from "@/integrations/supabase/client";
-import { useSessionRole } from "@/lib/session";
-import { canSubmitChanges } from "@/lib/permissions";
+import { getFirebaseFirestore } from "@/integrations/firebase/client";
+import { fetchUserRole, useSessionRole } from "@/lib/session";
+import { triggerPush } from "@/lib/push-client";
+import { canSubmitChanges, isCommittee } from "@/lib/permissions";
 import { saveAdministrativeChange } from "@/lib/approval";
 
 export const Route = createFileRoute("/_authenticated/announcements")({
   head: () => ({
     meta: [
-      { title: "Announcements — NestInLedger" },
+      { title: "Announcements — SadanCloud" },
       { name: "description", content: "Notices from your apartment committee." },
-      { property: "og:title", content: "Announcements — NestInLedger" },
+      { property: "og:title", content: "Announcements — SadanCloud" },
       { property: "og:description", content: "Notices from your apartment committee." },
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary" },
@@ -24,7 +26,7 @@ export const Route = createFileRoute("/_authenticated/announcements")({
 
 function Announcements() {
   const { role, loading } = useSessionRole();
-  const isAdmin = canSubmitChanges(role);
+  const isAdmin = isCommittee(role);
   const [message, setMessage] = useState("");
   const [items, setItems] = useState<Announcement[]>([]);
   const [editing, setEditing] = useState<Announcement | "new" | null>(null);
@@ -32,13 +34,10 @@ function Announcements() {
   const [filter, setFilter] = useState<"all_tabs" | AnnouncementAudience>("all_tabs");
 
   const refresh = useCallback(async () => {
-    const [list, eligible] = await Promise.all([
-      loadAnnouncements(!isAdmin),
-      supabase.rpc("can_view_committee_announcements"),
-    ]);
+    const list = await loadAnnouncements(!isAdmin);
     setItems(list);
-    setCanSeeCommittee(Boolean(eligible.data));
-  }, [isAdmin]);
+    setCanSeeCommittee(isCommittee(role));
+  }, [isAdmin, role]);
 
   useEffect(() => {
     if (!loading) refresh();
@@ -46,7 +45,13 @@ function Announcements() {
 
   async function remove(a: Announcement) {
     if (!window.confirm(`Delete "${a.title}"?`)) return;
-    const result = await saveAdministrativeChange({ module: "announcements", action: "delete", key: a.id, values: {} }, () => supabase.from("announcements").delete().eq("id", a.id));
+    const result = await saveAdministrativeChange(
+      { module: "announcements", action: "delete", key: a.id, values: {} },
+      async () => {
+        await deleteDoc(doc(getFirebaseFirestore(), "announcements", a.id));
+        return { error: null };
+      },
+    );
     setMessage(result.error?.message ?? (result.pending ? "Deletion submitted for President approval." : "Announcement deleted."));
     refresh();
   }
@@ -75,7 +80,7 @@ function Announcements() {
                 onClick={() => setFilter(key)}
                 className={
                   filter === key
-                    ? "rounded-full bg-primary px-4 py-1.5 text-sm font-semibold text-primary-foreground"
+                    ? "rounded-full border border-sidebar-border bg-sidebar-accent px-4 py-1.5 text-sm font-semibold text-sidebar-accent-foreground"
                     : "rounded-full bg-muted px-4 py-1.5 text-sm font-medium text-muted-foreground hover:text-foreground"
                 }
               >
@@ -134,6 +139,7 @@ function AnnouncementForm({
   onClose: () => void;
   onSaved: () => void;
 }) {
+  const { userId } = useSessionRole();
   const today = new Date().toISOString().slice(0, 10);
   const [title, setTitle] = useState(initial?.title ?? "");
   const [category, setCategory] = useState(initial?.category ?? CATEGORIES[0]);
@@ -164,9 +170,31 @@ function AnnouncementForm({
       published,
       updated_at: new Date().toISOString(),
     };
-    const { error: err } = await saveAdministrativeChange({ module: "announcements", action: initial ? "update" : "create", key: initial?.id, values: row }, () => initial
-      ? supabase.from("announcements").update(row).eq("id", initial.id)
-      : supabase.from("announcements").insert(row));
+    const { error: err } = await saveAdministrativeChange(
+      { module: "announcements", action: initial ? "update" : "create", key: initial?.id, values: row },
+      async () => {
+        const db = getFirebaseFirestore();
+        let annId = initial?.id ?? "";
+        if (initial) {
+          await updateDoc(doc(db, "announcements", initial.id), row);
+        } else {
+          const added = await addDoc(collection(db, "announcements"), { ...row, created_at: new Date().toISOString() });
+          annId = added.id;
+        }
+        if (published && annId) {
+          const { societyId } = userId ? await fetchUserRole(userId) : { societyId: null };
+          triggerPush({
+            eventType: "announcement_published",
+            eventId: annId,
+            societyId: societyId ?? null,
+            audience: row.audience,
+            title: row.audience === "committee" ? "Committee notice" : "New announcement",
+            body: row.title,
+          });
+        }
+        return { error: null };
+      },
+    );
     setSaving(false);
     if (err) return setError("Could not save. Please try again.");
     onSaved();
@@ -194,7 +222,7 @@ function AnnouncementForm({
                   onClick={() => setAudience(val)}
                   className={
                     audience === val
-                      ? "rounded-xl bg-primary px-3 py-2.5 text-sm font-semibold text-primary-foreground ring-2 ring-primary"
+                      ? "rounded-xl border border-sidebar-border bg-sidebar-accent px-3 py-2.5 text-sm font-semibold text-sidebar-accent-foreground ring-2 ring-sidebar-border"
                       : "rounded-xl bg-muted px-3 py-2.5 text-sm font-medium text-muted-foreground ring-1 ring-input hover:text-foreground"
                   }
                 >

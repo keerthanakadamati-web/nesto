@@ -1,31 +1,69 @@
 import { useEffect, useState } from "react";
+import { doc, getDoc } from "firebase/firestore";
+import { onAuthStateChanged, signOut } from "firebase/auth";
 
-import { supabase } from "@/integrations/supabase/client";
+import { getFirebaseAuth, getFirebaseFirestore, getFirebaseUser } from "@/integrations/firebase/client";
 import { primaryRole, type Role } from "@/lib/permissions";
+import { clearPilotTermsCache } from "@/lib/pilot-terms";
 export type { Role } from "@/lib/permissions";
 
 type SessionInfo = { userId: string | null; email: string | null; role: Role; name: string | null; societyName: string | null };
 
 // One shared lookup per signed-in user, reused across page switches.
-// Display only: the database still checks permissions on every request.
 let cached: { key: string | null; promise: Promise<SessionInfo> } | null = null;
 let last: SessionInfo | null = null;
+const cachedRoles = new Map<string, Promise<{ role: Role; societyId: string | null }>>();
+
+function extractRoles(data: Record<string, unknown> | undefined): { role: string }[] {
+  if (!data) return [];
+  const list: { role: string }[] = [];
+  if (typeof data["role"] === "string") list.push({ role: data["role"] });
+  if (Array.isArray(data["roles"])) {
+    for (const r of data["roles"]) {
+      if (typeof r === "string") list.push({ role: r });
+    }
+  }
+  return list;
+}
+
+export async function fetchUserRole(userId: string): Promise<{ role: Role; societyId: string | null }> {
+  const existing = cachedRoles.get(userId);
+  if (existing) return existing;
+  const promise = (async () => {
+    const db = getFirebaseFirestore();
+    const roleSnap = await getDoc(doc(db, "user_roles", userId));
+    const data = roleSnap.exists() ? roleSnap.data() : undefined;
+    return {
+      role: primaryRole(extractRoles(data)),
+      societyId: typeof data?.["society_id"] === "string" ? data["society_id"] : null,
+    };
+  })();
+  cachedRoles.set(userId, promise);
+  promise.catch(() => { cachedRoles.delete(userId); });
+  return promise;
+}
 
 async function fetchInfo(): Promise<SessionInfo> {
-  const { data } = await supabase.auth.getSession();
-  const user = data.session?.user;
+  const user = await getFirebaseUser();
   if (!user) return { userId: null, email: null, role: null, name: null, societyName: null };
-  const [roles, profile, society] = await Promise.all([
-    supabase.from("user_roles").select("role").eq("user_id", user.id),
-    supabase.from("profiles").select("full_name").eq("user_id", user.id).maybeSingle(),
-    supabase.rpc("my_society"),
+  const db = getFirebaseFirestore();
+  const [{ role, societyId }, profileSnap] = await Promise.all([
+    fetchUserRole(user.uid),
+    getDoc(doc(db, "profiles", user.uid)),
   ]);
+  let societyName: string | null = null;
+  if (societyId) {
+    const societySnap = await getDoc(doc(db, "societies", societyId));
+    const rawName = societySnap.exists() ? societySnap.data()["name"] : null;
+    societyName = typeof rawName === "string" && rawName.trim() ? rawName.trim() : null;
+  }
+  const fullName = profileSnap.exists() ? profileSnap.data()["full_name"] : null;
   return {
-    userId: user.id,
+    userId: user.uid,
     email: user.email ?? null,
-    role: primaryRole(roles.data ?? []),
-    name: profile.data?.full_name?.trim() || null,
-    societyName: society.data?.[0]?.name ?? null,
+    role,
+    name: typeof fullName === "string" && fullName.trim() ? fullName.trim() : null,
+    societyName,
   };
 }
 
@@ -38,15 +76,10 @@ export function loadSessionInfo(): Promise<SessionInfo> {
   return cached.promise;
 }
 
-export function clearSessionCache() { cached = null; last = null; }
+export function clearSessionCache() { cached = null; last = null; cachedRoles.clear(); clearPilotTermsCache(); }
 
 if (typeof window !== "undefined") {
-  supabase.auth.onAuthStateChange((event) => {
-    if (event === "SIGNED_IN" || event === "SIGNED_OUT" || event === "USER_UPDATED") {
-      if (event === "SIGNED_IN" && last?.userId) return;
-      clearSessionCache();
-    }
-  });
+  onAuthStateChanged(getFirebaseAuth(), clearSessionCache);
 }
 
 export function useSessionRole() {
@@ -72,5 +105,5 @@ export async function signOutEverything() {
   const { disableThisDevice } = await import("@/lib/push-client");
   await disableThisDevice().catch(() => undefined);
   clearSessionCache();
-  await supabase.auth.signOut();
+  await signOut(getFirebaseAuth());
 }

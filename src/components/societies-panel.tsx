@@ -1,9 +1,10 @@
 import { useNavigate } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
 import { Building2, Plus } from "lucide-react";
+import { addDoc, collection, doc, getDocs, query, setDoc, updateDoc, where } from "firebase/firestore";
 import { Button } from "@/components/ui/button";
 import { Field, Modal, Notice } from "@/components/app-ui";
-import { supabase } from "@/integrations/supabase/client";
+import { getFirebaseFirestore } from "@/integrations/firebase/client";
 import { clearSessionCache, useSessionRole } from "@/lib/session";
 import { nextSocietyCode } from "@/lib/society-code";
 import { FlatExcelImport } from "@/components/flat-excel-import";
@@ -13,44 +14,76 @@ type Society = { id: string; code: string; slug: string; name: string; city: str
 
 
 export function SocietiesPage({ embedded = false }: { embedded?: boolean } = {}) {
-  const { role } = useSessionRole();
+  const { role, userId } = useSessionRole();
   const [rows, setRows] = useState<Society[] | null>(null);
   const [counts, setCounts] = useState<Record<string, number>>({});
   const [editing, setEditing] = useState<Society | "new" | null>(null);
   const navigate = useNavigate();
   async function openSociety(id: string) {
-    const r = await supabase.rpc("set_active_society", { _society: id });
-    if (r.error) { alert("Could not switch apartment. Please try again."); return; }
-    clearSessionCache();
-    void navigate;
-    window.location.href = "/dashboard?apartment=1";
+    if (!userId) return;
+    try {
+      const db = getFirebaseFirestore();
+      await setDoc(doc(db, "user_roles", userId), { society_id: id }, { merge: true });
+      clearSessionCache();
+      void navigate;
+      window.location.href = "/dashboard?apartment=1";
+    } catch {
+      alert("Could not switch apartment. Please try again.");
+    }
   }
   const [error, setError] = useState("");
   const [importing, setImporting] = useState<Society | null>(null);
   const [committee, setCommittee] = useState<Society | null>(null);
   async function load() {
-    const [s, c] = await Promise.all([
-      supabase.from("societies").select("*").order("created_at"),
-      supabase.rpc("society_flat_counts"),
-    ]);
-    if (s.error) setError(s.error.message);
-    setRows((s.data ?? []) as Society[]);
-    setCounts(Object.fromEntries((c.data ?? []).map((r) => [r.society_id, Number(r.flats)])));
+    try {
+      const db = getFirebaseFirestore();
+      const [socSnap, flatSnap] = await Promise.all([
+        getDocs(collection(db, "societies")),
+        getDocs(collection(db, "flats")).catch(() => null),
+      ]);
+      const societies: Society[] = socSnap.docs
+        .map((d) => {
+          const data = d.data();
+          return {
+            id: d.id,
+            code: String(data["code"] ?? ""),
+            slug: String(data["slug"] ?? ""),
+            name: String(data["name"] ?? ""),
+            city: typeof data["city"] === "string" ? data["city"] : null,
+            total_flats: Number(data["total_flats"] ?? 0),
+            president_name: typeof data["president_name"] === "string" ? data["president_name"] : null,
+            president_email: typeof data["president_email"] === "string" ? data["president_email"] : null,
+            status: String(data["status"] ?? "active"),
+            created_at: String(data["created_at"] ?? ""),
+          };
+        })
+        .sort((a, b) => a.created_at.localeCompare(b.created_at));
+      const flatCounts: Record<string, number> = {};
+      flatSnap?.docs.forEach((d) => {
+        const sid = d.data()["society_id"];
+        if (typeof sid === "string") flatCounts[sid] = (flatCounts[sid] ?? 0) + 1;
+      });
+      setRows(societies);
+      setCounts(flatCounts);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Could not load societies.");
+      setRows([]);
+    }
   }
   useEffect(() => { void load(); }, []);
   if (role && role !== "admin") return <main className="p-8"><h1 className="text-2xl font-bold">Only the Admin can open this page.</h1></main>;
   return <section className={embedded ? "mt-8" : "mx-auto max-w-6xl p-4 md:p-8"}>
     <div className="flex flex-wrap items-center justify-between gap-4">
-      <div><h1 className="flex items-center gap-2 text-2xl font-bold"><Building2 className="h-6 w-6 text-primary" />Societies</h1><p className="mt-1 text-sm text-muted-foreground">All apartments using NestInLedger. Each one gets its own code (s1, s2…).</p></div>
+      <div><h1 className="flex items-center gap-2 text-2xl font-bold"><Building2 className="h-6 w-6 text-primary" />Societies</h1><p className="mt-1 text-sm text-muted-foreground">All apartments using SadanCloud. Each one gets its own code (s1, s2…).</p></div>
       <Button onClick={() => setEditing("new")}><Plus className="h-4 w-4" />Add society</Button>
     </div>
     {error && <div className="mt-4"><Notice tone="error">{error}</Notice></div>}
     {!rows ? <p className="mt-8 text-muted-foreground">Loading…</p> : <div className="mt-6 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
       {rows.map((s) => <article key={s.id} className="rounded-2xl border border-border bg-card p-5 shadow-sm">
-        <div className="flex items-start justify-between gap-2"><span className="rounded-lg bg-primary px-2.5 py-1 text-sm font-bold uppercase text-primary-foreground">{s.code}</span><span className={`rounded-full px-2.5 py-0.5 text-xs font-medium ${s.status === "active" ? "bg-accent text-accent-foreground" : "bg-muted text-muted-foreground"}`}>{s.status === "active" ? "Active" : "Paused"}</span></div>
+        <div className="flex items-start justify-between gap-2"><span className="rounded-lg border border-sidebar-border bg-sidebar-accent px-2.5 py-1 text-sm font-bold uppercase text-sidebar-accent-foreground">{s.code}</span><span className={`rounded-full px-2.5 py-0.5 text-xs font-medium ${s.status === "active" ? "bg-accent text-accent-foreground" : "bg-muted text-muted-foreground"}`}>{s.status === "active" ? "Active" : "Paused"}</span></div>
         <h2 className="mt-3 text-lg font-semibold">{s.name}</h2>
         <p className="text-sm text-muted-foreground">{s.city || "City not set"}</p>
-        <p className="mt-2 break-all text-sm">nestinledger.com/<span className="font-medium">{s.slug}</span></p>
+        <p className="mt-2 break-all text-sm">SadanCloud.com/<span className="font-medium">{s.slug}</span></p>
         <p className="mt-2 text-sm">Flats added: <b>{counts[s.id] ?? 0}</b> of {s.total_flats}</p>
         <p className="text-sm text-muted-foreground">President: {s.president_name || "—"}{s.president_email ? ` · ${s.president_email}` : ""}</p>
         <div className="mt-4 grid grid-cols-2 gap-2"><Button variant="outline" onClick={() => setEditing(s)}>Edit</Button><Button onClick={() => setImporting(s)}>Upload Excel</Button><Button className="col-span-2" variant="secondary" onClick={() => setCommittee(s)}>Manage Committee</Button><Button className="col-span-2" variant="outline" onClick={() => openSociety(s.id)}>Open this apartment</Button></div>
@@ -73,16 +106,47 @@ function SocietyForm({ society, code, onClose, onSaved }: { society?: Society | 
   const [busy, setBusy] = useState(false), [error, setError] = useState("");
   async function submit(e: React.FormEvent) {
     e.preventDefault(); setBusy(true); setError("");
-    const values = { name: name.trim(), slug: slug.trim().toLowerCase(), city: city.trim() || null, total_flats: Number(flats) || 0, president_name: pName.trim() || null, president_email: pEmail.trim().toLowerCase() || null, status, updated_at: new Date().toISOString() };
-    const r = society ? await supabase.from("societies").update(values).eq("id", society.id) : await supabase.from("societies").insert({ ...values, code });
-    setBusy(false);
-    if (r.error) setError(/duplicate|unique/i.test(r.error.message) ? "This web name is already used. Please choose another." : /slug/i.test(r.error.message) ? "Web name can use only small letters, numbers and '-'." : r.error.message);
-    else await onSaved();
+    const normalizedSlug = slug.trim().toLowerCase();
+    if (!/^[a-z0-9-]+$/.test(normalizedSlug)) {
+      setBusy(false);
+      setError("Web name can use only small letters, numbers and '-'.");
+      return;
+    }
+    const now = new Date().toISOString();
+    const values = {
+      name: name.trim(),
+      slug: normalizedSlug,
+      city: city.trim() || null,
+      total_flats: Number(flats) || 0,
+      president_name: pName.trim() || null,
+      president_email: pEmail.trim().toLowerCase() || null,
+      status,
+      updated_at: now,
+    };
+    try {
+      const db = getFirebaseFirestore();
+      const dupSnap = await getDocs(query(collection(db, "societies"), where("slug", "==", normalizedSlug)));
+      if (dupSnap.docs.some((d) => d.id !== society?.id)) {
+        setBusy(false);
+        setError("This web name is already used. Please choose another.");
+        return;
+      }
+      if (society) {
+        await updateDoc(doc(db, "societies", society.id), values);
+      } else {
+        await addDoc(collection(db, "societies"), { ...values, code, created_at: now });
+      }
+      setBusy(false);
+      await onSaved();
+    } catch (err) {
+      setBusy(false);
+      setError(err instanceof Error ? err.message : "Could not save society.");
+    }
   }
   return <Modal title={society ? `Edit ${code.toUpperCase()}` : `Add society · ${code.toUpperCase()}`} onClose={onClose}>
     <form onSubmit={submit} className="space-y-4">
       <Field label="Society name" value={name} required onChange={(e) => { setName(e.target.value); if (!society) setSlug(e.target.value.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 40)); }} />
-      <Field label="Web name (nestinledger.com/…)" value={slug} required onChange={(e) => setSlug(e.target.value)} />
+      <Field label="Web name (SadanCloud.com/…)" value={slug} required onChange={(e) => setSlug(e.target.value)} />
       <Field label="City" value={city} onChange={(e) => setCity(e.target.value)} />
       <Field label="Number of flats" type="number" min={0} max={5000} value={flats} required onChange={(e) => setFlats(e.target.value)} />
       <Field label="President name" value={pName} onChange={(e) => setPName(e.target.value)} />

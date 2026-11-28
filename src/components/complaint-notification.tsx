@@ -1,7 +1,8 @@
 import { Link } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
 import { Bell } from "lucide-react";
-import { supabase } from "@/integrations/supabase/client";
+import { collection, getDocs, query, where } from "firebase/firestore";
+import { getFirebaseFirestore } from "@/integrations/firebase/client";
 import { useSessionRole } from "@/lib/session";
 
 export function ComplaintNotification() {
@@ -11,8 +12,14 @@ export function ComplaintNotification() {
     if (!userId || role === "treasurer") return;
     let active = true;
     const refresh = async () => {
-      const result = await supabase.from("complaint_notifications").select("id", { count: "exact", head: true }).is("read_at", null);
-      if (active) setCount(result.count ?? 0);
+      try {
+        const db = getFirebaseFirestore();
+        const snap = await getDocs(query(collection(db, "complaint_notifications"), where("user_id", "==", userId)));
+        const unread = snap.docs.filter((d) => !d.data()["read_at"]).length;
+        if (active) setCount(unread);
+      } catch {
+        if (active) setCount(0);
+      }
     };
     void refresh();
     const timer = window.setInterval(refresh, 30000);

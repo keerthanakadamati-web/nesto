@@ -24,7 +24,7 @@ function NotFoundComponent() {
         <div className="mt-6">
           <Link
             to="/"
-            className="inline-flex items-center justify-center rounded-md bg-primary px-4 py-2 text-sm font-medium text-primary-foreground transition-colors hover:bg-primary/90"
+            className="inline-flex items-center justify-center rounded-md border border-sidebar-border bg-sidebar-accent px-4 py-2 text-sm font-medium text-sidebar-accent-foreground transition-colors hover:bg-accent"
           >
             Go home
           </Link>
@@ -58,7 +58,7 @@ function ErrorComponent({ error, reset }: { error: unknown; reset: () => void })
               router.invalidate();
               reset();
             }}
-            className="inline-flex items-center justify-center rounded-md bg-primary px-4 py-2 text-sm font-medium text-primary-foreground transition-colors hover:bg-primary/90"
+            className="inline-flex items-center justify-center rounded-md border border-sidebar-border bg-sidebar-accent px-4 py-2 text-sm font-medium text-sidebar-accent-foreground transition-colors hover:bg-accent"
           >
             Try again
           </button>
@@ -79,12 +79,12 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
     meta: [
       { charSet: "utf-8" },
       { name: "viewport", content: "width=device-width, initial-scale=1" },
-      { title: "NestInLedger" },
+      { title: "SadanCloud — Your Society's Digital Home" },
       {
         name: "description",
         content: "Maintenance accounts for apartment residents and committees.",
       },
-      { property: "og:title", content: "NestInLedger" },
+      { property: "og:title", content: "SadanCloud — Your Society's Digital Home" },
       {
         property: "og:description",
         content: "Maintenance accounts for apartment residents and committees.",
@@ -94,7 +94,7 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
       { name: "theme-color", content: "#1e3a5f" },
       { name: "apple-mobile-web-app-capable", content: "yes" },
       { name: "mobile-web-app-capable", content: "yes" },
-      { name: "apple-mobile-web-app-title", content: "NestInLedger" },
+      { name: "apple-mobile-web-app-title", content: "SadanCloud" },
       { name: "apple-mobile-web-app-status-bar-style", content: "default" },
     ],
     links: [
@@ -108,9 +108,9 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
         rel: "stylesheet",
         href: "https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap",
       },
-      { rel: "icon", href: "/favicon.svg", type: "image/svg+xml" },
-      { rel: "manifest", href: "/manifest.webmanifest?v=2" },
-      { rel: "apple-touch-icon", href: "/apple-touch-icon.png?v=2" },
+      { rel: "icon", href: "/favicon-tab.png?v=7", type: "image/png" },
+      { rel: "manifest", href: "/manifest.webmanifest?v=5" },
+      { rel: "apple-touch-icon", href: "/apple-touch-icon.png?v=5" },
     ],
   }),
   shellComponent: RootShell,
@@ -136,7 +136,7 @@ function RootShell({ children }: { children: ReactNode }) {
 const STALE_RELOAD_KEY = "stale-chunk-reload";
 
 function isStaleChunkError(message: string) {
-  return /Failed to fetch dynamically imported module|Importing a module script failed|error loading dynamically imported module/i.test(message);
+  return /Failed to fetch dynamically imported module|Importing a module script failed|error loading dynamically imported module|is not a valid JavaScript MIME type|Loading chunk|ChunkLoadError/i.test(message);
 }
 
 function reloadOnceForStaleChunk() {

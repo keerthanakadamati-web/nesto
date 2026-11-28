@@ -2,11 +2,12 @@ import { describe, expect, it } from "vitest";
 import { canUploadResolutionPhoto, maxComplaintPhotoBytes, resolutionPhotoPrefix, validateComplaintPhoto } from "./complaint-rules";
 
 describe("complaint resolution photo rules", () => {
-  it("allows resolution photo upload only for President or Admin on Resolved complaints", () => {
+  it("allows resolution photo upload for committee roles on Resolved complaints", () => {
     expect(canUploadResolutionPhoto("president", "Resolved")).toBe(true);
+    expect(canUploadResolutionPhoto("secretary", "Resolved")).toBe(true);
+    expect(canUploadResolutionPhoto("treasurer", "Resolved")).toBe(true);
     expect(canUploadResolutionPhoto("admin", "Resolved")).toBe(true);
     expect(canUploadResolutionPhoto("president", "In Progress")).toBe(false);
-    expect(canUploadResolutionPhoto("secretary", "Resolved")).toBe(false);
     expect(canUploadResolutionPhoto("resident", "Resolved")).toBe(false);
     expect(canUploadResolutionPhoto(null, "Resolved")).toBe(false);
   });

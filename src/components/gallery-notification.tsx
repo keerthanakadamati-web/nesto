@@ -1,7 +1,8 @@
 import { Link } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
 import { Bell } from "lucide-react";
-import { supabase } from "@/integrations/supabase/client";
+import { collection, getDocs } from "firebase/firestore";
+import { getFirebaseFirestore } from "@/integrations/firebase/client";
 import { useSessionRole } from "@/lib/session";
 
 export function GalleryNotification() {
@@ -9,7 +10,17 @@ export function GalleryNotification() {
   useEffect(() => {
     if (role !== "president" && role !== "secretary") return;
     let active = true;
-    const refresh = async () => { const result = await supabase.from("gallery_notifications").select("threshold").is("read_at", null).order("threshold", { ascending: false }).limit(1); if (active) setThreshold(result.data?.[0]?.threshold ?? 0); };
+    const refresh = async () => {
+      try {
+        const snap = await getDocs(collection(getFirebaseFirestore(), "gallery_notifications"));
+        const max = snap.docs
+          .filter((d) => !d.data()["read_at"])
+          .reduce((m, d) => Math.max(m, Number(d.data()["threshold"] ?? 0)), 0);
+        if (active) setThreshold(max);
+      } catch {
+        if (active) setThreshold(0);
+      }
+    };
     void refresh(); const timer = window.setInterval(refresh, 30000); window.addEventListener("gallery-changed", refresh);
     return () => { active = false; window.clearInterval(timer); window.removeEventListener("gallery-changed", refresh); };
   }, [role]);

@@ -13,21 +13,24 @@ import {
   QuietButton,
   Tile,
 } from "@/components/app-ui";
-import { supabase } from "@/integrations/supabase/client";
+import { addDoc, collection, deleteDoc, doc, getDocs, query, updateDoc, where } from "firebase/firestore";
+import { getFirebaseFirestore, getFirebaseUser } from "@/integrations/firebase/client";
 import { fyLabel, fyMonths, fyStartOf, monthName, rupees, shortDate } from "@/lib/format";
-import { useSessionRole } from "@/lib/session";
-import { canAddExpenses } from "@/lib/permissions";
+import { fetchUserRole, useSessionRole } from "@/lib/session";
+import { belongsToSociety } from "@/lib/society-scope";
+import { canAddExpenses, isCommittee } from "@/lib/permissions";
 import { saveAdministrativeChange } from "@/lib/approval";
 import { RecurringExpensesSection } from "@/components/recurring-expenses";
+import { DocumentPreviewModal } from "@/components/document-preview-modal";
 import { useBillingRates } from "@/lib/use-billing-rates";
 import { rateForMonth } from "@/lib/billing-config";
 
 export const Route = createFileRoute("/_authenticated/expenses")({
   head: () => ({
     meta: [
-      { title: "Monthly expenses — NestInLedger" },
+      { title: "Monthly expenses — SadanCloud" },
       { name: "description", content: "Add, edit and review the society's monthly expenses." },
-      { property: "og:title", content: "Monthly expenses — NestInLedger" },
+      { property: "og:title", content: "Monthly expenses — SadanCloud" },
       { property: "og:description", content: "Society expense list for the committee." },
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary" },
@@ -68,26 +71,52 @@ function ExpensesPage() {
   useEffect(() => { setFy(fyStartOf(new Date(`${month}-01T12:00:00`), fyMonth)); }, [fyMonth, month]);
   const [categoryFilter, setCategoryFilter] = useState("all");
   const [all, setAll] = useState<Expense[]>([]);
+  const [pendingProposals, setPendingProposals] = useState<{ id: string; action: string; category: string; description: string; amount: number; expense_date: string; submitted_at: string }[]>([]);
   const [editing, setEditing] = useState<Expense | "new" | null>(null);
 
   const load = useCallback(async () => {
-    const { data } = await supabase
-      .from("expenses")
-      .select("*")
-      .in("expense_month", fyMonths(fy, fyMonth))
-      .order("expense_date", { ascending: false });
-    setAll((data as Expense[]) ?? []);
+    const db = getFirebaseFirestore();
+    const user = await getFirebaseUser();
+    const { societyId } = user ? await fetchUserRole(user.uid) : { societyId: null };
+    const monthsSet = new Set(fyMonths(fy, fyMonth));
+    const [snap, propSnap] = await Promise.all([
+      getDocs(collection(db, "expenses")),
+      getDocs(query(collection(db, "change_proposals"), where("module", "==", "expenses"), where("status", "==", "pending"))).catch(() => null),
+    ]);
+    const rows = snap.docs
+      .filter((d) => belongsToSociety(d.data()["society_id"], societyId))
+      .map((d) => ({ id: d.id, ...d.data() }) as unknown as Expense)
+      .filter((e) => e.expense_month && monthsSet.has(e.expense_month))
+      .sort((a, b) => String(b.expense_date ?? "").localeCompare(String(a.expense_date ?? "")));
+    const pendingList = (propSnap?.docs ?? [])
+      .filter((d) => belongsToSociety(d.data()["society_id"], societyId))
+      .map((d) => {
+        const data = d.data();
+        const vals = (data["proposed_values"] && typeof data["proposed_values"] === "object" ? data["proposed_values"] : {}) as Record<string, unknown>;
+        return {
+          id: d.id,
+          action: String(data["action"] ?? "create"),
+          category: String(vals["category"] ?? "Expense"),
+          description: String(vals["description"] ?? ""),
+          amount: Number(vals["amount"] ?? 0),
+          expense_date: String(vals["expense_date"] ?? ""),
+          submitted_at: String(data["submitted_at"] ?? ""),
+        };
+      })
+      .sort((a, b) => b.submitted_at.localeCompare(a.submitted_at));
+    setAll(rows);
+    setPendingProposals(pendingList);
   }, [fy, fyMonth]);
 
   useEffect(() => {
     let active = true;
     (async () => {
-      const { data } = await supabase.auth.getSession();
-      const uid = data.session?.user.id;
+      const user = await getFirebaseUser();
+      const uid = user?.uid;
       if (!uid) return;
-      const { data: allowed } = await supabase.rpc("has_permission", { _permission: "finance.read" });
+      const { role: fetchedRole } = await fetchUserRole(uid);
       if (!active) return;
-      if (!allowed) {
+      if (!isCommittee(fetchedRole)) {
         navigate({ to: "/my-flat", replace: true });
         return;
       }
@@ -126,6 +155,37 @@ function ExpensesPage() {
 
         <RecurringExpensesSection month={month} role={role} onChanged={load} />
 
+        {pendingProposals.length > 0 ? (
+          <Panel className="mt-6">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <Eyebrow>Waiting for President approval</Eyebrow>
+                <p className="text-sm text-muted-foreground">Submitted expense requests appear in live totals once approved by the President.</p>
+              </div>
+              <Link to="/approvals" className="text-sm font-semibold text-primary hover:underline">
+                View in Approvals
+              </Link>
+            </div>
+            <div className="mt-3 divide-y divide-border">
+              {pendingProposals.map((p) => (
+                <div key={p.id} className="flex flex-wrap items-center justify-between gap-2 py-3 text-sm">
+                  <div>
+                    <p className="font-semibold">
+                      {p.category}{p.description ? ` · ${p.description}` : ""}
+                    </p>
+                    <p className="text-xs text-muted-foreground">
+                      {p.action === "delete" ? "Deletion request" : shortDate(p.expense_date)} · Pending approval from President
+                    </p>
+                  </div>
+                  <span className="rounded-full border border-sidebar-border bg-sidebar-accent px-3 py-1 font-mono text-xs font-semibold text-sidebar-accent-foreground">
+                    {rupees(p.amount)} · Waiting for approval
+                  </span>
+                </div>
+              ))}
+            </div>
+          </Panel>
+        ) : null}
+
         <div className="mt-6 flex flex-wrap items-center gap-3">
           <Field label="Month and year" type="month" value={month} onChange={(e) => { if (!e.target.value) return; setMonth(e.target.value); }} />
           <label className="text-sm font-medium text-muted-foreground">Category<select className="ml-2 rounded-xl border border-input bg-muted px-3 py-2 text-foreground" value={categoryFilter} onChange={(e) => setCategoryFilter(e.target.value)}><option value="all">All categories</option>{[...new Set(all.map((e) => e.category))].sort().map((c) => <option key={c} value={c}>{c}</option>)}</select></label>
@@ -148,7 +208,7 @@ function ExpensesPage() {
                 type="button"
                 onClick={() => setMonth(m)}
                 className={`rounded-xl border px-3 py-2 text-left text-sm ${
-                  month === m ? "border-primary bg-primary text-primary-foreground" : "border-border bg-card"
+                  month === m ? "border-sidebar-border bg-sidebar-accent text-sidebar-accent-foreground" : "border-border bg-card"
                 }`}
               >
                 <span className="block font-medium">{monthName(m)}</span>
@@ -193,7 +253,13 @@ function ExpensesPage() {
                     disabled={!writable}
                     onClick={async () => {
                       if (!confirm("Delete this expense?")) return;
-                      const result = await saveAdministrativeChange({ module: "expenses", action: "delete", key: e.id, values: {} }, () => supabase.from("expenses").delete().eq("id", e.id));
+                      const result = await saveAdministrativeChange(
+                        { module: "expenses", action: "delete", key: e.id, values: {} },
+                        async () => {
+                          await deleteDoc(doc(getFirebaseFirestore(), "expenses", e.id));
+                          return { error: null };
+                        },
+                      );
                       setMessage(result.error?.message ?? (result.pending ? "Deletion sent to the President for approval." : "Expense deleted."));
                       await load();
                     }}
@@ -212,8 +278,9 @@ function ExpensesPage() {
           expense={editing === "new" ? undefined : editing}
           defaultMonth={month}
           onClose={() => setEditing(null)}
-          onSaved={async () => {
+          onSaved={async (pending) => {
             setEditing(null);
+            setMessage(pending ? "Expense submitted for President approval." : "Expense saved.");
             await load();
           }}
         />
@@ -231,7 +298,7 @@ function ExpenseForm({
   expense?: Expense | undefined;
   defaultMonth: string;
   onClose: () => void;
-  onSaved: () => Promise<void>;
+  onSaved: (pending?: boolean) => Promise<void>;
 }) {
   const [date, setDate] = useState(expense?.expense_date ?? new Date().toISOString().slice(0, 10));
   const [expMonth, setExpMonth] = useState(expense?.expense_month ?? defaultMonth);
@@ -259,7 +326,7 @@ function ExpenseForm({
       method,
       notes: notes.trim() || null,
     };
-    const { data: s } = await supabase.auth.getSession();
+    const user = await getFirebaseUser();
     if (bill && bill.size > 5 * 1024 * 1024) {
       setBusy(false);
       setError("Bill file is larger than 5 MB.");
@@ -267,10 +334,15 @@ function ExpenseForm({
     }
     let savedId: string | null = expense?.id ?? null;
     const { error: err, pending } = await saveAdministrativeChange({ module: "expenses", action: expense ? "update" : "create", key: expense?.id, values }, async () => {
-      if (expense) return supabase.from("expenses").update(values).eq("id", expense.id);
-      const r = await supabase.from("expenses").insert({ ...values, recorded_by: s.session?.user.id ?? null }).select("id").single();
-      savedId = r.data?.id ?? null;
-      return { error: r.error };
+      const db = getFirebaseFirestore();
+      const { societyId } = user ? await fetchUserRole(user.uid) : { societyId: null };
+      if (expense) {
+        await updateDoc(doc(db, "expenses", expense.id), { ...values, updated_at: new Date().toISOString() });
+        return { error: null };
+      }
+      const ref = await addDoc(collection(db, "expenses"), { ...values, ...(societyId ? { society_id: societyId } : {}), recorded_by: user?.uid ?? null, created_at: new Date().toISOString() });
+      savedId = ref.id;
+      return { error: null };
     });
     if (err) {
       setBusy(false);
@@ -287,7 +359,7 @@ function ExpenseForm({
     }
     setBusy(false);
     if (bill && pending && !expense) alert("Expense sent for approval. You can attach the bill from Edit after it is approved.");
-    await onSaved();
+    await onSaved(pending);
   }
 
   return (
@@ -330,7 +402,7 @@ function ExpenseForm({
                 onClick={() => setMethod(m)}
                 className={`rounded-full border px-4 py-2 text-sm ${
                   method === m
-                    ? "border-primary bg-primary text-primary-foreground"
+                    ? "border-sidebar-border bg-sidebar-accent text-sidebar-accent-foreground"
                     : "border-border bg-card"
                 }`}
               >
@@ -356,39 +428,58 @@ function ExpenseForm({
 }
 
 async function uploadExpenseBill(expenseId: string, file: File): Promise<string> {
-  const safe = file.name.replace(/[^a-zA-Z0-9._-]/g, "_");
-  const path = `${expenseId}/${crypto.randomUUID()}-${safe}`;
-  const upload = await supabase.storage.from("expense-documents").upload(path, file);
-  if (upload.error) return "Could not upload the bill.";
-  const row = await supabase.from("expense_attachments").insert({ expense_id: expenseId, file_path: path, file_name: file.name, file_size: file.size });
-  if (row.error) {
-    await supabase.storage.from("expense-documents").remove([path]);
-    return "Could not link the bill.";
+  try {
+    const { getDownloadURL, getStorage, ref, uploadBytes } = await import("firebase/storage");
+    const safe = file.name.replace(/[^a-zA-Z0-9._-]/g, "_");
+    const path = `expense-documents/${expenseId}/${crypto.randomUUID()}-${safe}`;
+    const storageRef = ref(getStorage(), path);
+    await uploadBytes(storageRef, file, { contentType: file.type });
+    const url = await getDownloadURL(storageRef);
+    await addDoc(collection(getFirebaseFirestore(), "expense_attachments"), {
+      expense_id: expenseId,
+      file_path: url,
+      file_name: file.name,
+      file_size: file.size,
+      created_at: new Date().toISOString(),
+    });
+    return "";
+  } catch {
+    return "Could not upload the bill.";
   }
-  return "";
 }
 
 function ExpenseBills({ expenseId, compact }: { expenseId: string; compact?: boolean }) {
   const [items, setItems] = useState<{ id: string; file_name: string; file_path: string }[]>([]);
+  const [preview, setPreview] = useState<{ title: string; url: string; fileName?: string } | null>(null);
   useEffect(() => {
     let active = true;
-    supabase.from("expense_attachments").select("id,file_name,file_path").eq("expense_id", expenseId).order("created_at", { ascending: false }).then(({ data }) => {
-      if (active) setItems(data ?? []);
-    });
+    const db = getFirebaseFirestore();
+    getDocs(query(collection(db, "expense_attachments"), where("expense_id", "==", expenseId)))
+      .then((snap) => {
+        if (!active) return;
+        setItems(
+          snap.docs.map((d) => {
+            const data = d.data();
+            return {
+              id: d.id,
+              file_name: String(data["file_name"] ?? "Bill"),
+              file_path: String(data["file_path"] ?? ""),
+            };
+          }),
+        );
+      })
+      .catch(() => { if (active) setItems([]); });
     return () => { active = false; };
   }, [expenseId]);
   if (!items.length) return compact ? null : <p className="text-xs text-muted-foreground">No bill attached yet.</p>;
-  const open = async (path: string) => {
-    const { data } = await supabase.storage.from("expense-documents").createSignedUrl(path, 60);
-    if (data?.signedUrl) window.open(data.signedUrl, "_blank", "noopener");
-  };
   return (
     <div className="flex flex-wrap gap-2">
       {items.map((a, i) => (
-        <QuietButton key={a.id} type="button" title={a.file_name} onClick={() => open(a.file_path)}>
+        <QuietButton key={a.id} type="button" title={a.file_name} onClick={() => setPreview({ title: a.file_name, url: a.file_path, fileName: a.file_name })}>
           {compact ? (items.length > 1 ? `View bill ${i + 1}` : "View bill") : `View ${a.file_name}`}
         </QuietButton>
       ))}
+      <DocumentPreviewModal file={preview} onClose={() => setPreview(null)} />
     </div>
   );
 }

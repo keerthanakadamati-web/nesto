@@ -11,11 +11,13 @@ import {
   QuietButton,
   Tile,
 } from "@/components/app-ui";
-import { supabase } from "@/integrations/supabase/client";
+import { collection, doc, getDoc, getDocs, query, setDoc, where } from "firebase/firestore";
+import { getFirebaseFirestore, getFirebaseUser } from "@/integrations/firebase/client";
 import { fyLabel, fyStartOf, fyRange, rupees, shortDate } from "@/lib/format";
 import { type FundSummary, loadFund } from "@/lib/fund";
-import { useSessionRole } from "@/lib/session";
-import { canSubmitChanges } from "@/lib/permissions";
+import { fetchUserRole, useSessionRole } from "@/lib/session";
+import { belongsToSociety } from "@/lib/society-scope";
+import { canConfirmPayments, isCommittee } from "@/lib/permissions";
 import { saveAdministrativeChange } from "@/lib/approval";
 import { rateForMonth } from "@/lib/billing-config";
 import { loadBillingConfiguration } from "@/lib/configuration";
@@ -24,9 +26,9 @@ import { expenseAccountingMonth, societyDate } from "@/lib/accounting-date";
 export const Route = createFileRoute("/_authenticated/fund")({
   head: () => ({
     meta: [
-      { title: "Corpus Fund — NestInLedger" },
+      { title: "Corpus Fund — SadanCloud" },
       { name: "description", content: "Opening balance, money received, money spent and current balance." },
-      { property: "og:title", content: "Corpus Fund — NestInLedger" },
+      { property: "og:title", content: "Corpus Fund — SadanCloud" },
       { property: "og:description", content: "Society fund balance for the committee." },
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary" },
@@ -38,7 +40,7 @@ export const Route = createFileRoute("/_authenticated/fund")({
 function FundPage() {
   const navigate = useNavigate();
   const { role } = useSessionRole();
-  const writable = canSubmitChanges(role);
+  const writable = canConfirmPayments(role);
   const [ready, setReady] = useState(false);
   const [yearOffset, setYearOffset] = useState(0);
   const [fy, setFy] = useState(fyStartOf());
@@ -60,18 +62,60 @@ function FundPage() {
     const reference = `${Number(today.slice(0, 4)) + yearOffset}${today.slice(4)}`;
     const startMonth = rateForMonth(config.rates, reference).fy_start_month;
     const selectedYear = fyStartOf(new Date(`${reference}T12:00:00`), startMonth);
-    const f = await loadFund(selectedYear, startMonth);
+    const user = await getFirebaseUser();
+    const { societyId } = user ? await fetchUserRole(user.uid) : { societyId: null };
+    const f = await loadFund(selectedYear, startMonth, today, societyId);
     const { from, to } = fyRange(selectedYear, startMonth);
-    const [pays, exps] = await Promise.all([
-      supabase.from("payments").select("id,paid_on,amount,month_covered,receipt_no").eq("status", "confirmed").gte("paid_on", from).lt("paid_on", to).lte("paid_on", today),
-      supabase.from("expenses").select("id,expense_date,expense_month,amount,category,description"),
+    const db = getFirebaseFirestore();
+    const [paySnap, expSnap] = await Promise.all([
+      getDocs(query(collection(db, "payments"), where("status", "==", "confirmed"))),
+      getDocs(collection(db, "expenses")),
     ]);
-    if (pays.error || exps.error) throw new Error("Could not load fund history.");
     if (version !== loadVersion.current) return;
     setFy(selectedYear); setFyMonth(startMonth); setFund(f); setOpening(String(f.opening));
+    const pays = paySnap.docs
+      .map((d) => ({ id: d.id, ...d.data() }))
+      .filter((p) => {
+        if (!belongsToSociety((p as Record<string, unknown>)["society_id"], societyId)) return false;
+        const paidOn = String((p as Record<string, unknown>)["paid_on"] ?? "");
+        return paidOn >= from && paidOn < to && paidOn <= today;
+      });
+    const exps = expSnap.docs
+      .filter((d) => belongsToSociety(d.data()["society_id"], societyId))
+      .map((d) => {
+      const data = d.data();
+      return {
+        id: d.id,
+        expense_date: String(data["expense_date"] ?? ""),
+        expense_month: typeof data["expense_month"] === "string" ? data["expense_month"] : null,
+        amount: Number(data["amount"] ?? 0),
+        category: String(data["category"] ?? ""),
+        description: String(data["description"] ?? ""),
+      };
+    });
     setTransactions([
-      ...(pays.data ?? []).map((p) => ({ id: p.id, date: p.paid_on, description: `${p.receipt_no} · ${p.month_covered}`, amount: Number(p.amount), kind: "Maintenance receipt" })),
-      ...(exps.data ?? []).filter((e) => { const month = expenseAccountingMonth(e); return month >= from.slice(0, 7) && month < to.slice(0, 7) && month <= today.slice(0, 7); }).map((e) => ({ id: e.id, date: e.expense_date, description: `${e.category}${e.description ? ` · ${e.description}` : ""} · Accounting month ${expenseAccountingMonth(e)}`, amount: Number(e.amount), kind: "Expense" })),
+      ...pays.map((p) => {
+        const rec = p as Record<string, unknown>;
+        return {
+          id: String(rec["id"]),
+          date: String(rec["paid_on"] ?? ""),
+          description: `${String(rec["receipt_no"] ?? "")} · ${String(rec["month_covered"] ?? "")}`,
+          amount: Number(rec["amount"] ?? 0),
+          kind: "Maintenance receipt",
+        };
+      }),
+      ...exps
+        .filter((e) => {
+          const month = expenseAccountingMonth(e);
+          return month >= from.slice(0, 7) && month < to.slice(0, 7) && month <= today.slice(0, 7);
+        })
+        .map((e) => ({
+          id: e.id,
+          date: e.expense_date,
+          description: `${e.category}${e.description ? ` · ${e.description}` : ""} · Accounting month ${expenseAccountingMonth(e)}`,
+          amount: Number(e.amount),
+          kind: "Expense",
+        })),
     ].sort((a, b) => b.date.localeCompare(a.date)));
     } catch { if (version === loadVersion.current) setLoadError("Could not load fund records. Please try again."); }
   }, [yearOffset]);
@@ -79,12 +123,12 @@ function FundPage() {
   useEffect(() => {
     let active = true;
     (async () => {
-      const { data } = await supabase.auth.getSession();
-      const uid = data.session?.user.id;
+      const user = await getFirebaseUser();
+      const uid = user?.uid;
       if (!uid) return;
-      const { data: allowed } = await supabase.rpc("has_permission", { _permission: "finance.read" });
+      const { role: fetchedRole } = await fetchUserRole(uid);
       if (!active) return;
-      if (!allowed) {
+      if (!isCommittee(fetchedRole)) {
         navigate({ to: "/my-flat", replace: true });
         return;
       }
@@ -104,10 +148,19 @@ function FundPage() {
     e.preventDefault();
     setBusy(true);
     setMsg(null);
-    const { data: existing } = await supabase.from("fund_years").select("fy_start").eq("fy_start", fy).maybeSingle();
-    const { error, pending } = await saveAdministrativeChange({ module: "fund_years", action: existing ? "update" : "create", key: String(fy), values: { opening_balance: Number(opening) || 0 } }, () => supabase
-      .from("fund_years")
-      .upsert({ fy_start: fy, opening_balance: Number(opening) || 0, updated_at: new Date().toISOString() }));
+    const db = getFirebaseFirestore();
+    const existingSnap = await getDoc(doc(db, "fund_years", String(fy)));
+    const { error, pending } = await saveAdministrativeChange(
+      { module: "fund_years", action: existingSnap.exists() ? "update" : "create", key: String(fy), values: { opening_balance: Number(opening) || 0 } },
+      async () => {
+        await setDoc(
+          doc(db, "fund_years", String(fy)),
+          { fy_start: fy, opening_balance: Number(opening) || 0, updated_at: new Date().toISOString() },
+          { merge: true },
+        );
+        return { error: null };
+      },
+    );
     setBusy(false);
     if (error) {
       setMsg({ tone: "error", text: "Could not save. Please try again." });

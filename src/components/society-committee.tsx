@@ -1,8 +1,9 @@
 import { useEffect, useState } from "react";
 import { useServerFn } from "@tanstack/react-start";
+import { collection, getDocs, query, where } from "firebase/firestore";
 import { Button } from "@/components/ui/button";
 import { Field, Modal, Notice } from "@/components/app-ui";
-import { supabase } from "@/integrations/supabase/client";
+import { getFirebaseFirestore } from "@/integrations/firebase/client";
 import { saveSocietyCommitteeMember } from "@/lib/society-committee.functions";
 
 const ROLES = [
@@ -20,8 +21,22 @@ export function CommitteeManager({ society, onClose }: { society: { id: string; 
   const [name, setName] = useState(""), [email, setEmail] = useState(""), [password, setPassword] = useState("");
   const [busy, setBusy] = useState(false), [error, setError] = useState(""), [done, setDone] = useState("");
   async function load() {
-    const r = await supabase.from("society_committee").select("role, full_name, email").eq("society_id", society.id);
-    setMembers(r.data ?? []);
+    try {
+      const db = getFirebaseFirestore();
+      const snap = await getDocs(query(collection(db, "society_committee"), where("society_id", "==", society.id)));
+      setMembers(
+        snap.docs.map((d) => {
+          const data = d.data();
+          return {
+            role: String(data["role"] ?? ""),
+            full_name: typeof data["full_name"] === "string" ? data["full_name"] : null,
+            email: String(data["email"] ?? ""),
+          };
+        }),
+      );
+    } catch {
+      setMembers([]);
+    }
   }
   useEffect(() => { void load(); }, [society.id]);
   function pick(r: Role) {
@@ -49,7 +64,7 @@ export function CommitteeManager({ society, onClose }: { society: { id: string; 
     <form onSubmit={submit} className="mt-5 space-y-4">
       <Field label={`${ROLES.find((r) => r.value === role)?.label} name`} value={name} required onChange={(e) => setName(e.target.value)} />
       <Field label="Login email" type="email" value={email} required onChange={(e) => setEmail(e.target.value)} />
-      <Field label="Password (only for a new login)" type="password" value={password} onChange={(e) => setPassword(e.target.value)} />
+      <Field label="Password (required for new login; optional to reset)" type="password" value={password} onChange={(e) => setPassword(e.target.value)} />
       {error && <Notice tone="error">{error}</Notice>}
       {done && <Notice tone="ok">{done}</Notice>}
       <Button type="submit" className="w-full" disabled={busy}>{busy ? "Saving…" : "Save login"}</Button>

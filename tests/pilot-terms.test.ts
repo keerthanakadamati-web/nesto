@@ -1,4 +1,4 @@
-import { describe, expect, test } from "bun:test";
+import { describe, expect, test } from "vitest";
 import { canDownloadAcknowledgments, requiresPilotAcceptance, signInWithPilotAcceptance } from "../src/lib/pilot-terms";
 describe("pilot acknowledgment rules", () => {
   test("terms must be accepted before credentials are submitted", async () => {

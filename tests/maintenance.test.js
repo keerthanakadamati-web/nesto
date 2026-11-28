@@ -1,4 +1,4 @@
-import { expect, test } from "bun:test";
+import { expect, test } from "vitest";
 import { maintenanceStatement, monthBounds } from "../src/lib/maintenance";
 const flat = { id: "flat", billing_start: "2026-01-01" };
 const payment = (amount, paid_on, status = "confirmed") => ({ flat_id: "flat", amount, paid_on, status });

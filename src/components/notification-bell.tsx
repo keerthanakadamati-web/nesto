@@ -1,45 +1,254 @@
 import { Link } from "@tanstack/react-router";
 import { useEffect, useRef, useState } from "react";
 import { Bell, CheckCheck } from "lucide-react";
+import { collection, doc, getDoc, getDocs, limit, orderBy, query, where, type Query } from "firebase/firestore";
 
-import { supabase } from "@/integrations/supabase/client";
-import { useSessionRole } from "@/lib/session";
-import { isCommittee } from "@/lib/permissions";
+import { getFirebaseFirestore } from "@/integrations/firebase/client";
+import { fetchUserRole, useSessionRole } from "@/lib/session";
+import { canConfirmPayments, isCommittee } from "@/lib/permissions";
+import { belongsToSociety } from "@/lib/society-scope";
+import { loadBillingConfiguration } from "@/lib/configuration";
+import { maintenanceStatement } from "@/lib/maintenance";
+import { societyDate } from "@/lib/accounting-date";
+import { monthName } from "@/lib/format";
+import { triggerPush } from "@/lib/push-client";
 import { Button } from "@/components/ui/button";
 
 type Item = { id: string; title: string; detail: string; at: string; to: string };
 
 const rupees = (n: number) => `₹${Math.round(n).toLocaleString("en-IN")}`;
 
-async function loadItems(role: Parameters<typeof isCommittee>[0]): Promise<Item[]> {
+async function safeDocs(q: Query) {
+  try {
+    return (await getDocs(q)).docs;
+  } catch {
+    return [];
+  }
+}
+
+async function loadItems(
+  role: Parameters<typeof isCommittee>[0],
+  userId: string,
+  societyId?: string | null,
+): Promise<Item[]> {
   const items: Item[] = [];
   const since = new Date(Date.now() - 30 * 86400000).toISOString();
-
-  const { data: ann } = await supabase.from("announcements").select("id,title,audience,created_at").eq("published", true).gte("created_at", since).order("created_at", { ascending: false }).limit(10);
-  ann?.forEach((a) => items.push({ id: `ann-${a.id}`, title: a.audience === "committee" ? "Committee notice" : "New announcement", detail: a.title, at: a.created_at, to: "/announcements" }));
-
-  const { data: polls } = await supabase.from("society_polls").select("id,title,created_at,expires_at").eq("status", "active").gte("created_at", since).limit(10);
-  polls?.forEach((p) => { if (!p.expires_at || new Date(p.expires_at) > new Date()) items.push({ id: `poll-${p.id}`, title: "New poll — please vote", detail: p.title, at: p.created_at, to: "/polls" }); });
-
-  const { data: cmp } = await supabase.from("complaints").select("id,title,status,updated_at").gte("updated_at", since).order("updated_at", { ascending: false }).limit(10);
-  cmp?.forEach((c) => items.push({ id: `cmp-${c.id}-${c.updated_at}`, title: `Complaint: ${c.status.replace(/_/g, " ")}`, detail: c.title, at: c.updated_at, to: "/complaints" }));
-
+  const db = getFirebaseFirestore();
   if (role === "admin") {
-    const { data: sup } = await supabase.from("support_tickets").select("id,category,created_at").eq("status", "open").order("created_at", { ascending: false }).limit(10);
-    sup?.forEach((t) => items.push({ id: `sup-${t.id}`, title: "New technical support request", detail: t.category, at: t.created_at, to: "/support" }));
+    const supDocs = await safeDocs(query(collection(db, "support_tickets"), where("status", "==", "open"), limit(20)));
+    supDocs.forEach((d) => {
+      const t = d.data();
+      items.push({
+        id: `sup-${d.id}`,
+        title: "New technical support request",
+        detail: String(t["category"] ?? ""),
+        at: String(t["created_at"] ?? ""),
+        to: "/support",
+      });
+    });
+    return items.sort((a, b) => b.at.localeCompare(a.at)).slice(0, 25);
   }
+
+  const scopeSoc = societyId;
+
+  const [annDocs, pollDocs, cmpDocs] = await Promise.all([
+    safeDocs(query(collection(db, "announcements"), where("published", "==", true), limit(25))),
+    safeDocs(query(collection(db, "society_polls"), where("status", "==", "active"), limit(20))),
+    isCommittee(role)
+      ? safeDocs(query(collection(db, "complaints"), orderBy("updated_at", "desc"), limit(20)))
+      : safeDocs(query(collection(db, "complaints"), where("owner_id", "==", userId), limit(20))),
+  ]);
+
+  annDocs.forEach((d) => {
+    const a = d.data();
+    if (!belongsToSociety(a["society_id"], scopeSoc)) return;
+    if (!isCommittee(role) && a["audience"] === "committee") return;
+    const at = String(a["created_at"] ?? "");
+    if (at >= since) {
+      items.push({
+        id: `ann-${d.id}`,
+        title: a["audience"] === "committee" ? "Committee notice" : "New announcement",
+        detail: String(a["title"] ?? ""),
+        at,
+        to: "/announcements",
+      });
+    }
+  });
+
+  pollDocs.forEach((d) => {
+    const p = d.data();
+    if (!belongsToSociety(p["society_id"], scopeSoc)) return;
+    const at = String(p["created_at"] ?? "");
+    const expires = typeof p["expires_at"] === "string" ? p["expires_at"] : null;
+    if (at >= since && (!expires || new Date(expires) > new Date())) {
+      items.push({ id: `poll-${d.id}`, title: "New poll — please vote", detail: String(p["title"] ?? ""), at, to: "/polls" });
+    }
+  });
+
+  cmpDocs.forEach((d) => {
+    const c = d.data();
+    if (isCommittee(role) && !belongsToSociety(c["society_id"], scopeSoc)) return;
+    const at = String(c["updated_at"] ?? "");
+    if (at >= since) {
+      const reopened = Boolean(c["reopen_requested"]);
+      items.push({
+        id: `cmp-${d.id}-${at}`,
+        title: reopened ? "Complaint: reopening requested" : `Complaint: ${String(c["status"] ?? "").replace(/_/g, " ")}`,
+        detail: String(c["title"] ?? ""),
+        at,
+        to: "/complaints",
+      });
+    }
+  });
+
+  if (role === "president") {
+    const supDocs = await safeDocs(query(collection(db, "support_tickets"), where("status", "==", "open"), limit(10)));
+    supDocs.forEach((d) => {
+      const t = d.data();
+      if (!belongsToSociety(t["society_id"], scopeSoc)) return;
+      items.push({
+        id: `sup-${d.id}`,
+        title: "New technical support request",
+        detail: String(t["category"] ?? ""),
+        at: String(t["created_at"] ?? ""),
+        to: "/support",
+      });
+    });
+
+    const regDocs = await safeDocs(query(collection(db, "flat_registrations"), where("status", "==", "pending"), limit(20)));
+    regDocs.forEach((d) => {
+      const r = d.data();
+      const regSoc = typeof r["society_id"] === "string" ? r["society_id"] : null;
+      if (societyId && regSoc && regSoc !== societyId) return;
+      items.push({
+        id: `reg-${d.id}`,
+        title: "New self-onboarding submission",
+        detail: `Flat ${String(r["flat_number"] ?? "—")} · ${String(r["owner_name"] ?? "Resident")}`,
+        at: String(r["created_at"] ?? ""),
+        to: "/dashboard",
+      });
+    });
+  }
+
   if (isCommittee(role)) {
-    const { data: props } = await supabase.from("change_proposals").select("id,module,action,submitted_at").eq("status", "pending").order("submitted_at", { ascending: false }).limit(10);
-    props?.forEach((p) => items.push({ id: `prop-${p.id}`, title: "Waiting for approval", detail: `${p.action} in ${p.module.replace(/_/g, " ")}`, at: p.submitted_at, to: "/approvals" }));
-    const { data: pend } = await supabase.from("payments").select("id,amount,created_at").eq("status", "pending").order("created_at", { ascending: false }).limit(10);
-    pend?.forEach((p) => items.push({ id: `pay-${p.id}`, title: "Payment to confirm", detail: `${rupees(Number(p.amount))} waiting for Treasurer`, at: p.created_at, to: "/payments" }));
+    const [propDocs, myPropDocs, pendDocs] = await Promise.all([
+      role === "treasurer"
+        ? Promise.resolve([])
+        : safeDocs(query(collection(db, "change_proposals"), where("status", "==", "pending"), limit(20))),
+      role === "secretary" || role === "treasurer"
+        ? safeDocs(query(collection(db, "change_proposals"), where("submitted_by", "==", userId), limit(15)))
+        : Promise.resolve([]),
+      safeDocs(query(collection(db, "payments"), where("status", "==", "pending"), limit(20))),
+    ]);
+    propDocs.forEach((d) => {
+      const p = d.data();
+      if (!belongsToSociety(p["society_id"], scopeSoc)) return;
+      if (String(p["submitted_by"] ?? "") === userId) return;
+      const mod = String(p["module"] ?? "");
+      if (role === "secretary" && mod !== "expenses" && mod !== "recurring_entries" && mod !== "complaints") return;
+      items.push({
+        id: `prop-${d.id}`,
+        title: "Waiting for approval",
+        detail: `${String(p["action"] ?? "")} in ${mod.replace(/_/g, " ")}`,
+        at: String(p["submitted_at"] ?? ""),
+        to: "/approvals",
+      });
+    });
+    myPropDocs.forEach((d) => {
+      const p = d.data();
+      const status = String(p["status"] ?? "");
+      if (status !== "approved" && status !== "rejected") return;
+      const at = String(p["reviewed_at"] ?? p["submitted_at"] ?? "");
+      if (at < since) return;
+      items.push({
+        id: `prop-done-${d.id}-${status}`,
+        title: `Request ${status}`,
+        detail: `Your ${String(p["action"] ?? "")} in ${String(p["module"] ?? "").replace(/_/g, " ")} was ${status}`,
+        at,
+        to: "/approvals",
+      });
+    });
+    pendDocs.forEach((d) => {
+      if (!canConfirmPayments(role)) return;
+      const p = d.data();
+      if (!belongsToSociety(p["society_id"], scopeSoc)) return;
+      items.push({
+        id: `pay-${d.id}`,
+        title: "Payment to confirm",
+        detail: `${rupees(Number(p["amount"] ?? 0))} waiting for Treasurer`,
+        at: String(p["created_at"] ?? ""),
+        to: "/payments",
+      });
+    });
   } else {
-    const { data: pays } = await supabase.from("payments").select("id,amount,receipt_no,created_at").eq("status", "confirmed").gte("created_at", since).order("created_at", { ascending: false }).limit(10);
-    pays?.forEach((p) => items.push({ id: `pay-${p.id}`, title: "Payment received", detail: `${rupees(Number(p.amount))} · Receipt ${p.receipt_no}`, at: p.created_at, to: "/my-payments" }));
-    const { data: acc } = await supabase.from("flat_accounts").select("id,flat_number,outstanding");
-    const today = new Date().toISOString().slice(0, 7);
-    acc?.forEach((f) => { if (Number(f.outstanding) > 0) items.push({ id: `due-${f.id}-${today}-${f.outstanding}`, title: "Maintenance due", detail: `Flat ${f.flat_number}: ${rupees(Number(f.outstanding))} to pay`, at: new Date().toISOString(), to: "/my-maintenance" }); });
+    const [myFlatDocs, payDocs, settingsSnap, config] = await Promise.all([
+      safeDocs(query(collection(db, "flats"), where("resident_user_id", "==", userId))),
+      safeDocs(query(collection(db, "payments"), limit(100))),
+      getDoc(doc(db, "society_settings", "current")).catch(() => null),
+      loadBillingConfiguration().catch(() => ({ rates: [], bills: [] })),
+    ]);
+    const myFlatIds = new Set(myFlatDocs.map((f) => f.id));
+    const myPayments: Parameters<typeof maintenanceStatement>[1] = [];
+    payDocs.forEach((d) => {
+      const p = d.data();
+      const flatId = String(p["flat_id"] ?? "");
+      if (!myFlatIds.has(flatId)) return;
+      const status = String(p["status"] ?? "pending");
+      myPayments.push({
+        flat_id: flatId,
+        amount: Number(p["amount"] ?? 0),
+        status,
+        paid_on: String(p["paid_on"] ?? ""),
+      });
+      const at = String(p["updated_at"] ?? p["created_at"] ?? "");
+      if (at >= since && (status === "confirmed" || status === "rejected")) {
+        items.push({
+          id: `pay-${d.id}-${status}`,
+          title: status === "confirmed" ? "Payment received" : "Payment not accepted",
+          detail: status === "confirmed"
+            ? `${rupees(Number(p["amount"] ?? 0))} · Receipt ${String(p["receipt_no"] ?? "")}`
+            : `${rupees(Number(p["amount"] ?? 0))} was marked not received`,
+          at,
+          to: "/my-payments",
+        });
+      }
+    });
+
+    const settingsData = settingsSnap?.exists() ? settingsSnap.data() : null;
+    const remindersEnabled = settingsData ? settingsData["reminders_enabled"] !== false : true;
+    const reminderStartDay = Number(settingsData?.["reminder_start_day"] ?? 10);
+    const today = societyDate();
+    const month = today.slice(0, 7);
+    const dayOfMonth = Number(today.slice(8, 10));
+    if (remindersEnabled && dayOfMonth >= reminderStartDay) {
+      for (const f of myFlatDocs) {
+        const fd = f.data();
+        const flatNumber = String(fd["flat_number"] ?? "");
+        const flat: Parameters<typeof maintenanceStatement>[0] = {
+          id: f.id,
+          billing_start: typeof fd["billing_start"] === "string" && fd["billing_start"] ? fd["billing_start"] : `${month}-01`,
+        };
+        const stmt = maintenanceStatement(flat, myPayments, month, config.rates, config.bills);
+        if (stmt.outstanding > 0) {
+          const detail = `Flat ${flatNumber || "—"} · ${rupees(stmt.outstanding)} due for ${monthName(month)}`;
+          items.push({
+            id: `rem-${f.id}-${month}-${today}`,
+            title: "Maintenance reminder",
+            detail,
+            at: new Date().toISOString(),
+            to: "/my-maintenance",
+          });
+          triggerPush({
+            eventType: "maintenance_reminder",
+            eventId: `${f.id}-${today}`,
+            title: "Maintenance reminder",
+            body: detail,
+          });
+        }
+      }
+    }
   }
+
   return items.sort((a, b) => b.at.localeCompare(a.at)).slice(0, 25);
 }
 
@@ -62,10 +271,21 @@ export function NotificationBell({ className }: { className?: string }) {
     if (loading || !userId) return;
     try { setRead(JSON.parse(localStorage.getItem(key) ?? "[]")); } catch { setRead([]); }
     let active = true;
-    const refresh = async () => { const list = await loadItems(role); if (active) setItems(list); };
+    const refresh = async () => {
+      const { societyId } = await fetchUserRole(userId);
+      const list = await loadItems(role, userId, societyId);
+      if (active) setItems(list);
+    };
     void refresh();
     const timer = window.setInterval(refresh, 60000);
-    return () => { active = false; window.clearInterval(timer); };
+    window.addEventListener("registrations-changed", refresh);
+    window.addEventListener("approvals-changed", refresh);
+    return () => {
+      active = false;
+      window.clearInterval(timer);
+      window.removeEventListener("registrations-changed", refresh);
+      window.removeEventListener("approvals-changed", refresh);
+    };
   }, [loading, userId, role, key]);
 
   const save = (ids: string[]) => { const next = Array.from(new Set([...read, ...ids])).slice(-300); setRead(next); localStorage.setItem(key, JSON.stringify(next)); };

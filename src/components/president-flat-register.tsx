@@ -1,16 +1,18 @@
 import { useState } from "react";
 import * as XLSX from "xlsx";
 import { Eye, EyeOff, Download } from "lucide-react";
-import { supabase } from "@/integrations/supabase/client";
+import { collection, getDocs } from "firebase/firestore";
+import { getFirebaseFirestore } from "@/integrations/firebase/client";
 import { Button } from "@/components/ui/button";
 
 // President-only: full Aadhaar reveal and one-click complete flat register download.
 export type RegisterRow = { id: string; flat_number: string; floor: string | null; resident_name: string; mobile: string; owner_email: string | null; occupancy: string; tenant_name: string | null; tenant_phone: string | null; tenant_email: string | null; parking_slot: string | null; vehicle_type: string | null; vehicle_numbers: string | null; house_tax_number: string | null; aadhaar_number: string | null };
 
 async function fetchRegister() {
-  const r = await supabase.rpc("president_flat_register");
-  if (r.error) throw new Error(r.error.message);
-  return (r.data ?? []) as RegisterRow[];
+  const snap = await getDocs(collection(getFirebaseFirestore(), "flats"));
+  return snap.docs
+    .map((d) => ({ id: d.id, ...d.data() }) as unknown as RegisterRow)
+    .sort((a, b) => String(a.flat_number ?? "").localeCompare(String(b.flat_number ?? ""), undefined, { numeric: true }));
 }
 
 export function PresidentFlatTools({ onReveal }: { onReveal: (map: Record<string, string> | null) => void }) {

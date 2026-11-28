@@ -1,4 +1,4 @@
-import { describe, expect, test } from "bun:test";
+import { describe, expect, test } from "vitest";
 import { p256 } from "@noble/curves/nist.js";
 import { classifyPushResponse, nextAttemptAt } from "../src/lib/push-rules.ts";
 import { deriveVapidKeys, encryptPayload, b64url, fromB64url, vapidAuthorization } from "../src/lib/web-push-crypto.ts";

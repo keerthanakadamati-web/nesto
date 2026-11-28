@@ -5,10 +5,10 @@ import { ChevronLeft, ChevronRight, Maximize, Wallet, ShieldCheck, Receipt, Mess
 export const Route = createFileRoute("/demo")({
   head: () => ({
     meta: [
-      { title: "NestInLedger — Smart Apartment Management | Presentation" },
-      { name: "description", content: "See how NestInLedger runs maintenance, payments, approvals, complaints and reports for apartment societies." },
-      { property: "og:title", content: "NestInLedger — Smart Apartment Management" },
-      { property: "og:description", content: "A quick tour of every NestInLedger feature for apartment committees and residents." },
+      { title: "SadanCloud — Smart Apartment Management | Presentation" },
+      { name: "description", content: "See how SadanCloud runs maintenance, payments, approvals, complaints and reports for apartment societies." },
+      { property: "og:title", content: "SadanCloud — Smart Apartment Management" },
+      { property: "og:description", content: "A quick tour of every SadanCloud feature for apartment committees and residents." },
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary_large_image" },
     ],
@@ -21,7 +21,7 @@ function Frame({ children, dark }: { children: ReactNode; dark?: boolean }) {
     <div className={`w-[1920px] h-[1080px] relative overflow-hidden px-[120px] py-[100px] ${dark ? "bg-primary text-primary-foreground" : "bg-background text-foreground"}`}>
       <div className="absolute -right-40 -top-40 w-[700px] h-[700px] rounded-full bg-accent/20 blur-3xl" />
       <div className="relative h-full flex flex-col">{children}</div>
-      <div className="absolute bottom-10 left-[120px] text-[22px] font-semibold tracking-[0.15em] uppercase opacity-60">NestInLedger</div>
+      <div className="absolute bottom-10 left-[120px] text-[22px] font-semibold tracking-[0.15em] uppercase opacity-60">SadanCloud</div>
     </div>
   );
 }
@@ -45,7 +45,7 @@ const slides: { title: string; el: ReactNode }[] = [
     <Frame dark>
       <div className="m-auto text-center">
         <div className="mx-auto mb-10 w-32 h-32 rounded-3xl bg-accent text-accent-foreground flex items-center justify-center"><Building2 size={72} /></div>
-        <h1 className="text-[120px] font-extrabold tracking-tight leading-none">NestInLedger</h1>
+        <h1 className="text-[120px] font-extrabold tracking-tight leading-none">SadanCloud</h1>
         <p className="text-[44px] mt-8 opacity-90">Your apartment society — run simply, clearly and honestly.</p>
         <p className="text-[30px] mt-6 opacity-70">Maintenance · Payments · Complaints · Reports · All in one app</p>
       </div>
@@ -97,7 +97,7 @@ const slides: { title: string; el: ReactNode }[] = [
       <div className="m-auto text-center">
         <h2 className="text-[100px] font-extrabold tracking-tight">Ready to simplify your society?</h2>
         <p className="text-[40px] mt-8 opacity-90">Works on any phone · Install like an app · Your data stays yours</p>
-        <p className="text-[44px] mt-14 font-bold text-accent">nestinledger.com</p>
+        <p className="text-[44px] mt-14 font-bold text-accent">SadanCloud.com</p>
       </div>
     </Frame>) },
 ];
@@ -116,7 +116,7 @@ function Deck() {
   useEffect(() => {
     const u = new URL(window.location.href); u.searchParams.set("slide", String(i + 1));
     window.history.replaceState(null, "", u);
-    document.title = `${i + 1}/${slides.length} — ${slides[i]!.title} | NestInLedger`;
+    document.title = `${i + 1}/${slides.length} — ${slides[i]!.title} | SadanCloud`;
   }, [i]);
   useEffect(() => {
     const fit = () => { const el = box.current; if (el) setScale(Math.min(el.clientWidth / 1920, el.clientHeight / 1080)); };
@@ -132,7 +132,7 @@ function Deck() {
   return (
     <div className="h-dvh flex flex-col bg-muted">
       <div className="flex items-center justify-between px-4 py-2 border-b border-border bg-card">
-        <Link to="/" className="font-bold text-primary">NestInLedger</Link>
+        <Link to="/" className="font-bold text-primary">SadanCloud</Link>
         <div className="flex items-center gap-2 text-sm">
           <button aria-label="Previous slide" onClick={() => go(-1)} className="p-2 rounded-md hover:bg-muted"><ChevronLeft size={18} /></button>
           <span>{i + 1} / {slides.length}</span>

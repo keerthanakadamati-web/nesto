@@ -2,17 +2,18 @@ import { createFileRoute } from "@tanstack/react-router";
 import { useCallback, useEffect, useState } from "react";
 import { Phone } from "lucide-react";
 
+import { addDoc, collection, deleteDoc, doc, getDocs, updateDoc } from "firebase/firestore";
 import { Field, Modal, Notice, Panel, PrimaryButton, QuietButton } from "@/components/app-ui";
-import { supabase } from "@/integrations/supabase/client";
+import { getFirebaseFirestore } from "@/integrations/firebase/client";
 import { useSessionRole } from "@/lib/session";
 import { canSubmitChanges } from "@/lib/permissions";
 
 export const Route = createFileRoute("/_authenticated/equipment")({
   head: () => ({
     meta: [
-      { title: "Equipment & AMC Logbook — NestInLedger" },
+      { title: "Equipment & AMC Logbook — SadanCloud" },
       { name: "description", content: "Lift, pumps, generator and safety equipment service records." },
-      { property: "og:title", content: "Equipment & AMC Logbook — NestInLedger" },
+      { property: "og:title", content: "Equipment & AMC Logbook — SadanCloud" },
       { property: "og:description", content: "Lift, pumps, generator and safety equipment service records." },
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary" },
@@ -50,12 +51,25 @@ function Equipment() {
   const [open, setOpen] = useState<string | null>(null);
 
   const refresh = useCallback(async () => {
-    const [a, b] = await Promise.all([
-      supabase.from("society_equipment").select("*").order("name"),
-      supabase.from("equipment_service_logs").select("*").order("service_date", { ascending: false }),
-    ]);
-    if (a.error || b.error) setMsg((a.error ?? b.error)!.message);
-    else { setItems(a.data as Item[]); setLogs(b.data as Log[]); }
+    try {
+      const db = getFirebaseFirestore();
+      const [aSnap, bSnap] = await Promise.all([
+        getDocs(collection(db, "society_equipment")),
+        getDocs(collection(db, "equipment_service_logs")),
+      ]);
+      setItems(
+        aSnap.docs
+          .map((d) => ({ id: d.id, ...d.data() }) as unknown as Item)
+          .sort((a, b) => String(a.name ?? "").localeCompare(String(b.name ?? ""))),
+      );
+      setLogs(
+        bSnap.docs
+          .map((d) => ({ id: d.id, ...d.data() }) as unknown as Log)
+          .sort((a, b) => String(b.service_date ?? "").localeCompare(String(a.service_date ?? ""))),
+      );
+    } catch (e) {
+      setMsg(e instanceof Error ? e.message : "Could not load equipment.");
+    }
   }, []);
   useEffect(() => { if (!loading) refresh(); }, [loading, refresh]);
 
@@ -64,11 +78,18 @@ function Equipment() {
     const n = (s: string) => s.trim() || null;
     const row = { name: editing.name.trim(), category: editing.category, vendor_name: n(editing.vendor_name), vendor_phone: n(editing.vendor_phone), amc_start: n(editing.amc_start), amc_end: n(editing.amc_end), amc_cost: editing.amc_cost ? Number(editing.amc_cost) : null, last_service: n(editing.last_service), next_service: n(editing.next_service), notes: n(editing.notes) };
     if (!row.name) { setMsg("Please enter the equipment name."); return; }
-    const { error } = editing.id
-      ? await supabase.from("society_equipment").update({ ...row, updated_at: new Date().toISOString() }).eq("id", editing.id)
-      : await supabase.from("society_equipment").insert(row);
-    if (error) { setMsg(error.message); return; }
-    setEditing(null); setMsg("Saved."); refresh();
+    try {
+      const db = getFirebaseFirestore();
+      const now = new Date().toISOString();
+      if (editing.id) {
+        await updateDoc(doc(db, "society_equipment", editing.id), { ...row, updated_at: now });
+      } else {
+        await addDoc(collection(db, "society_equipment"), { ...row, created_at: now, updated_at: now });
+      }
+      setEditing(null); setMsg("Saved."); refresh();
+    } catch (e) {
+      setMsg(e instanceof Error ? e.message : "Could not save equipment.");
+    }
   }
 
   async function saveLog() {
@@ -76,16 +97,35 @@ function Equipment() {
     if (!logForm.work_done.trim()) { setMsg("Please write what work was done."); return; }
     const date = logForm.service_date || new Date().toISOString().slice(0, 10);
     const next = logForm.next_service || null;
-    const { error } = await supabase.from("equipment_service_logs").insert({ equipment_id: logFor.id, service_date: date, technician: logForm.technician.trim() || null, work_done: logForm.work_done.trim(), next_service: next });
-    if (error) { setMsg(error.message); return; }
-    await supabase.from("society_equipment").update({ last_service: date, next_service: next ?? logFor.next_service, updated_at: new Date().toISOString() }).eq("id", logFor.id);
-    setLogFor(null); setMsg("Saved."); refresh();
+    try {
+      const db = getFirebaseFirestore();
+      await addDoc(collection(db, "equipment_service_logs"), {
+        equipment_id: logFor.id,
+        service_date: date,
+        technician: logForm.technician.trim() || null,
+        work_done: logForm.work_done.trim(),
+        next_service: next,
+        created_at: new Date().toISOString(),
+      });
+      await updateDoc(doc(db, "society_equipment", logFor.id), {
+        last_service: date,
+        next_service: next ?? logFor.next_service,
+        updated_at: new Date().toISOString(),
+      });
+      setLogFor(null); setMsg("Saved."); refresh();
+    } catch (e) {
+      setMsg(e instanceof Error ? e.message : "Could not save log.");
+    }
   }
 
   async function remove(i: Item) {
     if (!confirm(`Remove ${i.name} and its service history?`)) return;
-    const { error } = await supabase.from("society_equipment").delete().eq("id", i.id);
-    setMsg(error ? error.message : "Removed."); refresh();
+    try {
+      await deleteDoc(doc(getFirebaseFirestore(), "society_equipment", i.id));
+      setMsg("Removed."); refresh();
+    } catch (e) {
+      setMsg(e instanceof Error ? e.message : "Could not remove equipment.");
+    }
   }
 
   const alerts = items.filter((i) => { const a = daysTo(i.amc_end), s = daysTo(i.next_service); return (a !== null && a <= 15) || (s !== null && s <= 15); });
@@ -126,7 +166,7 @@ function Equipment() {
                 </dl>
                 {i.notes && <p className="text-sm text-muted-foreground">{i.notes}</p>}
                 <div className="flex flex-wrap gap-2">
-                  {i.vendor_phone && <a href={`tel:${i.vendor_phone.replace(/\s/g, "")}`} className="inline-flex min-h-11 items-center gap-2 rounded-lg bg-primary px-4 text-sm font-semibold text-primary-foreground"><Phone className="size-4" />Call vendor</a>}
+                  {i.vendor_phone && <a href={`tel:${i.vendor_phone.replace(/\s/g, "")}`} className="inline-flex min-h-11 items-center gap-2 rounded-lg border border-sidebar-border bg-sidebar-accent px-4 text-sm font-semibold text-sidebar-accent-foreground hover:bg-accent"><Phone className="size-4" />Call vendor</a>}
                   {canEdit && <PrimaryButton onClick={() => { setLogFor(i); setLogForm({ service_date: new Date().toISOString().slice(0, 10), technician: "", work_done: "", next_service: "" }); }}>Log service</PrimaryButton>}
                   <QuietButton onClick={() => setOpen(open === i.id ? null : i.id)}>History ({history.length})</QuietButton>
                   {canEdit && <QuietButton onClick={() => setEditing({ id: i.id, name: i.name, category: i.category, vendor_name: i.vendor_name ?? "", vendor_phone: i.vendor_phone ?? "", amc_start: i.amc_start ?? "", amc_end: i.amc_end ?? "", amc_cost: i.amc_cost?.toString() ?? "", last_service: i.last_service ?? "", next_service: i.next_service ?? "", notes: i.notes ?? "" })}>Edit</QuietButton>}

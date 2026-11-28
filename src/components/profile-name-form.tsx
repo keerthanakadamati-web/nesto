@@ -1,8 +1,9 @@
 import { useState, type FormEvent } from "react";
 
+import { doc, setDoc } from "firebase/firestore";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { supabase } from "@/integrations/supabase/client";
+import { getFirebaseFirestore } from "@/integrations/firebase/client";
 
 export function ProfileNameForm({ userId, initialName }: { userId: string; initialName: string | null }) {
   const [name, setName] = useState(initialName ?? "");
@@ -13,11 +14,19 @@ export function ProfileNameForm({ userId, initialName }: { userId: string; initi
     e.preventDefault();
     setBusy(true);
     setMessage("");
-    const { error } = await supabase
-      .from("profiles")
-      .upsert({ user_id: userId, full_name: name.trim() }, { onConflict: "user_id" });
-    setMessage(error ? "Could not save the name. Please try again." : "Name saved.");
-    setBusy(false);
+    try {
+      const db = getFirebaseFirestore();
+      await setDoc(
+        doc(db, "profiles", userId),
+        { user_id: userId, full_name: name.trim(), updated_at: new Date().toISOString() },
+        { merge: true },
+      );
+      setMessage("Name saved.");
+    } catch {
+      setMessage("Could not save the name. Please try again.");
+    } finally {
+      setBusy(false);
+    }
   }
 
   return (

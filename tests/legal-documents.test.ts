@@ -1,4 +1,4 @@
-import { expect, test } from "bun:test";
+import { expect, test } from "vitest";
 import { legalFileError } from "../src/lib/legal-documents";
 test("legal files accept PDF, Word and images", () => {
   for (const type of ["application/pdf", "application/msword", "application/vnd.openxmlformats-officedocument.wordprocessingml.document", "image/jpeg", "image/png"]) expect(legalFileError({ size: 1000, type })).toBeNull();

@@ -1,9 +1,10 @@
 import { useCallback, useEffect, useState } from "react";
 import { Pencil, Plus, Printer, Trash2, ArrowUp, ChevronsUpDown, Check } from "lucide-react";
+import { collection, doc, getDoc, getDocs, query, setDoc, where } from "firebase/firestore";
 import { Field, Modal, Notice, Panel } from "@/components/app-ui";
 import { Button } from "@/components/ui/button";
-import { supabase } from "@/integrations/supabase/client";
-import { useSessionRole } from "@/lib/session";
+import { getFirebaseFirestore, getFirebaseUser } from "@/integrations/firebase/client";
+import { fetchUserRole, useSessionRole } from "@/lib/session";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Command, CommandInput, CommandList, CommandEmpty, CommandGroup, CommandItem } from "@/components/ui/command";
 
@@ -59,29 +60,51 @@ export function CommitteeBoard() {
     setOwnersLoading(true);
     setOwnersError("");
     void (async () => {
-      const rows: Owner[] = [];
-      for (let offset = 0; ; offset += 500) {
-        const result = await supabase.from("flats").select("id, flat_number, resident_name").eq("society_id", societyId).order("id").range(offset, offset + 499);
+      try {
+        const db = getFirebaseFirestore();
+        const snap = await getDocs(query(collection(db, "flats"), where("society_id", "==", societyId)));
         if (cancelled) return;
-        if (result.error) { setOwnersError("Could not load owners. Close and reopen Committee details to try again."); setOwnersLoading(false); return; }
-        rows.push(...(result.data ?? []));
-        if ((result.data?.length ?? 0) < 500) break;
+        const rows: Owner[] = snap.docs.map((d) => {
+          const data = d.data();
+          return {
+            id: d.id,
+            flat_number: String(data["flat_number"] ?? ""),
+            resident_name: String(data["resident_name"] ?? ""),
+          };
+        });
+        setOwners(rows.sort((a, b) => a.flat_number.localeCompare(b.flat_number, undefined, { numeric: true })));
+      } catch {
+        if (!cancelled) setOwnersError("Could not load owners. Close and reopen Committee details to try again.");
+      } finally {
+        if (!cancelled) setOwnersLoading(false);
       }
-      if (cancelled) return;
-      setOwners(rows.sort((a, b) => a.flat_number.localeCompare(b.flat_number, undefined, { numeric: true })));
-      setOwnersLoading(false);
     })();
     return () => { cancelled = true; };
   }, [societyId, canEdit, Boolean(editing)]);
 
   const load = useCallback(async () => {
-    const s = await supabase.rpc("my_society");
-    const id = s.data?.[0]?.id ?? null;
+    const user = await getFirebaseUser();
+    const { societyId: sid } = user ? await fetchUserRole(user.uid) : { societyId: null };
+    const id = sid ?? "s1";
     setSocietyId(id);
-    if (id) {
-      const r = await supabase.from("society_board").select("*").eq("society_id", id).maybeSingle();
-      if (r.data) setBoard({ ...r.data, members: (r.data.members as Member[]) ?? [] });
-      else setBoard(null);
+    try {
+      const db = getFirebaseFirestore();
+      const snap = await getDoc(doc(db, "society_board", id));
+      if (snap.exists()) {
+        const data = snap.data();
+        setBoard({
+          association_name: String(data["association_name"] ?? ""),
+          registration_details: String(data["registration_details"] ?? ""),
+          office_address: String(data["office_address"] ?? ""),
+          meeting_date: typeof data["meeting_date"] === "string" ? data["meeting_date"] : null,
+          term: String(data["term"] ?? ""),
+          members: Array.isArray(data["members"]) ? (data["members"] as Member[]) : [],
+        });
+      } else {
+        setBoard(null);
+      }
+    } catch {
+      setBoard(null);
     }
     setLoaded(true);
   }, []);
@@ -91,9 +114,12 @@ export function CommitteeBoard() {
     if (!editing || !societyId) return;
     const members = editing.members.map((m) => ({ name: m.name.trim(), designation: m.designation.trim(), ...(m.flat_id ? { flat_id: m.flat_id } : {}) })).filter((m) => m.name);
     const row = { society_id: societyId, ...editing, members, updated_at: new Date().toISOString() };
-    const r = await supabase.from("society_board").upsert(row);
-    if (r.error) { setMsg("Could not save. Please try again."); return; }
-    setEditing(null); setMsg(""); await load();
+    try {
+      await setDoc(doc(getFirebaseFirestore(), "society_board", societyId), row, { merge: true });
+      setEditing(null); setMsg(""); await load();
+    } catch {
+      setMsg("Could not save. Please try again.");
+    }
   }
   if (!loaded) return null;
   if (!board && !canEdit) return null;

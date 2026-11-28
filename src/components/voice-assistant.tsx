@@ -1,8 +1,9 @@
 import { useRef, useState } from "react";
 import { Link } from "@tanstack/react-router";
 import { Mic, MicOff, Send, Sparkles, Volume2, VolumeX, X } from "lucide-react";
+import { addDoc, collection } from "firebase/firestore";
 import { Button } from "@/components/ui/button";
-import { supabase } from "@/integrations/supabase/client";
+import { getFirebaseFirestore, getFirebaseUser } from "@/integrations/firebase/client";
 import { askAssistant, type AssistantReply } from "@/lib/assistant.functions";
 
 type Msg = { from: "you" | "helper"; text: string; reply?: AssistantReply | undefined };
@@ -106,16 +107,41 @@ export function VoiceAssistant() {
   async function submitComplaint(i: number) {
     const c = msgs[i]?.reply?.complaint; if (!c) return;
     setBusy(true);
-    const r = await supabase.rpc("submit_complaint", { _flat: c.flatId, _title: c.title, _description: c.description, _category: c.category, _request: crypto.randomUUID() });
-    setBusy(false);
-    setMsgs((m) => m.map((x, j) => (j === i ? { ...x, reply: { ...x.reply!, complaint: null } } : x)).concat({ from: "helper", text: r.error ? `Could not submit: ${r.error.message}` : "Your complaint is submitted. The committee has been told.", reply: r.error ? undefined : { answer: "", link: "/complaints", complaint: null } }));
-    window.dispatchEvent(new Event("complaints-changed"));
+    try {
+      const user = await getFirebaseUser();
+      const now = new Date().toISOString();
+      const db = getFirebaseFirestore();
+      const ref = await addDoc(collection(db, "complaints"), {
+        flat_id: c.flatId,
+        owner_id: user?.uid ?? null,
+        title: c.title,
+        description: c.description,
+        category: c.category,
+        priority: "Normal",
+        status: "Open",
+        submitted_at: now,
+        updated_at: now,
+      });
+      await addDoc(collection(db, "complaint_events"), {
+        complaint_id: ref.id,
+        event: "submitted",
+        actor_id: user?.uid ?? "",
+        occurred_at: now,
+        comment: null,
+      });
+      setMsgs((m) => m.map((x, j) => (j === i ? { ...x, reply: { ...x.reply!, complaint: null } } : x)).concat({ from: "helper", text: "Your complaint is submitted. The committee has been told.", reply: { answer: "", link: "/complaints", complaint: null } }));
+      window.dispatchEvent(new Event("complaints-changed"));
+    } catch (e) {
+      setMsgs((m) => m.concat({ from: "helper", text: `Could not submit: ${e instanceof Error ? e.message : "Please try again."}` }));
+    } finally {
+      setBusy(false);
+    }
   }
 
   if (!open) return <Button className="fixed bottom-5 right-5 z-40 size-14 rounded-full shadow-lg" aria-label="Open Nestbot" onClick={() => setOpen(true)}><Sparkles className="size-6" /></Button>;
   return <div className="fixed bottom-4 right-4 z-40 flex h-[min(560px,80vh)] w-[min(380px,calc(100vw-2rem))] flex-col rounded-xl border border-border bg-card shadow-2xl">
     <div className="flex items-center justify-between border-b border-border p-3"><p className="font-semibold">Nestbot</p><div className="flex items-center gap-2"><select aria-label="Voice language" className="rounded-md border border-input bg-card px-2 py-1 text-xs" value={lang} onChange={(e) => changeLang(e.target.value)}>{languages.map(([v, l]) => <option key={v} value={v}>{l}</option>)}</select><Button variant="ghost" size="icon" aria-label={voiceOn ? "Mute voice replies" : "Turn on voice replies"} onClick={() => { if (voiceOn) stopSpeaking(); else unlockSpeech(); setVoiceOn(!voiceOn); }}>{voiceOn ? <Volume2 className="size-4" /> : <VolumeX className="size-4" />}</Button><Button variant="ghost" size="icon" aria-label="Close Nestbot" onClick={() => { stopSpeaking(); setOpen(false); }}><X className="size-4" /></Button></div></div>
-    <div className="flex-1 space-y-3 overflow-y-auto p-3 text-sm">{msgs.map((m, i) => <div key={i} className={m.from === "you" ? "ml-8 rounded-lg bg-primary p-2 text-primary-foreground" : "mr-8 rounded-lg bg-muted p-2"}>
+    <div className="flex-1 space-y-3 overflow-y-auto p-3 text-sm">{msgs.map((m, i) => <div key={i} className={m.from === "you" ? "ml-8 rounded-lg border border-sidebar-border bg-sidebar-accent p-2 text-sidebar-accent-foreground" : "mr-8 rounded-lg bg-muted p-2"}>
       {m.text && <p className="whitespace-pre-wrap break-words">{m.text}</p>}
       {m.reply?.link && <Button asChild size="sm" className="mt-2"><Link to={m.reply.link} onClick={() => setOpen(false)}>Go to {m.reply.linkLabel ?? "page"} →</Link></Button>}
       {m.reply?.complaint && <div className="mt-2 rounded-md border border-border bg-card p-2"><p className="font-medium">{m.reply.complaint.title}</p><p className="text-xs text-muted-foreground">{m.reply.complaint.category}</p><p className="mt-1 text-xs">{m.reply.complaint.description}</p><Button size="sm" className="mt-2" disabled={busy} onClick={() => submitComplaint(i)}>Submit complaint</Button></div>}

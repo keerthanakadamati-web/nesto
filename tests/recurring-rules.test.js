@@ -1,4 +1,4 @@
-import { test, expect } from "bun:test";
+import { test, expect } from "vitest";
 import { scheduleDueInMonth, dueDateFor, entryDisplayStatus } from "../src/lib/recurring";
 
 const base = { frequency: "monthly", start_date: "2026-01-15", end_date: null, status: "active", due_day: 5 };

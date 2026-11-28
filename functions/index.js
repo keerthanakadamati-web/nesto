@@ -1,7 +1,8 @@
 import { randomUUID } from "node:crypto";
 import { initializeApp } from "firebase-admin/app";
+import { getAuth } from "firebase-admin/auth";
+import { getFirestore } from "firebase-admin/firestore";
 import { getStorage } from "firebase-admin/storage";
-import { defineString } from "firebase-functions/params";
 import { onRequest } from "firebase-functions/v2/https";
 
 const PROJECT_ID = "nestin-dc3c1";
@@ -12,21 +13,14 @@ const MIME_TYPES = new Map([
   ["image/png", "png"],
   ["image/webp", "webp"],
 ]);
-const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
-const SCREENSHOT_PATH_PATTERN = /^firebase\/([0-9a-f-]{36})\/([0-9a-f-]{36})\.(jpg|png|webp)$/i;
-
-const supabaseUrl = defineString("SUPABASE_URL");
-const supabasePublishableKey = defineString("SUPABASE_PUBLISHABLE_KEY");
+const SCREENSHOT_PATH_PATTERN = /^firebase\/([^/]+)\/([0-9a-f-]{36})\.(jpg|png|webp)$/i;
 
 initializeApp({ storageBucket: BUCKET_NAME });
 const bucket = getStorage().bucket();
+const db = getFirestore();
 
 function responseError(res, status, message) {
   return res.status(status).json({ error: message });
-}
-
-function baseSupabaseUrl() {
-  return supabaseUrl.value().replace(/\/+$/, "");
 }
 
 async function authenticate(req) {
@@ -35,36 +29,223 @@ async function authenticate(req) {
   if (!match) return null;
 
   const accessToken = match[1];
-  const authResponse = await fetch(`${baseSupabaseUrl()}/auth/v1/user`, {
-    headers: {
-      apikey: supabasePublishableKey.value(),
-      Authorization: `Bearer ${accessToken}`,
-    },
-    signal: AbortSignal.timeout(5000),
-  });
-  if (authResponse.status === 401 || authResponse.status === 403) return null;
-  if (!authResponse.ok) throw new Error(`Supabase auth returned ${authResponse.status}`);
+  let decoded;
+  try {
+    decoded = await getAuth().verifyIdToken(accessToken);
+  } catch (error) {
+    if (error?.code?.startsWith("auth/")) return null;
+    throw error;
+  }
+  if (!decoded?.uid) return null;
 
-  const user = await authResponse.json();
-  if (!UUID_PATTERN.test(user?.id ?? "")) return null;
+  const roles = new Set();
+  const [byId, byField] = await Promise.all([
+    db.collection("user_roles").doc(decoded.uid).get(),
+    db.collection("user_roles").where("user_id", "==", decoded.uid).get(),
+  ]);
+  if (byId.exists && typeof byId.data()?.role === "string") {
+    roles.add(byId.data().role);
+  }
+  for (const doc of byField.docs) {
+    const r = doc.data()?.role;
+    if (typeof r === "string") roles.add(r);
+  }
 
-  const rolesUrl = new URL(`${baseSupabaseUrl()}/rest/v1/user_roles`);
-  rolesUrl.searchParams.set("select", "role");
-  rolesUrl.searchParams.set("user_id", `eq.${user.id}`);
-  const rolesResponse = await fetch(rolesUrl, {
-    headers: {
-      apikey: supabasePublishableKey.value(),
-      Authorization: `Bearer ${accessToken}`,
-    },
-    signal: AbortSignal.timeout(5000),
-  });
-  if (!rolesResponse.ok) throw new Error(`Supabase role lookup returned ${rolesResponse.status}`);
-
-  const roleRows = await rolesResponse.json();
-  if (!Array.isArray(roleRows))
-    throw new Error("Supabase role lookup returned an invalid response");
-  return { userId: user.id, roles: new Set(roleRows.map((row) => row.role)) };
+  return {
+    userId: decoded.uid,
+    roles,
+    accessToken,
+  };
 }
+
+function validAuthUserInput(body) {
+  return body !== null && typeof body === "object" && !Array.isArray(body)
+    && typeof body.uid === "string" && body.uid.trim().length > 0 && body.uid.length <= 128;
+}
+
+async function syncFirebaseUserClaims(user) {
+  if (user.customClaims?.role === "authenticated") return;
+  await getAuth().setCustomUserClaims(user.uid, {
+    ...user.customClaims,
+    role: "authenticated",
+  });
+}
+
+async function createFirebaseAuthUser(body) {
+  if (!validAuthUserInput(body)
+      || typeof body.email !== "string"
+      || typeof body.password !== "string"
+      || body.password.length < 6
+      || body.password.length > 128) {
+    return { status: 400, error: "A valid user ID, email and password are required." };
+  }
+
+  const email = body.email.trim().toLowerCase();
+  if (!email.includes("@")) return { status: 400, error: "A valid email address is required." };
+
+  try {
+    const user = await getAuth().getUser(body.uid);
+    if (user.email?.toLowerCase() !== email) {
+      return { status: 409, error: "This account ID is already linked to a different email." };
+    }
+    await syncFirebaseUserClaims(user);
+    return { status: 200, uid: user.uid, created: false };
+  } catch (error) {
+    if (error?.code !== "auth/user-not-found") throw error;
+  }
+
+  try {
+    const existing = await getAuth().getUserByEmail(email);
+    if (existing.uid !== body.uid) {
+      return { status: 409, error: "This email is already linked to a different account ID." };
+    }
+    await syncFirebaseUserClaims(existing);
+    return { status: 200, uid: existing.uid, created: false };
+  } catch (error) {
+    if (error?.code !== "auth/user-not-found") throw error;
+  }
+
+  try {
+    const user = await getAuth().createUser({
+      uid: body.uid,
+      email,
+      password: body.password,
+      emailVerified: true,
+    });
+    await getAuth().setCustomUserClaims(user.uid, { role: "authenticated" });
+    return { status: 201, uid: user.uid, created: true };
+  } catch (error) {
+    if (error?.code === "auth/weak-password" || error?.code === "auth/invalid-password") {
+      return {
+        status: 400,
+        error: "This password is too common. Please use a stronger one.",
+      };
+    }
+    if (error?.code === "auth/email-already-exists") {
+      return { status: 409, error: "Another login already uses this email." };
+    }
+    throw error;
+  }
+}
+
+async function lookupFirebaseAuthUser(body) {
+  if (body === null || typeof body !== "object" || Array.isArray(body)) {
+    return { status: 400, error: "A valid lookup query is required." };
+  }
+  try {
+    if (typeof body.email === "string") {
+      const email = body.email.trim().toLowerCase();
+      if (!email.includes("@")) return { status: 400, error: "A valid email address is required." };
+      const user = await getAuth().getUserByEmail(email);
+      return { status: 200, user: { uid: user.uid, email: user.email ?? null } };
+    }
+    if (typeof body.uid === "string" && body.uid.trim().length > 0 && body.uid.length <= 128) {
+      const user = await getAuth().getUser(body.uid.trim());
+      return { status: 200, user: { uid: user.uid, email: user.email ?? null } };
+    }
+    return { status: 400, error: "Provide an email or valid user ID." };
+  } catch (error) {
+    if (error?.code === "auth/user-not-found") {
+      return { status: 200, user: null };
+    }
+    throw error;
+  }
+}
+
+async function updateFirebaseAuthUser(body) {
+  if (!validAuthUserInput(body)) return { status: 400, error: "A valid user ID is required." };
+  const updates = {};
+  if (body.email !== undefined) {
+    if (typeof body.email !== "string" || !body.email.includes("@")) {
+      return { status: 400, error: "A valid email address is required." };
+    }
+    updates.email = body.email.trim().toLowerCase();
+    updates.emailVerified = true;
+  }
+  if (body.password !== undefined) {
+    if (typeof body.password !== "string" || body.password.length < 6 || body.password.length > 128) {
+      return { status: 400, error: "Password must be between 6 and 128 characters." };
+    }
+    updates.password = body.password;
+  }
+  if (!Object.keys(updates).length) return { status: 400, error: "No account changes were provided." };
+
+  try {
+    const user = await getAuth().updateUser(body.uid, updates);
+    await syncFirebaseUserClaims(user);
+    return { status: 200, uid: user.uid };
+  } catch (error) {
+    if (error?.code === "auth/email-already-exists") {
+      return { status: 409, error: "Another login already uses this email." };
+    }
+    if (error?.code === "auth/weak-password" || error?.code === "auth/invalid-password") {
+      return { status: 400, error: "This password is too common. Please use a stronger one." };
+    }
+    throw error;
+  }
+}
+
+async function rollbackFirebaseAuthUser(identity, body) {
+  if (!validAuthUserInput(body)) return { status: 400, error: "A valid user ID is required." };
+  if (body.uid === identity.userId) return { status: 403, error: "You cannot roll back your own account." };
+
+  for (const [col, field] of [
+    ["flats", "resident_user_id"],
+    ["user_roles", "user_id"],
+    ["society_committee", "user_id"],
+    ["change_proposals", "submitted_by"],
+    ["change_audit", "actor_id"],
+  ]) {
+    const snap = await db.collection(col).where(field, "==", body.uid).limit(1).get();
+    if (!snap.empty) return { status: 409, error: "This account is already linked to application data." };
+  }
+  const roleDoc = await db.collection("user_roles").doc(body.uid).get();
+  if (roleDoc.exists) return { status: 409, error: "This account is already linked to application data." };
+
+  await getAuth().deleteUser(body.uid);
+  return { status: 204 };
+}
+
+export const manageFirebaseAuthUser = onRequest(
+  { region: "us-central1", maxInstances: 5, timeoutSeconds: 30 },
+  async (req, res) => {
+    if (req.method !== "POST") return responseError(res, 405, "POST is required.");
+    if (!req.is("application/json")) return responseError(res, 415, "JSON content is required.");
+
+    try {
+      const identity = await authenticate(req);
+      if (!identity) return responseError(res, 401, "A valid signed-in session is required.");
+      const body = req.body;
+      const canManage = identity.roles.has("admin") || identity.roles.has("president");
+      const canLookup = canManage || identity.roles.has("secretary");
+      if (body?.action === "lookup") {
+        if (!canLookup) return responseError(res, 403, "You do not have permission to look up accounts.");
+        const result = await lookupFirebaseAuthUser(body);
+        return res.status(result.status).json(result);
+      }
+      if (!canManage) {
+        return responseError(res, 403, "You do not have permission to manage accounts.");
+      }
+
+      if (body?.action === "create") {
+        const result = await createFirebaseAuthUser(body);
+        return res.status(result.status).json(result);
+      }
+      if (body?.action === "update") {
+        const result = await updateFirebaseAuthUser(body);
+        return res.status(result.status).json(result);
+      }
+      if (body?.action === "rollback") {
+        const result = await rollbackFirebaseAuthUser(identity, body);
+        return result.status === 204 ? res.status(204).end() : res.status(result.status).json(result);
+      }
+      return responseError(res, 400, "Unsupported account operation.");
+    } catch (error) {
+      console.error("Firebase Auth account operation failed.");
+      return responseError(res, 502, "The account service is temporarily unavailable.");
+    }
+  },
+);
 
 function parseScreenshotPath(path) {
   if (typeof path !== "string") return null;

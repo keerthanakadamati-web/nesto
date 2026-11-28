@@ -3,6 +3,8 @@ import { CommitteeBoard } from "@/components/committee-board";
 import { PageLoader } from "@/components/page-loader";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { useCallback, useEffect, useRef, useState } from "react";
+import { Check, Copy } from "lucide-react";
+import { signOut as firebaseSignOut } from "firebase/auth";
 
 import {
   Eyebrow,
@@ -14,24 +16,35 @@ import {
   QuietButton,
   StatusPill,
 } from "@/components/app-ui";
-import { supabase } from "@/integrations/supabase/client";
+import { collection, doc, getDoc, getDocs, query, updateDoc, where } from "firebase/firestore";
+import { getFirebaseAuth, getFirebaseFirestore } from "@/integrations/firebase/client";
 import { currentMonthLabel, rupees, shortDate } from "@/lib/format";
-import { roleLabel } from "@/lib/permissions";
+import { loadBillingConfiguration } from "@/lib/configuration";
+import { maintenanceStatement } from "@/lib/maintenance";
+import { societyDate } from "@/lib/accounting-date";
+import { isCommittee, roleLabel } from "@/lib/permissions";
 import { downloadReceipt } from "@/lib/receipt";
 import { useSessionRole } from "@/lib/session";
 import { ProfileNameForm } from "@/components/profile-name-form";
 import { PushSettings } from "@/components/push-settings";
 import { disableThisDevice } from "@/lib/push-client";
+import { clearSessionCache, fetchUserRole } from "@/lib/session";
 import { AnnouncementCard, loadAnnouncements, type Announcement } from "@/components/announcements-ui";
-import { societyDate } from "@/lib/accounting-date";
 import { submitPayment, uploadPaymentProof } from "@/lib/payment-submission";
 import { PaymentProofModal, type PaymentProofTarget } from "@/components/payment-proof-modal";
 
 function LatestAnnouncement() {
+  const { userId } = useSessionRole();
   const [latest, setLatest] = useState<Announcement | null | undefined>(undefined);
   useEffect(() => {
-    loadAnnouncements(true, 1).then((rows) => setLatest(rows[0] ?? null));
-  }, []);
+    let active = true;
+    (async () => {
+      const { societyId } = userId ? await fetchUserRole(userId) : { societyId: null };
+      const rows = await loadAnnouncements(true, 1, societyId, false);
+      if (active) setLatest(rows[0] ?? null);
+    })();
+    return () => { active = false; };
+  }, [userId]);
   return (
     <Panel className="mt-6">
       <p className="font-display text-xl font-semibold tracking-tight">Latest announcement</p>
@@ -79,7 +92,7 @@ type Payment = {
 export type OwnerView = "dashboard" | "maintenance" | "payments" | "tenants" | "profile";
 
 export function OwnerPortal({ view }: { view: OwnerView }) {
-  const { email, name, role, userId, societyName } = useSessionRole();
+  const { email, name, role, userId, societyName, loading: authLoading } = useSessionRole();
   const navigate = useNavigate();
   const [accounts, setAccounts] = useState<Account[]>([]);
   const [occupancyById, setOccupancyById] = useState<Record<string, string>>({});
@@ -88,6 +101,7 @@ export function OwnerPortal({ view }: { view: OwnerView }) {
   const [settings, setSettings] = useState<{ upi_id: string; payee_name: string } | null>(null);
   const [loading, setLoading] = useState(true);
   const [payOpen, setPayOpen] = useState(false);
+  const [payMessage, setPayMessage] = useState("");
   const [proofTarget, setProofTarget] = useState<PaymentProofTarget | null>(null);
   const [loadError, setLoadError] = useState("");
   const paymentVersion = useRef(0);
@@ -96,35 +110,103 @@ export function OwnerPortal({ view }: { view: OwnerView }) {
 
   const load = useCallback(async () => {
     setLoadError("");
-    const { data: accs, error: accountError } = await supabase
-      .from("flat_accounts")
-      .select("*")
-      .order("flat_number");
-    const list = (accs as Account[] | null) ?? [];
-    if (accountError) { setLoadError("Could not load your flat records. Please try again."); setLoading(false); return; }
-    setAccounts(list);
-    const { data: fl, error: flatError } = await supabase.from("flats").select("id, occupancy");
-    if (flatError) { setLoadError("Could not load your flat records. Please try again."); setLoading(false); return; }
-    setOccupancyById(Object.fromEntries((fl ?? []).map((f) => [f.id, f.occupancy])));
-    const { data: s } = await supabase
-      .from("society_settings")
-      .select("upi_id, payee_name")
-      .limit(1);
-    setSettings(s?.[0] ?? null);
-    setLoading(false);
-  }, []);
+    if (authLoading) return;
+    if (!userId) { setLoading(false); return; }
+    try {
+      const db = getFirebaseFirestore();
+      const [flatsSnap, paymentsSnap, settingsSnap, config] = await Promise.all([
+        getDocs(query(collection(db, "flats"), where("resident_user_id", "==", userId))),
+        getDocs(collection(db, "payments")),
+        getDoc(doc(db, "society_settings", "current")),
+        loadBillingConfiguration(),
+      ]);
+      const month = societyDate().slice(0, 7);
+      const myFlatIds = new Set(flatsSnap.docs.map((f) => f.id));
+      const allPayments: Payment[] = paymentsSnap.docs
+        .filter((d) => myFlatIds.has(String(d.data()["flat_id"] ?? "")))
+        .map((d) => {
+        const data = d.data();
+        return {
+          id: d.id,
+          flat_id: String(data["flat_id"] ?? ""),
+          amount: Number(data["amount"] ?? 0),
+          method: String(data["method"] ?? "upi"),
+          status: String(data["status"] ?? "pending"),
+          paid_on: String(data["paid_on"] ?? ""),
+          month_covered: String(data["month_covered"] ?? ""),
+          reference: typeof data["reference"] === "string" ? data["reference"] : null,
+          receipt_no: String(data["receipt_no"] ?? ""),
+        };
+      });
+      const occ: Record<string, string> = {};
+      const list: Account[] = flatsSnap.docs
+        .map((d) => {
+          const data = d.data();
+          occ[d.id] = String(data["occupancy"] ?? "owner");
+          const flatBase = {
+            id: d.id,
+            flat_number: String(data["flat_number"] ?? ""),
+            resident_name: String(data["resident_name"] ?? ""),
+            mobile: String(data["mobile"] ?? ""),
+            billing_start: String(data["billing_start"] ?? "2025-01"),
+          };
+          const st = maintenanceStatement(flatBase, allPayments, month, config.rates, config.bills);
+          return {
+            id: d.id,
+            flat_number: flatBase.flat_number,
+            resident_name: flatBase.resident_name,
+            mobile: flatBase.mobile,
+            outstanding: st.outstanding,
+            previous_outstanding: st.previous,
+            current_month_amount: st.billed,
+            current_outstanding: st.currentOutstanding,
+            advance_credit: st.credit,
+            status: st.status,
+          };
+        })
+        .sort((a, b) => a.flat_number.localeCompare(b.flat_number));
+      setAccounts(list);
+      setOccupancyById(occ);
+      if (settingsSnap.exists()) {
+        const sd = settingsSnap.data();
+        setSettings({ upi_id: String(sd["upi_id"] ?? ""), payee_name: String(sd["payee_name"] ?? "") });
+      } else {
+        setSettings(null);
+      }
+      setLoading(false);
+    } catch {
+      setLoadError("Could not load your flat records. Please try again.");
+      setLoading(false);
+    }
+  }, [userId]);
 
   const loadPayments = useCallback(async (flatId: string) => {
     const version = ++paymentVersion.current;
     setPayments([]);
-    const { data: pays, error } = await supabase
-      .from("payments")
-      .select("id, flat_id, amount, method, status, paid_on, month_covered, reference, receipt_no")
-      .eq("flat_id", flatId)
-      .order("paid_on", { ascending: false });
-    if (version !== paymentVersion.current) return;
-    if (error) { setLoadError("Could not load payment history. Please try again."); return; }
-    setPayments((pays as Payment[]) ?? []);
+    try {
+      const db = getFirebaseFirestore();
+      const snap = await getDocs(query(collection(db, "payments"), where("flat_id", "==", flatId)));
+      if (version !== paymentVersion.current) return;
+      const pays = snap.docs
+        .map((d) => {
+          const data = d.data();
+          return {
+            id: d.id,
+            flat_id: String(data["flat_id"] ?? ""),
+            amount: Number(data["amount"] ?? 0),
+            method: String(data["method"] ?? "upi"),
+            status: String(data["status"] ?? "pending"),
+            paid_on: String(data["paid_on"] ?? ""),
+            month_covered: String(data["month_covered"] ?? ""),
+            reference: typeof data["reference"] === "string" ? data["reference"] : null,
+            receipt_no: String(data["receipt_no"] ?? ""),
+          };
+        })
+        .sort((a, b) => b.paid_on.localeCompare(a.paid_on));
+      setPayments(pays);
+    } catch {
+      if (version === paymentVersion.current) setLoadError("Could not load payment history. Please try again.");
+    }
   }, []);
 
   useEffect(() => {
@@ -138,12 +220,20 @@ export function OwnerPortal({ view }: { view: OwnerView }) {
 
   async function signOut() {
     await disableThisDevice().catch(() => undefined);
-    await supabase.auth.signOut();
+    await firebaseSignOut(getFirebaseAuth());
+    clearSessionCache();
     navigate({ to: "/auth", replace: true });
   }
 
+  useEffect(() => {
+    if (!authLoading && !loading && !account && isCommittee(role)) {
+      const target = view === "payments" ? "/payments" : view === "maintenance" ? "/maintenance" : "/dashboard";
+      void navigate({ to: target, replace: true });
+    }
+  }, [authLoading, loading, account, role, view, navigate]);
+
   if (loadError) return <main className="p-10"><Notice tone="error">{loadError}</Notice><QuietButton onClick={async () => { await load(); if (account) await loadPayments(account.id); }}>Retry</QuietButton></main>;
-  if (loading) {
+  if (authLoading || loading || (!account && isCommittee(role))) {
     return <PageLoader title="Loading your flat…" subtitle="Fetching your dues and payments" />;
   }
 
@@ -176,6 +266,7 @@ export function OwnerPortal({ view }: { view: OwnerView }) {
             </h1>
           </div>
         </header>
+        {payMessage ? <div className="mt-4"><Notice tone="ok">{payMessage}</Notice></div> : null}
 
         {view === "profile" ? (<>
           <Panel className="mt-8">
@@ -311,12 +402,13 @@ export function OwnerPortal({ view }: { view: OwnerView }) {
                     <div className="flex items-center gap-3">
                       <span className="font-mono text-sm">{rupees(p.amount)}</span>
                       {p.method === "upi" ? (
-                        <button onClick={() => setProofTarget({ paymentId: p.id, flatId: p.flat_id, paidOn: p.paid_on, flatNumber: account.flat_number, amount: p.amount, reference: p.reference })} className="rounded-full bg-muted px-3 py-1.5 text-xs font-semibold ring-1 ring-border">Screenshot</button>
+                        <button type="button" onClick={() => setProofTarget({ paymentId: p.id, flatId: p.flat_id, paidOn: p.paid_on, flatNumber: account.flat_number, amount: p.amount, reference: p.reference })} className="cursor-pointer rounded-full bg-muted px-3 py-1.5 text-xs font-semibold text-foreground ring-1 ring-border hover:bg-accent">Screenshot</button>
                       ) : null}
                       {p.status === "confirmed" ? (
                         <button
+                          type="button"
                           onClick={() =>
-                            downloadReceipt({
+                            void downloadReceipt({
                               receiptNo: p.receipt_no,
                               flatNumber: account.flat_number,
                               residentName: account.resident_name,
@@ -328,7 +420,7 @@ export function OwnerPortal({ view }: { view: OwnerView }) {
                               ...(societyName ? { societyName } : {}),
                             })
                           }
-                          className="rounded-full bg-muted px-3 py-1.5 text-xs font-semibold text-clay-deep ring-1 ring-border"
+                          className="cursor-pointer rounded-full bg-primary/10 px-3 py-1.5 text-xs font-semibold text-primary ring-1 ring-primary/30 hover:bg-primary/20"
                         >
                           Receipt
                         </button>
@@ -354,6 +446,7 @@ export function OwnerPortal({ view }: { view: OwnerView }) {
           onClose={() => setPayOpen(false)}
           onDone={async () => {
             setPayOpen(false);
+            setPayMessage("Payment request sent for Treasurer approval.");
             await load();
             await loadPayments(account.id);
           }}
@@ -451,6 +544,7 @@ function PayModal({
   const [error, setError] = useState("");
   const [proof, setProof] = useState<File | null>(null);
   const [preview, setPreview] = useState("");
+  const [copied, setCopied] = useState(false);
   const [scan, setScan] = useState<{ state: "idle" | "scanning" | "ok" | "warn" | "block"; text: string }>({ state: "idle", text: "" });
 
   // UPI IDs look like name@bank; a trailing ".com" etc. makes UPI apps reject the payment.
@@ -471,34 +565,48 @@ function PayModal({
     setScan({ state: "scanning", text: "Scanning payment screenshot…" });
     try {
       const { scanPaymentScreenshot } = await import("@/lib/payment-scan");
-      const r = await scanPaymentScreenshot(f, { upiId, name: payeeDisplay });
+      const expectedAmount = Number(amount);
+      const r = await scanPaymentScreenshot(f, {
+        upiId,
+        name: payeeDisplay,
+        ...(Number.isFinite(expectedAmount) && expectedAmount > 0 ? { expectedAmount } : {}),
+      });
       if (r.utr) setReference(r.utr);
       if (r.date && r.date <= societyDate()) setPaidOn(r.date);
       const [y, m] = societyDate().split("-").map(Number);
       const label = r.month ? new Date(r.month.year, r.month.month - 1, 1).toLocaleString("en-IN", { month: "long", year: "numeric" }) : "";
-      if (r.month && (r.month.year !== y || r.month.month !== m)) {
+      if (!r.date || !r.month) {
+        setScan({ state: "block", text: "Could not read the payment date (day, month, year) from this screenshot. Please upload a clearer UPI receipt." });
+      } else if (r.month.year !== y || r.month.month !== m) {
         setScan({ state: "block", text: `This screenshot is from ${label}. Please upload this month's payment screenshot.` });
       } else if (r.failed && !r.success) {
         setScan({ state: "block", text: "This screenshot shows the payment failed or pending. Please upload a successful payment." });
+      } else if (Number.isFinite(expectedAmount) && expectedAmount > 0 && !r.amountMatch) {
+        setScan({
+          state: "block",
+          text: `Amount mismatch: maintenance payment is ${rupees(expectedAmount)}, but screenshot shows ${r.detectedAmount !== null ? rupees(r.detectedAmount) : "a different amount"}.`,
+        });
+      } else if (upiId && !r.upiIdMatch) {
+        setScan({ state: "block", text: `Committee UPI / payee (${upiId}) did not match this screenshot. Please upload a valid payment to the committee.` });
+      } else if (!upiId && !r.payeeMatch) {
+        setScan({ state: "block", text: "Could not confirm this payment was sent to the society. Please upload a valid receipt." });
       } else {
-        const notes: string[] = [];
-        if (!r.utr) notes.push("Transaction ID not found — please type it");
-        if (!r.payeeMatch) notes.push("could not confirm it was paid to the society UPI — please check");
-        if (!r.month) notes.push("date not readable");
-        setScan(notes.length
-          ? { state: "warn", text: `Scanned${r.utr ? " • Transaction ID filled" : ""}. Note: ${notes.join("; ")}.` }
-          : { state: "ok", text: `✓ Verified for ${label} • Transaction ID auto-filled` });
+        setScan(
+          r.utr
+            ? { state: "ok", text: `✓ Verified ${r.date} • ${rupees(expectedAmount)} • Committee UPI matched • Transaction ID auto-filled` }
+            : { state: "warn", text: `✓ Verified ${r.date} • ${rupees(expectedAmount)} • Committee UPI matched. Transaction ID not found — please enter it.` },
+        );
       }
     } catch {
-      setScan({ state: "warn", text: "Could not scan the screenshot. Please type the Transaction ID." });
+      setScan({ state: "block", text: "Could not scan the screenshot. Please upload a clearer payment screenshot." });
     }
   }
 
   async function submit(e: React.FormEvent) {
     e.preventDefault();
-    if (method === "upi" && scan.state === "block") { setError(scan.text); return; }
+    if (method === "upi" && (scan.state === "block" || scan.state === "warn")) { setError(scan.text); return; }
     if (method === "upi" && scan.state === "scanning") { setError("Please wait, the screenshot is still being scanned."); return; }
-    if (method === "upi" && !proof) { setError("Please upload the payment screenshot."); return; }
+    if (method === "upi" && (!proof || scan.state !== "ok")) { setError("Please upload a valid payment screenshot that passes scanning."); return; }
     if (proof && proof.size > 5 * 1024 * 1024) { setError("Screenshot must be under 5 MB."); return; }
     setBusy(true);
     setError("");
@@ -518,7 +626,7 @@ function PayModal({
     }
     if (method === "upi" && proof && paymentId) {
       const up = await uploadPaymentProof(account.id, paidOn, paymentId, proof);
-      if (up.error && !/exists/i.test(up.error.message)) { setBusy(false); setError("Payment saved, but the screenshot could not be uploaded. Please press the button again."); return; }
+      if (up.error && !/exists/i.test(up.error.message)) { setBusy(false); setError(`Payment saved, but the screenshot could not be uploaded (${up.error.message}). Please press the button again.`); return; }
     }
     setBusy(false);
     onDone();
@@ -532,7 +640,7 @@ function PayModal({
             key={m}
             type="button"
             onClick={() => setMethod(m)}
-            className={`rounded-2xl px-4 py-2.5 text-sm font-semibold ring-1 ring-border ${method === m ? "bg-primary text-primary-foreground" : "bg-card text-foreground"}`}
+            className={`rounded-2xl px-4 py-2.5 text-sm font-semibold ring-1 ring-border ${method === m ? "bg-sidebar-accent text-sidebar-accent-foreground ring-sidebar-border" : "bg-card text-foreground"}`}
           >
             {m === "upi" ? "UPI / PhonePe" : "Cash"}
           </button>
@@ -545,7 +653,26 @@ function PayModal({
       ) : upiId ? (
         <div className="rounded-2xl bg-muted p-4 ring-1 ring-border">
           <p className="text-sm text-muted-foreground">Pay to this UPI ID</p>
-          <p className="font-mono text-lg font-semibold">{upiId}</p>
+          <div className="mt-1 flex items-center justify-between gap-2">
+            <p className="break-all font-mono text-lg font-semibold">{upiId}</p>
+            <button
+              type="button"
+              aria-label="Copy UPI ID"
+              onClick={async () => {
+                try {
+                  await navigator.clipboard.writeText(upiId);
+                  setCopied(true);
+                  window.setTimeout(() => setCopied(false), 2000);
+                } catch {
+                  // Fallback ignored if clipboard permission is blocked
+                }
+              }}
+              className="inline-flex shrink-0 items-center gap-1.5 rounded-xl bg-card px-3 py-1.5 text-xs font-semibold text-foreground ring-1 ring-border hover:bg-accent"
+            >
+              {copied ? <Check className="size-4 text-primary" /> : <Copy className="size-4" />}
+              <span>{copied ? "Copied" : "Copy"}</span>
+            </button>
+          </div>
           <div className="mt-3 flex flex-wrap gap-2">
             <a
               href={upiLink}
@@ -555,7 +682,7 @@ function PayModal({
             </a>
             <a
               href={phonePeLink}
-              className="inline-flex rounded-2xl bg-primary px-4 py-2.5 text-sm font-semibold text-primary-foreground"
+              className="inline-flex rounded-2xl border border-sidebar-border bg-sidebar-accent px-4 py-2.5 text-sm font-semibold text-sidebar-accent-foreground"
             >
               Pay with PhonePe
             </a>
@@ -602,7 +729,7 @@ function PayModal({
           </div>
         ) : null}
         {error ? <Notice tone="error">{error}</Notice> : null}
-        <PrimaryButton type="submit" className="w-full" disabled={busy || (method === "upi" && (scan.state === "block" || scan.state === "scanning"))}>
+        <PrimaryButton type="submit" className="w-full" disabled={busy || (method === "upi" && (!proof || scan.state !== "ok"))}>
           {busy ? "Saving…" : "I have paid — send for confirmation"}
         </PrimaryButton>
         <p className="text-xs text-muted-foreground">
@@ -623,18 +750,14 @@ function TenantPanel({ flatId, onSaved }: { flatId: string; onSaved: () => void 
   const [ok, setOk] = useState("");
 
   useEffect(() => {
-    supabase
-      .from("flats")
-      .select("occupancy, tenant_name, tenant_phone, tenant_email")
-      .eq("id", flatId)
-      .maybeSingle()
-      .then(({ data }) => {
-        if (!data) return;
-        setOccupancy(data.occupancy === "rented" ? "rented" : "owner");
-        setName(data.tenant_name ?? "");
-        setPhone(data.tenant_phone ?? "");
-        setEmail(data.tenant_email ?? "");
-      });
+    getDoc(doc(getFirebaseFirestore(), "flats", flatId)).then((snap) => {
+      if (!snap.exists()) return;
+      const data = snap.data();
+      setOccupancy(data["occupancy"] === "rented" ? "rented" : "owner");
+      setName(typeof data["tenant_name"] === "string" ? data["tenant_name"] : "");
+      setPhone(typeof data["tenant_phone"] === "string" ? data["tenant_phone"] : "");
+      setEmail(typeof data["tenant_email"] === "string" ? data["tenant_email"] : "");
+    });
   }, [flatId]);
 
   async function save(e: React.FormEvent) {
@@ -642,18 +765,21 @@ function TenantPanel({ flatId, onSaved }: { flatId: string; onSaved: () => void 
     setBusy(true);
     setError("");
     setOk("");
-    const { error: rpcError } = await supabase.rpc("update_my_flat_tenant", {
-      _flat_id: flatId,
-      _occupancy: occupancy,
-      _tenant_name: name,
-      _tenant_phone: phone,
-      _tenant_email: email,
-    });
-    setBusy(false);
-    if (rpcError) setError(rpcError.message);
-    else {
+    try {
+      const rented = occupancy === "rented";
+      await updateDoc(doc(getFirebaseFirestore(), "flats", flatId), {
+        occupancy,
+        tenant_name: rented ? name.trim() || null : null,
+        tenant_phone: rented ? phone.trim() || null : null,
+        tenant_email: rented ? email.trim() || null : null,
+        updated_at: new Date().toISOString(),
+      });
       setOk("Saved.");
       onSaved();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Could not save tenant details.");
+    } finally {
+      setBusy(false);
     }
   }
 

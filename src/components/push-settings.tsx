@@ -3,7 +3,7 @@ import { Bell, BellOff, Share } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
 import { sendTestPush } from "@/lib/push.functions";
-import { disableThisDevice, enableThisDevice, isThisDeviceEnabled, pushSupport, type PushSupport } from "@/lib/push-client";
+import { disableThisDevice, enableThisDevice, getCurrentPushSubscription, isThisDeviceEnabled, pushSupport, type PushSupport } from "@/lib/push-client";
 
 export function PushSettings({ userId }: { userId: string }) {
   const [support, setSupport] = useState<PushSupport | null>(null);
@@ -40,8 +40,17 @@ export function PushSettings({ userId }: { userId: string }) {
   async function test() {
     setBusy(true); setMessage("");
     try {
-      const r = await sendTestPush();
-      setMessage(r.accepted > 0 ? "Test sent. It should appear on your device in a few seconds." : "The test could not be sent. Turn notifications off and on, then try again.");
+      const sub = await getCurrentPushSubscription();
+      if (!sub) {
+        setMessage("Notifications are not active on this device. Turn them off and on, then try again.");
+        return;
+      }
+      const r = await sendTestPush({ data: sub });
+      setMessage(
+        r.accepted > 0
+          ? "Test sent. It should appear on your device in a few seconds."
+          : `The test could not be sent (${r.detail ?? `status ${r.status}`}). Turn notifications off and on, then try again.`,
+      );
     } catch { setMessage("The test could not be sent. Please try again."); }
     finally { setBusy(false); }
   }
@@ -49,19 +58,19 @@ export function PushSettings({ userId }: { userId: string }) {
   return (
     <section className="mt-6 rounded-lg border border-border bg-card p-5" aria-labelledby="push-heading">
       <h2 id="push-heading" className="flex items-center gap-2 text-lg font-semibold"><Bell className="size-5" aria-hidden /> Notifications</h2>
-      <p className="mt-1 text-sm text-muted-foreground">Get alerts on this phone or computer, even when NestInLedger is closed. Turn on each device you use.</p>
+      <p className="mt-1 text-sm text-muted-foreground">Get alerts on this phone or computer, even when SadanCloud is closed. Turn on each device you use.</p>
 
       {support === null && <p className="mt-3 text-sm text-muted-foreground">Checking this device…</p>}
-      {support === "preview" && <p className="mt-3 text-sm">Open NestInLedger in its own browser tab or the installed app to turn on notifications.</p>}
+      {support === "preview" && <p className="mt-3 text-sm">Open SadanCloud in its own browser tab or the installed app to turn on notifications.</p>}
       {support === "unsupported" && <p className="mt-3 text-sm">This browser cannot show notifications. Try Chrome on Android or a computer.</p>}
-      {support === "blocked" && <p className="mt-3 text-sm">Notifications are blocked for NestInLedger. Allow them in your browser or phone settings, then come back here.</p>}
+      {support === "blocked" && <p className="mt-3 text-sm">Notifications are blocked for SadanCloud. Allow them in your browser or phone settings, then come back here.</p>}
       {support === "ios-install" && (
         <div className="mt-3 rounded-lg bg-muted p-3 text-sm">
-          <p className="font-medium">On iPhone, add NestInLedger to your Home Screen first:</p>
+          <p className="font-medium">On iPhone, add SadanCloud to your Home Screen first:</p>
           <ol className="mt-2 list-decimal space-y-1 pl-5">
             <li>Open this page in Safari.</li>
             <li>Tap <Share className="inline size-4" aria-label="Share" /> Share, then <strong>Add to Home Screen</strong>.</li>
-            <li>Open NestInLedger from your Home Screen and come back to this page.</li>
+            <li>Open SadanCloud from your Home Screen and come back to this page.</li>
           </ol>
         </div>
       )}
@@ -75,6 +84,14 @@ export function PushSettings({ userId }: { userId: string }) {
         </div>
       )}
       {message && <p className="mt-3 text-sm" role="status">{message}</p>}
+      <details className="mt-4 rounded-lg bg-muted/60 p-3 text-xs text-muted-foreground">
+        <summary className="cursor-pointer font-medium text-foreground">How to enable on Android &amp; iPhone</summary>
+        <ul className="mt-2 list-disc space-y-1 pl-4">
+          <li><strong>iPhone / iPad (iOS 16.4+):</strong> Open in <strong>Safari</strong>, tap Share → <strong>Add to Home Screen</strong>, then open the installed SadanCloud icon and tap <strong>Turn on notifications</strong>.</li>
+          <li><strong>Android:</strong> Open in <strong>Chrome</strong>, tap <strong>Turn on notifications</strong> → <strong>Allow</strong>, and ensure Chrome notifications are enabled in Android Settings → Apps → Chrome.</li>
+          <li><strong>Multiple devices:</strong> Sign in on each phone or computer and turn on notifications on that device.</li>
+        </ul>
+      </details>
     </section>
   );
 }

@@ -10,7 +10,7 @@ const Email = ({ subject, body, societyName }: Props) => (
     <Preview>{subject ?? (societyName ? `Update from ${societyName}` : 'Update from your apartment committee')}</Preview>
     <Body style={main}>
       <Container style={container}>
-        <Heading style={h1}>{societyName ? `NestInLedger – ${societyName}` : 'NestInLedger'}</Heading>
+        <Heading style={h1}>{societyName ? `SadanCloud – ${societyName}` : 'SadanCloud'}</Heading>
         {(body ?? '').split('\n').map((line, i) => (
           <Text key={i} style={line ? text : spacer}>{line || '\u00a0'}</Text>
         ))}
@@ -21,9 +21,9 @@ const Email = ({ subject, body, societyName }: Props) => (
 
 export const template = {
   component: Email,
-  subject: (d: Record<string, any>) => String(d['subject'] ?? 'Update from NestInLedger'),
+  subject: (d: Record<string, any>) => String(d['subject'] ?? 'Update from SadanCloud'),
   displayName: 'Society notice (reminders, receipts, complaints)',
-  previewData: { subject: 'Maintenance due for Flat 101 — Rs. 1,500', body: 'Dear owner,\n\nYour maintenance of Rs. 1,500 is due.\n\nPlease pay in NestInLedger.' },
+  previewData: { subject: 'Maintenance due for Flat 101 — Rs. 1,500', body: 'Dear owner,\n\nYour maintenance of Rs. 1,500 is due.\n\nPlease pay in SadanCloud.' },
 } satisfies TemplateEntry
 
 const main = { backgroundColor: '#ffffff', fontFamily: 'Arial, sans-serif' }

@@ -206,8 +206,10 @@ export function reportFileName(report: FinancialReport, ext: "pdf" | "csv", soci
 const amt = (n: number) => Math.round(Number(n) || 0).toLocaleString("en-IN");
 type TRow = { label: string; inner?: string; outer?: string; bold?: boolean; indent?: boolean; underlineInner?: boolean };
 
+import { loadPdfLogoDataUrl } from "./pdf-logo";
+
 export async function reportPdf(report: FinancialReport, societyName?: string | null, place?: string | null) {
-  const { jsPDF } = await import("jspdf");
+  const [{ jsPDF }, logoDataUrl] = await Promise.all([import("jspdf"), loadPdfLogoDataUrl()]);
   const pdf = new jsPDF({ unit: "mm", format: "a4" });
   const s = report.snapshot;
   const L = buildAuditLedger(s);
@@ -218,6 +220,7 @@ export async function reportPdf(report: FinancialReport, societyName?: string | 
   const placeText = place?.trim() ? `Place: ${place.trim()}` : "Place: ________________";
 
   if (reportFormat(report) === "period-summary") {
+    if (logoDataUrl) pdf.addImage(logoDataUrl, "PNG", M, 10, 18, 13.7);
     pdf.setFont("times", "bold");
     pdf.setFontSize(13);
     const heading = pdf.splitTextToSize(soc, CW) as string[];
@@ -284,12 +287,13 @@ export async function reportPdf(report: FinancialReport, societyName?: string | 
       pdf.text(role, x, signatureY + 17, { align: "center" });
     });
     pdf.setFont("times", "normal");
-    pdf.text(`Generated via NestInLedger | ${dmy(report.generated_at)}`, M, 290);
+    pdf.text(`Generated via SadanCloud | ${dmy(report.generated_at)}`, M, 290);
     pdf.text("Page 1 of 1", W - M, 290, { align: "right" });
     return pdf.output("blob");
   }
 
   const drawHeader = (subtitle: string) => {
+    if (logoDataUrl) pdf.addImage(logoDataUrl, "PNG", M, 7, 17, 12.9);
     pdf.setTextColor(0, 0, 0);
     pdf.setFont("times", "bold");
     pdf.setFontSize(12.5);
@@ -515,7 +519,7 @@ export async function reportPdf(report: FinancialReport, societyName?: string | 
     pdf.setFont("times", "normal");
     pdf.setFontSize(8);
     pdf.setTextColor(60, 60, 60);
-    pdf.text(`Generated via NestInLedger | ${dmy(report.generated_at)}`, M, 290);
+    pdf.text(`Generated via SadanCloud | ${dmy(report.generated_at)}`, M, 290);
     pdf.text(`Page ${i} of ${pages}`, W - M, 290, { align: "right" });
   }
   return pdf.output("blob");

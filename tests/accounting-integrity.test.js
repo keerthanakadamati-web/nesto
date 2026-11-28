@@ -1,4 +1,4 @@
-import { expect, test } from "bun:test";
+import { expect, test } from "vitest";
 import { maintenanceStatement } from "../src/lib/maintenance";
 import { societyDate, periodCutoff, expenseAccountingMonth } from "../src/lib/accounting-date";
 import { suspectedPaymentGroups } from "../src/lib/payment-review";

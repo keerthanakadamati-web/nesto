@@ -1,11 +1,28 @@
 import { createServerFn } from "@tanstack/react-start";
-import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
+import { requireFirebaseAuth } from "@/integrations/firebase/auth-middleware";
+import { fsGetDoc, fsListCollection } from "@/integrations/firebase/firestore-rest.server";
+import { extractRole } from "@/lib/society-scope";
+
 export const reminderServiceStatus = createServerFn({ method: "GET" })
-  .middleware([requireSupabaseAuth])
+  .middleware([requireFirebaseAuth])
   .handler(async ({ context }) => {
-    const permitted = await context.supabase.rpc("has_permission", { _permission: "admin.read" });
-    if (permitted.error || !permitted.data) throw new Error("Committee access required.");
-    const runs = await context.supabase.from("reminder_runs").select("run_date,started_at,finished_at,status,recorded,sent,failed,error").order("started_at", { ascending: false }).limit(1);
-    if (runs.error) throw new Error("Could not read the last reminder run.");
-    return { configured: Boolean(process.env["GOOGLE_MAIL_API_KEY"] && process.env["LOVABLE_API_KEY"]), lastRun: runs.data?.[0] ?? null };
+    const roleDoc = await fsGetDoc(context.firebaseToken, `user_roles/${context.userId}`).catch(() => null);
+    const role = roleDoc ? extractRole(roleDoc) : null;
+    if (!role || role === "resident") throw new Error("Committee access required.");
+    const runs = await fsListCollection(context.firebaseToken, "reminder_runs").catch(() => []);
+    const sorted = runs.sort((a, b) => String(b["started_at"] ?? "").localeCompare(String(a["started_at"] ?? "")));
+    const latest = sorted[0] ?? null;
+    const env = typeof process !== "undefined" ? process.env : {};
+    return {
+      configured: Boolean(env["GOOGLE_MAIL_API_KEY"] && env["LOVABLE_API_KEY"]),
+      lastRun: latest
+        ? {
+            run_date: String(latest["run_date"] ?? ""),
+            status: String(latest["status"] ?? ""),
+            sent: Number(latest["sent"] ?? 0),
+            failed: Number(latest["failed"] ?? 0),
+            error: typeof latest["error"] === "string" ? latest["error"] : null,
+          }
+        : null,
+    };
   });

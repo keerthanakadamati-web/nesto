@@ -1,102 +1,122 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { z } from "zod";
+import { adminFsGetDoc, adminFsListCollection } from "@/integrations/firebase/admin-rest.server";
+import { verifyHookToken } from "@/lib/email-hooks.server";
+import { sendPushToUsers } from "@/lib/web-push.server";
 
-const Body = z.object({
-  kind: z.enum(["proposal_pending", "proposal_decided", "payment_pending", "payment_confirmed", "payment_rejected", "announcement", "complaint", "reminders", "poll"]),
-  id: z.string().uuid(),
+const eventSchema = z.object({
+  event_type: z.enum([
+    "approval_needed",
+    "payment_submitted",
+    "payment_confirmed",
+    "poll_opened",
+    "announcement_published",
+    "complaint_updated",
+    "maintenance_reminder",
+  ]),
+  event_id: z.string().min(1),
 });
-
-const inr = (n: number | string) => `₹${Number(n).toLocaleString("en-IN")}`;
 
 export const Route = createFileRoute("/api/public/hooks/push-event")({
   server: {
     handlers: {
       POST: async ({ request }) => {
-        const { verifyHookToken } = await import("@/lib/email-hooks.server");
         if (!(await verifyHookToken(request))) return new Response("Unauthorized", { status: 401 });
-        const parsed = Body.safeParse(await request.json().catch(() => ({})));
+        const parsed = eventSchema.safeParse(await request.json().catch(() => null));
         if (!parsed.success) return Response.json({ error: "Invalid event" }, { status: 400 });
-        const { kind, id } = parsed.data;
-        const { supabaseAdmin: db } = await import("@/integrations/supabase/client.server");
-        const { sendPushToUsers } = await import("@/lib/web-push.server");
 
-        const usersWithRoles = async (roles: string[]) =>
-          ((await db.from("user_roles").select("user_id").in("role", roles as never)).data ?? []).map((r) => r.user_id);
-        const send = (users: (string | null | undefined)[], title: string, body: string, url: string, eventId = id) =>
-          sendPushToUsers(users.filter(Boolean) as string[], { title, body, url }, { eventType: kind, eventId });
+        const { event_type, event_id } = parsed.data;
+        const usersByRoles = async (roles: string[]) => {
+          const allRoles = await adminFsListCollection("user_roles");
+          const allowed = new Set(roles);
+          return allRoles
+            .filter((d) => allowed.has(String(d["role"] ?? "")))
+            .map((d) => String(d["user_id"] ?? d["id"] ?? ""));
+        };
 
-        if (kind === "proposal_pending" || kind === "proposal_decided") {
-          const { data: p } = await db.from("change_proposals").select("module, action, status, submitted_by").eq("id", id).maybeSingle();
-          if (!p) return Response.json({ skipped: "not found" });
-          const what = `${p.action.replace("_", " ")} in ${p.module.replace(/_/g, " ")}`;
-          if (kind === "proposal_pending") {
-            // Money collected → Treasurer; expenses → President and Secretary (Secretary approves when the President is unavailable).
-            const deciders = p.module === "payments" ? ["treasurer"] : ["expenses", "recurring_entries", "recurring_expenses"].includes(p.module) ? ["president", "secretary"] : ["president"];
-            const who = (await usersWithRoles(deciders)).filter((u) => u !== p.submitted_by);
-            return Response.json(await send(who, p.module === "payments" ? "Payment to approve" : "Approval needed", `A new request is waiting: ${what}.`, "/approvals"));
-          }
-          return Response.json(await send([p.submitted_by], `Request ${p.status}`, `Your request (${what}) was ${p.status}.`, "/approvals", `${id}:${p.status}`));
+        if (event_type === "approval_needed") {
+          const prop = await adminFsGetDoc(`change_proposals/${event_id}`);
+          if (!prop || prop["status"] !== "pending") return Response.json({ skipped: "not pending" });
+          const mod = String(prop["module"] ?? "");
+          const action = String(prop["action"] ?? "");
+          const roles =
+            mod === "payments"
+              ? ["treasurer", "admin"]
+              : mod === "expenses" || mod === "complaints"
+                ? ["president", "secretary"]
+                : ["president"];
+          const title = action === "delete" ? "Deletion awaiting approval" : "Change awaiting approval";
+          const body = `A ${mod.replace("_", " ")} ${action} proposal needs your decision.`;
+          return Response.json(await sendPushToUsers(await usersByRoles(roles), { title, body, url: "/approvals" }, { eventType: event_type, eventId: event_id }));
         }
 
-        if (kind.startsWith("payment_")) {
-          const { data: p } = await db.from("payments").select("amount, status, month_covered, flat_id").eq("id", id).maybeSingle();
-          if (!p) return Response.json({ skipped: "not found" });
-          const { data: f } = await db.from("flats").select("flat_number, resident_user_id").eq("id", p.flat_id).maybeSingle();
-          const flat = f?.flat_number ?? "";
-          if (kind === "payment_pending") {
-            return Response.json(await send(await usersWithRoles(["admin", "treasurer"]), "Payment to check", `Flat ${flat} sent ${inr(p.amount)} for ${p.month_covered}. Please confirm.`, "/payments"));
-          }
-          const ok = kind === "payment_confirmed";
-          return Response.json(await send([f?.resident_user_id], ok ? "Payment received" : "Payment not accepted",
-            ok ? `Flat ${flat}: ${inr(p.amount)} received. Your receipt is ready.` : `Flat ${flat}: your ${inr(p.amount)} payment could not be confirmed. Please contact the committee.`,
-            "/my-payments"));
+        if (event_type === "payment_submitted") {
+          const pay = await adminFsGetDoc(`payments/${event_id}`);
+          if (!pay || pay["status"] !== "pending") return Response.json({ skipped: "not pending" });
+          const flat = typeof pay["flat_id"] === "string" ? await adminFsGetDoc(`flats/${pay["flat_id"]}`) : null;
+          const flatNo = flat ? String(flat["flat_number"] ?? "Flat") : "Flat";
+          return Response.json(
+            await sendPushToUsers(
+              await usersByRoles(["treasurer", "admin"]),
+              { title: `Payment pending for ${flatNo}`, body: `₹${Number(pay["amount"] ?? 0)} submitted for confirmation.`, url: "/payments" },
+              { eventType: event_type, eventId: event_id },
+            ),
+          );
         }
 
-        if (kind === "poll") {
-          const { data: pl } = await db.from("society_polls").select("title, status").eq("id", id).maybeSingle();
-          if (pl?.status !== "active") return Response.json({ skipped: "not open" });
-          const owners = ((await db.from("flats").select("resident_user_id")).data ?? []).map((f) => f.resident_user_id);
-          const all = [...owners, ...(await usersWithRoles(["admin", "president", "secretary", "treasurer", "resident"]))];
-          return Response.json(await send(all, "New poll — please vote", pl.title, "/polls"));
+        if (event_type === "payment_confirmed") {
+          const pay = await adminFsGetDoc(`payments/${event_id}`);
+          if (!pay || pay["status"] !== "confirmed") return Response.json({ skipped: "not confirmed" });
+          const flat = typeof pay["flat_id"] === "string" ? await adminFsGetDoc(`flats/${pay["flat_id"]}`) : null;
+          const uid = flat?.["resident_user_id"];
+          if (typeof uid !== "string" || !uid) return Response.json({ skipped: "no owner" });
+          const flatNo = String(flat?.["flat_number"] ?? "");
+          return Response.json(
+            await sendPushToUsers(
+              [uid],
+              { title: "Payment confirmed", body: `Your ₹${Number(pay["amount"] ?? 0)} maintenance payment for ${flatNo} is confirmed.`, url: "/payments" },
+              { eventType: event_type, eventId: event_id },
+            ),
+          );
         }
 
-        if (kind === "announcement") {
-          const { data: a } = await db.from("announcements").select("title, category, published, audience, society_id").eq("id", id).maybeSingle();
-          if (!a?.published) return Response.json({ skipped: "not published" });
-          if (a.audience === "committee") {
-            if (!a.society_id) return Response.json({ skipped: "no society" });
-            const { data: members } = await db.rpc("committee_announcement_recipients", { _society_id: a.society_id });
-            const committeeUsers = (members ?? []).map((m) => m.user_id);
-            return Response.json(await send(committeeUsers, `Committee notice: ${a.category}`, a.title, "/announcements"));
-          }
-          const flatsQuery = a.society_id
-            ? db.from("flats").select("resident_user_id").eq("society_id", a.society_id)
-            : db.from("flats").select("resident_user_id");
-          const owners = ((await flatsQuery).data ?? []).map((f) => f.resident_user_id);
-          const all = [...owners, ...(await usersWithRoles(["admin", "president", "secretary", "treasurer", "resident"]))];
-          return Response.json(await send(all, `New notice: ${a.category}`, a.title, "/announcements"));
+        if (event_type === "poll_opened") {
+          const poll = await adminFsGetDoc(`society_polls/${event_id}`);
+          if (!poll || poll["status"] !== "open") return Response.json({ skipped: "not open" });
+          const flats = await adminFsListCollection("flats");
+          const users = flats.map((d) => d["resident_user_id"]).filter((v): v is string => typeof v === "string" && v.length > 0);
+          return Response.json(await sendPushToUsers(users, { title: "New society poll", body: String(poll["title"] ?? "New poll"), url: "/polls" }, { eventType: event_type, eventId: event_id }));
         }
 
-        if (kind === "complaint") {
-          const { data: n } = await db.from("complaint_notifications").select("recipient_id, message").eq("id", id).maybeSingle();
-          if (!n) return Response.json({ skipped: "not found" });
-          return Response.json(await send([n.recipient_id], "Complaint update", n.message, "/complaints"));
+        if (event_type === "announcement_published") {
+          const ann = await adminFsGetDoc(`announcements/${event_id}`);
+          if (!ann || !ann["published"]) return Response.json({ skipped: "not published" });
+          const flats = await adminFsListCollection("flats");
+          const users = flats.map((d) => d["resident_user_id"]).filter((v): v is string => typeof v === "string" && v.length > 0);
+          return Response.json(await sendPushToUsers(users, { title: "Society announcement", body: String(ann["title"] ?? "Announcement"), url: "/announcements" }, { eventType: event_type, eventId: event_id }));
         }
 
-        // reminders: one notification per owner for that day's unpaid flats.
-        const { data: run } = await db.from("reminder_runs").select("run_date").eq("id", id).maybeSingle();
-        if (!run) return Response.json({ skipped: "not found" });
-        const { data: rows } = await db.from("maintenance_reminders").select("flat_id, amount_due").eq("reminder_date", run.run_date);
-        const flatIds = (rows ?? []).map((r) => r.flat_id);
-        const { data: flats } = flatIds.length ? await db.from("flats").select("id, flat_number, resident_user_id").in("id", flatIds) : { data: [] };
-        const totals = { accepted: 0, failed: 0, expired: 0, skipped: 0 };
-        for (const r of rows ?? []) {
-          const f = flats?.find((x) => x.id === r.flat_id);
-          if (!f?.resident_user_id) continue;
-          const res = await send([f.resident_user_id], "Maintenance due", `Flat ${f.flat_number}: ${inr(r.amount_due)} is due. Please pay soon.`, "/my-maintenance", `${id}:${f.id}`);
-          for (const k of Object.keys(totals) as (keyof typeof totals)[]) totals[k] += res[k];
+        if (event_type === "complaint_updated") {
+          const n = await adminFsGetDoc(`complaint_notifications/${event_id}`);
+          if (!n || typeof n["recipient_id"] !== "string") return Response.json({ skipped: "not found" });
+          return Response.json(await sendPushToUsers([n["recipient_id"]], { title: "Complaint update", body: String(n["message"] ?? ""), url: "/complaints" }, { eventType: event_type, eventId: event_id }));
         }
-        return Response.json(totals);
+
+        const run = await adminFsGetDoc(`reminder_runs/${event_id}`);
+        if (!run || typeof run["run_date"] !== "string") return Response.json({ skipped: "no run" });
+        const allReminders = await adminFsListCollection("maintenance_reminders");
+        const flatIds = new Set(
+          allReminders
+            .filter((d) => d["reminder_date"] === run["run_date"] && d["email_status"] !== "skipped")
+            .map((d) => d["flat_id"])
+            .filter((v): v is string => typeof v === "string" && v.length > 0),
+        );
+        const flats = await adminFsListCollection("flats");
+        const users = flats
+          .filter((f) => flatIds.has(String(f["id"] ?? "")))
+          .map((f) => f["resident_user_id"])
+          .filter((v): v is string => typeof v === "string" && v.length > 0);
+        return Response.json(await sendPushToUsers(users, { title: "Maintenance reminder", body: "Your society maintenance payment is due.", url: "/payments" }, { eventType: event_type, eventId: event_id }));
       },
     },
   },

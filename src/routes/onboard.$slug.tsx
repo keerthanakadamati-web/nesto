@@ -1,18 +1,19 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
 import { CheckCircle2 } from "lucide-react";
+import { addDoc, collection, getDocs, query, where } from "firebase/firestore";
 import { BrandLogo } from "@/components/brand-logo";
 import { Field, Notice, Panel } from "@/components/app-ui";
 import { Button } from "@/components/ui/button";
-import { supabase } from "@/integrations/supabase/client";
+import { getFirebaseFirestore } from "@/integrations/firebase/client";
 import { validateRegistration, type Registration } from "@/lib/flat-registration";
 
 export const Route = createFileRoute("/onboard/$slug")({
   head: () => ({
     meta: [
-      { title: "Register your flat — NestInLedger" },
+      { title: "Register your flat — SadanCloud" },
       { name: "description", content: "Share your flat details with your apartment committee." },
-      { property: "og:title", content: "Register your flat — NestInLedger" },
+      { property: "og:title", content: "Register your flat — SadanCloud" },
       { property: "og:description", content: "Fill your flat, parking and vehicle details for your society portal." },
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary" },
@@ -31,23 +32,49 @@ function Onboard() {
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const [done, setDone] = useState(false);
-  useEffect(() => { void supabase.rpc("society_public_name", { _slug: slug }).then(({ data }) => setName(data ?? null)); }, [slug]);
+  const [societyId, setSocietyId] = useState<string | null>(null);
+  useEffect(() => {
+    const db = getFirebaseFirestore();
+    getDocs(query(collection(db, "societies"), where("slug", "==", slug)))
+      .then((snap) => {
+        const first = snap.docs[0];
+        if (!first) { setSocietyId(null); setName(null); return; }
+        setSocietyId(first.id);
+        const n = first.data()["name"];
+        setName(typeof n === "string" ? n : null);
+      })
+      .catch(() => { setSocietyId(null); setName(null); });
+  }, [slug]);
   const set = (k: keyof Registration) => (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>) => setV({ ...v, [k]: e.target.value });
 
   async function submit(e: React.FormEvent) {
     e.preventDefault();
     const problem = validateRegistration(v);
     if (problem) { setError(problem); return; }
+    if (!societyId) { setError("This apartment link is not valid."); return; }
     setBusy(true); setError("");
-    const r = await supabase.rpc("submit_flat_registration", { _slug: slug, _v: v });
-    setBusy(false);
-    if (r.error) setError(r.error.message.includes("Too many") ? "Too many submissions right now. Please try later." : "Could not send. Please check your details and try again.");
-    else setDone(true);
+    try {
+      await addDoc(collection(getFirebaseFirestore(), "flat_registrations"), {
+        ...v,
+        society_id: societyId,
+        status: "pending",
+        created_at: new Date().toISOString(),
+      });
+      setDone(true);
+    } catch {
+      setError("Could not send. Please check your details and try again.");
+    } finally {
+      setBusy(false);
+    }
   }
 
   return (
     <main className="mx-auto max-w-xl space-y-5 px-4 py-8">
-      <BrandLogo />
+      <div className="flex justify-center">
+        <div className="logo-3d-sparkle">
+          <BrandLogo sparkle className="h-24 w-auto" />
+        </div>
+      </div>
       {name === undefined ? <p className="text-muted-foreground">Loading…</p> : name === null ? <Notice tone="error">This apartment link is not valid. Please ask your committee for the correct link.</Notice> : done ? (
         <Panel className="text-center"><CheckCircle2 className="mx-auto size-12 text-sage-deep" /><h1 className="mt-3 font-display text-2xl font-semibold">Thank you!</h1><p className="mt-2 text-muted-foreground">Your details were sent to the {name} committee.</p><Button className="mt-5" variant="outline" onClick={() => { setV(empty); setDone(false); }}>Add another flat</Button></Panel>
       ) : (

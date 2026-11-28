@@ -19,9 +19,9 @@ export function HelpTabs() {
           const active = pathname === to;
           return (
             <Link key={to} to={to} aria-current={active ? "page" : undefined}
-              className={`flex flex-col items-center gap-0.5 rounded-lg px-2 py-2 text-center transition-colors sm:flex-row sm:gap-3 sm:text-left ${active ? "bg-primary text-primary-foreground" : "text-foreground hover:bg-muted"}`}>
+              className={`flex flex-col items-center gap-0.5 rounded-lg px-2 py-2 text-center transition-colors sm:flex-row sm:gap-3 sm:text-left ${active ? "bg-sidebar-accent text-sidebar-accent-foreground" : "text-sidebar-foreground hover:bg-muted"}`}>
               <Icon className="size-5 shrink-0" />
-              <span className="min-w-0"><span className="block text-sm font-semibold">{label}</span><span className={`hidden text-xs sm:block ${active ? "text-primary-foreground/80" : "text-muted-foreground"}`}>{hint}</span></span>
+              <span className="min-w-0"><span className="block text-sm font-semibold">{label}</span><span className={`hidden text-xs sm:block ${active ? "text-sidebar-accent-foreground/80" : "text-muted-foreground"}`}>{hint}</span></span>
             </Link>
           );
         })}

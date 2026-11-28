@@ -1,4 +1,4 @@
-import { test, expect } from "bun:test";
+import { test, expect } from "vitest";
 import { assignableRoles, findRegisteredUser, normalizeEmail, passwordConfirmationError } from "../src/lib/account-actions";
 test("email lookup finds the exact existing user ID case-insensitively", async () => {
   expect(normalizeEmail(" Owner@Example.com ")).toBe("owner@example.com");

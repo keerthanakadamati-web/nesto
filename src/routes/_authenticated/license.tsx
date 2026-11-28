@@ -1,16 +1,17 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
 import { BadgeCheck } from "lucide-react";
+import { addDoc, collection, deleteDoc, doc, getDoc, getDocs, setDoc, writeBatch } from "firebase/firestore";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Notice } from "@/components/app-ui";
-import { supabase } from "@/integrations/supabase/client";
+import { getFirebaseFirestore } from "@/integrations/firebase/client";
 import { useSessionRole } from "@/lib/session";
 import { daysLeft, extendBy } from "@/lib/license";
 
 export const Route = createFileRoute("/_authenticated/license")({
-  head: () => ({ meta: [{ title: "Website Renewal — NestInLedger" }, { name: "description", content: "Admin controls for the yearly website subscription and renewals." }, { property: "og:title", content: "Website Renewal — NestInLedger" }, { property: "og:description", content: "Renew the society website subscription." }, { property: "og:type", content: "website" }, { name: "twitter:card", content: "summary" }] }),
+  head: () => ({ meta: [{ title: "Website Renewal — SadanCloud" }, { name: "description", content: "Admin controls for the yearly website subscription and renewals." }, { property: "og:title", content: "Website Renewal — SadanCloud" }, { property: "og:description", content: "Renew the society website subscription." }, { property: "og:type", content: "website" }, { name: "twitter:card", content: "summary" }] }),
   component: LicensePage,
 });
 
@@ -19,37 +20,90 @@ type Renewal = { id: string; old_expires_on: string; new_expires_on: string; not
 function LicensePage() {
   const { role, societyName } = useSessionRole();
   const [expires, setExpires] = useState<string | null>(null);
+  const [loaded, setLoaded] = useState(false);
   const [history, setHistory] = useState<Renewal[]>([]);
   const [custom, setCustom] = useState(""), [note, setNote] = useState("");
   const [busy, setBusy] = useState(false), [error, setError] = useState(""), [message, setMessage] = useState("");
   async function load() {
-    const [l, h] = await Promise.all([
-      supabase.from("society_license").select("expires_on").eq("id", true).maybeSingle(),
-      supabase.from("license_renewals").select("id,old_expires_on,new_expires_on,note,renewed_at").order("renewed_at", { ascending: false }),
-    ]);
-    setExpires(l.data?.expires_on ?? null); setHistory(h.data ?? []);
+    try {
+      const db = getFirebaseFirestore();
+      const [licSnap, histSnap] = await Promise.all([
+        getDoc(doc(db, "society_license", "current")),
+        getDocs(collection(db, "license_renewals")),
+      ]);
+      const exp = licSnap.exists() ? licSnap.data()["expires_on"] : null;
+      setExpires(typeof exp === "string" && exp ? exp : extendBy(new Date().toISOString().slice(0, 10), 12));
+      const rows: Renewal[] = histSnap.docs
+        .map((d) => {
+          const data = d.data();
+          return {
+            id: d.id,
+            old_expires_on: String(data["old_expires_on"] ?? ""),
+            new_expires_on: String(data["new_expires_on"] ?? ""),
+            note: typeof data["note"] === "string" ? data["note"] : null,
+            renewed_at: String(data["renewed_at"] ?? ""),
+          };
+        })
+        .sort((a, b) => b.renewed_at.localeCompare(a.renewed_at));
+      setHistory(rows);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Could not load license details.");
+    } finally {
+      setLoaded(true);
+    }
   }
   useEffect(() => { void load(); }, []);
   if (role && role !== "admin") return <main className="p-8"><h1 className="text-2xl font-bold">Only the Admin can open this page.</h1></main>;
-  if (!expires) return <main className="p-8 text-muted-foreground">Loading…</main>;
+  if (!loaded || !expires) return <main className="p-8 text-muted-foreground">Loading…</main>;
   const left = daysLeft(expires);
   const status = left < 0 ? { label: "Expired", tone: "text-destructive" } : left <= 30 ? { label: "Ending soon", tone: "text-destructive" } : { label: "Active", tone: "text-primary" };
   async function renew(date: string) {
     setBusy(true); setError(""); setMessage("");
-    const r = await supabase.rpc("renew_license", { _new_date: date, _note: note });
-    setBusy(false);
-    if (r.error) setError(r.error.message); else { setMessage(`Renewed. New end date: ${date}.`); setNote(""); setCustom(""); await load(); }
+    try {
+      const db = getFirebaseFirestore();
+      const now = new Date().toISOString();
+      await Promise.all([
+        setDoc(doc(db, "society_license", "current"), { expires_on: date, updated_at: now }, { merge: true }),
+        addDoc(collection(db, "license_renewals"), {
+          old_expires_on: expires,
+          new_expires_on: date,
+          note: note.trim() || null,
+          renewed_at: now,
+        }),
+      ]);
+      setMessage(`Renewed. New end date: ${date}.`);
+      setNote("");
+      setCustom("");
+      await load();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Could not renew license.");
+    } finally {
+      setBusy(false);
+    }
   }
   async function removeEntry(id?: string) {
     if (!window.confirm(id ? "Delete this renewal entry? The end date stays the same." : "Clear all renewal history? The end date stays the same.")) return;
     setBusy(true); setError(""); setMessage("");
-    const rpc = supabase.rpc as unknown as (fn: string, args?: Record<string, unknown>) => Promise<{ error: { message: string } | null }>;
-    const r = id ? await rpc("delete_license_renewal", { _id: id }) : await rpc("clear_license_renewals");
-    setBusy(false);
-    if (r.error) setError(r.error.message); else { setMessage(id ? "Entry deleted." : "History cleared."); await load(); }
+    try {
+      const db = getFirebaseFirestore();
+      if (id) {
+        await deleteDoc(doc(db, "license_renewals", id));
+      } else {
+        const snap = await getDocs(collection(db, "license_renewals"));
+        const batch = writeBatch(db);
+        snap.docs.forEach((d) => batch.delete(d.ref));
+        await batch.commit();
+      }
+      setMessage(id ? "Entry deleted." : "History cleared.");
+      await load();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Could not update history.");
+    } finally {
+      setBusy(false);
+    }
   }
   return <main className="min-h-screen px-4 py-8 md:px-10"><div className="mx-auto max-w-3xl">
-    <p className="text-sm font-semibold uppercase text-muted-foreground">{societyName ?? "NestInLedger"}</p>
+    <p className="text-sm font-semibold uppercase text-muted-foreground">{societyName ?? "SadanCloud"}</p>
     <h1 className="mt-1 flex items-center gap-3 text-3xl font-bold"><BadgeCheck className="size-7 text-primary" />Website Renewal</h1>
     <section className="mt-6 rounded-xl border border-border bg-card p-5 shadow-sm">
       <h2 className="text-lg font-semibold">Status: <span className={status.tone}>{status.label}</span></h2>

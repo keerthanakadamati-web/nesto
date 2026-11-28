@@ -2,17 +2,18 @@ import { createFileRoute } from "@tanstack/react-router";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { Phone, MessageCircle, Search } from "lucide-react";
 
+import { addDoc, collection, deleteDoc, doc, getDocs, updateDoc } from "firebase/firestore";
 import { Field, Modal, Notice, Panel, PrimaryButton, QuietButton } from "@/components/app-ui";
-import { supabase } from "@/integrations/supabase/client";
+import { getFirebaseFirestore } from "@/integrations/firebase/client";
 import { useSessionRole } from "@/lib/session";
 import { canSubmitChanges } from "@/lib/permissions";
 
 export const Route = createFileRoute("/_authenticated/directory")({
   head: () => ({
     meta: [
-      { title: "Emergency & Vendor Directory — NestInLedger" },
+      { title: "Emergency & Vendor Directory — SadanCloud" },
       { name: "description", content: "Important phone numbers for apartment residents." },
-      { property: "og:title", content: "Emergency & Vendor Directory — NestInLedger" },
+      { property: "og:title", content: "Emergency & Vendor Directory — SadanCloud" },
       { property: "og:description", content: "Important phone numbers for apartment residents." },
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary" },
@@ -35,8 +36,27 @@ function Directory() {
   const [editing, setEditing] = useState<(typeof empty & { id?: string }) | null>(null);
 
   const refresh = useCallback(async () => {
-    const { data, error } = await supabase.from("society_directory").select("*").order("category").order("name");
-    if (error) setMsg(error.message); else setItems(data as Contact[]);
+    try {
+      const db = getFirebaseFirestore();
+      const snap = await getDocs(collection(db, "society_directory"));
+      const rows: Contact[] = snap.docs
+        .map((d) => {
+          const data = d.data();
+          return {
+            id: d.id,
+            name: String(data["name"] ?? ""),
+            category: String(data["category"] ?? "other"),
+            phone: String(data["phone"] ?? ""),
+            role_note: typeof data["role_note"] === "string" ? data["role_note"] : null,
+            availability: String(data["availability"] ?? "daytime"),
+            contract_no: typeof data["contract_no"] === "string" ? data["contract_no"] : null,
+          };
+        })
+        .sort((a, b) => a.category.localeCompare(b.category) || a.name.localeCompare(b.name));
+      setItems(rows);
+    } catch (err) {
+      setMsg(err instanceof Error ? err.message : "Could not load directory.");
+    }
   }, []);
   useEffect(() => { if (!loading) refresh(); }, [loading, refresh]);
 
@@ -46,16 +66,27 @@ function Directory() {
     if (!editing) return;
     const row = { name: editing.name.trim(), category: editing.category, phone: editing.phone.trim(), role_note: editing.role_note.trim() || null, availability: editing.availability, contract_no: editing.contract_no.trim() || null };
     if (!row.name || !row.phone) { setMsg("Please enter a name and phone number."); return; }
-    const { error } = editing.id
-      ? await supabase.from("society_directory").update({ ...row, updated_at: new Date().toISOString() }).eq("id", editing.id)
-      : await supabase.from("society_directory").insert(row);
-    if (error) { setMsg(error.message.includes("check") ? "Please check the phone number (digits, +, spaces only)." : error.message); return; }
-    setEditing(null); setMsg("Saved."); refresh();
+    if (!/^[0-9+\s-]+$/.test(row.phone)) { setMsg("Please check the phone number (digits, +, spaces only)."); return; }
+    try {
+      const db = getFirebaseFirestore();
+      if (editing.id) {
+        await updateDoc(doc(db, "society_directory", editing.id), { ...row, updated_at: new Date().toISOString() });
+      } else {
+        await addDoc(collection(db, "society_directory"), { ...row, created_at: new Date().toISOString() });
+      }
+      setEditing(null); setMsg("Saved."); refresh();
+    } catch (err) {
+      setMsg(err instanceof Error ? err.message : "Could not save contact.");
+    }
   }
   async function remove(c: Contact) {
     if (!confirm(`Remove ${c.name}?`)) return;
-    const { error } = await supabase.from("society_directory").delete().eq("id", c.id);
-    setMsg(error ? error.message : "Removed."); refresh();
+    try {
+      await deleteDoc(doc(getFirebaseFirestore(), "society_directory", c.id));
+      setMsg("Removed."); refresh();
+    } catch (err) {
+      setMsg(err instanceof Error ? err.message : "Could not remove contact.");
+    }
   }
   const wa = (p: string) => { const d = p.replace(/\D/g, ""); return `https://wa.me/${d.length === 10 ? "91" + d : d}`; };
 
@@ -71,7 +102,7 @@ function Directory() {
       <Notice tone={msg === "Saved." || msg === "Removed." ? "ok" : "error"}>{msg}</Notice>
       <div className="flex flex-wrap gap-2">
         {[["all", "All"], ...Object.entries(CATS)].map(([k, l]) => (
-          <QuietButton key={k} onClick={() => setTab(k ?? "all")} className={tab === k ? "bg-primary text-primary-foreground hover:bg-primary/90 hover:text-primary-foreground" : ""}>{l}</QuietButton>
+          <QuietButton key={k} onClick={() => setTab(k ?? "all")} className={tab === k ? "border border-sidebar-border bg-sidebar-accent text-sidebar-accent-foreground hover:bg-accent hover:text-sidebar-accent-foreground" : ""}>{l}</QuietButton>
         ))}
       </div>
       <label className="relative block">
@@ -95,7 +126,7 @@ function Directory() {
               <p className="font-mono text-base">{c.phone}</p>
               {c.contract_no && <p className="text-sm text-muted-foreground">Contract no: {c.contract_no}</p>}
               <div className="flex flex-wrap gap-2">
-                <a href={`tel:${c.phone.replace(/\s/g, "")}`} className="inline-flex min-h-11 items-center gap-2 rounded-lg bg-primary px-4 text-sm font-semibold text-primary-foreground"><Phone className="size-4" />Call</a>
+                <a href={`tel:${c.phone.replace(/\s/g, "")}`} className="inline-flex min-h-11 items-center gap-2 rounded-lg border border-sidebar-border bg-sidebar-accent px-4 text-sm font-semibold text-sidebar-accent-foreground hover:bg-accent"><Phone className="size-4" />Call</a>
                 <a href={wa(c.phone)} target="_blank" rel="noreferrer" className="inline-flex min-h-11 items-center gap-2 rounded-lg px-4 text-sm font-semibold ring-1 ring-border"><MessageCircle className="size-4" />WhatsApp</a>
                 {canEdit && <>
                   <QuietButton onClick={() => setEditing({ id: c.id, name: c.name, category: c.category, phone: c.phone, role_note: c.role_note ?? "", availability: c.availability, contract_no: c.contract_no ?? "" })}>Edit</QuietButton>

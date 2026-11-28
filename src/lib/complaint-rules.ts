@@ -5,7 +5,7 @@ export const complaintCategories = ["Maintenance & Repairs", "Water", "Electrici
 export const complaintPriorities = ["Normal", "High", "Urgent"] as const;
 export const allowedComplaintPhotoTypes = ["image/jpeg", "image/png", "image/webp"] as const;
 export const maxComplaintPhotoBytes = 5 * 1024 * 1024;
-export const complaintInput = z.object({ flatId: z.string().uuid(), title: z.string().trim().min(1).max(200), description: z.string().trim().min(1).max(10000), category: z.enum(complaintCategories), requestId: z.string().uuid() });
+export const complaintInput = z.object({ flatId: z.string().trim().min(1), title: z.string().trim().min(1).max(200), description: z.string().trim().min(1).max(10000), category: z.enum(complaintCategories), requestId: z.string().trim().min(1) });
 export function isOverdue(complaint: { due_on: string | null; status: string }, today: string) {
   return complaint.due_on !== null && complaint.due_on < today && complaint.status !== "Resolved";
 }
@@ -19,5 +19,5 @@ export function resolutionPhotoPrefix(complaintId: string) {
   return `${complaintId}/resolution`;
 }
 export function canUploadResolutionPhoto(role: string | null | undefined, status: string) {
-  return (role === "president" || role === "admin") && status === "Resolved";
+  return (role === "president" || role === "secretary" || role === "treasurer" || role === "admin") && status === "Resolved";
 }

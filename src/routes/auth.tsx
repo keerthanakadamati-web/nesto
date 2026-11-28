@@ -4,23 +4,19 @@ import { useState } from "react";
 import { Lock, Mail } from "lucide-react";
 
 import { Notice, PrimaryButton, QuietButton } from "@/components/app-ui";
-import { supabase } from "@/integrations/supabase/client";
-import { isCommittee, primaryRole } from "@/lib/permissions";
+import { getFirebaseAuth, getFirebaseUser } from "@/integrations/firebase/client";
+import { sendPasswordResetEmail, signInWithEmailAndPassword, signOut } from "firebase/auth";
+import { isCommittee } from "@/lib/permissions";
 import { PasswordField } from "@/components/password-field";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { queryOptions, useSuspenseQuery, useQueryClient } from "@tanstack/react-query";
-import { parsePilotTerms, signInWithPilotAcceptance } from "@/lib/pilot-terms";
-import { clearSessionCache } from "@/lib/session";
+import { acceptUserPilotTerms, fetchPublicPilotTerms, signInWithPilotAcceptance } from "@/lib/pilot-terms";
+import { clearSessionCache, fetchUserRole } from "@/lib/session";
 
 const publicPilotTerms = queryOptions({
   queryKey: ["public-pilot-terms"],
-  queryFn: async () => {
-    const result = await supabase.rpc("pilot_terms_document");
-    if (result.error) throw new Error("Could not load the pilot terms. Please refresh and try again.");
-    if (!result.data || typeof result.data !== "object" || Array.isArray(result.data)) throw new Error("Could not load the pilot terms.");
-    return parsePilotTerms({ ...result.data, accepted_at: null });
-  },
+  queryFn: fetchPublicPilotTerms,
   staleTime: 60_000,
 });
 
@@ -29,12 +25,12 @@ export const Route = createFileRoute("/auth")({
   loader: ({ context }) => context.queryClient.ensureQueryData(publicPilotTerms),
   head: () => ({
     meta: [
-      { title: "Sign in — NestInLedger" },
+      { title: "Sign in — SadanCloud" },
       {
         name: "description",
         content: "Sign in to see your flat's maintenance dues or to open the committee dashboard.",
       },
-      { property: "og:title", content: "Sign in — NestInLedger" },
+      { property: "og:title", content: "Sign in — SadanCloud" },
       { property: "og:description", content: "Sign in to your apartment maintenance accounts." },
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary" },
@@ -104,11 +100,8 @@ function AuthPage() {
   const queryClient = useQueryClient();
 
   async function routeByRole(userId: string) {
-    const { data: roles } = await supabase
-      .from("user_roles")
-      .select("role")
-      .eq("user_id", userId);
-    const isAdmin = isCommittee(primaryRole(roles ?? []));
+    const { role } = await fetchUserRole(userId);
+    const isAdmin = isCommittee(role);
     navigate({ to: isAdmin ? "/dashboard" : "/my-flat", replace: true });
   }
 
@@ -119,10 +112,9 @@ function AuthPage() {
     setOk("");
     try {
       if (mode === "forgot") {
-        const result = await supabase.auth.resetPasswordForEmail(email.trim(), {
-          redirectTo: `${window.location.origin}/reset-password`,
+        await sendPasswordResetEmail(getFirebaseAuth(), email.trim(), {
+          url: `${window.location.origin}/reset-password`,
         });
-        if (result.error) throw result.error;
         setOk("If this email is registered, you’ll receive a password-reset link. Please check your inbox and spam folder.");
         return;
       }
@@ -131,38 +123,42 @@ function AuthPage() {
         acknowledged,
         version: terms.version,
         signIn: async () => {
-          const result = await supabase.auth.signInWithPassword({ email, password });
-          if (result.error) throw result.error;
-          return result.data.user;
+          const result = await signInWithEmailAndPassword(getFirebaseAuth(), email.trim(), password);
+          return result.user;
         },
-        accept: async version => {
-          const result = await supabase.rpc("accept_pilot_terms", { _version: version, _acknowledged: true });
-          if (result.error || !result.data) throw result.error ?? new Error("Acceptance could not be saved. Please try again.");
+        accept: async () => {
+          const signedInUser = await getFirebaseUser();
+          if (!signedInUser) throw new Error("Acceptance could not be saved. Please try again.");
+          await acceptUserPilotTerms(signedInUser, terms);
         },
         signOut: async () => {
           await queryClient.cancelQueries();
           queryClient.clear();
           clearSessionCache();
-          await supabase.auth.signOut();
+          await signOut(getFirebaseAuth());
         },
       });
-      await routeByRole(user.id);
+      await routeByRole(user.uid);
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Something went wrong. Please try again.");
+      const msg = err instanceof Error ? err.message : "";
+      if (/invalid-credential|wrong-password|user-not-found|invalid-email/i.test(msg)) {
+        setError("Incorrect login");
+      } else {
+        setError(msg.replace(/^Firebase:\s*/i, "") || "Something went wrong. Please try again.");
+      }
     } finally {
       setBusy(false);
     }
   }
 
   return (
-    <main className="relative flex min-h-screen items-center justify-center overflow-hidden bg-background px-4 py-12">
+    <main className="relative flex min-h-screen items-center justify-center overflow-hidden bg-white px-4 py-12">
       <SkylineIllustration />
       <div className="relative z-10 w-full max-w-md">
         <div className="flex flex-col items-center text-center">
-          <h1 className="font-display text-3xl"><BrandLogo markClassName="size-9" /></h1>
-          <p className="mt-2 text-sm font-medium italic text-muted-foreground">
-            Tradition of trust. Tech of today.
-          </p>
+          <div className="logo-3d-sparkle">
+            <BrandLogo sparkle className="h-40 w-auto sm:h-44" />
+          </div>
         </div>
 
         <div className="mt-7 rounded-lg bg-card p-6 shadow-card ring-1 ring-border sm:p-8">

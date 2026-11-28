@@ -1,26 +1,68 @@
-import { supabase } from "@/integrations/supabase/client";
-import type { Json } from "@/integrations/supabase/types";
+import { doc, getDoc, setDoc } from "firebase/firestore";
+import { getFirebaseFirestore, getFirebaseUser } from "@/integrations/firebase/client";
+import type { Json } from "@/lib/db-types";
+import { canWriteLive } from "@/lib/permissions";
+import { triggerPush } from "@/lib/push-client";
+import { fetchUserRole } from "@/lib/session";
 
 /** Keep an uncertain submission's identity across closing/reopening a form. */
 export async function submitPayment(values: Record<string, Json | undefined>, cashReviewed = false) {
   try {
-    const { data, error } = await supabase.auth.getUser();
-    if (error || !data.user) return { error: { message: "Please sign in again." }, pending: false };
+    const user = await getFirebaseUser();
+    if (!user) return { error: { message: "Please sign in again." }, pending: false };
     const payload: Record<string, Json> = {};
-    for (const key of ["flat_id", "amount", "method", "status", "paid_on", "month_covered", "reference", "notes"]) {
+    for (const key of ["flat_id", "society_id", "amount", "method", "status", "paid_on", "month_covered", "reference", "notes"]) {
       const value = values[key];
       if (value !== undefined) payload[key] = value;
     }
-    const storageKey = `payment-request:${data.user.id}:${JSON.stringify(payload)}:${cashReviewed}`;
+    const storageKey = `payment-request:${user.uid}:${JSON.stringify(payload)}:${cashReviewed}`;
     const requestId = sessionStorage.getItem(storageKey) ?? crypto.randomUUID();
     sessionStorage.setItem(storageKey, requestId);
-    const result = await supabase.rpc("submit_payment", { _request: requestId, _values: payload, _cash_reviewed: cashReviewed });
-    if (result.error) return { error: result.error, pending: false };
-    const pending = typeof result.data === "object" && result.data !== null && !Array.isArray(result.data) && result.data['pending'] === true;
-    if (pending) window.dispatchEvent(new Event("approvals-changed"));
-    const paymentId = typeof result.data === "object" && result.data !== null && !Array.isArray(result.data) ? String(result.data['payment_id'] ?? "") : "";
-    // Keep the successful identity too: repeated clicks/reopens replay, never insert twice.
-    return { error: null, pending, paymentId };
+
+    const db = getFirebaseFirestore();
+    const payRef = doc(db, "payments", requestId);
+    const existing = await getDoc(payRef);
+    if (existing.exists()) {
+      const existingStatus = existing.data()["status"];
+      return { error: null, pending: existingStatus === "pending", paymentId: requestId };
+    }
+
+    const { role, societyId } = await fetchUserRole(user.uid);
+    let effectiveSocietyId =
+      typeof payload["society_id"] === "string" && payload["society_id"].trim()
+        ? payload["society_id"].trim()
+        : societyId;
+    if (!effectiveSocietyId && typeof payload["flat_id"] === "string" && payload["flat_id"]) {
+      const flatSnap = await getDoc(doc(db, "flats", payload["flat_id"])).catch(() => null);
+      const flatSoc = flatSnap?.data()?.["society_id"];
+      if (typeof flatSoc === "string" && flatSoc.trim()) effectiveSocietyId = flatSoc.trim();
+    }
+    const pending = !canWriteLive(role) || payload["status"] === "pending";
+    const status = pending ? "pending" : String(payload["status"] ?? "confirmed");
+    const now = new Date().toISOString();
+    const receiptNo = `NL-${now.slice(0, 7).replace("-", "")}-${requestId.slice(0, 6).toUpperCase()}`;
+
+    await setDoc(payRef, {
+      ...payload,
+      ...(effectiveSocietyId ? { society_id: effectiveSocietyId } : {}),
+      status,
+      receipt_no: receiptNo,
+      cash_reviewed: cashReviewed,
+      recorded_by: user.uid,
+      created_at: now,
+      updated_at: now,
+    });
+    if (pending) {
+      window.dispatchEvent(new Event("approvals-changed"));
+      triggerPush({
+        eventType: "payment_submitted",
+        eventId: requestId,
+        societyId: effectiveSocietyId ?? null,
+        title: "Payment to confirm",
+        body: `₹${Number(payload["amount"] ?? 0)} waiting for Treasurer.`,
+      });
+    }
+    return { error: null, pending, paymentId: requestId };
   } catch {
     return { error: { message: "Could not confirm the submission. Retry the same details safely." }, pending: false };
   }
@@ -35,23 +77,34 @@ export function proofDownloadName(flatNumber: string | undefined, paidOn: string
 }
 
 export async function uploadPaymentProof(flatId: string, paidOn: string, paymentId: string, file: File) {
-  const ext = file.type === "image/png" ? "png" : file.type === "image/webp" ? "webp" : "jpg";
-  return supabase.storage.from("payment-proofs").upload(`${proofFolder(flatId, paidOn)}/${paymentId}.${ext}`, file, { upsert: false });
+  try {
+    const { getStorage, ref, uploadBytes } = await import("firebase/storage");
+    const ext = file.type === "image/png" ? "png" : file.type === "image/webp" ? "webp" : "jpg";
+    const path = `payment-proofs/${proofFolder(flatId, paidOn)}/${paymentId}.${ext}`;
+    await uploadBytes(ref(getStorage(), path), file, { contentType: file.type });
+    return { error: null };
+  } catch (err) {
+    return { error: { message: err instanceof Error ? err.message : "Could not upload proof." } };
+  }
 }
 
 export type LoadedPaymentProof =
-  | { status: "ok"; blob: Blob; ext: string }
+  | { status: "ok"; url: string; ext: string; blob?: Blob }
   | { status: "missing" }
   | { status: "error"; message: string };
 
 export async function loadPaymentProof(flatId: string, paidOn: string, paymentId: string): Promise<LoadedPaymentProof> {
-  const folder = proofFolder(flatId, paidOn);
-  const { data, error: listError } = await supabase.storage.from("payment-proofs").list(folder, { search: paymentId });
-  if (listError) return { status: "error", message: listError.message };
-  const file = data?.find((f) => f.name.startsWith(paymentId));
-  if (!file) return { status: "missing" };
-  const { data: blob, error: dlError } = await supabase.storage.from("payment-proofs").download(`${folder}/${file.name}`);
-  if (dlError || !blob) return { status: "error", message: dlError?.message ?? "Could not load screenshot." };
-  const ext = file.name.split(".").pop()?.toLowerCase() || "jpg";
-  return { status: "ok", blob, ext };
+  try {
+    const { getDownloadURL, getStorage, listAll, ref } = await import("firebase/storage");
+    const storage = getStorage();
+    const folderRef = ref(storage, `payment-proofs/${proofFolder(flatId, paidOn)}`);
+    const listed = await listAll(folderRef);
+    const match = listed.items.find((item) => item.name.startsWith(paymentId));
+    if (!match) return { status: "missing" };
+    const url = await getDownloadURL(match);
+    const ext = match.name.split(".").pop()?.toLowerCase() || "jpg";
+    return { status: "ok", url, ext };
+  } catch (err) {
+    return { status: "error", message: err instanceof Error ? err.message : "Could not load screenshot." };
+  }
 }

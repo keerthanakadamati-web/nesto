@@ -5,13 +5,13 @@ import { AdministrativePage } from "@/components/administrative-pages";
 export const Route = createFileRoute("/_authenticated/flats")({
   head: () => ({
     meta: [
-      { title: "Flats — NestInLedger" },
+      { title: "Flats — SadanCloud" },
       {
         name: "description",
         content:
           "Flat details, occupancy and linked owners for your apartment society.",
       },
-      { property: "og:title", content: "Flats — NestInLedger" },
+      { property: "og:title", content: "Flats — SadanCloud" },
       {
         property: "og:description",
         content: "Apartment flat records and occupancy.",

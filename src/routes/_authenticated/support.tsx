@@ -1,19 +1,18 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
-import { useServerFn } from "@tanstack/react-start";
 import { Bug, Smartphone, KeyRound, CreditCard, Mail, Gauge, HelpCircle, ImagePlus, Send, CheckCircle2, LifeBuoy, X, type LucideIcon } from "lucide-react";
-import { supabase } from "@/integrations/supabase/client";
+import { addDoc, collection, doc, getDocs, limit, orderBy, query, updateDoc, where } from "firebase/firestore";
+import { getFirebaseFirestore, getFirebaseIdToken } from "@/integrations/firebase/client";
 import { useSessionRole } from "@/lib/session";
-import { notifySupportTicket } from "@/lib/support.functions";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import { PageLoader } from "@/components/page-loader";
 
 export const Route = createFileRoute("/_authenticated/support")({
   head: () => ({ meta: [
-    { title: "Technical Support · NestInLedger" },
+    { title: "Technical Support · SadanCloud" },
     { name: "description", content: "Ask the website developer for help with any technical problem." },
-    { property: "og:title", content: "Technical Support · NestInLedger" },
+    { property: "og:title", content: "Technical Support · SadanCloud" },
     { property: "og:description", content: "Ask the website developer for help with any technical problem." },
     { property: "og:type", content: "website" },
     { name: "twitter:card", content: "summary" },
@@ -36,9 +35,9 @@ type Ticket = { id: string; category: string; description: string; status: strin
 const SUPPORT_SCREENSHOTS_ENDPOINT = "https://us-central1-nestin-dc3c1.cloudfunctions.net/supportScreenshots";
 
 async function getSupportAccessToken() {
-  const { data: { session } } = await supabase.auth.getSession();
-  if (!session?.access_token) throw new Error("A signed-in session is required.");
-  return session.access_token;
+  const token = await getFirebaseIdToken();
+  if (!token) throw new Error("A signed-in session is required.");
+  return token;
 }
 
 async function uploadFirebaseScreenshot(file: File) {
@@ -68,7 +67,6 @@ async function deleteFirebaseScreenshot(path: string) {
 
 function SupportPage() {
   const { role, loading, userId, email } = useSessionRole();
-  const notify = useServerFn(notifySupportTicket);
   const [type, setType] = useState("");
   const [text, setText] = useState("");
   const [file, setFile] = useState<File | null>(null);
@@ -79,7 +77,33 @@ function SupportPage() {
   const canRaise = role === "president" || role === "secretary";
   const isAdmin = role === "admin";
 
-  const load = async () => { const r = await supabase.from("support_tickets").select("*").order("created_at", { ascending: false }).limit(50); setTickets((r.data ?? []) as Ticket[]); };
+  const load = async () => {
+    if (!userId) return;
+    try {
+      const db = getFirebaseFirestore();
+      const q = isAdmin
+        ? query(collection(db, "support_tickets"), orderBy("created_at", "desc"), limit(50))
+        : query(collection(db, "support_tickets"), where("created_by", "==", userId), limit(50));
+      const snap = await getDocs(q);
+      const list: Ticket[] = snap.docs
+        .map((d) => {
+          const data = d.data();
+          return {
+            id: d.id,
+            category: String(data["category"] ?? ""),
+            description: String(data["description"] ?? ""),
+            status: String(data["status"] ?? "open"),
+            created_at: String(data["created_at"] ?? ""),
+            created_email: typeof data["created_email"] === "string" ? data["created_email"] : null,
+            image_path: typeof data["image_path"] === "string" ? data["image_path"] : null,
+          };
+        })
+        .sort((a, b) => b.created_at.localeCompare(a.created_at));
+      setTickets(list);
+    } catch {
+      setTickets([]);
+    }
+  };
   useEffect(() => { if (!loading && userId) void load(); }, [loading, userId]);
   useEffect(() => { if (!file) { setPreview(""); return; } const u = URL.createObjectURL(file); setPreview(u); return () => URL.revokeObjectURL(u); }, [file]);
 
@@ -107,17 +131,31 @@ function SupportPage() {
         return setMsg({ ok: false, text: "Could not upload the picture. Please try again." });
       }
     }
-    const ins = await supabase.from("support_tickets").insert({ category: type, description: text.trim(), image_path, created_email: email, created_by: userId! }).select("id").single();
-    if (ins.error || !ins.data) {
+    try {
+      const db = getFirebaseFirestore();
+      await addDoc(collection(db, "support_tickets"), {
+        category: type,
+        description: text.trim(),
+        image_path,
+        created_email: email,
+        created_by: userId!,
+        status: "open",
+        created_at: new Date().toISOString(),
+      });
+      setBusy(false);
+      setMsg({ ok: true, text: "Sent! Your request has been saved for the website developer." });
+      setType(""); setText(""); setFile(null); void load();
+    } catch (error) {
       let cleanupFailed = false;
       if (image_path?.startsWith("firebase/")) {
         try {
           await deleteFirebaseScreenshot(image_path);
-        } catch (error) {
+        } catch (cleanupErr) {
           cleanupFailed = true;
-          console.error("support screenshot cleanup failed", error);
+          console.error("support screenshot cleanup failed", cleanupErr);
         }
       }
+      console.error("support ticket create failed", error);
       setBusy(false);
       return setMsg({
         ok: false,
@@ -126,17 +164,16 @@ function SupportPage() {
           : "Could not send the request. Please try again.",
       });
     }
-    const r = await notify({ data: { id: ins.data.id } });
-    setBusy(false);
-    setMsg(r.ok ? { ok: true, text: "Sent! The website developer has been emailed and notified." } : { ok: false, text: r.error });
-    setType(""); setText(""); setFile(null); void load();
   };
 
-  const resolve = async (id: string) => { await supabase.from("support_tickets").update({ status: "resolved", resolved_at: new Date().toISOString() }).eq("id", id); void load(); };
+  const resolve = async (id: string) => {
+    const db = getFirebaseFirestore();
+    await updateDoc(doc(db, "support_tickets", id), { status: "resolved", resolved_at: new Date().toISOString() });
+    void load();
+  };
   const openShot = async (path: string) => {
     if (!path.startsWith("firebase/")) {
-      const s = await supabase.storage.from("support-screenshots").createSignedUrl(path, 120);
-      if (s.data) window.open(s.data.signedUrl, "_blank");
+      setMsg({ ok: false, text: "Legacy screenshot is unavailable." });
       return;
     }
 
@@ -161,7 +198,7 @@ function SupportPage() {
 
   return (
     <main className="mx-auto max-w-4xl p-4 sm:p-6">
-      <section className="relative overflow-hidden rounded-2xl bg-primary p-6 text-primary-foreground shadow-lg">
+      <section className="relative overflow-hidden rounded-2xl border border-sidebar-border bg-sidebar-accent p-6 text-sidebar-accent-foreground shadow-lg">
         <div className="absolute -right-10 -top-10 size-40 rounded-full bg-accent/30 blur-2xl" aria-hidden />
         <div className="relative flex items-center gap-4">
           <div className="grid size-14 place-items-center rounded-2xl bg-primary-foreground/15 backdrop-blur"><LifeBuoy className="size-8 animate-[spin_6s_linear_infinite]" aria-hidden /></div>

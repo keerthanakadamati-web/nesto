@@ -3,7 +3,7 @@ import { useServerFn } from "@tanstack/react-start";
 import { DashboardReports } from "@/components/dashboard-reports";
 import { CommitteeBoard } from "@/components/committee-board";
 import { FlatRegistrations } from "@/components/flat-registrations";
-import { BrandMark } from "@/components/brand-logo";
+import { PageLoader } from "@/components/page-loader";
 import { ChevronLeft, ChevronRight } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Bar, BarChart, CartesianGrid, XAxis, YAxis } from "recharts";
@@ -22,19 +22,22 @@ import {
 } from "@/components/app-ui";
 import { ChartContainer, ChartTooltip, ChartTooltipContent } from "@/components/ui/chart";
 import { Button } from "@/components/ui/button";
-import { supabase } from "@/integrations/supabase/client";
+import { addDoc, collection, doc, getDoc, getDocs, setDoc, updateDoc } from "firebase/firestore";
+import { getFirebaseFirestore, getFirebaseUser } from "@/integrations/firebase/client";
 import { currentMonthLabel, fyLabel, fyStartOf, monthName, rupees, shortDate } from "@/lib/format";
 import { type FundSummary, loadFund } from "@/lib/fund";
 import { downloadReceipt } from "@/lib/receipt";
 import { createResidentLogin } from "@/lib/residents.functions";
-import { useSessionRole } from "@/lib/session";
-import { canConfirmPayments, canSubmitChanges, roleLabel } from "@/lib/permissions";
+import { fetchUserRole, useSessionRole } from "@/lib/session";
+import { belongsToSociety } from "@/lib/society-scope";
+import { canConfirmPayments, canSubmitChanges, isCommittee, roleLabel } from "@/lib/permissions";
 import { saveAdministrativeChange } from "@/lib/approval";
 import { loadBillingConfiguration } from "@/lib/configuration";
 import { maintenanceStatement } from "@/lib/maintenance";
 import { rateForMonth, type MaintenanceRate, type MaintenanceBill } from "@/lib/billing-config";
 import { expenseAccountingMonth, periodCutoff, societyDate } from "@/lib/accounting-date";
 import { submitPayment } from "@/lib/payment-submission";
+import { triggerPush } from "@/lib/push-client";
 import { PaymentProofModal, type PaymentProofTarget } from "@/components/payment-proof-modal";
 
 export type Account = {
@@ -113,33 +116,77 @@ export function CommitteeConsole({ view }: { view: "overview" | "flats" | "owner
     const next = `${nx.getFullYear()}-${String(nx.getMonth() + 1).padStart(2, "0")}-01`;
     const trendStartD = new Date(y ?? 2026, (m ?? 1) - 6, 1);
     const trendStart = `${trendStartD.getFullYear()}-${String(trendStartD.getMonth() + 1).padStart(2, "0")}-01`;
-    const results =
-      await Promise.all([
-        role === "treasurer"
-          ? supabase.from("finance_accounts").select("*").order("flat_number")
-          : supabase.from("flat_accounts").select("*").order("flat_number"),
-        supabase.from("payments").select("*").eq("status", "pending").order("created_at"),
-        supabase.from("society_settings").select("upi_id, payee_name").limit(1),
-        supabase
-          .from("payments")
-          .select("flat_id, amount, paid_on")
-          .eq("status", "confirmed"),
-        supabase.from("expenses").select("amount,expense_month,expense_date"),
-        supabase.from("expenses").select("amount,expense_month,expense_date"),
-      ]);
-    if (results.some((result) => result.error)) throw new Error("Could not load accounting records.");
-    const [{ data: accs }, { data: pend }, { data: s }, { data: pays }, { data: exps }, { data: trendExps }] = results;
-    const config = await loadBillingConfiguration();
+    const db = getFirebaseFirestore();
+    const user = await getFirebaseUser();
+    const { societyId } = user ? await fetchUserRole(user.uid) : { societyId: null };
+    const [flatsSnap, paymentsSnap, settingsSnap, expensesSnap, config] = await Promise.all([
+      getDocs(collection(db, "flats")),
+      getDocs(collection(db, "payments")),
+      getDoc(doc(db, "society_settings", "current")),
+      getDocs(collection(db, "expenses")),
+      loadBillingConfiguration(),
+    ]);
     const fyMonth = rateForMonth(config.rates, month).fy_start_month;
-    const loadedFund = await loadFund(fyStartOf(new Date(y ?? 2026, (m ?? 1) - 1, 1), fyMonth), fyMonth, cutoff);
-    let tenantRows: { id: string; occupancy: string; tenant_name: string | null; tenant_phone: string | null; tenant_email: string | null }[] = [];
-    if (view === "tenants") {
-      const tenants = await supabase.from("flats").select("id, occupancy, tenant_name, tenant_phone, tenant_email");
-      if (tenants.error) throw tenants.error;
-      tenantRows = tenants.data ?? [];
-    }
+    const loadedFund = await loadFund(fyStartOf(new Date(y ?? 2026, (m ?? 1) - 1, 1), fyMonth), fyMonth, cutoff, societyId);
     if (version !== loadVersion.current) return;
     setRates(config.rates); setBills(config.bills); setFund(loadedFund);
+
+    const allPayments: Payment[] = paymentsSnap.docs
+      .filter((d) => belongsToSociety(d.data()["society_id"], societyId))
+      .map((d) => {
+      const data = d.data();
+      return {
+        id: d.id,
+        flat_id: String(data["flat_id"] ?? ""),
+        amount: Number(data["amount"] ?? 0),
+        method: String(data["method"] ?? "upi"),
+        status: String(data["status"] ?? "pending"),
+        paid_on: String(data["paid_on"] ?? ""),
+        month_covered: String(data["month_covered"] ?? ""),
+        reference: typeof data["reference"] === "string" ? data["reference"] : null,
+        notes: typeof data["notes"] === "string" ? data["notes"] : null,
+        receipt_no: String(data["receipt_no"] ?? ""),
+      };
+    });
+    const pend = allPayments.filter((p) => p.status === "pending");
+    const pays = allPayments.filter((p) => p.status === "confirmed");
+    const exps = expensesSnap.docs
+      .filter((d) => belongsToSociety(d.data()["society_id"], societyId))
+      .map((d) => {
+      const data = d.data();
+      return {
+        amount: Number(data["amount"] ?? 0),
+        expense_month: typeof data["expense_month"] === "string" ? data["expense_month"] : null,
+        expense_date: String(data["expense_date"] ?? ""),
+      };
+    });
+
+    const accs: Account[] = flatsSnap.docs
+      .filter((d) => belongsToSociety(d.data()["society_id"], societyId))
+      .map((d) => {
+        const data = d.data();
+        const flatBase = {
+          id: d.id,
+          flat_number: String(data["flat_number"] ?? ""),
+          resident_name: role === "treasurer" ? "" : String(data["resident_name"] ?? ""),
+          mobile: role === "treasurer" ? "" : String(data["mobile"] ?? ""),
+          resident_user_id: typeof data["resident_user_id"] === "string" ? data["resident_user_id"] : null,
+          billing_start: String(data["billing_start"] ?? "2025-01"),
+          occupancy: typeof data["occupancy"] === "string" ? data["occupancy"] : "owner",
+          tenant_name: typeof data["tenant_name"] === "string" ? data["tenant_name"] : null,
+          tenant_phone: typeof data["tenant_phone"] === "string" ? data["tenant_phone"] : null,
+          tenant_email: typeof data["tenant_email"] === "string" ? data["tenant_email"] : null,
+        };
+        const st = maintenanceStatement(flatBase, allPayments, month, config.rates, config.bills);
+        return {
+          ...flatBase,
+          outstanding: st.outstanding,
+          current_month_amount: st.billed,
+          status: st.status,
+        };
+      })
+      .sort((a, b) => a.flat_number.localeCompare(b.flat_number));
+
     const buckets: { label: string; collected: number; expenses: number }[] = [];
     for (let i = 11; i >= 0; i--) {
       const d = new Date(y ?? 2026, (m ?? 1) - 1 - i, 1);
@@ -149,39 +196,41 @@ export function CommitteeConsole({ view }: { view: "overview" | "flats" | "owner
       const bEnd = `${bNextD.getFullYear()}-${String(bNextD.getMonth() + 1).padStart(2, "0")}-01`;
       buckets.push({
         label: (monthName(key).split(" ")[0] ?? key).slice(0, 3),
-        collected: (pays ?? [])
+        collected: pays
           .filter((p) => p.paid_on >= bStart && p.paid_on < bEnd && p.paid_on <= cutoff)
           .reduce((t, p) => t + Number(p.amount), 0),
-        expenses: (trendExps ?? [])
+        expenses: exps
           .filter((e) => expenseAccountingMonth(e) === key && key <= cutoff.slice(0, 7))
           .reduce((t, e) => t + Number(e.amount), 0),
       });
     }
     setTrend(buckets);
-    if (view === "tenants") {
-      setAccounts(((accs as Account[]) ?? []).map((a) => ({ ...a, ...tenantRows.find((t) => t.id === a.id) })));
-    } else setAccounts((accs as Account[]) ?? []);
-    setPending((pend as Payment[]) ?? []);
-    if (s?.[0]) setSettings(s[0]);
-    setPaysAll(pays ?? []);
+    setAccounts(accs);
+    setPending(pend);
+    if (settingsSnap.exists()) {
+      const sd = settingsSnap.data();
+      setSettings({
+        upi_id: String(sd["upi_id"] ?? ""),
+        payee_name: String(sd["payee_name"] ?? ""),
+      });
+    }
+    setPaysAll(pays);
     setCollected(
-      (pays ?? [])
+      pays
         .filter((p) => p.paid_on >= start && p.paid_on < next && p.paid_on <= cutoff)
         .reduce((t, p) => t + Number(p.amount), 0),
     );
-    setSpent((exps ?? []).filter((e) => expenseAccountingMonth(e) === month && month <= cutoff.slice(0, 7)).reduce((t, e) => t + Number(e.amount), 0));
+    setSpent(exps.filter((e) => expenseAccountingMonth(e) === month && month <= cutoff.slice(0, 7)).reduce((t, e) => t + Number(e.amount), 0));
     } catch {
       if (version === loadVersion.current) setLoadError("Could not load accounting records. Please try again.");
     }
-  }, [role, view]);
+  }, [role]);
 
   useEffect(() => {
     let active = true;
     async function guard() {
       if (roleLoading) return;
-      const { data: allowed } = await supabase.rpc("has_permission", {
-        _permission: view === "overview" || view === "maintenance" || view === "payments" ? "finance.read" : "admin.read",
-      });
+      const allowed = isCommittee(role);
       if (!active) return;
       if (!allowed) {
         navigate({ to: "/my-flat", replace: true });
@@ -199,23 +248,7 @@ export function CommitteeConsole({ view }: { view: "overview" | "flats" | "owner
 
   if (loadError) return <main className="p-10"><Notice tone="error">{loadError}</Notice><QuietButton onClick={() => load(ym)}>Retry</QuietButton></main>;
   if (!ready) {
-    return (
-      <main className="flex min-h-screen items-center justify-center px-4" aria-busy="true" aria-label="Loading dashboard">
-        <div className="flex flex-col items-center gap-5 text-center">
-          <div className="relative h-20 w-20">
-            <div className="absolute inset-0 rounded-full border-4 border-muted" />
-            <div className="absolute inset-0 animate-spin rounded-full border-4 border-transparent border-t-primary border-r-accent" />
-            <div className="absolute inset-0 flex items-center justify-center">
-              <BrandMark className="size-9 animate-pulse" />
-            </div>
-          </div>
-          <div className="space-y-1">
-            <p className="text-base font-semibold text-foreground">Loading {societyName ?? "your apartment"}…</p>
-            <p className="text-sm text-muted-foreground">Preparing accounts & committee summary</p>
-          </div>
-        </div>
-      </main>
-    );
+    return <PageLoader title={`Loading ${societyName ?? "your apartment"}…`} subtitle="Preparing accounts & committee summary" />;
   }
 
   const [selY, selM] = ym.split("-").map(Number);
@@ -349,7 +382,7 @@ export function CommitteeConsole({ view }: { view: "overview" | "flats" | "owner
         {(view === "overview" || view === "payments") && pending.length > 0 ? (
           <Panel className="mt-6">
             <p className="font-display text-xl font-semibold tracking-tight">
-              UPI payments to confirm
+              Payments to confirm
             </p>
             <ul className="mt-4 divide-y divide-border">
               {pending.map((p) => {
@@ -365,30 +398,36 @@ export function CommitteeConsole({ view }: { view: "overview" | "flats" | "owner
                         {rupees(p.amount)}
                       </p>
                       <p className="text-xs text-muted-foreground">
-                        Reference {p.reference || "—"} · {shortDate(p.paid_on)}
+                        {p.method === "upi" ? "UPI / PhonePe" : "Cash"} · Reference {p.reference || "—"} · {shortDate(p.paid_on)}
                       </p>
                     </div>
                     <div className="flex flex-wrap gap-2">
-                      <QuietButton
-                        onClick={() =>
-                          setProofTarget({
-                            paymentId: p.id,
-                            flatId: p.flat_id,
-                            paidOn: p.paid_on,
-                            ...(flat?.flat_number ? { flatNumber: flat.flat_number } : {}),
-                            amount: p.amount,
-                            reference: p.reference,
-                          })
-                        }
-                      >
-                        View proof
-                      </QuietButton>
+                      {p.method === "upi" && (
+                        <QuietButton
+                          onClick={() =>
+                            setProofTarget({
+                              paymentId: p.id,
+                              flatId: p.flat_id,
+                              paidOn: p.paid_on,
+                              ...(flat?.flat_number ? { flatNumber: flat.flat_number } : {}),
+                              amount: p.amount,
+                              reference: p.reference,
+                            })
+                          }
+                        >
+                          View proof
+                        </QuietButton>
+                      )}
                       <PrimaryButton
                         disabled={!canConfirmPayments(role)}
                         className="px-4 py-2.5 text-sm"
                         onClick={async () => {
-                          const result = await supabase.rpc("decide_payment", { _id: p.id, _confirm: true });
-                          setChangeMessage(result.error?.message ?? "Payment confirmed.");
+                          await updateDoc(doc(getFirebaseFirestore(), "payments", p.id), {
+                            status: "confirmed",
+                            updated_at: new Date().toISOString(),
+                          });
+                          triggerPush({ eventType: "payment_decided", eventId: p.id });
+                          setChangeMessage("Payment confirmed.");
                           await load(ym);
                         }}
                       >
@@ -397,8 +436,12 @@ export function CommitteeConsole({ view }: { view: "overview" | "flats" | "owner
                       <QuietButton
                         disabled={!canConfirmPayments(role)}
                         onClick={async () => {
-                          const result = await supabase.rpc("decide_payment", { _id: p.id, _confirm: false });
-                          setChangeMessage(result.error?.message ?? "Payment marked not received.");
+                          await updateDoc(doc(getFirebaseFirestore(), "payments", p.id), {
+                            status: "rejected",
+                            updated_at: new Date().toISOString(),
+                          });
+                          triggerPush({ eventType: "payment_decided", eventId: p.id });
+                          setChangeMessage("Payment marked not received.");
                           await load(ym);
                         }}
                       >
@@ -475,8 +518,12 @@ export function SettingsForm({
   settings: { upi_id: string; payee_name: string };
   onSaved: () => Promise<void>;
 }) {
-  const [upiId, setUpiId] = useState(settings.upi_id);
-  const [payee, setPayee] = useState(settings.payee_name);
+  const [upiId, setUpiId] = useState(settings.upi_id ?? "");
+  const [payee, setPayee] = useState(settings.payee_name ?? "");
+  useEffect(() => {
+    setUpiId(settings.upi_id ?? "");
+    setPayee(settings.payee_name ?? "");
+  }, [settings.upi_id, settings.payee_name]);
   const [busy, setBusy] = useState(false);
   const [ok, setOk] = useState("");
   const [error, setError] = useState("");
@@ -489,15 +536,19 @@ export function SettingsForm({
         setBusy(true);
         setOk("");
         setError("");
-        const { error: updateError } = await supabase.rpc("set_payment_configuration", { _upi_id: upiId.trim(), _payee_name: payee.trim() });
-        const pending = false;
-        setBusy(false);
-        if (updateError) {
-          setError(updateError.message);
-          return;
+        try {
+          await setDoc(
+            doc(getFirebaseFirestore(), "society_settings", "current"),
+            { upi_id: upiId.trim(), payee_name: payee.trim(), updated_at: new Date().toISOString() },
+            { merge: true },
+          );
+          setBusy(false);
+          setOk("Saved.");
+          await onSaved();
+        } catch (err) {
+          setBusy(false);
+          setError(err instanceof Error ? err.message : "Could not save UPI details.");
         }
-        setOk(pending ? "Submitted for President approval." : "Saved.");
-        await onSaved();
       }}
     >
       <Field
@@ -545,19 +596,16 @@ export function FlatForm({
 
   useEffect(() => {
     if (!flat) return;
-    supabase
-      .from("flats")
-      .select("occupancy, tenant_name, tenant_phone, tenant_email, tenant_start, tenant_end")
-      .eq("id", flat.id)
-      .maybeSingle()
-      .then(({ data }) => {
-        if (!data) return;
-        setOccupancy(data.occupancy === "rented" ? "rented" : "owner");
-        setTName(data.tenant_name ?? "");
-        setTPhone(data.tenant_phone ?? "");
-        setTEmail(data.tenant_email ?? "");
-        setTStart(data.tenant_start ?? "");
-        setTEnd(data.tenant_end ?? "");
+    getDoc(doc(getFirebaseFirestore(), "flats", flat.id))
+      .then((snap) => {
+        if (!snap.exists()) return;
+        const data = snap.data();
+        setOccupancy(data["occupancy"] === "rented" ? "rented" : "owner");
+        setTName(typeof data["tenant_name"] === "string" ? data["tenant_name"] : "");
+        setTPhone(typeof data["tenant_phone"] === "string" ? data["tenant_phone"] : "");
+        setTEmail(typeof data["tenant_email"] === "string" ? data["tenant_email"] : "");
+        setTStart(typeof data["tenant_start"] === "string" ? data["tenant_start"] : "");
+        setTEnd(typeof data["tenant_end"] === "string" ? data["tenant_end"] : "");
       });
   }, [flat]);
 
@@ -576,9 +624,28 @@ export function FlatForm({
       tenant_start: rented ? tStart || null : null,
       tenant_end: rented ? tEnd || null : null } : {}),
     };
-    const { error: saveError } = await saveAdministrativeChange({ module: "flats", action: flat ? "update" : "create", key: flat?.id, values }, () => flat
-      ? supabase.from("flats").update(values).eq("id", flat.id)
-      : supabase.from("flats").insert({ ...values, flat_number: flatNumber.trim(), resident_name: name.trim(), mobile: mobile.trim() }));
+    const { error: saveError } = await saveAdministrativeChange(
+      { module: "flats", action: flat ? "update" : "create", key: flat?.id, values },
+      async () => {
+        const db = getFirebaseFirestore();
+        const now = new Date().toISOString();
+        if (flat) {
+          await updateDoc(doc(db, "flats", flat.id), { ...values, updated_at: now });
+        } else {
+          await addDoc(collection(db, "flats"), {
+            ...values,
+            flat_number: flatNumber.trim(),
+            resident_name: name.trim(),
+            mobile: mobile.trim(),
+            billing_start: now.slice(0, 7),
+            resident_user_id: null,
+            created_at: now,
+            updated_at: now,
+          });
+        }
+        return { error: null };
+      },
+    );
     setBusy(false);
     if (saveError) {
       setError(saveError.message);
@@ -799,18 +866,24 @@ function FlatHistory({ flat, onClose }: { flat: Account; onClose: () => void }) 
   const [tenant, setTenant] = useState<{ occupancy: string; tenant_name: string | null; tenant_phone: string | null; tenant_email: string | null } | null>(null);
 
   useEffect(() => {
-    supabase
-      .from("flats")
-      .select("occupancy, tenant_name, tenant_phone, tenant_email")
-      .eq("id", flat.id)
-      .maybeSingle()
-      .then(({ data }) => setTenant(data));
-    supabase
-      .from("payments")
-      .select("*")
-      .eq("flat_id", flat.id)
-      .order("paid_on", { ascending: false })
-      .then(({ data }) => setPayments((data as Payment[]) ?? []));
+    const db = getFirebaseFirestore();
+    getDoc(doc(db, "flats", flat.id)).then((snap) => {
+      if (!snap.exists()) { setTenant(null); return; }
+      const d = snap.data();
+      setTenant({
+        occupancy: String(d["occupancy"] ?? "owner"),
+        tenant_name: typeof d["tenant_name"] === "string" ? d["tenant_name"] : null,
+        tenant_phone: typeof d["tenant_phone"] === "string" ? d["tenant_phone"] : null,
+        tenant_email: typeof d["tenant_email"] === "string" ? d["tenant_email"] : null,
+      });
+    });
+    getDocs(collection(db, "payments")).then((snap) => {
+      const rows = snap.docs
+        .map((d) => ({ id: d.id, ...d.data() }) as unknown as Payment)
+        .filter((p) => p.flat_id === flat.id)
+        .sort((a, b) => String(b.paid_on ?? "").localeCompare(String(a.paid_on ?? "")));
+      setPayments(rows);
+    });
   }, [flat.id]);
 
   return (

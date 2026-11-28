@@ -2,19 +2,20 @@ import { createFileRoute } from "@tanstack/react-router";
 import { useCallback, useEffect, useState } from "react";
 import { CalendarClock, CheckCircle2, ChevronDown, Plus, Trash2, Users, Vote as VoteIcon, X } from "lucide-react";
 
+import { addDoc, collection, deleteDoc, doc, getDocs, setDoc, updateDoc } from "firebase/firestore";
 import { Field, Modal, Notice } from "@/components/app-ui";
 import { Button } from "@/components/ui/button";
 import { PageLoader } from "@/components/page-loader";
-import { supabase } from "@/integrations/supabase/client";
+import { getFirebaseFirestore } from "@/integrations/firebase/client";
 import { useSessionRole } from "@/lib/session";
 import { canSubmitChanges } from "@/lib/permissions";
 
 export const Route = createFileRoute("/_authenticated/polls")({
   head: () => ({
     meta: [
-      { title: "Polls & Voting — NestInLedger" },
+      { title: "Polls & Voting — SadanCloud" },
       { name: "description", content: "Society polls and voting. One vote per owner-occupied flat." },
-      { property: "og:title", content: "Polls & Voting — NestInLedger" },
+      { property: "og:title", content: "Polls & Voting — SadanCloud" },
       { property: "og:description", content: "Society polls and voting. One vote per owner-occupied flat." },
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary" },
@@ -53,20 +54,84 @@ function Polls() {
   const [form, setForm] = useState({ title: "", description: "", options: ["", ""], deadline: "" });
 
   const refresh = useCallback(async () => {
-    const [p, o, v, f, c, af, el] = await Promise.all([
-      supabase.from("society_polls").select("*").order("created_at", { ascending: false }),
-      supabase.from("society_poll_options").select("*").order("sort_order"),
-      supabase.from("society_poll_votes").select("poll_id, option_id, flat_id"),
-      userId ? supabase.from("flats").select("id, flat_number, occupancy").eq("resident_user_id", userId) : Promise.resolve({ data: [], error: null }),
-      supabase.rpc("poll_vote_counts"),
-      canSeeVoters ? supabase.from("flats").select("id, flat_number, resident_name").eq("occupancy", "owner").order("flat_number") : Promise.resolve({ data: [], error: null }),
-      supabase.rpc("poll_eligible_flats"),
-    ]);
-    const e = p.error ?? o.error ?? v.error ?? c.error;
-    if (e) { setErr(e.message); setPolls([]); return; }
-    setPolls(p.data as Poll[]); setOptions(o.data as Option[]); setVotes(v.data as Vote[]); setMyFlats(((f.data ?? []) as Flat[]).filter((x) => x.occupancy === "owner"));
-    setEligible(Number(el.data ?? 0));
-    setCounts((c.data ?? []) as Count[]); setAllFlats((af.data ?? []) as FlatFull[]);
+    try {
+      const db = getFirebaseFirestore();
+      const [pSnap, oSnap, vSnap, fSnap] = await Promise.all([
+        getDocs(collection(db, "society_polls")),
+        getDocs(collection(db, "society_poll_options")),
+        getDocs(collection(db, "society_poll_votes")),
+        getDocs(collection(db, "flats")),
+      ]);
+      const pollRows: Poll[] = pSnap.docs
+        .map((d) => {
+          const data = d.data();
+          return {
+            id: d.id,
+            title: String(data["title"] ?? ""),
+            description: typeof data["description"] === "string" ? data["description"] : null,
+            status: String(data["status"] ?? "active"),
+            expires_at: typeof data["expires_at"] === "string" ? data["expires_at"] : null,
+            created_at: String(data["created_at"] ?? ""),
+          };
+        })
+        .sort((a, b) => b.created_at.localeCompare(a.created_at));
+      const optionRows: Option[] = oSnap.docs
+        .map((d) => {
+          const data = d.data();
+          return {
+            id: d.id,
+            poll_id: String(data["poll_id"] ?? ""),
+            label: String(data["label"] ?? ""),
+            sort_order: Number(data["sort_order"] ?? 0),
+          };
+        })
+        .sort((a, b) => a.sort_order - b.sort_order);
+      const voteRows: Vote[] = vSnap.docs.map((d) => {
+        const data = d.data();
+        return {
+          poll_id: String(data["poll_id"] ?? ""),
+          option_id: String(data["option_id"] ?? ""),
+          flat_id: String(data["flat_id"] ?? ""),
+        };
+      });
+      const flatDocs = fSnap.docs.map((d) => ({ id: d.id, ...d.data() }) as Record<string, unknown>);
+      const ownerFlats = flatDocs.filter((x) => x["occupancy"] === "owner");
+      const countMap = new Map<string, Count>();
+      voteRows.forEach((v) => {
+        const key = `${v.poll_id}:${v.option_id}`;
+        const prev = countMap.get(key);
+        if (prev) prev.votes += 1;
+        else countMap.set(key, { poll_id: v.poll_id, option_id: v.option_id, votes: 1 });
+      });
+
+      setPolls(pollRows);
+      setOptions(optionRows);
+      setVotes(voteRows);
+      setMyFlats(
+        userId
+          ? ownerFlats
+              .filter((x) => x["resident_user_id"] === userId)
+              .map((x) => ({ id: String(x["id"]), flat_number: String(x["flat_number"] ?? ""), occupancy: "owner" }))
+          : [],
+      );
+      setEligible(ownerFlats.length);
+      setCounts(Array.from(countMap.values()));
+      setAllFlats(
+        canSeeVoters
+          ? ownerFlats
+              .map((x) => ({
+                id: String(x["id"]),
+                flat_number: String(x["flat_number"] ?? ""),
+                occupancy: "owner",
+                resident_name: String(x["resident_name"] ?? ""),
+              }))
+              .sort((a, b) => a.flat_number.localeCompare(b.flat_number))
+          : [],
+      );
+    } catch (e) {
+      setErr(e instanceof Error ? e.message : "Could not load polls.");
+      setPolls([]);
+    }
   }, [userId, canSeeVoters]);
   useEffect(() => { if (!loading) refresh(); }, [loading, refresh]);
 
@@ -75,10 +140,22 @@ function Polls() {
     const flat = myFlats.find((fl) => !votes.some((v) => v.poll_id === poll.id && v.flat_id === fl.id));
     if (!opt || !flat) return;
     setErr(""); setMsg(""); setBusyId(poll.id);
-    const { error } = await supabase.rpc("cast_poll_vote", { _poll: poll.id, _option: opt, _flat: flat.id });
-    setBusyId(null);
-    if (error) { setErr(error.message); return; }
-    setMsg(`Vote saved for flat ${flat.flat_number}.`); refresh();
+    try {
+      const db = getFirebaseFirestore();
+      await setDoc(doc(db, "society_poll_votes", `${poll.id}_${flat.id}`), {
+        poll_id: poll.id,
+        option_id: opt,
+        flat_id: flat.id,
+        user_id: userId ?? null,
+        created_at: new Date().toISOString(),
+      });
+      setMsg(`Vote saved for flat ${flat.flat_number}.`);
+      refresh();
+    } catch (e) {
+      setErr(e instanceof Error ? e.message : "Could not save vote.");
+    } finally {
+      setBusyId(null);
+    }
   }
 
   async function create() {
@@ -86,30 +163,51 @@ function Polls() {
     if (!form.title.trim()) { setErr("Please write the question."); return; }
     if (opts.length < 2) { setErr("Please give at least 2 choices."); return; }
     setBusyId("create"); setErr("");
-    const { data, error } = await supabase.from("society_polls").insert({
-      title: form.title.trim(), description: form.description.trim() || null,
-      expires_at: form.deadline ? new Date(`${form.deadline}T23:59:59`).toISOString() : null,
-    }).select("id").single();
-    if (error || !data) { setBusyId(null); setErr(error?.message ?? "Could not create poll."); return; }
-    const { error: e2 } = await supabase.from("society_poll_options").insert(opts.map((label, i) => ({ poll_id: data.id, label, sort_order: i })));
-    setBusyId(null);
-    if (e2) { setErr(e2.message); return; }
-    setCreating(false); setForm({ title: "", description: "", options: ["", ""], deadline: "" });
-    setMsg("Poll created."); refresh();
+    try {
+      const db = getFirebaseFirestore();
+      const pollRef = await addDoc(collection(db, "society_polls"), {
+        title: form.title.trim(),
+        description: form.description.trim() || null,
+        status: "active",
+        expires_at: form.deadline ? new Date(`${form.deadline}T23:59:59`).toISOString() : null,
+        created_at: new Date().toISOString(),
+      });
+      await Promise.all(
+        opts.map((label, i) =>
+          addDoc(collection(db, "society_poll_options"), { poll_id: pollRef.id, label, sort_order: i }),
+        ),
+      );
+      setCreating(false); setForm({ title: "", description: "", options: ["", ""], deadline: "" });
+      setMsg("Poll created."); refresh();
+    } catch (e) {
+      setErr(e instanceof Error ? e.message : "Could not create poll.");
+    } finally {
+      setBusyId(null);
+    }
   }
 
   async function close(p: Poll) {
     setBusyId(p.id);
-    const { error } = await supabase.from("society_polls").update({ status: "closed" }).eq("id", p.id);
-    setBusyId(null);
-    if (error) setErr(error.message); else refresh();
+    try {
+      await updateDoc(doc(getFirebaseFirestore(), "society_polls", p.id), { status: "closed" });
+      refresh();
+    } catch (e) {
+      setErr(e instanceof Error ? e.message : "Could not close poll.");
+    } finally {
+      setBusyId(null);
+    }
   }
   async function remove(p: Poll) {
     if (!window.confirm(`Delete poll "${p.title}"? This cannot be undone.`)) return;
     setBusyId(p.id);
-    const { error } = await supabase.from("society_polls").delete().eq("id", p.id);
-    setBusyId(null);
-    if (error) setErr(error.message); else refresh();
+    try {
+      await deleteDoc(doc(getFirebaseFirestore(), "society_polls", p.id));
+      refresh();
+    } catch (e) {
+      setErr(e instanceof Error ? e.message : "Could not delete poll.");
+    } finally {
+      setBusyId(null);
+    }
   }
 
   if (loading || polls === null) return <PageLoader title="Loading Polls…" subtitle="Fetching society votes" />;
@@ -209,7 +307,7 @@ function Polls() {
                     <span className="flex min-w-0 items-center gap-2.5">
                       {canVote ? <input type="radio" name={p.id} className="size-4 shrink-0 accent-primary" checked={selected} onChange={() => setChoice({ ...choice, [p.id]: o.id })} /> : null}
                       <span className={`truncate ${isMine || isLeading ? "font-semibold text-foreground" : "font-medium text-foreground"}`}>{o.label}</span>
-                      {isMine ? <span className="shrink-0 rounded-full bg-primary px-2 py-0.5 text-[11px] font-semibold text-primary-foreground">Your vote</span> : null}
+                      {isMine ? <span className="shrink-0 rounded-full border border-sidebar-border bg-sidebar-accent px-2 py-0.5 text-[11px] font-semibold text-sidebar-accent-foreground">Your vote</span> : null}
                     </span>
                     <span className="shrink-0 text-xs font-semibold tabular-nums text-foreground">
                       {pct}% <span className="font-normal text-muted-foreground">({n})</span>

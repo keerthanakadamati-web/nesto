@@ -2,8 +2,7 @@ import { useState } from "react";
 import { Download, FileText, ShieldCheck } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Notice } from "@/components/app-ui";
-import { supabase } from "@/integrations/supabase/client";
-import { acknowledgmentCsv, canDownloadAcknowledgments, type Acknowledgment } from "@/lib/pilot-terms";
+import { acknowledgmentCsv, canDownloadAcknowledgments, exportPilotAcknowledgments, type Acknowledgment } from "@/lib/pilot-terms";
 import type { Role } from "@/lib/permissions";
 
 export function PilotAcknowledgments({ role }: { role: Role }) {
@@ -13,19 +12,18 @@ export function PilotAcknowledgments({ role }: { role: Role }) {
   async function download(format: "csv" | "pdf") {
     setBusy(true); setError("");
     try {
-      const result = await supabase.rpc("export_pilot_acknowledgments");
-      if (result.error) throw result.error;
-      if (!Array.isArray(result.data)) throw new Error("Could not load acknowledgments.");
-      const rows = result.data as unknown as Acknowledgment[];
-      const name = `NestInLedger-Pilot-Acknowledgments-${new Date().toISOString().slice(0, 10)}`;
+      const rows: Acknowledgment[] = await exportPilotAcknowledgments();
+      const name = `SadanCloud-Pilot-Acknowledgments-${new Date().toISOString().slice(0, 10)}`;
       if (format === "csv") {
         const url = URL.createObjectURL(new Blob(["\uFEFF", acknowledgmentCsv(rows)], { type: "text/csv;charset=utf-8" }));
         const link = document.createElement("a"); link.href = url; link.download = `${name}.csv`;
         document.body.appendChild(link); link.click(); link.remove();
         setTimeout(() => URL.revokeObjectURL(url), 60000);
       } else {
-        const { jsPDF } = await import("jspdf");
+        const [{ jsPDF }, { loadPdfLogoDataUrl }] = await Promise.all([import("jspdf"), import("@/lib/pdf-logo")]);
+        const logoDataUrl = await loadPdfLogoDataUrl();
         const pdf = new jsPDF(); let y = 20;
+        if (logoDataUrl) pdf.addImage(logoDataUrl, "PNG", 166, 10, 28, 21.3);
         const line = (text: string, size = 10) => {
           pdf.setFontSize(size);
           const lines: string[] = pdf.splitTextToSize(text, 178);
@@ -34,7 +32,7 @@ export function PilotAcknowledgments({ role }: { role: Role }) {
             pdf.text(part, 16, y); y += size === 16 ? 8 : 5;
           }
         };
-        line("NestInLedger - Pilot Acknowledgment Register", 16);
+        line("SadanCloud - Pilot Acknowledgment Register", 16);
         line(`Generated: ${new Date().toISOString()} (UTC)`);
         line(`Accepted accounts: ${rows.length}`); y += 6;
         if (!rows.length) line("No acknowledgments recorded yet.");

@@ -1,7 +1,9 @@
 import { useCallback, useEffect, useState } from "react";
 
+import { addDoc, collection, doc, getDocs, query, setDoc, updateDoc, where } from "firebase/firestore";
 import { ClayButton, Eyebrow, Field, Modal, Notice, Panel, PrimaryButton, QuietButton, Tile } from "@/components/app-ui";
-import { supabase } from "@/integrations/supabase/client";
+import { DocumentPreviewModal } from "@/components/document-preview-modal";
+import { getFirebaseFirestore, getFirebaseUser } from "@/integrations/firebase/client";
 import { saveAdministrativeChange } from "@/lib/approval";
 import { monthName, rupees, shortDate } from "@/lib/format";
 import type { Role } from "@/lib/permissions";
@@ -32,38 +34,52 @@ function canAct(role: Role): boolean {
 
 async function uploadAttachment(entryId: string, file: File): Promise<string> {
   if (file.size > 5 * 1024 * 1024) return "File is larger than 5 MB.";
-  const safe = file.name.replace(/[^a-zA-Z0-9._-]/g, "_");
-  const path = `${entryId}/${crypto.randomUUID()}-${safe}`;
-  const upload = await supabase.storage.from("expense-documents").upload(path, file);
-  if (upload.error) return "Could not upload the document. Please try again.";
-  const row = await supabase.from("expense_attachments").insert({ entry_id: entryId, file_path: path, file_name: file.name, file_size: file.size });
-  if (row.error) {
-    await supabase.storage.from("expense-documents").remove([path]);
-    return "Could not link the document. Please try again.";
+  try {
+    const { getDownloadURL, getStorage, ref, uploadBytes } = await import("firebase/storage");
+    const safe = file.name.replace(/[^a-zA-Z0-9._-]/g, "_");
+    const path = `expense-documents/${entryId}/${crypto.randomUUID()}-${safe}`;
+    const storageRef = ref(getStorage(), path);
+    await uploadBytes(storageRef, file, { contentType: file.type });
+    const url = await getDownloadURL(storageRef);
+    await addDoc(collection(getFirebaseFirestore(), "expense_attachments"), {
+      entry_id: entryId,
+      file_path: url,
+      file_name: file.name,
+      file_size: file.size,
+      created_at: new Date().toISOString(),
+    });
+    return "";
+  } catch {
+    return "Could not upload the document. Please try again.";
   }
-  return "";
 }
 
 function AttachmentList({ entryId, refreshKey }: { entryId: string; refreshKey: number }) {
   const [items, setItems] = useState<ExpenseAttachment[]>([]);
+  const [preview, setPreview] = useState<{ title: string; url: string; fileName: string } | null>(null);
   useEffect(() => {
     let active = true;
-    (async () => {
-      const { data } = await supabase.from("expense_attachments").select("*").eq("entry_id", entryId).order("created_at", { ascending: false });
-      if (active) setItems((data as ExpenseAttachment[]) ?? []);
-    })();
+    getDocs(query(collection(getFirebaseFirestore(), "expense_attachments"), where("entry_id", "==", entryId)))
+      .then((snap) => {
+        if (!active) return;
+        const rows = snap.docs
+          .map((d) => ({ id: d.id, ...d.data() }) as unknown as ExpenseAttachment)
+          .sort((a, b) => String(b.created_at ?? "").localeCompare(String(a.created_at ?? "")));
+        setItems(rows);
+      })
+      .catch(() => { if (active) setItems([]); });
     return () => { active = false; };
   }, [entryId, refreshKey]);
   if (!items.length) return <p className="text-sm text-muted-foreground">No documents attached yet.</p>;
   return (
+    <>
     <ul className="divide-y divide-border text-sm">
       {items.map((a) => (
         <li key={a.id} className="flex flex-wrap items-center justify-between gap-2 py-2">
           <span className="break-all">{a.file_name}</span>
           <QuietButton
-            onClick={async () => {
-              const { data, error } = await supabase.storage.from("expense-documents").createSignedUrl(a.file_path, 60);
-              if (!error && data?.signedUrl) window.open(data.signedUrl, "_blank", "noopener");
+            onClick={() => {
+              if (a.file_path.startsWith("http")) setPreview({ title: a.file_name, url: a.file_path, fileName: a.file_name });
             }}
           >
             View
@@ -71,6 +87,8 @@ function AttachmentList({ entryId, refreshKey }: { entryId: string; refreshKey: 
         </li>
       ))}
     </ul>
+    <DocumentPreviewModal file={preview} onClose={() => setPreview(null)} />
+    </>
   );
 }
 
@@ -127,13 +145,19 @@ function ScheduleForm({
       return;
     }
     if (endDate && endDate < startDate) { setBusy(false); setError("End date cannot be before start date."); return; }
-    const { data: s } = await supabase.auth.getSession();
+    const user = await getFirebaseUser();
     const { error: err, pending } = await saveAdministrativeChange(
       { module: "recurring_expenses", action: schedule ? "update" : "create", key: schedule?.id, values },
-      () =>
-        schedule
-          ? supabase.from("recurring_expenses").update({ ...values, updated_at: new Date().toISOString() }).eq("id", schedule.id)
-          : supabase.from("recurring_expenses").insert({ ...values, created_by: s.session?.user.id ?? null }),
+      async () => {
+        const db = getFirebaseFirestore();
+        const now = new Date().toISOString();
+        if (schedule) {
+          await updateDoc(doc(db, "recurring_expenses", schedule.id), { ...values, updated_at: now });
+        } else {
+          await addDoc(collection(db, "recurring_expenses"), { ...values, status: "active", created_by: user?.uid ?? null, created_at: now, updated_at: now });
+        }
+        return { error: null };
+      },
     );
     setBusy(false);
     if (err) {
@@ -231,8 +255,8 @@ function PaymentForm({
       return;
     }
     if (schedule.requires_receipt && !file) {
-      const { data, error: documentError } = await supabase.from("expense_attachments").select("id").eq("entry_id", entry.id).limit(1);
-      if (documentError || !data?.length) {
+      const snap = await getDocs(query(collection(getFirebaseFirestore(), "expense_attachments"), where("entry_id", "==", entry.id)));
+      if (snap.empty) {
         setBusy(false);
         setError("Attach the required bill or receipt before submitting this payment.");
         return;
@@ -255,14 +279,37 @@ function PaymentForm({
       await onSaved(pending ? "Payment submitted for President approval." : "Payment recorded.");
       return;
     }
-    const { error: err } = await supabase.rpc("pay_recurring_entry", { _entry: entry.id, _amount: actual, _paid_on: paidOn, _method: method, _reference: reference.trim(), _notes: notes.trim() });
-    if (err) {
+    try {
+      const db = getFirebaseFirestore();
+      const user = await getFirebaseUser();
+      const now = new Date().toISOString();
+      await updateDoc(doc(db, "recurring_entries", entry.id), {
+        status: "paid",
+        actual_amount: actual,
+        paid_on: paidOn,
+        method,
+        payment_reference: reference.trim() || null,
+        notes: notes.trim() || null,
+        updated_at: now,
+      });
+      await addDoc(collection(db, "expenses"), {
+        expense_date: paidOn,
+        expense_month: entry.period,
+        category: schedule.category,
+        description: schedule.name,
+        amount: actual,
+        paid_by: schedule.vendor ?? "",
+        method,
+        notes: notes.trim() || null,
+        recorded_by: user?.uid ?? null,
+        created_at: now,
+      });
       setBusy(false);
-      setError(err.message);
-      return;
+      await onSaved("Payment recorded and added to monthly expenses.");
+    } catch (err) {
+      setBusy(false);
+      setError(err instanceof Error ? err.message : "Could not record payment.");
     }
-    setBusy(false);
-    await onSaved("Payment recorded and added to monthly expenses.");
   }
 
   return (
@@ -282,7 +329,7 @@ function PaymentForm({
                 key={m}
                 type="button"
                 onClick={() => setMethod(m)}
-                className={`rounded-full border px-4 py-2 text-sm ${method === m ? "border-primary bg-primary text-primary-foreground" : "border-border bg-card"}`}
+                className={`rounded-full border px-4 py-2 text-sm font-medium ${method === m ? "border-sidebar-border bg-sidebar-accent text-sidebar-accent-foreground" : "border-border bg-card"}`}
               >
                 {m === "cash" ? "Cash" : "Online"}
               </QuietButton>
@@ -319,18 +366,28 @@ export function RecurringExpensesSection({ month, role, onChanged }: { month: st
   const allowed = canAct(role);
 
   const load = useCallback(async () => {
-    const [s, e, p] = await Promise.all([
-      supabase.from("recurring_expenses").select("*").order("name"),
-      supabase.from("recurring_entries").select("*").eq("period", month),
-      supabase.rpc("recurring_pending_entries"),
-    ]);
-    if (s.error || e.error) {
+    try {
+      const db = getFirebaseFirestore();
+      const [sSnap, eSnap, pSnap] = await Promise.all([
+        getDocs(collection(db, "recurring_expenses")),
+        getDocs(query(collection(db, "recurring_entries"), where("period", "==", month))),
+        getDocs(query(collection(db, "change_proposals"), where("status", "==", "pending"))).catch(() => null),
+      ]);
+      const sRows = sSnap.docs
+        .map((d) => ({ id: d.id, ...d.data() }) as unknown as RecurringSchedule)
+        .sort((a, b) => String(a.name ?? "").localeCompare(String(b.name ?? "")));
+      const eRows = eSnap.docs.map((d) => ({ id: d.id, ...d.data() }) as unknown as RecurringEntry);
+      const pendingSet = new Set<string>(
+        (pSnap?.docs ?? [])
+          .filter((d) => d.data()["module"] === "recurring_entries")
+          .map((d) => String(d.data()["target_key"] ?? d.data()["record_key"] ?? "")),
+      );
+      setSchedules(sRows);
+      setEntries(eRows);
+      setPendingKeys(pendingSet);
+    } catch {
       setError("Could not load recurring expenses.");
-      return;
     }
-    setSchedules((s.data as RecurringSchedule[]) ?? []);
-    setEntries((e.data as RecurringEntry[]) ?? []);
-    setPendingKeys(new Set(p.data ?? []));
   }, [month]);
 
   useEffect(() => {
@@ -350,21 +407,41 @@ export function RecurringExpensesSection({ month, role, onChanged }: { month: st
     setBusy(true);
     setError("");
     setMessage("");
-    const { data, error: err } = await supabase.rpc("generate_recurring_entries", { _month: month });
-    setBusy(false);
-    if (err) {
+    try {
+      const db = getFirebaseFirestore();
+      let created = 0;
+      const now = new Date().toISOString();
+      for (const s of schedules) {
+        if (s.status !== "active" || !scheduleDueInMonth(s, month)) continue;
+        if (entries.some((e) => e.recurring_id === s.id)) continue;
+        await setDoc(doc(db, "recurring_entries", `${s.id}_${month}`), {
+          recurring_id: s.id,
+          period: month,
+          expected_amount: s.expected_amount,
+          status: "pending",
+          schedule_snapshot: s,
+          created_at: now,
+          updated_at: now,
+        });
+        created++;
+      }
+      setMessage(created ? `Created ${created} new entr${created === 1 ? "y" : "ies"} for ${monthName(month)}.` : `All entries for ${monthName(month)} already exist.`);
+      await load();
+    } catch {
       setError("Could not create this month's entries. Please try again.");
-      return;
+    } finally {
+      setBusy(false);
     }
-    setMessage(data ? `Created ${data} new entr${data === 1 ? "y" : "ies"} for ${monthName(month)}.` : `All entries for ${monthName(month)} already exist.`);
-    await load();
   }
 
   async function setScheduleStatus(schedule: RecurringSchedule, status: "active" | "paused" | "ended") {
     setError("");
     const { error: err, pending } = await saveAdministrativeChange(
       { module: "recurring_expenses", action: "update", key: schedule.id, values: { status } },
-      () => supabase.from("recurring_expenses").update({ status, updated_at: new Date().toISOString() }).eq("id", schedule.id),
+      async () => {
+        await updateDoc(doc(getFirebaseFirestore(), "recurring_expenses", schedule.id), { status, updated_at: new Date().toISOString() });
+        return { error: null };
+      },
     );
     if (err) {
       setError("Could not update this schedule.");
@@ -508,8 +585,15 @@ export function RecurringSchedulesSettings({ role, writable }: { role: Role; wri
   const allowed = canAct(role) && (writable || role === "treasurer");
 
   const load = useCallback(async () => {
-    const { data, error: err } = await supabase.from("recurring_expenses").select("*").order("name");
-    if (!err) setSchedules((data as RecurringSchedule[]) ?? []);
+    try {
+      const snap = await getDocs(collection(getFirebaseFirestore(), "recurring_expenses"));
+      const rows = snap.docs
+        .map((d) => ({ id: d.id, ...d.data() }) as unknown as RecurringSchedule)
+        .sort((a, b) => String(a.name ?? "").localeCompare(String(b.name ?? "")));
+      setSchedules(rows);
+    } catch {
+      // Ignore load error.
+    }
   }, []);
 
   useEffect(() => {
@@ -521,7 +605,10 @@ export function RecurringSchedulesSettings({ role, writable }: { role: Role; wri
     setMessage("");
     const { error: err, pending } = await saveAdministrativeChange(
       { module: "recurring_expenses", action: "update", key: schedule.id, values: { status } },
-      () => supabase.from("recurring_expenses").update({ status, updated_at: new Date().toISOString() }).eq("id", schedule.id),
+      async () => {
+        await updateDoc(doc(getFirebaseFirestore(), "recurring_expenses", schedule.id), { status, updated_at: new Date().toISOString() });
+        return { error: null };
+      },
     );
     if (err) {
       setError("Could not update this schedule.");

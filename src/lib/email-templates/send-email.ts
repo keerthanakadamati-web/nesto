@@ -6,14 +6,14 @@ import { TEMPLATES } from './registry'
 // Server-only: reads LOVABLE_API_KEY. Never import from client components.
 
 // Configuration baked in at scaffold time
-const SITE_NAME = "NestInLedger"
+const SITE_NAME = "SadanCloud"
 // SENDER_DOMAIN is the verified sender FQDN: a delegated subdomain (e.g., "notify.example.com"), or, on a
 // domain registered through Lovable, the domain itself or a name under it (e.g., "example.com", "app.example.com").
 // It MUST match the sender verified in Lovable's email setup.
-const SENDER_DOMAIN = "nestinledger.com"
+const SENDER_DOMAIN = "SadanCloud.com"
 // FROM_DOMAIN is the domain shown in the From: header (e.g., "example.com").
 // Can be the root domain when display_from_root is enabled — this is cosmetic only.
-const FROM_DOMAIN = "nestinledger.com"
+const FROM_DOMAIN = "SadanCloud.com"
 
 export type SendTemplateEmailResult =
   | { sent: true }
@@ -68,7 +68,7 @@ export async function sendTemplateEmail(
 
   try {
     const senderName = typeof templateData['societyName'] === 'string' && templateData['societyName'].trim()
-      ? `NestInLedger – ${templateData['societyName'].trim()}`
+      ? `SadanCloud – ${templateData['societyName'].trim()}`
       : SITE_NAME
     await sendLovableEmail(
       {

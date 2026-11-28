@@ -1,5 +1,7 @@
-import { supabase } from "@/integrations/supabase/client";
+import { collection, getDocs, query, where } from "firebase/firestore";
+import { getFirebaseFirestore } from "@/integrations/firebase/client";
 import { shortDate } from "@/lib/format";
+import { belongsToSociety } from "@/lib/society-scope";
 
 export const CATEGORIES = [
   "Meetings",
@@ -26,16 +28,30 @@ export type Announcement = {
 };
 
 /** Newest first. RLS limits residents to published, not-expired rows. */
-export async function loadAnnouncements(onlyPublished: boolean, limit?: number) {
-  let q = supabase
-    .from("announcements")
-    .select("*")
-    .order("event_date", { ascending: false })
-    .order("created_at", { ascending: false });
-  if (onlyPublished) q = q.eq("published", true);
-  if (limit) q = q.limit(limit);
-  const { data } = await q;
-  return (data ?? []) as Announcement[];
+export async function loadAnnouncements(
+  onlyPublished: boolean,
+  limit?: number,
+  societyId?: string | null,
+  includeCommittee = true,
+) {
+  const db = getFirebaseFirestore();
+  const q = onlyPublished
+    ? query(collection(db, "announcements"), where("published", "==", true))
+    : collection(db, "announcements");
+  const snap = await getDocs(q);
+  const rows = snap.docs
+    .filter((d) => {
+      const data = d.data();
+      if (!belongsToSociety(data["society_id"], societyId)) return false;
+      if (!includeCommittee && data["audience"] === "committee") return false;
+      return true;
+    })
+    .map((d) => ({ id: d.id, ...d.data() }) as unknown as Announcement)
+    .sort((a, b) => {
+      const byEvent = String(b.event_date ?? "").localeCompare(String(a.event_date ?? ""));
+      return byEvent !== 0 ? byEvent : String(b.created_at ?? "").localeCompare(String(a.created_at ?? ""));
+    });
+  return limit ? rows.slice(0, limit) : rows;
 }
 
 export function AnnouncementCard({ a }: { a: Announcement }) {

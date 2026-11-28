@@ -1,8 +1,13 @@
 import { useEffect, useState } from "react";
-import { supabase } from "@/integrations/supabase/client";
+import { loadBillingConfiguration } from "./configuration";
 import type { MaintenanceRate } from "./billing-config";
+
 export function useBillingRates() {
   const [rates, setRates] = useState<MaintenanceRate[]>([]);
-  useEffect(() => { supabase.from("maintenance_rates").select("effective_month,monthly_amount,due_day,fy_start_month").then(({ data }) => { if (data) setRates(data); }); }, []);
+  useEffect(() => {
+    loadBillingConfiguration()
+      .then((c) => setRates(c.rates))
+      .catch(() => setRates([]));
+  }, []);
   return rates;
 }

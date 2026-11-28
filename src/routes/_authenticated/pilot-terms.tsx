@@ -1,20 +1,22 @@
 import { createFileRoute, useNavigate, useRouter } from "@tanstack/react-router";
 import { useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
+import { signOut } from "firebase/auth";
 import { ShieldCheck, LogOut } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Notice } from "@/components/app-ui";
 import { BrandLogo } from "@/components/brand-logo";
-import { supabase } from "@/integrations/supabase/client";
+import { getFirebaseAuth, getFirebaseUser } from "@/integrations/firebase/client";
+import { acceptUserPilotTerms } from "@/lib/pilot-terms";
 import { clearSessionCache, loadSessionInfo } from "@/lib/session";
 import { isCommittee } from "@/lib/permissions";
 
 export const Route = createFileRoute("/_authenticated/pilot-terms")({
   head: () => ({ meta: [
-    { title: "Pilot Terms & Acceptance — NestInLedger" },
-    { name: "description", content: "Review and acknowledge NestInLedger pilot testing terms before using your society account." },
-    { property: "og:title", content: "Pilot Terms & Acceptance — NestInLedger" },
+    { title: "Pilot Terms & Acceptance — SadanCloud" },
+    { name: "description", content: "Review and acknowledge SadanCloud pilot testing terms before using your society account." },
+    { property: "og:title", content: "Pilot Terms & Acceptance — SadanCloud" },
     { property: "og:description", content: "Pilot evaluation terms, privacy commitment and user acknowledgment." },
     { property: "og:type", content: "website" }, { name: "twitter:card", content: "summary" },
   ] }),
@@ -31,8 +33,9 @@ function PilotAgreement() {
     if (!checked || busy) return;
     setBusy(true); setError("");
     try {
-      const result = await supabase.rpc("accept_pilot_terms", { _version: pilotTerms.version, _acknowledged: checked });
-      if (result.error || !result.data) throw result.error ?? new Error("Acceptance could not be saved. Please try again.");
+      const user = await getFirebaseUser();
+      if (!user) throw new Error("Please sign in again.");
+      await acceptUserPilotTerms(user, pilotTerms);
       await router.invalidate();
       const info = await loadSessionInfo();
       await navigate({ to: isCommittee(info.role) ? "/dashboard" : "/my-flat", replace: true });
@@ -42,7 +45,7 @@ function PilotAgreement() {
   async function leave() {
     setBusy(true);
     await queryClient.cancelQueries(); queryClient.clear(); clearSessionCache();
-    await supabase.auth.signOut();
+    await signOut(getFirebaseAuth());
     await navigate({ to: "/auth", replace: true });
   }
   return <main className="min-h-screen bg-background px-4 py-8 sm:py-12">

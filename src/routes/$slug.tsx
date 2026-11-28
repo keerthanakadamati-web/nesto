@@ -1,19 +1,20 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
-import { ArrowRight, Building2, ShieldCheck } from "lucide-react";
+import { ArrowRight, ShieldCheck } from "lucide-react";
 
+import { collection, getDocs, query, where } from "firebase/firestore";
 import { BrandLogo } from "@/components/brand-logo";
 import { Eyebrow, Panel } from "@/components/app-ui";
-import { supabase } from "@/integrations/supabase/client";
+import { getFirebaseFirestore } from "@/integrations/firebase/client";
 
 type Society = { slug: string; code: string; name: string; city: string | null };
 
 export const Route = createFileRoute("/$slug")({
   head: ({ params }) => ({
     meta: [
-      { title: `Sign in — ${params.slug} · NestInLedger` },
+      { title: `Sign in — ${params.slug} · SadanCloud` },
       { name: "description", content: "Sign in to your apartment's maintenance and society account." },
-      { property: "og:title", content: `${params.slug} · NestInLedger` },
+      { property: "og:title", content: `${params.slug} · SadanCloud` },
       { property: "og:description", content: "Your apartment's maintenance dues, payments and notices." },
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary" },
@@ -28,13 +29,25 @@ function SocietyEntry() {
 
   useEffect(() => {
     let active = true;
-    supabase.rpc("society_public_info", { _slug: slug }).then(({ data }) => {
-      if (!active) return;
-      const row = data?.[0];
-      if (!row) return setState("missing");
-      localStorage.setItem("nil.society", row.slug);
-      setState(row);
-    });
+    const db = getFirebaseFirestore();
+    getDocs(query(collection(db, "societies"), where("slug", "==", slug)))
+      .then((snap) => {
+        if (!active) return;
+        const first = snap.docs[0];
+        if (!first) return setState("missing");
+        const data = first.data();
+        const row: Society = {
+          slug: String(data["slug"] ?? slug),
+          code: String(data["code"] ?? ""),
+          name: String(data["name"] ?? ""),
+          city: typeof data["city"] === "string" ? data["city"] : null,
+        };
+        localStorage.setItem("nil.society", row.slug);
+        setState(row);
+      })
+      .catch(() => {
+        if (active) setState("missing");
+      });
     return () => {
       active = false;
     };
@@ -55,22 +68,23 @@ function SocietyEntry() {
           </>
         ) : (
           <>
+            <div className="mb-4 flex justify-center">
+              <div className="logo-3d-sparkle">
+                <BrandLogo sparkle className="h-32 w-auto sm:h-36" />
+              </div>
+            </div>
             <Eyebrow>Welcome home</Eyebrow>
-            <Building2 className="mx-auto mt-5 size-10 text-primary" aria-hidden="true" />
             <h1 className="mt-3 font-display text-3xl font-bold tracking-tight">{state.name}</h1>
             {state.city ? <p className="mt-1 text-muted-foreground">{state.city}</p> : null}
             <Link
               to="/auth"
-              className="mt-8 inline-flex w-full items-center justify-center gap-2 rounded-2xl bg-primary px-6 py-4 text-base font-semibold text-primary-foreground shadow-pill hover:bg-primary/90"
+              className="mt-8 inline-flex w-full items-center justify-center gap-2 rounded-2xl border border-sidebar-border bg-sidebar-accent px-6 py-4 text-base font-semibold text-sidebar-accent-foreground shadow-pill hover:bg-accent"
             >
               Sign in <ArrowRight className="size-5" aria-hidden="true" />
             </Link>
             <p className="mt-6 flex items-center justify-center gap-2 text-xs text-muted-foreground">
               <ShieldCheck className="size-4 text-primary" aria-hidden="true" />
               Each resident sees only their own flat.
-            </p>
-            <p className="mt-6 text-xs text-muted-foreground">
-              Managed via <BrandLogo markClassName="size-4" />
             </p>
           </>
         )}

@@ -2,6 +2,41 @@ rules_version = '2';
 
 service firebase.storage {
   match /b/{bucket}/o {
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    match /payment-proofs/{allPaths=**} {
+      allow read: if isSignedIn();
+      allow write: if isSignedIn() && request.resource.size <= 5 * 1024 * 1024;
+    }
+
+    match /complaint-photos/{allPaths=**} {
+      allow read: if isSignedIn();
+      allow write: if isSignedIn() && request.resource.size <= 5 * 1024 * 1024;
+    }
+
+    match /apartment-event-photos/{allPaths=**} {
+      allow read: if isSignedIn();
+      allow write: if isSignedIn() && request.resource.size <= 10 * 1024 * 1024;
+      allow delete: if isSignedIn();
+    }
+
+    match /legal-documents/{allPaths=**} {
+      allow read, delete: if isSignedIn();
+      allow write: if isSignedIn() && request.resource.size <= 15 * 1024 * 1024;
+    }
+
+    match /expense-documents/{allPaths=**} {
+      allow read, delete: if isSignedIn();
+      allow write: if isSignedIn() && request.resource.size <= 15 * 1024 * 1024;
+    }
+
+    match /society-documents/{allPaths=**} {
+      allow read, delete: if isSignedIn();
+      allow write: if isSignedIn() && request.resource.size <= 15 * 1024 * 1024;
+    }
+
     match /{allPaths=**} {
       allow read, write: if false;
     }

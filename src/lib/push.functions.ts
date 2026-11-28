@@ -1,20 +1,193 @@
 import { createServerFn } from "@tanstack/react-start";
-import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
+import { z } from "zod";
+import { requireFirebaseAuth } from "@/integrations/firebase/auth-middleware";
+import { adminFsGetDoc, adminFsListCollection } from "@/integrations/firebase/admin-rest.server";
+import { belongsToSociety, extractRole } from "@/lib/society-scope";
+import { sendPushToUsers, sendTestPushToSubscription, vapidPublicKey } from "@/lib/web-push.server";
 
-/** The public half of the notification key; safe to share with browsers. */
-export const getPushPublicKey = createServerFn({ method: "GET" }).handler(async () => {
-  const { vapidPublicKey } = await import("./web-push.server");
-  return { publicKey: await vapidPublicKey() };
+export const getPushPublicKey = createServerFn({ method: "GET" })
+  .middleware([requireFirebaseAuth])
+  .handler(async () => {
+    try {
+      return { publicKey: await vapidPublicKey() };
+    } catch {
+      return { publicKey: null };
+    }
+  });
+
+const testPushSchema = z.object({
+  endpoint: z.string().url(),
+  p256dh: z.string().min(1),
+  auth: z.string().min(1),
 });
 
-/** Sends a test notification to the signed-in user's own devices only. */
 export const sendTestPush = createServerFn({ method: "POST" })
-  .middleware([requireSupabaseAuth])
-  .handler(async ({ context }) => {
-    const { sendPushToUsers } = await import("./web-push.server");
-    return sendPushToUsers(
-      [context.userId],
-      { title: "NestInLedger", body: "Notifications are working on this device.", url: "/dashboard" },
-      { eventType: "test", eventId: `${context.userId}-${Date.now()}` },
-    );
+  .middleware([requireFirebaseAuth])
+  .inputValidator((data: unknown) => testPushSchema.parse(data))
+  .handler(async ({ data }) => {
+    try {
+      return await sendTestPushToSubscription(data);
+    } catch (err) {
+      return { accepted: 0, status: 500, detail: err instanceof Error ? err.message : "Push request failed" };
+    }
+  });
+
+const pushEventSchema = z.object({
+  eventType: z.enum([
+    "approval_needed",
+    "approval_decided",
+    "payment_submitted",
+    "payment_decided",
+    "announcement_published",
+    "complaint_updated",
+    "maintenance_reminder",
+  ]),
+  eventId: z.string().min(1),
+  societyId: z.string().nullable().optional(),
+  title: z.string().optional(),
+  body: z.string().optional(),
+  recipientId: z.string().optional(),
+  audience: z.string().optional(),
+  module: z.string().optional(),
+});
+
+export type PushEventInput = z.infer<typeof pushEventSchema>;
+
+export const notifyPushEvent = createServerFn({ method: "POST" })
+  .middleware([requireFirebaseAuth])
+  .inputValidator((data: unknown) => pushEventSchema.parse(data))
+  .handler(async ({ data, context }) => {
+    try {
+      const usersByRoles = async (roles: string[], socId?: string | null) => {
+        const allRoles = await adminFsListCollection("user_roles");
+        const allowed = new Set(roles);
+        return allRoles
+          .filter((d) => allowed.has(extractRole(d)) && belongsToSociety(d["society_id"], socId))
+          .map((d) => String(d["user_id"] ?? d["id"] ?? ""))
+          .filter((uid) => uid.length > 0 && uid !== context.userId);
+      };
+
+      if (data.eventType === "maintenance_reminder") {
+        return await sendPushToUsers(
+          [context.userId],
+          {
+            title: data.title || "Maintenance reminder",
+            body: data.body || "Your society maintenance payment is due.",
+            url: "/my-maintenance",
+          },
+          { eventType: data.eventType, eventId: data.eventId },
+        );
+      }
+
+      if (data.eventType === "payment_submitted") {
+        const pay = await adminFsGetDoc(`payments/${data.eventId}`);
+        const soc = (typeof pay?.["society_id"] === "string" ? pay["society_id"] : null) ?? data.societyId ?? null;
+        const users = await usersByRoles(["treasurer", "admin"], soc);
+        return await sendPushToUsers(
+          users,
+          {
+            title: data.title || "Payment to confirm",
+            body: data.body || `₹${Number(pay?.["amount"] ?? 0)} waiting for Treasurer.`,
+            url: "/payments",
+          },
+          { eventType: data.eventType, eventId: data.eventId },
+        );
+      }
+
+      if (data.eventType === "payment_decided") {
+        const pay = await adminFsGetDoc(`payments/${data.eventId}`);
+        if (!pay) return { sent: 0, skipped: 0, failed: 0 };
+        const flat = typeof pay["flat_id"] === "string" ? await adminFsGetDoc(`flats/${pay["flat_id"]}`) : null;
+        const uid = flat?.["resident_user_id"];
+        if (typeof uid !== "string" || !uid) return { sent: 0, skipped: 0, failed: 0 };
+        const confirmed = pay["status"] === "confirmed";
+        return await sendPushToUsers(
+          [uid],
+          {
+            title: confirmed ? "Payment confirmed" : "Payment not accepted",
+            body: `Your ₹${Number(pay["amount"] ?? 0)} maintenance payment is ${confirmed ? "confirmed" : "marked not received"}.`,
+            url: "/my-payments",
+          },
+          { eventType: data.eventType, eventId: data.eventId },
+        );
+      }
+
+      if (data.eventType === "approval_needed") {
+        const mod = data.module ?? "";
+        const roles =
+          mod === "payments" || mod === "fund_years"
+            ? ["treasurer", "admin"]
+            : mod === "expenses" || mod === "recurring_entries" || mod === "complaints"
+              ? ["president", "secretary"]
+              : ["president"];
+        const users = await usersByRoles(roles, data.societyId ?? null);
+        return await sendPushToUsers(
+          users,
+          {
+            title: data.title || "Waiting for approval",
+            body: data.body || `A ${mod.replace(/_/g, " ")} request needs your attention.`,
+            url: "/approvals",
+          },
+          { eventType: data.eventType, eventId: data.eventId },
+        );
+      }
+
+      if (data.eventType === "approval_decided") {
+        if (!data.recipientId) return { sent: 0, skipped: 0, failed: 0 };
+        return await sendPushToUsers(
+          [data.recipientId],
+          {
+            title: data.title || "Request updated",
+            body: data.body || "Your approval request has been decided.",
+            url: "/approvals",
+          },
+          { eventType: data.eventType, eventId: data.eventId },
+        );
+      }
+
+      if (data.eventType === "announcement_published") {
+        let users: string[];
+        if (data.audience === "committee") {
+          users = await usersByRoles(["president", "secretary", "treasurer"], data.societyId ?? null);
+        } else {
+          const [flats, committeeUsers] = await Promise.all([
+            adminFsListCollection("flats"),
+            usersByRoles(["president", "secretary", "treasurer"], data.societyId ?? null),
+          ]);
+          const residentUsers = flats
+            .filter((f) => belongsToSociety(f["society_id"], data.societyId ?? null))
+            .map((f) => f["resident_user_id"])
+            .filter((v): v is string => typeof v === "string" && v.length > 0 && v !== context.userId);
+          users = Array.from(new Set([...residentUsers, ...committeeUsers]));
+        }
+        return await sendPushToUsers(
+          users,
+          {
+            title: data.title || "New announcement",
+            body: data.body || "A new notice has been posted.",
+            url: "/announcements",
+          },
+          { eventType: data.eventType, eventId: data.eventId },
+        );
+      }
+
+      if (data.eventType === "complaint_updated") {
+        const users = data.recipientId
+          ? [data.recipientId]
+          : await usersByRoles(["president", "secretary", "treasurer"], data.societyId ?? null);
+        return await sendPushToUsers(
+          users.filter((uid) => uid !== context.userId),
+          {
+            title: data.title || "Complaint update",
+            body: data.body || "A complaint has a new update.",
+            url: "/complaints",
+          },
+          { eventType: data.eventType, eventId: data.eventId },
+        );
+      }
+
+      return { sent: 0, skipped: 0, failed: 0 };
+    } catch {
+      return { sent: 0, skipped: 0, failed: 0 };
+    }
   });

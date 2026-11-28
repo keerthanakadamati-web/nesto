@@ -1,17 +1,48 @@
 import { queryOptions, useQuery } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
+import { addDoc, collection, doc, getDoc, getDocs, updateDoc } from "firebase/firestore";
 import { Download, FileSpreadsheet, Send, Check, FileText, Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Field, Notice } from "@/components/app-ui";
 import { useConfirm } from "@/components/confirm-dialog";
-import { supabase } from "@/integrations/supabase/client";
-import { listFinancialReports } from "@/lib/reports.functions";
-import { buildAuditLedger, buildSummaryStatement, reportDuesRows, reportFormat, reportPeriod, reportPeriodLabel, reportPdf, reportCsv, downloadReport, reportFileName, type FinancialReport } from "@/lib/report-downloads";
+import { getFirebaseFirestore, getFirebaseUser } from "@/integrations/firebase/client";
+import { loadBillingConfiguration } from "@/lib/configuration";
+import { isCommittee } from "@/lib/permissions";
+import { maintenanceStatement, type BillingFlat, type BillingPayment } from "@/lib/maintenance";
+import { buildAuditLedger, buildSummaryStatement, reportDuesRows, reportFormat, reportPeriod, reportPeriodLabel, reportPdf, reportCsv, downloadReport, reportFileName, type FinancialReport, type ReportSnapshot } from "@/lib/report-downloads";
 import { fyStartOf, rupees, shortDate } from "@/lib/format";
 import { rateForMonth } from "@/lib/billing-config";
-import { useSessionRole } from "@/lib/session";
+import { fetchUserRole, useSessionRole } from "@/lib/session";
+import { belongsToSociety } from "@/lib/society-scope";
 
-const reportsQuery = queryOptions({ queryKey: ["financial-reports"], queryFn: () => listFinancialReports(), retry: false });
+async function fetchFinancialReportsData() {
+  const user = await getFirebaseUser();
+  if (!user) throw new Error("Committee finance access required.");
+  const { role, societyId } = await fetchUserRole(user.uid);
+  if (!isCommittee(role)) throw new Error("Committee finance access required.");
+  const db = getFirebaseFirestore();
+  const [repSnap, config, socSnap, boardSnap] = await Promise.all([
+    getDocs(collection(db, "financial_reports")),
+    loadBillingConfiguration(),
+    societyId ? getDoc(doc(db, "societies", societyId)) : Promise.resolve(null),
+    societyId ? getDoc(doc(db, "society_board", societyId)) : Promise.resolve(null),
+  ]);
+  const reports = repSnap.docs
+    .filter((d) => belongsToSociety(d.data()["society_id"], societyId))
+    .map((d) => ({ id: d.id, ...d.data() }) as unknown as FinancialReport)
+    .sort((a, b) => String(b.generated_at ?? "").localeCompare(String(a.generated_at ?? "")));
+  const socData = socSnap?.exists() ? socSnap.data() : null;
+  const boardData = boardSnap?.exists() ? boardSnap.data() : null;
+  return {
+    reports,
+    roles: role ? [role] : [],
+    rates: config.rates,
+    associationName: (typeof boardData?.["association_name"] === "string" ? boardData["association_name"] : null) || (typeof socData?.["name"] === "string" ? socData["name"] : null),
+    societyCity: typeof socData?.["city"] === "string" ? socData["city"] : null,
+  };
+}
+
+const reportsQuery = queryOptions({ queryKey: ["financial-reports"], queryFn: fetchFinancialReportsData, retry: false });
 const SHORT_M = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 
 function quarterStartDate(fyYear: number, fyMonth: number, qIndex: number) {
@@ -39,7 +70,9 @@ export function DashboardReports({ mode }: { mode: "monthly" | "yearly" }) {
   const secretary = data.roles.includes("secretary");
   const [type, setType] = useState<"monthly" | "quarterly" | "yearly">(mode);
   useEffect(() => { setType(mode); setSelectedId(null); }, [mode]);
-  const reports = (data.reports as unknown as FinancialReport[]).filter((r) => r.period_type === type);
+  const reports = (data.reports as unknown as FinancialReport[]).filter(
+    (r) => r.period_type === type && r.status !== "rejected" && r.status !== "withdrawn" && Array.isArray(r.snapshot?.transactions),
+  );
   const [month, setMonth] = useState(new Date().toISOString().slice(0, 7));
   const [year, setYear] = useState(String(fyStartOf(new Date(), rateForMonth(data.rates, new Date().toISOString().slice(0, 7)).fy_start_month)));
   const [quarter, setQuarter] = useState("0");
@@ -56,29 +89,204 @@ export function DashboardReports({ mode }: { mode: "monthly" | "yearly" }) {
   async function prepare(e: React.FormEvent) {
     e.preventDefault(); setBusy(true); setError(""); setPdf(null);
     try {
-      const start =
-        type === "monthly"
-          ? `${month}-01`
-          : type === "quarterly"
-            ? quarterStartDate(Number(year), fyMonth, Number(quarter))
-            : `${year}-${String(fyMonth).padStart(2, "0")}-01`;
-      const { data: id, error: err } = await supabase.rpc("prepare_financial_report", { _type: type, _start: start });
-      if (err) throw err;
-      await refetch(); setSelectedId(id);
+    const start =
+      type === "monthly"
+        ? `${month}-01`
+        : type === "quarterly"
+          ? quarterStartDate(Number(year), fyMonth, Number(quarter))
+          : `${year}-${String(fyMonth).padStart(2, "0")}-01`;
+    const [sy = 2026, sm = 1] = start.split("-").map(Number);
+    const monthsSpan = type === "monthly" ? 1 : type === "quarterly" ? 3 : 12;
+    const endDate = new Date(Date.UTC(sy, sm - 1 + monthsSpan, 1));
+    const periodEnd = endDate.toISOString().slice(0, 10);
+    const asOfDate = new Date(endDate.getTime() - 86_400_000);
+    const asOf = asOfDate.toISOString().slice(0, 10);
+    const startMonth = start.slice(0, 7);
+    const endMonth = periodEnd.slice(0, 7);
+
+    const db = getFirebaseFirestore();
+    const user = await getFirebaseUser();
+    const [paySnap, expSnap, flatSnap, fundSnap, config] = await Promise.all([
+      getDocs(collection(db, "payments")),
+      getDocs(collection(db, "expenses")),
+      getDocs(collection(db, "flats")),
+      getDocs(collection(db, "corpus_fund")).catch(() => null),
+      loadBillingConfiguration(),
+    ]);
+
+    const flatsList = flatSnap.docs.map((d) => ({ id: d.id, ...d.data() }) as unknown as BillingFlat & { flat_number?: string });
+    const flatById = new Map(flatsList.map((f) => [f.id, f]));
+    const allPayments = paySnap.docs.map((d) => ({ id: d.id, ...d.data() }) as unknown as BillingPayment & { id: string; method?: string; reference?: string | null });
+    const confirmedPayments = allPayments.filter((p) => p.status === "confirmed");
+
+    const allExpenses = expSnap.docs.map((d) => ({ id: d.id, ...d.data() }) as Record<string, unknown>);
+    const fundEntries = (fundSnap?.docs ?? []).map((d) => ({ id: d.id, ...d.data() }) as Record<string, unknown>);
+    const openingFundRow = fundEntries.find((f) => f["kind"] === "opening" || f["type"] === "opening");
+    const openingFundInitial = Number(openingFundRow?.["amount"] ?? 0);
+
+    const priorPayments = confirmedPayments
+      .filter((p) => String(p.paid_on ?? "") < start)
+      .reduce((sum, p) => sum + Number(p.amount ?? 0), 0);
+    const periodPayments = confirmedPayments.filter((p) => {
+      const d = String(p.paid_on ?? "");
+      return d >= start && d < periodEnd;
+    });
+    const maintenanceCollected = periodPayments.reduce((sum, p) => sum + Number(p.amount ?? 0), 0);
+
+    const expenseMonthOf = (ex: Record<string, unknown>) =>
+      String(ex["expense_month"] ?? String(ex["expense_date"] ?? "").slice(0, 7));
+    const priorExpenses = allExpenses
+      .filter((ex) => {
+        const m = expenseMonthOf(ex);
+        return m.length >= 7 && m < startMonth;
+      })
+      .reduce((sum, ex) => sum + Number(ex["amount"] ?? 0), 0);
+    const periodExpenses = allExpenses.filter((ex) => {
+      const m = expenseMonthOf(ex);
+      return m >= startMonth && m < endMonth;
+    });
+    const totalExpenses = periodExpenses.reduce((sum, ex) => sum + Number(ex["amount"] ?? 0), 0);
+
+    const otherPrior = fundEntries
+      .filter((f) => f["kind"] !== "opening" && f["type"] !== "opening" && String(f["entry_date"] ?? f["created_at"] ?? "").slice(0, 10) < start)
+      .reduce((sum, f) => sum + Number(f["amount"] ?? 0), 0);
+    const otherPeriodRows = fundEntries.filter((f) => {
+      if (f["kind"] === "opening" || f["type"] === "opening") return false;
+      const d = String(f["entry_date"] ?? f["created_at"] ?? "").slice(0, 10);
+      return d >= start && d < periodEnd;
+    });
+    const otherReceipts = otherPeriodRows.reduce((sum, f) => sum + Number(f["amount"] ?? 0), 0);
+
+    const openingBalance = openingFundInitial + priorPayments + otherPrior - priorExpenses;
+    const totalIncome = maintenanceCollected + otherReceipts;
+    const closingBalance = openingBalance + totalIncome - totalExpenses;
+
+    // Flat dues & advance credits across the period
+    const prevMonthDate = new Date(Date.UTC(sy, sm - 2, 1));
+    const prevMonth = prevMonthDate.toISOString().slice(0, 7);
+    const lastPeriodMonth = new Date(Date.UTC(sy, sm - 1 + monthsSpan - 1, 1)).toISOString().slice(0, 7);
+    const priorPaymentsOnly = confirmedPayments.filter((p) => String(p.paid_on ?? "") < start);
+    const upToEndPayments = confirmedPayments.filter((p) => String(p.paid_on ?? "") < periodEnd);
+
+    let openingOutstanding = 0;
+    let openingAdvanceCredit = 0;
+    let outstandingDues = 0;
+    let closingAdvanceCredit = 0;
+    let maintenanceBilled = 0;
+
+    for (const f of flatsList) {
+      const openSt = maintenanceStatement(f, priorPaymentsOnly, prevMonth, config.rates, config.bills);
+      const endSt = maintenanceStatement(f, upToEndPayments, lastPeriodMonth, config.rates, config.bills);
+      openingOutstanding += Number(openSt.outstanding ?? 0);
+      openingAdvanceCredit += Number(openSt.credit ?? 0);
+      outstandingDues += Number(endSt.outstanding ?? 0);
+      closingAdvanceCredit += Number(endSt.credit ?? 0);
+      for (let i = 0; i < monthsSpan; i++) {
+        const m = new Date(Date.UTC(sy, sm - 1 + i, 1)).toISOString().slice(0, 7);
+        const mSt = maintenanceStatement(f, upToEndPayments, m, config.rates, config.bills);
+        maintenanceBilled += Number(mSt.billed ?? 0);
+      }
+    }
+
+    const catMap = new Map<string, number>();
+    for (const ex of periodExpenses) {
+      const cat = String(ex["category"] ?? "Other") || "Other";
+      catMap.set(cat, (catMap.get(cat) ?? 0) + Number(ex["amount"] ?? 0));
+    }
+    const expenseCategories = Array.from(catMap.entries()).map(([category, amount]) => ({ category, amount }));
+
+    const transactions: ReportSnapshot["transactions"] = [
+      ...periodPayments.map((p) => {
+        const f = flatById.get(p.flat_id);
+        return {
+          id: p.id,
+          date: String(p.paid_on ?? ""),
+          kind: "Maintenance",
+          flat: f?.flat_number ?? null,
+          amount: Number(p.amount ?? 0),
+          method: String(p.method ?? "upi"),
+          reference: typeof (p as unknown as Record<string, unknown>)["reference"] === "string"
+            ? String((p as unknown as Record<string, unknown>)["reference"])
+            : null,
+          description: `Maintenance — Flat ${f?.flat_number ?? ""}`.trim(),
+          accounting_month: String(p.paid_on ?? "").slice(0, 7),
+        };
+      }),
+      ...periodExpenses.map((ex) => ({
+        id: String(ex["id"] ?? ""),
+        date: String(ex["expense_date"] ?? ex["expense_month"] ?? start),
+        kind: "Expense",
+        flat: null,
+        amount: Number(ex["amount"] ?? 0),
+        method: String(ex["payment_method"] ?? "bank"),
+        reference: typeof ex["reference"] === "string" ? ex["reference"] : null,
+        description: String(ex["description"] ?? ex["category"] ?? "Expense"),
+        accounting_month: expenseMonthOf(ex),
+      })),
+    ].sort((a, b) => a.date.localeCompare(b.date));
+
+    const snapshot: ReportSnapshot = {
+      periodStart: start,
+      periodEnd,
+      asOf,
+      basis: "Cash receipts and approved expenses; maintenance dues tracked separately per flat.",
+      openingOutstanding,
+      maintenanceBilled,
+      maintenanceCollected,
+      outstandingDues,
+      otherReceipts,
+      totalIncome,
+      totalExpenses,
+      openingBalance,
+      closingBalance,
+      openingBalanceRecorded: Boolean(openingFundRow),
+      openingAdvanceCredit,
+      closingAdvanceCredit,
+      expenseCategories,
+      transactions,
+    };
+
+    const now = new Date().toISOString();
+    const ref = await addDoc(collection(db, "financial_reports"), {
+      period_type: type,
+      period_start: start,
+      period_end: periodEnd,
+      status: "prepared",
+      prepared_by: user?.uid ?? "",
+      prepared_email: user?.email ?? "",
+      generated_at: now,
+      submitted_at: null,
+      secretary_reviewed_at: null,
+      president_reviewed_at: null,
+      approved_at: null,
+      snapshot,
+    });
+    await refetch(); setSelectedId(ref.id);
     } catch (caught) {
       const msg = caught && typeof caught === "object" && "message" in caught ? String(caught.message) : "";
-      const periodIssue = /reporting period|Invalid report period|Invalid quarter/i.test(msg);
-      setError(periodIssue || !msg
-        ? "Could not prepare this report. Choose a current or previous month, quarter, or financial year."
-        : `Could not prepare this report: ${msg}`);
+      setError(msg ? `Could not prepare this report: ${msg}` : "Could not prepare this report.");
     }
     finally { setBusy(false); }
   }
   async function transition(report: FinancialReport, action: "submit" | "review" | "approve" | "reject" | "withdraw") {
     setBusy(true); setError(""); setPdf(null);
     try {
-      const { error: err } = await supabase.rpc("transition_financial_report", { _id: report.id, _action: action });
-      if (err) throw err;
+      const now = new Date().toISOString();
+      const statusMap: Record<typeof action, string> = {
+        submit: "submitted",
+        review: "reviewed",
+        approve: "approved",
+        reject: "rejected",
+        withdraw: "withdrawn",
+      };
+      const extra: Record<string, unknown> = { status: statusMap[action], updated_at: now };
+      if (action === "submit") extra["submitted_at"] = now;
+      if (action === "review") {
+        if (president) extra["president_reviewed_at"] = now;
+        if (secretary) extra["secretary_reviewed_at"] = now;
+      }
+      if (action === "approve") extra["approved_at"] = now;
+      await updateDoc(doc(getFirebaseFirestore(), "financial_reports", report.id), extra);
       await refetch();
     } catch { setError("This action could not be completed. Refresh and check the report status and your access."); }
     finally { setBusy(false); }

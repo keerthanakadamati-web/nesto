@@ -32,8 +32,10 @@ function Navigation() {
     { label: "Website Renewal", icon: BadgeCheck, to: "/license" },
   ] : role === "treasurer" ? [
     { label: "Dashboard", icon: LayoutDashboard, to: home },
+    { label: "Announcements", icon: Megaphone, to: "/announcements" },
     { label: "Maintenance", icon: HandCoins, to: "/maintenance" },
     { label: "Finances", icon: Landmark, to: "/fund" },
+    { label: "Complaints", icon: MessageSquare, to: "/complaints" },
     { label: "Documents", icon: Files, to: "/documents" },
     { label: "Proposals / History", icon: History, to: "/approvals" },
     { label: "Society Care", icon: PhoneCall, to: "/directory" },
@@ -75,14 +77,19 @@ function Navigation() {
 
   return (
     <Sidebar collapsible="icon" aria-label="Main navigation">
-      <SidebarHeader className="border-b border-sidebar-border px-2 py-4">
-        <div className="flex min-h-10 items-center gap-2 px-1 group-data-[collapsible=icon]:px-0">
-          <BrandMark className="hidden group-data-[collapsible=icon]:block" />
-          <BrandLogo className="text-base group-data-[collapsible=icon]:hidden" />
-          {isMobile && <Button variant="ghost" size="icon" className="ml-auto text-sidebar-foreground hover:bg-sidebar-accent hover:text-sidebar-accent-foreground" aria-label="Close menu" onClick={() => setOpenMobile(false)}><X /></Button>}
+      <SidebarHeader className="border-b border-sidebar-border px-1 py-2">
+        <div className="flex min-h-14 items-center justify-center group-data-[collapsible=icon]:px-0">
+          <BrandMark className="hidden size-10 group-data-[collapsible=icon]:block" />
+          <div className="logo-3d-sparkle group-data-[collapsible=icon]:hidden">
+            <BrandLogo sparkle className="h-24 w-auto" />
+          </div>
+          {isMobile && <Button variant="ghost" size="icon" className="ml-auto shrink-0 text-sidebar-foreground hover:bg-sidebar-accent hover:text-sidebar-accent-foreground" aria-label="Close menu" onClick={() => setOpenMobile(false)}><X /></Button>}
         </div>
         {!loading && societyName && role !== "admin" ? (
-          <p className="mt-1 truncate px-1 text-xs font-medium uppercase tracking-wide text-sidebar-foreground/75 group-data-[collapsible=icon]:hidden" title={societyName}>
+          <p
+            className="mt-1.5 w-full break-words rounded-lg bg-sidebar-accent/70 px-2.5 py-1.5 text-center text-xs font-semibold uppercase leading-snug tracking-wide text-sidebar-accent-foreground group-data-[collapsible=icon]:hidden"
+            title={societyName}
+          >
             {societyName}
           </p>
         ) : null}
@@ -124,7 +131,7 @@ function Navigation() {
 
 function MobileMenu() {
   const { toggleSidebar, openMobile } = useSidebar();
-  return <header className="sticky top-0 z-20 flex h-14 items-center gap-3 border-b border-sidebar-border bg-sidebar/90 px-4 backdrop-blur-md text-sidebar-foreground md:hidden"><Button variant="ghost" size="icon" className="text-sidebar-foreground hover:bg-sidebar-accent hover:text-sidebar-accent-foreground" aria-label="Open menu" aria-expanded={openMobile} onClick={toggleSidebar}><Menu /></Button><BrandLogo className="flex-1 text-sm" markClassName="size-5" /><NotificationBell className="text-sidebar-foreground hover:bg-sidebar-accent hover:text-sidebar-accent-foreground" /></header>;
+  return <header className="sticky top-0 z-20 flex h-16 items-center gap-3 border-b border-sidebar-border bg-white/95 px-4 backdrop-blur-md text-sidebar-foreground md:hidden"><Button variant="ghost" size="icon" className="text-sidebar-foreground hover:bg-sidebar-accent hover:text-sidebar-accent-foreground" aria-label="Open menu" aria-expanded={openMobile} onClick={toggleSidebar}><Menu /></Button><div className="flex flex-1 items-center"><BrandLogo className="h-14 w-auto" /></div><NotificationBell className="text-sidebar-foreground hover:bg-sidebar-accent hover:text-sidebar-accent-foreground" /></header>;
 }
 
 export function AppSidebarLayout({ children }: { children: ReactNode }) {

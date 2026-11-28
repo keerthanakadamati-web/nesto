@@ -1,4 +1,4 @@
-import { expect, test } from "bun:test";
+import { expect, test } from "vitest";
 import { maintenanceStatement } from "../src/lib/maintenance";
 import { dueDateForMonth, baselineRate } from "../src/lib/billing-config";
 const flat = { id: "test", billing_start: "2026-01-01" };

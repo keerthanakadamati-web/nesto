@@ -5,9 +5,9 @@ import { OwnerPortal } from "@/components/owner-portal";
 export const Route = createFileRoute("/_authenticated/my-tenants")({
   head: () => ({
     meta: [
-      { title: "My tenants — NestInLedger" },
+      { title: "My tenants — SadanCloud" },
       { name: "description", content: "Add or change tenant details for your own flats." },
-      { property: "og:title", content: "My tenants — NestInLedger" },
+      { property: "og:title", content: "My tenants — SadanCloud" },
       { property: "og:description", content: "Add or change tenant details for your own flats." },
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary" },

@@ -7,13 +7,13 @@ import { useSessionRole } from "@/lib/session";
 export const Route = createFileRoute("/_authenticated/dashboard")({
   head: () => ({
     meta: [
-      { title: "Committee dashboard — NestInLedger" },
+      { title: "Committee dashboard — SadanCloud" },
       {
         name: "description",
         content:
           "See paid and pending flats, add residents, record cash payments and issue receipts.",
       },
-      { property: "og:title", content: "Committee dashboard — NestInLedger" },
+      { property: "og:title", content: "Committee dashboard — SadanCloud" },
       {
         property: "og:description",
         content: "Maintenance collection overview for your apartment committee.",

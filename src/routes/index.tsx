@@ -10,13 +10,13 @@ import { loadSessionInfo } from "@/lib/session";
 export const Route = createFileRoute("/")({
   head: () => ({
     meta: [
-      { title: "NestInLedger — Maintenance made simple" },
+      { title: "SadanCloud — Your Society's Digital Home" },
       {
         name: "description",
         content:
           "Residents can check their maintenance dues and pay online. The committee records cash payments and issues receipts.",
       },
-      { property: "og:title", content: "NestInLedger" },
+      { property: "og:title", content: "SadanCloud — Your Society's Digital Home" },
       {
         property: "og:description",
         content: "Check your flat's maintenance dues, pay online, and download receipts.",
@@ -45,13 +45,12 @@ function Index() {
   return (
     <main className="flex min-h-screen items-center justify-center bg-background px-4 py-12 md:px-6 md:py-20">
       <Panel className="w-full max-w-md px-7 py-10 text-center md:px-12 md:py-14">
-        <Eyebrow>Welcome home</Eyebrow>
-
-        <div className="mt-5 flex items-center justify-center gap-2.5">
-          <h1 className="font-display text-2xl md:text-3xl">
-            <BrandLogo markClassName="size-8" />
-          </h1>
+        <div className="mb-4 flex items-center justify-center">
+          <div className="logo-3d-sparkle">
+            <BrandLogo sparkle className="h-32 w-auto sm:h-36" />
+          </div>
         </div>
+        <Eyebrow>Welcome home</Eyebrow>
         <p className="mt-2 font-mono text-[10px] uppercase tracking-[0.24em] text-muted-foreground">
           Society accounts
         </p>
@@ -66,7 +65,7 @@ function Index() {
 
         <Link
           to="/auth"
-          className="mt-8 inline-flex w-full items-center justify-center gap-2 rounded-2xl bg-primary px-6 py-4 text-base font-semibold text-primary-foreground shadow-pill transition hover:-translate-y-0.5 hover:bg-primary/90 active:translate-y-0 sm:w-auto"
+          className="mt-8 inline-flex w-full items-center justify-center gap-2 rounded-2xl border border-sidebar-border bg-sidebar-accent px-6 py-4 text-base font-semibold text-sidebar-accent-foreground shadow-pill transition hover:-translate-y-0.5 hover:bg-accent active:translate-y-0 sm:w-auto"
         >
           Sign in
           <ArrowRight className="size-5" aria-hidden="true" />

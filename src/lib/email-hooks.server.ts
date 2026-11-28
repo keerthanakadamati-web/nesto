@@ -1,16 +1,11 @@
-import { supabaseAdmin } from "@/integrations/supabase/client.server";
+import { adminFsGetDoc, adminLookupUserEmail } from "@/integrations/firebase/admin-rest.server";
 
 const GATEWAY_URL = "https://connector-gateway.lovable.dev/google_mail/gmail/v1";
 
 export async function verifyHookToken(request: Request): Promise<boolean> {
   const m = /^Bearer ([^\s,]+)$/.exec(request.headers.get("authorization") ?? "");
   if (!m?.[1]) return false;
-  const { data } = await supabaseAdmin
-    .from("internal_tokens" as never)
-    .select("token")
-    .eq("name", "email_hook")
-    .maybeSingle();
-  const expected = (data as { token?: string } | null)?.token;
+  const expected = process.env["HOOK_TOKEN"];
   if (!expected || expected.length !== m[1].length) return false;
   let diff = 0;
   for (let i = 0; i < expected.length; i++) diff |= expected.charCodeAt(i) ^ m[1].charCodeAt(i);
@@ -19,15 +14,20 @@ export async function verifyHookToken(request: Request): Promise<boolean> {
 
 export async function ownerEmail(userId: string | null): Promise<string | null> {
   if (!userId) return null;
-  const { data } = await supabaseAdmin.auth.admin.getUserById(userId);
-  return data.user?.email ?? null;
+  return adminLookupUserEmail(userId);
 }
 
 export async function societyNameForFlat(flatId: string): Promise<string> {
-  const { data: flat } = await supabaseAdmin.from("flats").select("society_id").eq("id", flatId).maybeSingle();
-  if (!flat?.society_id) return "Apartment Society";
-  const { data: soc } = await supabaseAdmin.from("societies").select("name").eq("id", flat.society_id).maybeSingle();
-  return soc?.name?.trim() || "Apartment Society";
+  try {
+    const flat = await adminFsGetDoc(`flats/${flatId}`);
+    const societyId = flat?.["society_id"];
+    if (typeof societyId !== "string" || !societyId) return "Apartment Society";
+    const soc = await adminFsGetDoc(`societies/${societyId}`);
+    const name = soc?.["name"];
+    return typeof name === "string" && name.trim() ? name.trim() : "Apartment Society";
+  } catch {
+    return "Apartment Society";
+  }
 }
 
 const b64 = (s: string) =>
@@ -36,7 +36,7 @@ const header = (v: string) => (/^[\x00-\x7F]*$/.test(v) ? v : `=?UTF-8?B?${b64(v
 
 /** Returns null on confirmed success, otherwise the error text. */
 export async function sendGmail(to: string, subject: string, body: string, societyName?: string): Promise<string | null> {
-  // Prefer the society's own domain (nestinledger.com); fall back to Gmail only if it is not ready.
+  // Prefer the society's own domain (SadanCloud.com); fall back to Gmail only if it is not ready.
   try {
     const { sendTemplateEmail } = await import("@/lib/email-templates/send-email");
     const r = await sendTemplateEmail("society-notice", to, { templateData: { subject, body, ...(societyName ? { societyName } : {}) } });

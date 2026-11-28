@@ -1,6 +1,7 @@
 import { jsPDF } from "jspdf";
 
 import { shortDate } from "./format";
+import { loadPdfLogoDataUrl } from "./pdf-logo";
 
 export type ReceiptInput = {
   receiptNo: string;
@@ -25,18 +26,23 @@ const EMERALD: [number, number, number] = [16, 150, 105];
 const RED: [number, number, number] = [200, 40, 40];
 const LIGHT: [number, number, number] = [244, 246, 250];
 
-function header(doc: jsPDF, society: string, title: string, sub: string) {
+function header(doc: jsPDF, society: string, title: string, sub: string, logoDataUrl?: string | null) {
   doc.setFillColor(...NAVY);
-  doc.rect(0, 0, 595, 100, "F");
+  doc.rect(0, 0, 595, 104, "F");
+  if (logoDataUrl) {
+    doc.setFillColor(255, 255, 255);
+    doc.roundedRect(486, 14, 70, 54, 6, 6, "F");
+    doc.addImage(logoDataUrl, "PNG", 491, 18, 60, 45.6);
+  }
   doc.setTextColor(255, 255, 255);
   doc.setFont("helvetica", "bold");
   doc.setFontSize(22);
-  doc.text(society.toUpperCase(), 40, 48);
+  doc.text(society.toUpperCase(), 40, 44);
   doc.setFont("helvetica", "normal");
   doc.setFontSize(12);
-  doc.text(title, 40, 70);
+  doc.text(title, 40, 68);
   doc.setFontSize(10);
-  doc.text(sub, 555, 70, { align: "right" });
+  doc.text(sub, 555, 88, { align: "right" });
 }
 
 function table(doc: jsPDF, y: number, heading: string, rows: Array<[string, string]>, highlightLast = false) {
@@ -84,9 +90,10 @@ function footer(doc: jsPDF, note: string) {
   doc.text(`Generated ${new Date().toLocaleDateString("en-IN")}`, 555, 796, { align: "right" });
 }
 
-export function downloadReceipt(input: ReceiptInput) {
+export async function downloadReceipt(input: ReceiptInput) {
+  const logoDataUrl = await loadPdfLogoDataUrl();
   const doc = new jsPDF({ unit: "pt", format: "a4" });
-  header(doc, input.societyName || "Apartment Society", "Maintenance Payment Receipt", `Receipt No: ${input.receiptNo}`);
+  header(doc, input.societyName || "Apartment Society", "Maintenance Payment Receipt", `Receipt No: ${input.receiptNo}`, logoDataUrl);
   let y = statusBadge(doc, 130, "PAYMENT RECEIVED", true);
   y = table(doc, y, "Resident details", [
     ["Flat number", input.flatNumber],
@@ -120,9 +127,10 @@ export type StatementInput = {
   societyName?: string;
 };
 
-export function downloadStatement(s: StatementInput) {
+export async function downloadStatement(s: StatementInput) {
+  const logoDataUrl = await loadPdfLogoDataUrl();
   const doc = new jsPDF({ unit: "pt", format: "a4" });
-  header(doc, s.societyName || "Apartment Society", "Maintenance Statement", `${s.monthLabel} | Flat ${s.flatNumber}`);
+  header(doc, s.societyName || "Apartment Society", "Maintenance Statement", `${s.monthLabel} | Flat ${s.flatNumber}`, logoDataUrl);
   const due = Number(s.outstanding) > 0;
   const label = due ? (Number(s.outstanding) < Number(s.billed) + Number(s.previous) ? "PARTIALLY PAID" : "OUTSTANDING") : "PAID";
   let y = statusBadge(doc, 130, label, !due);

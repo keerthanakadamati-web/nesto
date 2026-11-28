@@ -1,6 +1,7 @@
 // Browser-side notification sign-up. Call only from effects or click handlers.
-import { supabase } from "@/integrations/supabase/client";
-import { getPushPublicKey } from "@/lib/push.functions";
+import { collection, doc, getDocs, query, setDoc, updateDoc, where } from "firebase/firestore";
+import { getFirebaseFirestore, getFirebaseUser } from "@/integrations/firebase/client";
+import { getPushPublicKey, notifyPushEvent, type PushEventInput } from "@/lib/push.functions";
 
 export type PushSupport = "ready" | "unsupported" | "ios-install" | "preview" | "blocked";
 
@@ -28,16 +29,26 @@ function keyBytes(base64url: string) {
 }
 
 async function currentSubscription() {
-  const reg = await navigator.serviceWorker.getRegistration(WORKER);
+  const reg = (await navigator.serviceWorker.getRegistration("/")) ?? (await navigator.serviceWorker.getRegistration(WORKER));
   return reg ? reg.pushManager.getSubscription() : null;
+}
+
+export async function getCurrentPushSubscription(): Promise<{ endpoint: string; p256dh: string; auth: string } | null> {
+  const sub = await currentSubscription();
+  const json = sub?.toJSON();
+  if (!json?.endpoint || !json.keys?.["p256dh"] || !json.keys?.["auth"]) return null;
+  return { endpoint: json.endpoint, p256dh: json.keys["p256dh"], auth: json.keys["auth"] };
 }
 
 /** True when this device is signed up and still on record for this user. */
 export async function isThisDeviceEnabled(): Promise<boolean> {
   const sub = await currentSubscription();
   if (!sub) return false;
-  const { data } = await supabase.from("push_subscriptions").select("id").eq("endpoint", sub.endpoint).eq("enabled", true).maybeSingle();
-  return Boolean(data);
+  const user = await getFirebaseUser();
+  if (!user) return false;
+  const db = getFirebaseFirestore();
+  const snap = await getDocs(query(collection(db, "push_subscriptions"), where("user_id", "==", user.uid)));
+  return snap.docs.some((d) => d.data()["endpoint"] === sub.endpoint && d.data()["enabled"] === true);
 }
 
 export async function enableThisDevice(userId: string): Promise<void> {
@@ -46,6 +57,7 @@ export async function enableThisDevice(userId: string): Promise<void> {
   const reg = await navigator.serviceWorker.register(WORKER, { scope: "/" });
   await navigator.serviceWorker.ready;
   const { publicKey } = await getPushPublicKey();
+  if (!publicKey) throw new Error("Notifications are not configured.");
   let sub = await reg.pushManager.getSubscription();
   if (sub && sub.options.applicationServerKey) {
     const existing = new Uint8Array(sub.options.applicationServerKey);
@@ -55,16 +67,20 @@ export async function enableThisDevice(userId: string): Promise<void> {
   sub ??= await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: keyBytes(publicKey) as unknown as BufferSource });
   const json = sub.toJSON();
   if (!json.endpoint || !json.keys?.["p256dh"] || !json.keys?.["auth"]) throw new Error("Device did not return notification details");
-  const { error } = await supabase.from("push_subscriptions").upsert({
-    user_id: userId,
-    endpoint: json.endpoint,
-    p256dh: json.keys["p256dh"],
-    auth: json.keys["auth"],
-    user_agent: navigator.userAgent.slice(0, 500),
-    enabled: true,
-    last_active_at: new Date().toISOString(),
-  }, { onConflict: "endpoint" });
-  if (error) throw new Error("save");
+  const db = getFirebaseFirestore();
+  await setDoc(
+    doc(db, "push_subscriptions", btoa(json.endpoint).replace(/[^a-zA-Z0-9]/g, "").slice(0, 64)),
+    {
+      user_id: userId,
+      endpoint: json.endpoint,
+      p256dh: json.keys["p256dh"],
+      auth: json.keys["auth"],
+      user_agent: navigator.userAgent.slice(0, 500),
+      enabled: true,
+      last_active_at: new Date().toISOString(),
+    },
+    { merge: true },
+  );
 }
 
 /** Removes this device's sign-up for the signed-in user. Safe to call when not signed up. */
@@ -72,6 +88,20 @@ export async function disableThisDevice(): Promise<void> {
   if (typeof navigator === "undefined" || !("serviceWorker" in navigator)) return;
   const sub = await currentSubscription().catch(() => null);
   if (!sub) return;
-  await supabase.from("push_subscriptions").delete().eq("endpoint", sub.endpoint);
+  const user = await getFirebaseUser();
+  if (user) {
+    const db = getFirebaseFirestore();
+    const snap = await getDocs(query(collection(db, "push_subscriptions"), where("user_id", "==", user.uid)));
+    for (const d of snap.docs) {
+      if (d.data()["endpoint"] === sub.endpoint) {
+        await updateDoc(d.ref, { enabled: false });
+      }
+    }
+  }
   await sub.unsubscribe().catch(() => undefined);
+}
+
+/** Fire-and-forget push notification for app events. */
+export function triggerPush(data: PushEventInput): void {
+  void notifyPushEvent({ data }).catch(() => undefined);
 }

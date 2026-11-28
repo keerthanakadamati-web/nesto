@@ -1,7 +1,8 @@
 import { useEffect, useState, type ReactNode } from "react";
 import { Link } from "@tanstack/react-router";
 import { Lock } from "lucide-react";
-import { supabase } from "@/integrations/supabase/client";
+import { doc, getDoc } from "firebase/firestore";
+import { getFirebaseFirestore } from "@/integrations/firebase/client";
 import { useSessionRole } from "@/lib/session";
 import { daysLeft } from "@/lib/license";
 
@@ -10,7 +11,13 @@ export function LicenseGate({ children }: { children: ReactNode }) {
   const { role } = useSessionRole();
   const [expires, setExpires] = useState<string | null>(null);
   useEffect(() => {
-    supabase.from("society_license").select("expires_on").eq("id", true).maybeSingle().then(({ data }) => setExpires(data?.expires_on ?? null));
+    const db = getFirebaseFirestore();
+    getDoc(doc(db, "society_license", "current"))
+      .then((snap) => {
+        const val = snap.exists() ? snap.data()["expires_on"] : null;
+        setExpires(typeof val === "string" ? val : null);
+      })
+      .catch(() => setExpires(null));
   }, []);
   if (!expires) return <>{children}</>;
   const left = daysLeft(expires);

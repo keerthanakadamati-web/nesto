@@ -1,7 +1,9 @@
 import { useEffect, useState } from "react";
+import { addDoc, collection, deleteDoc, doc, getDocs } from "firebase/firestore";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { supabase } from "@/integrations/supabase/client";
+import { DocumentPreviewModal } from "@/components/document-preview-modal";
+import { getFirebaseFirestore } from "@/integrations/firebase/client";
 import { useSessionRole } from "@/lib/session";
 import { shortDate } from "@/lib/format";
 
@@ -16,12 +18,20 @@ export function SocietyDocuments() {
   const [open, setOpen] = useState(false);
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState("");
+  const [preview, setPreview] = useState<{ title: string; url: string; fileName: string } | null>(null);
   const [form, setForm] = useState({ title: "", category: "General", vendor: "", valid_until: "", notes: "" });
   const [file, setFile] = useState<File | null>(null);
 
   async function load() {
-    const { data } = await supabase.from("society_files").select("*").order("created_at", { ascending: false });
-    setDocs((data ?? []) as Doc[]);
+    try {
+      const snap = await getDocs(collection(getFirebaseFirestore(), "society_files"));
+      const rows = snap.docs
+        .map((d) => ({ id: d.id, ...d.data() }) as unknown as Doc)
+        .sort((a, b) => String(b.created_at ?? "").localeCompare(String(a.created_at ?? "")));
+      setDocs(rows);
+    } catch {
+      setDocs([]);
+    }
   }
   useEffect(() => { load(); }, []);
 
@@ -31,27 +41,42 @@ export function SocietyDocuments() {
     if (file.size > MAX) return setMsg("File is too big. Maximum is 10 MB.");
     if (!/\.(pdf|jpe?g|png)$/i.test(file.name)) return setMsg("Only PDF, JPG or PNG files.");
     setBusy(true);
-    const path = `${crypto.randomUUID()}-${file.name.replace(/[^\w.-]+/g, "_")}`;
-    const up = await supabase.storage.from("society-documents").upload(path, file);
-    if (up.error) { setBusy(false); return setMsg("Upload failed. Please try again."); }
-    const { error } = await supabase.from("society_files").insert({
-      title: form.title.trim(), category: form.category, vendor: form.vendor.trim() || null,
-      valid_until: form.valid_until || null, notes: form.notes.trim() || null,
-      file_path: path, file_name: file.name, file_size: file.size, uploaded_by: userId!,
-    });
-    if (error) { await supabase.storage.from("society-documents").remove([path]); setBusy(false); return setMsg("Could not save the document."); }
-    setBusy(false); setOpen(false); setFile(null); setForm({ title: "", category: "General", vendor: "", valid_until: "", notes: "" });
-    load();
+    try {
+      const { getDownloadURL, getStorage, ref, uploadBytes } = await import("firebase/storage");
+      const path = `society-documents/${crypto.randomUUID()}-${file.name.replace(/[^\w.-]+/g, "_")}`;
+      const storageRef = ref(getStorage(), path);
+      await uploadBytes(storageRef, file, { contentType: file.type });
+      const url = await getDownloadURL(storageRef);
+      await addDoc(collection(getFirebaseFirestore(), "society_files"), {
+        title: form.title.trim(),
+        category: form.category,
+        vendor: form.vendor.trim() || null,
+        valid_until: form.valid_until || null,
+        notes: form.notes.trim() || null,
+        file_path: url,
+        storage_path: path,
+        file_name: file.name,
+        file_size: file.size,
+        uploaded_by: userId!,
+        created_at: new Date().toISOString(),
+      });
+      setOpen(false); setFile(null); setForm({ title: "", category: "General", vendor: "", valid_until: "", notes: "" });
+      load();
+    } catch {
+      setMsg("Upload failed. Please try again.");
+    } finally {
+      setBusy(false);
+    }
   }
 
   async function view(d: Doc) {
-    const { data } = await supabase.storage.from("society-documents").createSignedUrl(d.file_path, 60);
-    if (data?.signedUrl) window.open(data.signedUrl, "_blank", "noopener");
+    if (d.file_path.startsWith("http")) {
+      setPreview({ title: d.title, url: d.file_path, fileName: d.file_name });
+    }
   }
   async function remove(d: Doc) {
     if (!confirm(`Delete "${d.title}"?`)) return;
-    await supabase.from("society_files").delete().eq("id", d.id);
-    await supabase.storage.from("society-documents").remove([d.file_path]);
+    await deleteDoc(doc(getFirebaseFirestore(), "society_files", d.id));
     load();
   }
 
@@ -90,6 +115,7 @@ export function SocietyDocuments() {
           </article>
         ))}
       </div>
+      <DocumentPreviewModal file={preview} onClose={() => setPreview(null)} />
     </section>
   );
 }

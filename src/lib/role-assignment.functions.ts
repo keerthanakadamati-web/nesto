@@ -1,28 +1,49 @@
 import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
-import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
-import { assignableRoles, findRegisteredUser, normalizeEmail } from "@/lib/account-actions";
+import { requireFirebaseAuth } from "@/integrations/firebase/auth-middleware";
+import { lookupFirebaseAuthUser } from "@/integrations/firebase/auth-admin.server";
+import { fsAddDoc, fsGetDoc, fsPatchDoc } from "@/integrations/firebase/firestore-rest.server";
+import { assignableRoles, normalizeEmail } from "@/lib/account-actions";
+import { extractRole } from "@/lib/society-scope";
 
 export const assignRoleByEmail = createServerFn({ method: "POST" })
-  .middleware([requireSupabaseAuth])
+  .middleware([requireFirebaseAuth])
   .inputValidator((input: unknown) => z.object({ email: z.string().trim().email(), role: z.enum(assignableRoles) }).parse(input))
   .handler(async ({ data, context }) => {
     try {
-      const [manage, secretary] = await Promise.all([
-        context.supabase.rpc("has_permission", { _permission: "roles.manage" }),
-        context.supabase.rpc("has_role", { _user_id: context.userId, _role: "secretary" }),
-      ]);
-      if (manage.error || secretary.error || (!manage.data && !secretary.data)) return { ok: false, pending: false, error: "You do not have permission to manage roles." };
-      const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
-      const userId = await findRegisteredUser(normalizeEmail(data.email), async (page) => {
-        const result = await supabaseAdmin.auth.admin.listUsers({ page, perPage: 200 });
-        return { users: result.data.users, error: Boolean(result.error) };
-      });
+      const roleDoc = await fsGetDoc(context.firebaseToken, `user_roles/${context.userId}`);
+      const callerRole = roleDoc ? extractRole(roleDoc) : null;
+      if (callerRole !== "admin" && callerRole !== "president" && callerRole !== "secretary") {
+        return { ok: false, pending: false, error: "You do not have permission to manage roles." };
+      }
+      if (data.role === "admin" && callerRole !== "admin") {
+        return { ok: false, pending: false, error: "Only an Admin can assign the Admin role." };
+      }
+      const callerSocietyId = typeof roleDoc?.["society_id"] === "string" ? roleDoc["society_id"] : null;
+      const user = await lookupFirebaseAuthUser(context.firebaseToken, { email: normalizeEmail(data.email) });
+      const userId = user?.uid ?? null;
       if (!userId) return { ok: false, pending: false, error: "No registered account matches this email address." };
-      const pending = Boolean(secretary.data);
-      const result = pending
-        ? await context.supabase.rpc("submit_change", { _module: "user_roles", _action: "set_role", _key: userId, _values: { role: data.role } })
-        : await context.supabase.rpc("set_committee_role", { _user_id: userId, _role: data.role });
-      return { ok: !result.error, pending, error: result.error?.message ?? "" };
-    } catch { return { ok: false, pending: false, error: "Could not change this role. Please try again." }; }
+
+      const pending = callerRole === "secretary";
+      if (pending) {
+        await fsAddDoc(context.firebaseToken, "change_proposals", {
+          module: "user_roles",
+          action: "set_role",
+          target_key: userId,
+          ...(callerSocietyId ? { society_id: callerSocietyId } : {}),
+          proposed_values: { role: data.role },
+          status: "pending",
+          submitted_by: context.userId,
+          submitted_at: new Date().toISOString(),
+        });
+      } else {
+        await fsPatchDoc(context.firebaseToken, `user_roles/${userId}`, {
+          role: data.role,
+          ...(callerSocietyId ? { society_id: callerSocietyId } : {}),
+        });
+      }
+      return { ok: true, pending, error: "" };
+    } catch {
+      return { ok: false, pending: false, error: "Could not change this role. Please try again." };
+    }
   });
