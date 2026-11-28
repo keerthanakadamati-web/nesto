@@ -54,9 +54,7 @@ async function loadItems(
   const [annDocs, pollDocs, cmpDocs] = await Promise.all([
     safeDocs(query(collection(db, "announcements"), where("published", "==", true), limit(25))),
     safeDocs(query(collection(db, "society_polls"), where("status", "==", "active"), limit(20))),
-    isCommittee(role)
-      ? safeDocs(query(collection(db, "complaints"), orderBy("updated_at", "desc"), limit(20)))
-      : safeDocs(query(collection(db, "complaints"), where("owner_id", "==", userId), limit(20))),
+    safeDocs(query(collection(db, "complaints"), orderBy("updated_at", "desc"), limit(20))),
   ]);
 
   annDocs.forEach((d) => {
@@ -87,7 +85,7 @@ async function loadItems(
 
   cmpDocs.forEach((d) => {
     const c = d.data();
-    if (isCommittee(role) && !belongsToSociety(c["society_id"], scopeSoc)) return;
+    if (!belongsToSociety(c["society_id"], scopeSoc)) return;
     const at = String(c["updated_at"] ?? "");
     if (at >= since) {
       const reopened = Boolean(c["reopen_requested"]);

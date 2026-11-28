@@ -1,7 +1,7 @@
 import { doc, getDoc, setDoc } from "firebase/firestore";
 import { getFirebaseFirestore, getFirebaseUser } from "@/integrations/firebase/client";
 import type { Json } from "@/lib/db-types";
-import { canWriteLive } from "@/lib/permissions";
+import { canConfirmPayments, canWriteLive } from "@/lib/permissions";
 import { triggerPush } from "@/lib/push-client";
 import { fetchUserRole } from "@/lib/session";
 
@@ -37,7 +37,8 @@ export async function submitPayment(values: Record<string, Json | undefined>, ca
       const flatSoc = flatSnap?.data()?.["society_id"];
       if (typeof flatSoc === "string" && flatSoc.trim()) effectiveSocietyId = flatSoc.trim();
     }
-    const pending = !canWriteLive(role) || payload["status"] === "pending";
+    const canConfirmNow = canWriteLive(role) || canConfirmPayments(role);
+    const pending = !canConfirmNow || payload["status"] === "pending";
     const status = pending ? "pending" : String(payload["status"] ?? "confirmed");
     const now = new Date().toISOString();
     const receiptNo = `NL-${now.slice(0, 7).replace("-", "")}-${requestId.slice(0, 6).toUpperCase()}`;

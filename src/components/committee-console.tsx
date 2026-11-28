@@ -726,6 +726,8 @@ export function CashForm({
   onSaved: () => Promise<void>;
 }) {
   const [amount, setAmount] = useState(String(Number(flat.outstanding) || 1500));
+  const [method, setMethod] = useState<"cash" | "upi">("cash");
+  const [reference, setReference] = useState("");
   const [paidOn, setPaidOn] = useState(societyDate());
   const [month, setMonth] = useState(currentMonthLabel());
   const [notes, setNotes] = useState("");
@@ -740,11 +742,12 @@ export function CashForm({
     const values = {
       flat_id: flat.id,
       amount: Number(amount),
-      method: "cash",
+      method,
       status: "confirmed",
       paid_on: paidOn,
       month_covered: month,
-      notes: notes.trim() || null,
+      ...(method === "upi" && reference.trim() ? { reference: reference.trim() } : {}),
+      notes: notes.trim() || "Force confirmed by Treasurer",
     };
     const { error: insertError } = await submitPayment(values, cashReviewed);
     setBusy(false);
@@ -756,8 +759,20 @@ export function CashForm({
   }
 
   return (
-    <Modal title={`Record cash payment · ${flat.flat_number}`} onClose={onClose}>
+    <Modal title={`Force confirm receipt · ${flat.flat_number}`} onClose={onClose}>
       <form onSubmit={submit} className="space-y-4">
+        <div className="grid grid-cols-2 gap-2">
+          {(["cash", "upi"] as const).map((m) => (
+            <button
+              key={m}
+              type="button"
+              onClick={() => setMethod(m)}
+              className={`rounded-2xl px-4 py-2.5 text-sm font-semibold ring-1 ring-border ${method === m ? "bg-sidebar-accent text-sidebar-accent-foreground ring-sidebar-border" : "bg-card text-foreground"}`}
+            >
+              {m === "cash" ? "Cash" : "UPI / PhonePe"}
+            </button>
+          ))}
+        </div>
         <Field
           label="Amount received"
           type="number"
@@ -768,6 +783,14 @@ export function CashForm({
           hint="Part payments are allowed."
           onChange={(e) => setAmount(e.target.value)}
         />
+        {method === "upi" ? (
+          <Field
+            label="Transaction ID / Reference (optional)"
+            value={reference}
+            placeholder="e.g. T2611231015123456789"
+            onChange={(e) => setReference(e.target.value)}
+          />
+        ) : null}
         <Field
           label="Date"
           type="date"
@@ -782,11 +805,11 @@ export function CashForm({
           required
           onChange={(e) => setMonth(e.target.value)}
         />
-        <Field label="Notes" value={notes} onChange={(e) => setNotes(e.target.value)} />
-        <label className="flex items-start gap-2 text-sm"><input type="checkbox" checked={cashReviewed} onChange={(e) => setCashReviewed(e.target.checked)} />I checked existing receipts; this is a separate cash payment. Add the reason in Notes.</label>
+        <Field label="Notes (optional)" value={notes} placeholder="e.g. Paid directly / user unable to upload" onChange={(e) => setNotes(e.target.value)} />
+        <label className="flex items-start gap-2 text-sm"><input type="checkbox" checked={cashReviewed} onChange={(e) => setCashReviewed(e.target.checked)} />I verified the cash or bank credit; force-confirm this receipt now.</label>
         {error ? <Notice tone="error">{error}</Notice> : null}
         <PrimaryButton type="submit" className="w-full" disabled={busy}>
-          {busy ? "Saving…" : "Save payment"}
+          {busy ? "Confirming…" : "Force confirm receipt"}
         </PrimaryButton>
       </form>
     </Modal>

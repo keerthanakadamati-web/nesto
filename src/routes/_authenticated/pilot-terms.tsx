@@ -62,7 +62,7 @@ function PilotAgreement() {
       </div>
       <label htmlFor="pilot-acknowledged" className="mt-6 flex cursor-pointer items-start gap-3 text-sm leading-6">
         <Checkbox id="pilot-acknowledged" className="mt-1 size-5" checked={checked} disabled={busy} onCheckedChange={value => setChecked(value === true)} />
-        <span>I have read, understood and accept the Terms & Conditions, and acknowledge that I am using this application for pilot testing.</span>
+        <span>I have read, understood, and accept the Pilot Evaluation Agreement &amp; Privacy Notice. I confirm that I am fully authorized by my Resident Welfare Association / Managing Committee to execute this agreement and run this pilot on behalf of my society.</span>
       </label>
       {error && <div className="mt-4"><Notice tone="error">{error}</Notice></div>}
       <div className="mt-6 flex flex-wrap gap-3">

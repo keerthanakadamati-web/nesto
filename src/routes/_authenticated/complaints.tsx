@@ -33,9 +33,9 @@ async function fetchComplaintsData() {
   const committee = isCommittee(role);
   const db = getFirebaseFirestore();
   const [cSnap, eSnap, fSnap, pSnap, nSnap, profSnap] = await Promise.all([
-    getDocs(committee ? collection(db, "complaints") : query(collection(db, "complaints"), where("owner_id", "==", user.uid))),
+    getDocs(collection(db, "complaints")),
     getDocs(collection(db, "complaint_events")).catch(() => null),
-    getDocs(committee ? collection(db, "flats") : query(collection(db, "flats"), where("resident_user_id", "==", user.uid))),
+    getDocs(collection(db, "flats")),
     committee ? getDocs(query(collection(db, "change_proposals"), where("module", "==", "complaints"))).catch(() => null) : Promise.resolve(null),
     getDocs(query(collection(db, "complaint_notifications"), where("user_id", "==", user.uid))).catch(() => null),
     getDocs(collection(db, "profiles")).catch(() => null),
@@ -48,7 +48,6 @@ async function fetchComplaintsData() {
 
   const complaints = cSnap.docs
     .filter((d) => {
-      if (!committee) return true;
       const data = d.data();
       return belongsToSociety(data["society_id"] ?? flatSocietyById[String(data["flat_id"] ?? "")], societyId);
     })
@@ -57,10 +56,11 @@ async function fetchComplaintsData() {
   const events = (eSnap?.docs ?? [])
     .map((d) => ({ id: d.id, ...d.data() }) as unknown as EventRow)
     .sort((a, b) => String(a.occurred_at ?? "").localeCompare(String(b.occurred_at ?? "")));
-  const flats = fSnap.docs
-    .filter((d) => !committee || belongsToSociety(d.data()["society_id"], societyId))
+  const societyFlats = fSnap.docs
+    .filter((d) => belongsToSociety(d.data()["society_id"], societyId))
     .map((d) => ({ id: d.id, flat_number: String(d.data()["flat_number"] ?? ""), resident_name: String(d.data()["resident_name"] ?? ""), resident_user_id: d.data()["resident_user_id"] }))
     .sort((a, b) => a.flat_number.localeCompare(b.flat_number));
+  const flats = committee ? societyFlats : societyFlats.filter((f) => f.resident_user_id === user.uid);
   const proposals = (pSnap?.docs ?? [])
     .filter((d) => belongsToSociety(d.data()["society_id"], societyId))
     .map((d) => ({ id: d.id, ...d.data() }) as unknown as ProposalRow)
@@ -70,7 +70,7 @@ async function fetchComplaintsData() {
     .sort((a, b) => String(b.created_at ?? "").localeCompare(String(a.created_at ?? "")));
 
   const flatNames: Record<string, string> = {};
-  flats.forEach((f) => { flatNames[f.id] = f.flat_number; });
+  societyFlats.forEach((f) => { flatNames[f.id] = f.flat_number; });
   const people: Record<string, string> = {};
   profSnap?.docs.forEach((d) => {
     const fn = d.data()["full_name"];

@@ -27,7 +27,7 @@ export function BrandLogo({
   return (
     <span className={cn("relative inline-flex h-11 w-auto shrink-0 items-center justify-center", className)}>
       <img
-        src="/sadancloud-logo.png"
+        src="/sadancloud-logo.png?v=2"
         alt="SadanCloud — Your Society's Digital Home"
         className="h-full w-auto object-contain"
       />
