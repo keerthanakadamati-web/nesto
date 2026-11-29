@@ -7,7 +7,7 @@ import { complaintCategories } from "@/lib/complaint-rules";
 
 const input = z.object({ question: z.string().trim().min(1).max(1000) });
 
-// Every page Nestbot may send people to. "committee" pages are only offered to committee roles.
+// Every page Naina may send people to. "committee" pages are only offered to committee roles.
 export const assistantSections: { path: string; label: string; about: string; committee?: boolean }[] = [
   { path: "/dashboard", label: "Dashboard", about: "overview of dues, collections and alerts" },
   { path: "/my-flat", label: "My Flat", about: "your flat details" },

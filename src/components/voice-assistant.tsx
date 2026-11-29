@@ -18,7 +18,7 @@ export function VoiceAssistant() {
   const [lang, setLang] = useState<string>("en-IN");
   const [listening, setListening] = useState(false);
   const [busy, setBusy] = useState(false);
-  const [msgs, setMsgs] = useState<Msg[]>([{ from: "helper", text: "Hi, I am Nestbot! Ask about your dues, complaints or announcements, or tell me a problem to report. On iPhone, turn off the silent switch to hear my replies." }]);
+  const [msgs, setMsgs] = useState<Msg[]>([{ from: "helper", text: "Hi, I am Naina! Ask about your dues, complaints or announcements, or tell me a problem to report. On iPhone, turn off the silent switch to hear my replies." }]);
   const rec = useRef<Recognition | null>(null);
   const [voiceOn, setVoiceOn] = useState(true);
 
@@ -141,9 +141,9 @@ export function VoiceAssistant() {
     }
   }
 
-  if (!open) return <Button className="fixed bottom-5 right-5 z-40 size-14 rounded-full shadow-lg" aria-label="Open Nestbot" onClick={() => setOpen(true)}><Sparkles className="size-6" /></Button>;
+  if (!open) return <Button className="fixed bottom-5 right-5 z-40 size-14 rounded-full shadow-lg" aria-label="Open Naina" onClick={() => setOpen(true)}><Sparkles className="size-6" /></Button>;
   return <div className="fixed bottom-4 right-4 z-40 flex h-[min(560px,80vh)] w-[min(380px,calc(100vw-2rem))] flex-col rounded-xl border border-border bg-card shadow-2xl">
-    <div className="flex items-center justify-between border-b border-border p-3"><p className="font-semibold">Nestbot</p><div className="flex items-center gap-2"><select aria-label="Voice language" className="rounded-md border border-input bg-card px-2 py-1 text-xs" value={lang} onChange={(e) => changeLang(e.target.value)}>{languages.map(([v, l]) => <option key={v} value={v}>{l}</option>)}</select><Button variant="ghost" size="icon" aria-label={voiceOn ? "Mute voice replies" : "Turn on voice replies"} onClick={() => { if (voiceOn) stopSpeaking(); else unlockSpeech(); setVoiceOn(!voiceOn); }}>{voiceOn ? <Volume2 className="size-4" /> : <VolumeX className="size-4" />}</Button><Button variant="ghost" size="icon" aria-label="Close Nestbot" onClick={() => { stopSpeaking(); setOpen(false); }}><X className="size-4" /></Button></div></div>
+    <div className="flex items-center justify-between border-b border-border p-3"><p className="font-semibold">Naina</p><div className="flex items-center gap-2"><select aria-label="Voice language" className="rounded-md border border-input bg-card px-2 py-1 text-xs" value={lang} onChange={(e) => changeLang(e.target.value)}>{languages.map(([v, l]) => <option key={v} value={v}>{l}</option>)}</select><Button variant="ghost" size="icon" aria-label={voiceOn ? "Mute voice replies" : "Turn on voice replies"} onClick={() => { if (voiceOn) stopSpeaking(); else unlockSpeech(); setVoiceOn(!voiceOn); }}>{voiceOn ? <Volume2 className="size-4" /> : <VolumeX className="size-4" />}</Button><Button variant="ghost" size="icon" aria-label="Close Naina" onClick={() => { stopSpeaking(); setOpen(false); }}><X className="size-4" /></Button></div></div>
     <div className="flex-1 space-y-3 overflow-y-auto p-3 text-sm">{msgs.map((m, i) => <div key={i} className={m.from === "you" ? "ml-8 rounded-lg border border-sidebar-border bg-sidebar-accent p-2 text-sidebar-accent-foreground" : "mr-8 rounded-lg bg-muted p-2"}>
       {m.text && <p className="whitespace-pre-wrap break-words">{m.text}</p>}
       {m.reply?.link && <Button asChild size="sm" className="mt-2"><Link to={m.reply.link} onClick={() => setOpen(false)}>Go to {m.reply.linkLabel ?? "page"} →</Link></Button>}

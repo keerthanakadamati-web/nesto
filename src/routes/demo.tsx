@@ -86,10 +86,10 @@ const slides: { title: string; el: ReactNode }[] = [
       <Title>Reports anyone can understand</Title>
       <Grid items={[[FileText, "PDF & Excel", "Monthly and yearly reports with charts."], [ShieldCheck, "Locked once approved", "Approved reports can never be changed."], [Wallet, "Corpus Fund", "See the society's savings at a glance."]]} />
     </Frame>) },
-  { title: "Nestbot", el: (
+  { title: "Naina", el: (
     <Frame>
       <Kicker>Smart helper</Kicker>
-      <Title>Meet Nestbot — just ask</Title>
+      <Title>Meet Naina — just ask</Title>
       <Grid items={[[Bot, "Talk or type", "Ask in English, Telugu or Hindi."], [FileText, "Finds anything", "Takes you straight to the right page or document."], [LifeBuoy, "Tech support", "Committee can raise help requests with screenshots."]]} />
     </Frame>) },
   { title: "Get started", el: (
