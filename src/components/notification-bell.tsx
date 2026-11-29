@@ -10,6 +10,7 @@ import { belongsToSociety } from "@/lib/society-scope";
 import { loadSocietyDocs } from "@/lib/society-db";
 import { loadBillingConfiguration, loadSocietySettings } from "@/lib/configuration";
 import { getStoredPortalMode, isValidOwnerPin } from "@/lib/portal-mode";
+import { canViewerSeeAnnouncement, isElectedMember } from "@/components/announcements-ui";
 import { maintenanceStatement } from "@/lib/maintenance";
 import { societyDate } from "@/lib/accounting-date";
 import { monthName } from "@/lib/format";
@@ -54,11 +55,12 @@ async function loadItems(
 
   const scopeSoc = societyId;
 
-  const [annDocs, pollDocs, cmpDocs, msgDocs] = await Promise.all([
+  const [annDocs, pollDocs, cmpDocs, msgDocs, elected] = await Promise.all([
     loadSocietyDocs("announcements", scopeSoc).catch(() => []),
     loadSocietyDocs("society_polls", scopeSoc).catch(() => []),
     safeDocs(query(collection(db, "complaints"), orderBy("updated_at", "desc"), limit(20))),
     userId ? safeDocs(query(collection(db, "resident_messages"), where("recipient_user_id", "==", userId), limit(15))) : Promise.resolve([]),
+    !isCommittee(role) ? isElectedMember(userId, scopeSoc) : Promise.resolve(false),
   ]);
 
   msgDocs.forEach((d) => {
@@ -79,7 +81,7 @@ async function loadItems(
     const a = d.data();
     if (!a["published"]) return;
     if (!belongsToSociety(a["society_id"], scopeSoc)) return;
-    if (!isCommittee(role) && a["audience"] === "committee") return;
+    if (!canViewerSeeAnnouncement(a["audience"], { isCommittee: isCommittee(role), isElected: elected })) return;
     const at = String(a["created_at"] ?? "");
     if (at >= since) {
       items.push({
@@ -88,7 +90,8 @@ async function loadItems(
         detail: String(a["title"] ?? ""),
         at,
         to: "/announcements",
-      });
+        ...(typeof a["audience"] === "string" ? { audience: a["audience"] } : {}),
+      } as Item);
     }
   });
 
@@ -216,8 +219,8 @@ async function loadItems(
     }
     if (tenantOnly) {
       for (let idx = items.length - 1; idx >= 0; idx--) {
-        const it = items[idx]!;
-        if (it.id.startsWith("poll-") || it.id.startsWith("cmp-")) {
+        const it = items[idx]! as Item & { audience?: string };
+        if (it.id.startsWith("poll-") || it.id.startsWith("cmp-") || (it.id.startsWith("ann-") && it.audience && it.audience !== "all")) {
           items.splice(idx, 1);
         }
       }

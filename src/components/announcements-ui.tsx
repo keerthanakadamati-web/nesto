@@ -1,3 +1,5 @@
+import { collection, doc, getDoc, getDocs, query, where } from "firebase/firestore";
+import { getFirebaseFirestore } from "@/integrations/firebase/client";
 import { shortDate } from "@/lib/format";
 import { loadSocietyDocs } from "@/lib/society-db";
 
@@ -9,7 +11,78 @@ export const CATEGORIES = [
   "Urgent Notices",
 ] as const;
 
-export type AnnouncementAudience = "all" | "committee";
+export type AnnouncementAudience = "all" | "owners" | "elected" | "committee";
+
+export const AUDIENCE_OPTIONS: readonly {
+  value: AnnouncementAudience;
+  label: string;
+  badge: string;
+  hint: string;
+}[] = [
+  {
+    value: "all",
+    label: "All Users (Committee + Elected + Owners + Tenants)",
+    badge: "All Users",
+    hint: "Visible to everyone in the society including tenants.",
+  },
+  {
+    value: "owners",
+    label: "Committee + Elected Members + Owners",
+    badge: "Owners & Committee",
+    hint: "Visible to Committee, Elected Members, and Flat Owners (hidden from Tenants).",
+  },
+  {
+    value: "elected",
+    label: "Committee + Elected Members",
+    badge: "Committee + Elected",
+    hint: "Visible to Committee and Elected Managing Committee owners only.",
+  },
+  {
+    value: "committee",
+    label: "Committee Only",
+    badge: "Committee Only",
+    hint: "Visible only to President, Secretary, and Treasurer.",
+  },
+];
+
+export type AnnouncementViewer = {
+  isCommittee: boolean;
+  isElected?: boolean;
+  isTenantView?: boolean;
+};
+
+export function canViewerSeeAnnouncement(audience: unknown, viewer: AnnouncementViewer): boolean {
+  const aud: AnnouncementAudience =
+    audience === "owners" || audience === "elected" || audience === "committee" ? audience : "all";
+  if (viewer.isCommittee) return true;
+  if (viewer.isTenantView) return aud === "all";
+  if (viewer.isElected) return aud === "all" || aud === "owners" || aud === "elected";
+  return aud === "all" || aud === "owners";
+}
+
+export async function isElectedMember(
+  userId: string | null | undefined,
+  societyId: string | null | undefined,
+): Promise<boolean> {
+  if (!userId || !societyId) return false;
+  try {
+    const db = getFirebaseFirestore();
+    const [flatsSnap, boardSnap] = await Promise.all([
+      getDocs(query(collection(db, "flats"), where("resident_user_id", "==", userId))),
+      getDoc(doc(db, "society_board", societyId)),
+    ]);
+    if (!boardSnap.exists() || flatsSnap.empty) return false;
+    const myFlatIds = new Set(flatsSnap.docs.map((d) => d.id));
+    const members = Array.isArray(boardSnap.data()["members"]) ? boardSnap.data()["members"] : [];
+    return members.some((m: unknown) => {
+      if (!m || typeof m !== "object") return false;
+      const flatId = (m as Record<string, unknown>)["flat_id"];
+      return typeof flatId === "string" && myFlatIds.has(flatId);
+    });
+  } catch {
+    return false;
+  }
+}
 
 export type Announcement = {
   id: string;
@@ -30,14 +103,18 @@ export async function loadAnnouncements(
   onlyPublished: boolean,
   limit?: number,
   societyId?: string | null,
-  includeCommittee = true,
+  viewerOrIncludeCommittee: boolean | AnnouncementViewer = true,
 ) {
   const docs = await loadSocietyDocs("announcements", societyId);
+  const viewer: AnnouncementViewer =
+    typeof viewerOrIncludeCommittee === "boolean"
+      ? { isCommittee: viewerOrIncludeCommittee }
+      : viewerOrIncludeCommittee;
   const rows = docs
     .filter((d) => {
       const data = d.data();
       if (onlyPublished && !data["published"]) return false;
-      if (!includeCommittee && data["audience"] === "committee") return false;
+      if (!canViewerSeeAnnouncement(data["audience"], viewer)) return false;
       return true;
     })
     .map((d) => ({ id: d.id, ...d.data() }) as unknown as Announcement)
@@ -50,7 +127,9 @@ export async function loadAnnouncements(
 
 export function AnnouncementCard({ a }: { a: Announcement }) {
   const urgent = a.category === "Urgent Notices";
-  const committeeOnly = a.audience === "committee";
+  const audienceOpt = a.audience && a.audience !== "all"
+    ? AUDIENCE_OPTIONS.find((o) => o.value === a.audience)
+    : undefined;
   return (
     <div>
       <div className="flex flex-wrap items-center gap-2">
@@ -63,9 +142,9 @@ export function AnnouncementCard({ a }: { a: Announcement }) {
         >
           {a.category}
         </span>
-        {committeeOnly ? (
+        {audienceOpt ? (
           <span className="rounded-full bg-accent px-3 py-1 text-xs font-semibold text-accent-foreground ring-1 ring-primary/20">
-            Committee Only
+            {audienceOpt.badge}
           </span>
         ) : null}
         {!a.published ? (

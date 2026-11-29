@@ -2,10 +2,11 @@ import { createFileRoute } from "@tanstack/react-router";
 import { useCallback, useEffect, useState } from "react";
 
 import { addDoc, deleteDoc, updateDoc } from "firebase/firestore";
-import { AnnouncementCard, CATEGORIES, loadAnnouncements, type Announcement, type AnnouncementAudience } from "@/components/announcements-ui";
+import { AnnouncementCard, AUDIENCE_OPTIONS, CATEGORIES, isElectedMember, loadAnnouncements, type Announcement, type AnnouncementAudience } from "@/components/announcements-ui";
 import { Field, Modal, Notice, Panel, PrimaryButton, QuietButton } from "@/components/app-ui";
 import { societyCol, societyDocRef } from "@/lib/society-db";
 import { fetchUserRole, useSessionRole } from "@/lib/session";
+import { usePortalMode } from "@/lib/portal-mode";
 import { triggerPush } from "@/lib/push-client";
 import { canSubmitChanges, isCommittee } from "@/lib/permissions";
 import { saveAdministrativeChange } from "@/lib/approval";
@@ -25,8 +26,10 @@ export const Route = createFileRoute("/_authenticated/announcements")({
 });
 
 function Announcements() {
-  const { role, loading, societyId } = useSessionRole();
+  const { role, loading, userId, societyId } = useSessionRole();
+  const portal = usePortalMode();
   const isAdmin = isCommittee(role);
+  const isTenantView = role === "resident" && portal.mode === "tenant";
   const [message, setMessage] = useState("");
   const [items, setItems] = useState<Announcement[]>([]);
   const [editing, setEditing] = useState<Announcement | "new" | null>(null);
@@ -34,14 +37,19 @@ function Announcements() {
   const [filter, setFilter] = useState<"all_tabs" | AnnouncementAudience>("all_tabs");
 
   const refresh = useCallback(async () => {
-    const list = await loadAnnouncements(!isAdmin, undefined, societyId);
+    const elected = !isAdmin && !isTenantView ? await isElectedMember(userId, societyId) : false;
+    const list = await loadAnnouncements(!isAdmin, undefined, societyId, {
+      isCommittee: isAdmin,
+      isElected: elected,
+      isTenantView,
+    });
     setItems(list);
     setCanSeeCommittee(isCommittee(role));
-  }, [isAdmin, role, societyId]);
+  }, [isAdmin, isTenantView, role, userId, societyId]);
 
   useEffect(() => {
-    if (!loading) refresh();
-  }, [loading, refresh]);
+    if (!loading && !portal.loading) refresh();
+  }, [loading, portal.loading, refresh]);
 
   async function remove(a: Announcement) {
     if (!window.confirm(`Delete "${a.title}"?`)) return;
@@ -69,7 +77,9 @@ function Announcements() {
           <div className="mt-5 flex flex-wrap gap-2" role="tablist" aria-label="Filter announcements by audience">
             {([
               ["all_tabs", "All"],
-              ["all", "General"],
+              ["all", "All Users"],
+              ["owners", "Owners & Committee"],
+              ["elected", "Committee + Elected"],
               ["committee", "Committee Only"],
             ] as const).map(([key, label]) => (
               <button
@@ -212,21 +222,18 @@ function AnnouncementForm({
         {canTargetCommittee ? (
           <div className="block">
             <span className="text-sm font-medium text-muted-foreground">Send to</span>
-            <div className="mt-1.5 grid grid-cols-2 gap-2" role="radiogroup" aria-label="Announcement audience">
-              {([
-                ["all", "All Owners & Residents"],
-                ["committee", "Committee Members Only"],
-              ] as const).map(([val, label]) => (
+            <div className="mt-1.5 grid grid-cols-1 gap-2 sm:grid-cols-2" role="radiogroup" aria-label="Announcement audience">
+              {AUDIENCE_OPTIONS.map(({ value, label }) => (
                 <button
-                  key={val}
+                  key={value}
                   type="button"
                   role="radio"
-                  aria-checked={audience === val}
-                  onClick={() => setAudience(val)}
+                  aria-checked={audience === value}
+                  onClick={() => setAudience(value)}
                   className={
-                    audience === val
-                      ? "rounded-xl border border-sidebar-border bg-sidebar-accent px-3 py-2.5 text-sm font-semibold text-sidebar-accent-foreground ring-2 ring-sidebar-border"
-                      : "rounded-xl bg-muted px-3 py-2.5 text-sm font-medium text-muted-foreground ring-1 ring-input hover:text-foreground"
+                    audience === value
+                      ? "rounded-xl border border-sidebar-border bg-sidebar-accent px-3 py-2.5 text-left text-xs font-semibold text-sidebar-accent-foreground ring-2 ring-sidebar-border"
+                      : "rounded-xl bg-muted px-3 py-2.5 text-left text-xs font-medium text-muted-foreground ring-1 ring-input hover:text-foreground"
                   }
                 >
                   {label}
@@ -234,9 +241,7 @@ function AnnouncementForm({
               ))}
             </div>
             <p className="mt-1.5 text-xs text-muted-foreground">
-              {audience === "committee"
-                ? "Visible to President, Secretary, Treasurer and owners selected in the Elected Managing Committee. Other owners and Admin cannot see it."
-                : "Visible to all flat owners and residents."}
+              {AUDIENCE_OPTIONS.find((o) => o.value === audience)?.hint}
             </p>
           </div>
         ) : null}
