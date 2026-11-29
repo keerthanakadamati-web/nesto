@@ -91,7 +91,10 @@ export function parsePaymentText(
   return { utr, month, date, success, failed, payeeMatch, upiIdMatch, amountMatch, detectedAmount };
 }
 
-async function preprocessForOcr(file: File): Promise<File | HTMLCanvasElement> {
+async function preprocessForOcr(
+  file: File,
+  mode: "auto" | "original" = "auto",
+): Promise<File | HTMLCanvasElement> {
   if (typeof document === "undefined" || typeof Image === "undefined") return file;
   const url = URL.createObjectURL(file);
   try {
@@ -110,6 +113,7 @@ async function preprocessForOcr(file: File): Promise<File | HTMLCanvasElement> {
     const ctx = canvas.getContext("2d");
     if (!ctx) return file;
     ctx.drawImage(img, 0, 0, w, h);
+    if (mode === "original") return canvas;
     const frame = ctx.getImageData(0, 0, w, h);
     const data = frame.data;
     let lumSum = 0;
@@ -124,9 +128,11 @@ async function preprocessForOcr(file: File): Promise<File | HTMLCanvasElement> {
       for (let i = 0; i < data.length; i += 4) {
         const lum = 0.299 * (data[i] ?? 0) + 0.587 * (data[i + 1] ?? 0) + 0.114 * (data[i + 2] ?? 0);
         const inv = 255 - lum;
-        data[i] = inv;
-        data[i + 1] = inv;
-        data[i + 2] = inv;
+        // Stretch contrast so dark-green headers and dark backgrounds become pure white, and light text becomes crisp black.
+        const stretched = inv <= 85 ? 0 : inv >= 150 ? 255 : Math.round(((inv - 85) / 65) * 255);
+        data[i] = stretched;
+        data[i + 1] = stretched;
+        data[i + 2] = stretched;
       }
       ctx.putImageData(frame, 0, 0);
     }
@@ -143,7 +149,13 @@ export async function scanPaymentScreenshot(
   payee: { upiId: string; name: string; expectedAmount?: number },
 ): Promise<ScanResult> {
   const { recognize } = await import("tesseract.js");
-  const source = await preprocessForOcr(file);
+  const source = await preprocessForOcr(file, "auto");
   const res = await recognize(source, "eng");
-  return parsePaymentText(res.data.text, payee);
+  const first = parsePaymentText(res.data.text, payee);
+  if (first.date && first.utr && first.amountMatch && first.upiIdMatch) {
+    return first;
+  }
+  const fallbackSource = await preprocessForOcr(file, "original");
+  const res2 = await recognize(fallbackSource, "eng");
+  return parsePaymentText(`${res.data.text}\n${res2.data.text}`, payee);
 }
