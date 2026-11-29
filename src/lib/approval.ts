@@ -8,7 +8,7 @@ import { submitPayment } from "./payment-submission";
 
 export type ApprovalModule = "flats" | "payments" | "expenses" | "announcements" | "fund_years" | "society_settings" | "user_roles" | "complaints" | "gallery_albums" | "gallery_photos" | "gallery_budget" | "recurring_expenses" | "recurring_entries";
 export type ApprovalAction = "create" | "update" | "delete" | "create_login" | "set_role";
-const treasurerProposalModules: ApprovalModule[] = ["recurring_expenses", "recurring_entries", "expenses", "announcements", "complaints"];
+const treasurerProposalModules: ApprovalModule[] = ["recurring_expenses", "recurring_entries", "expenses", "complaints"];
 export async function saveAdministrativeChange(
   change: { module: ApprovalModule; action: ApprovalAction; key?: string | undefined; values: Record<string, Json | undefined> },
   live: () => PromiseLike<{ error: { message: string } | null }>,
@@ -18,7 +18,7 @@ export async function saveAdministrativeChange(
   if (!user) return { error: { message: "Please sign in again." }, pending: false };
   try {
     const { role, societyId } = await fetchUserRole(user.uid);
-    const privileged = canWriteLive(role);
+    const privileged = canWriteLive(role) || change.module === "announcements";
     const mustPropose = !privileged && (role === "secretary" || (role === "treasurer" && treasurerProposalModules.includes(change.module)));
     if (mustPropose) {
       const values = { ...change.values };
