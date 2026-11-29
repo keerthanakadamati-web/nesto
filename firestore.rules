@@ -75,6 +75,11 @@ service cloud.firestore {
         request.resource.data.role == 'resident' &&
         belongsToCallerSociety(request.resource.data.society_id) &&
         (!exists(/databases/$(database)/documents/user_roles/$(userId)) || docMatchesCallerSociety(resource.data))
+      ) || (
+        isOwner(userId) &&
+        resource != null &&
+        request.resource.data.diff(resource.data).affectedKeys().hasOnly(['must_change_password']) &&
+        request.resource.data.must_change_password == false
       );
     }
 

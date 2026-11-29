@@ -74,7 +74,7 @@ export const approveOwnerLogin = createServerFn({ method: "POST" })
           return { ok: false, error: "This email already belongs to another society." };
         }
       } else {
-        await fsPatchDoc(context.firebaseToken, `user_roles/${userId}`, { role: "resident", society_id: targetSocietyId });
+        await fsPatchDoc(context.firebaseToken, `user_roles/${userId}`, { role: "resident", society_id: targetSocietyId, must_change_password: true });
         await adminAuthSetCustomClaims(userId, { role: "resident", society_id: targetSocietyId });
       }
       if (flatKey) {

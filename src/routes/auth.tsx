@@ -1,12 +1,12 @@
 import { BrandLogo } from "@/components/brand-logo";
-import { createFileRoute, useNavigate } from "@tanstack/react-router";
+import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
 import { Lock, Mail } from "lucide-react";
 
 import { Notice, PrimaryButton, QuietButton } from "@/components/app-ui";
 import { getFirebaseAuth, getFirebaseFirestore } from "@/integrations/firebase/client";
-import { sendPasswordResetEmail, signInWithEmailAndPassword, signOut } from "firebase/auth";
-import { collection, doc, getDoc, getDocs, query, where } from "firebase/firestore";
+import { sendPasswordResetEmail, signInWithEmailAndPassword, signOut, updatePassword } from "firebase/auth";
+import { collection, doc, getDoc, getDocs, query, updateDoc, where } from "firebase/firestore";
 import { isCommittee } from "@/lib/permissions";
 import { PasswordField } from "@/components/password-field";
 import { Button } from "@/components/ui/button";
@@ -103,9 +103,11 @@ function AuthPage() {
   const navigate = useNavigate();
   const { society: societySlug } = Route.useSearch();
   const [targetSociety, setTargetSociety] = useState<{ id: string; slug: string; name: string } | null>(null);
-  const [mode, setMode] = useState<"signin" | "forgot">("signin");
+  const [mode, setMode] = useState<"signin" | "forgot" | "first_password">("signin");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
+  const [newPassword, setNewPassword] = useState("");
+  const [confirmPassword, setConfirmPassword] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [redirectUrl, setRedirectUrl] = useState<string | null>(null);
@@ -153,6 +155,36 @@ function AuthPage() {
     setRedirectUrl(null);
     setOk("");
     try {
+      if (mode === "first_password") {
+        const user = getFirebaseAuth().currentUser;
+        if (!user) {
+          setMode("signin");
+          setError("Session expired. Please sign in again.");
+          return;
+        }
+        if (newPassword.length < 8) {
+          setError("Please choose a new password of at least 8 characters.");
+          return;
+        }
+        if (newPassword !== confirmPassword) {
+          setError("Passwords do not match.");
+          return;
+        }
+        if (newPassword === password) {
+          setError("Please choose a new password different from your temporary password.");
+          return;
+        }
+        await updatePassword(user, newPassword);
+        await updateDoc(doc(getFirebaseFirestore(), "user_roles", user.uid), { must_change_password: false });
+        const pilotTerms = await fetchUserPilotTermsStatus(user.uid);
+        if (requiresPilotAcceptance(pilotTerms)) {
+          navigate({ to: "/pilot-terms", replace: true });
+          return;
+        }
+        await routeByRole(user.uid);
+        return;
+      }
+
       if (mode === "forgot") {
         await sendPasswordResetEmail(getFirebaseAuth(), email.trim(), {
           url: `${window.location.origin}/reset-password`,
@@ -195,6 +227,12 @@ function AuthPage() {
           return;
         }
       }
+      const roleSnap = await getDoc(doc(getFirebaseFirestore(), "user_roles", result.user.uid)).catch(() => null);
+      if (roleSnap?.exists() && roleSnap.data()["must_change_password"] === true) {
+        setMode("first_password");
+        setOk("Welcome! For your security, please set a new password before continuing.");
+        return;
+      }
       const pilotTerms = await fetchUserPilotTermsStatus(result.user.uid);
       if (requiresPilotAcceptance(pilotTerms)) {
         navigate({ to: "/pilot-terms", replace: true });
@@ -236,28 +274,36 @@ function AuthPage() {
             )}
           </div>
           <h2 className="text-center font-display text-xl font-bold tracking-tight">
-            {mode === "forgot" ? "Forgot password" : "Sign in to your account"}
+            {mode === "forgot" ? "Forgot password" : mode === "first_password" ? "Set your new password" : "Sign in to your account"}
           </h2>
           <form onSubmit={submit} className="mt-5 space-y-4">
-            <label className="block">
-              <span className="text-sm font-medium text-muted-foreground">Email</span>
-              <div className="relative mt-1.5">
-                <Mail
-                  className="pointer-events-none absolute left-3.5 top-1/2 size-4 -translate-y-1/2 text-muted-foreground"
-                  aria-hidden="true"
-                />
-                <input
-                  type="email"
-                  value={email}
-                  autoComplete="email"
-                  required
-                  aria-label="Email"
-                  onChange={(e) => setEmail(e.target.value)}
-                  className="w-full rounded-lg bg-card py-3 pl-11 pr-4 text-base text-foreground ring-1 ring-input outline-none placeholder:text-muted-foreground focus:ring-2 focus:ring-ring"
-                />
-              </div>
-            </label>
+            {mode !== "first_password" && (
+              <label className="block">
+                <span className="text-sm font-medium text-muted-foreground">Email</span>
+                <div className="relative mt-1.5">
+                  <Mail
+                    className="pointer-events-none absolute left-3.5 top-1/2 size-4 -translate-y-1/2 text-muted-foreground"
+                    aria-hidden="true"
+                  />
+                  <input
+                    type="email"
+                    value={email}
+                    autoComplete="email"
+                    required
+                    aria-label="Email"
+                    onChange={(e) => setEmail(e.target.value)}
+                    className="w-full rounded-lg bg-card py-3 pl-11 pr-4 text-base text-foreground ring-1 ring-input outline-none placeholder:text-muted-foreground focus:ring-2 focus:ring-ring"
+                  />
+                </div>
+              </label>
+            )}
             {mode === "signin" && <PasswordField label="Password" value={password} autoComplete="current-password" required onChange={(e) => setPassword(e.target.value)} />}
+            {mode === "first_password" && (
+              <>
+                <PasswordField label="New password (min 8 characters)" value={newPassword} autoComplete="new-password" required onChange={(e) => setNewPassword(e.target.value)} />
+                <PasswordField label="Confirm new password" value={confirmPassword} autoComplete="new-password" required onChange={(e) => setConfirmPassword(e.target.value)} />
+              </>
+            )}
             {mode === "signin" && (
               <div className="flex justify-end">
                 <Button variant="link"
@@ -281,7 +327,7 @@ function AuthPage() {
             ) : null}
             {ok ? <Notice tone="ok">{ok}</Notice> : null}
             <PrimaryButton type="submit" className="w-full" disabled={busy}>
-              {busy ? "Please wait…" : mode === "forgot" ? "Send reset email" : "Sign in"}
+              {busy ? "Please wait…" : mode === "forgot" ? "Send reset email" : mode === "first_password" ? "Update password & continue" : "Sign in"}
             </PrimaryButton>
           </form>
           {mode === "forgot" && (
@@ -292,9 +338,23 @@ function AuthPage() {
             </div>
           )}
           {mode === "signin" && (
-            <p className="mt-5 text-sm text-muted-foreground">
-              Residents: use the email and password given by the committee.
-            </p>
+            <div className="mt-5 space-y-2 text-sm text-muted-foreground">
+              {targetSociety ? (
+                <>
+                  <p>
+                    Residents: sign in with your registered email and temporary password (your mobile number if you self-onboarded, or the password from your committee). You will be asked to change your password on first login.
+                  </p>
+                  <p>
+                    Not registered yet?{" "}
+                    <Link to="/onboard/$slug" params={{ slug: targetSociety.slug }} className="font-semibold text-primary underline">
+                      Complete self-onboarding →
+                    </Link>
+                  </p>
+                </>
+              ) : (
+                <p>Administrators: sign in with your SadanCloud admin email and password.</p>
+              )}
+            </div>
           )}
         </div>
       </div>
