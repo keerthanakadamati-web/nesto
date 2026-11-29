@@ -58,21 +58,38 @@ export const notifyPushEvent = createServerFn({ method: "POST" })
   .inputValidator((data: unknown) => pushEventSchema.parse(data))
   .handler(async ({ data, context }) => {
     try {
+      const callerRoleDoc = await adminFsGetDoc(`user_roles/${context.userId}`);
+      const callerRole = callerRoleDoc ? extractRole(callerRoleDoc) : "resident";
+      const callerSocietyId = typeof callerRoleDoc?.["society_id"] === "string" && callerRoleDoc["society_id"].trim()
+        ? callerRoleDoc["society_id"].trim()
+        : null;
+      if (callerRole !== "admin" && data.societyId && callerSocietyId && data.societyId !== callerSocietyId) {
+        return { sent: 0, skipped: 0, failed: 0 };
+      }
+      const effectiveSoc = callerRole === "admin" ? (data.societyId ?? callerSocietyId) : callerSocietyId;
+      if (!effectiveSoc) return { sent: 0, skipped: 0, failed: 0 };
+
       const usersByRoles = async (roles: string[], socId?: string | null) => {
+        const targetSoc = socId ?? effectiveSoc;
+        if (!targetSoc) return [];
         const allRoles = await adminFsListCollection("user_roles");
         const allowed = new Set(roles);
         return allRoles
-          .filter((d) => allowed.has(extractRole(d)) && belongsToSociety(d["society_id"], socId))
+          .filter((d) => allowed.has(extractRole(d)) && belongsToSociety(d["society_id"], targetSoc))
           .map((d) => String(d["user_id"] ?? d["id"] ?? ""))
           .filter((uid) => uid.length > 0 && uid !== context.userId);
+      };
+
+      const inSameSociety = async (uid: string) => {
+        if (callerRole === "admin") return true;
+        const targetRole = await adminFsGetDoc(`user_roles/${uid}`).catch(() => null);
+        return targetRole ? belongsToSociety(targetRole["society_id"], effectiveSoc) : false;
       };
 
       if (data.eventType === "maintenance_reminder") {
         let targets = [context.userId];
         if (data.recipientId && data.recipientId !== context.userId) {
-          const callerRoleDoc = await adminFsGetDoc(`user_roles/${context.userId}`);
-          const callerRole = callerRoleDoc ? extractRole(callerRoleDoc) : "";
-          if (["admin", "president", "secretary", "treasurer"].includes(callerRole)) {
+          if (["admin", "president", "secretary", "treasurer"].includes(callerRole) && (await inSameSociety(data.recipientId))) {
             targets = [data.recipientId];
           }
         }
@@ -89,7 +106,8 @@ export const notifyPushEvent = createServerFn({ method: "POST" })
 
       if (data.eventType === "payment_submitted") {
         const pay = await adminFsGetDoc(`payments/${data.eventId}`);
-        const soc = (typeof pay?.["society_id"] === "string" ? pay["society_id"] : null) ?? data.societyId ?? null;
+        const soc = (typeof pay?.["society_id"] === "string" ? pay["society_id"] : null) ?? effectiveSoc;
+        if (callerRole !== "admin" && soc !== effectiveSoc) return { sent: 0, skipped: 0, failed: 0 };
         const users = await usersByRoles(["treasurer", "admin"], soc);
         return await sendPushToUsers(
           users,
@@ -141,7 +159,9 @@ export const notifyPushEvent = createServerFn({ method: "POST" })
       }
 
       if (data.eventType === "approval_decided") {
-        if (!data.recipientId) return { sent: 0, skipped: 0, failed: 0 };
+        if (!data.recipientId || callerRole === "resident" || !(await inSameSociety(data.recipientId))) {
+          return { sent: 0, skipped: 0, failed: 0 };
+        }
         return await sendPushToUsers(
           [data.recipientId],
           {
@@ -154,16 +174,17 @@ export const notifyPushEvent = createServerFn({ method: "POST" })
       }
 
       if (data.eventType === "announcement_published") {
+        if (callerRole === "resident") return { sent: 0, skipped: 0, failed: 0 };
         let users: string[];
         if (data.audience === "committee") {
-          users = await usersByRoles(["president", "secretary", "treasurer"], data.societyId ?? null);
+          users = await usersByRoles(["president", "secretary", "treasurer"], effectiveSoc);
         } else {
           const [flats, committeeUsers] = await Promise.all([
             adminFsListCollection("flats"),
-            usersByRoles(["president", "secretary", "treasurer"], data.societyId ?? null),
+            usersByRoles(["president", "secretary", "treasurer"], effectiveSoc),
           ]);
           const residentUsers = flats
-            .filter((f) => belongsToSociety(f["society_id"], data.societyId ?? null))
+            .filter((f) => belongsToSociety(f["society_id"], effectiveSoc))
             .map((f) => f["resident_user_id"])
             .filter((v): v is string => typeof v === "string" && v.length > 0 && v !== context.userId);
           users = Array.from(new Set([...residentUsers, ...committeeUsers]));
@@ -181,8 +202,8 @@ export const notifyPushEvent = createServerFn({ method: "POST" })
 
       if (data.eventType === "complaint_updated") {
         const users = data.recipientId
-          ? [data.recipientId]
-          : await usersByRoles(["president", "secretary", "treasurer"], data.societyId ?? null);
+          ? ((await inSameSociety(data.recipientId)) ? [data.recipientId] : [])
+          : await usersByRoles(["president", "secretary", "treasurer"], effectiveSoc);
         return await sendPushToUsers(
           users.filter((uid) => uid !== context.userId),
           {

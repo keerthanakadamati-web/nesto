@@ -16,14 +16,15 @@ export function extractRole(roleDoc: Record<string, unknown> | null | undefined)
   return "resident";
 }
 
-/** Returns true if a Firestore document belongs to the active society (missing society_id defaults to "s1"). */
+/** Returns true if a Firestore document belongs to the active society (fails closed when userSocietyId is missing; legacy missing society_id defaults to "s1"). */
 export function belongsToSociety(
   docSocietyId: unknown,
   userSocietyId: string | null | undefined,
 ): boolean {
-  if (!userSocietyId) return true;
+  const targetSid = typeof userSocietyId === "string" ? userSocietyId.trim() : "";
+  if (!targetSid) return false;
   const docSid = typeof docSocietyId === "string" && docSocietyId.trim() ? docSocietyId.trim() : "s1";
-  return docSid === userSocietyId;
+  return docSid === targetSid;
 }
 
 /** Enforces dedicated society URL logins and restricts root `/auth` to platform admins. */

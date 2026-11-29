@@ -16,7 +16,8 @@ describe("society-scope helpers", () => {
     expect(belongsToSociety("s2", "s1")).toBe(false);
     expect(belongsToSociety(undefined, "s2")).toBe(false);
     expect(belongsToSociety("s2", "s2")).toBe(true);
-    expect(belongsToSociety("s2", null)).toBe(true);
+    expect(belongsToSociety("s2", null)).toBe(false);
+    expect(belongsToSociety("s1", "")).toBe(false);
   });
 
   it("restricts root /auth to admins and dedicated society URLs to matching society_id", () => {

@@ -44,9 +44,9 @@ service firebase.storage {
 
     match /societies/{societyId}/{allPaths=**} {
       allow read, delete: if isSignedIn() &&
-        (request.auth.token.role == 'admin' || !('society_id' in request.auth.token) || request.auth.token.society_id == societyId);
+        (request.auth.token.role == 'admin' || request.auth.token.society_id == societyId || (!('society_id' in request.auth.token) && societyId == 's1'));
       allow write: if isSignedIn() && request.resource.size <= 15 * 1024 * 1024 &&
-        (request.auth.token.role == 'admin' || !('society_id' in request.auth.token) || request.auth.token.society_id == societyId);
+        (request.auth.token.role == 'admin' || request.auth.token.society_id == societyId || (!('society_id' in request.auth.token) && societyId == 's1'));
     }
 
     match /{allPaths=**} {

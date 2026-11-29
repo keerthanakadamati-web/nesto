@@ -107,6 +107,9 @@ export const Route = createFileRoute("/$slug/$")({
     if (role === "admin" && societyId !== target.id) {
       await setDoc(doc(db, "user_roles", user.uid), { society_id: target.id }, { merge: true });
       clearSessionCache();
+      if (typeof window !== "undefined") {
+        window.dispatchEvent(new Event("session-changed"));
+      }
     }
 
     const sub = (params._splat ?? "").replace(/^\/+|\/+$/g, "");

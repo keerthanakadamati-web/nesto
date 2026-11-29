@@ -2,6 +2,7 @@ import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
 import { requireFirebaseAuth } from "@/integrations/firebase/auth-middleware";
 import { lookupFirebaseAuthUser, manageFirebaseAuthUser } from "@/integrations/firebase/auth-admin.server";
+import { adminAuthSetCustomClaims } from "@/integrations/firebase/admin-rest.server";
 import { fsAddDoc, fsGetDoc, fsPatchDoc } from "@/integrations/firebase/firestore-rest.server";
 import { belongsToSociety, extractRole } from "@/lib/society-scope";
 
@@ -13,18 +14,22 @@ export const approveOwnerLogin = createServerFn({ method: "POST" })
     const roleDoc = await fsGetDoc(context.firebaseToken, `user_roles/${context.userId}`).catch(() => null);
     const role = extractRole(roleDoc);
     if (role !== "president") return { ok: false, error: "Only the President can approve." };
-    const callerSocietyId = typeof roleDoc?.["society_id"] === "string" ? roleDoc["society_id"] : null;
+    const callerSocietyId = typeof roleDoc?.["society_id"] === "string" && roleDoc["society_id"].trim() ? roleDoc["society_id"].trim() : null;
+    if (!callerSocietyId) return { ok: false, error: "Your account is not linked to a society." };
 
     const proposal = await fsGetDoc(context.firebaseToken, `change_proposals/${data.id}`).catch(() => null);
     if (!proposal || proposal["status"] !== "pending" || proposal["action"] !== "create_login" || proposal["submitted_by"] === context.userId) {
       return { ok: false, error: "This login request cannot be approved." };
+    }
+    if (!belongsToSociety(proposal["society_id"], callerSocietyId)) {
+      return { ok: false, error: "This login request belongs to another society." };
     }
     const flatKey = String(proposal["target_key"] ?? proposal["record_key"] ?? "");
     const flatDoc = flatKey ? await fsGetDoc(context.firebaseToken, `flats/${flatKey}`).catch(() => null) : null;
     if (flatDoc && !belongsToSociety(flatDoc["society_id"], callerSocietyId)) {
       return { ok: false, error: "This login request belongs to another society." };
     }
-    const targetSocietyId = String(flatDoc?.["society_id"] ?? callerSocietyId ?? "s1");
+    const targetSocietyId = String(flatDoc?.["society_id"] ?? proposal["society_id"] ?? callerSocietyId);
     const values = proposal["proposed_values"];
     if (!values || typeof values !== "object" || Array.isArray(values) || typeof (values as Record<string, unknown>)["email"] !== "string") {
       return { ok: false, error: "Missing requested email." };
@@ -63,8 +68,14 @@ export const approveOwnerLogin = createServerFn({ method: "POST" })
     const now = new Date().toISOString();
     try {
       const existingRole = await fsGetDoc(context.firebaseToken, `user_roles/${userId}`);
-      if (!existingRole) {
+      if (existingRole) {
+        const existingSoc = typeof existingRole["society_id"] === "string" ? existingRole["society_id"].trim() : "";
+        if (existingSoc && existingSoc !== targetSocietyId) {
+          return { ok: false, error: "This email already belongs to another society." };
+        }
+      } else {
         await fsPatchDoc(context.firebaseToken, `user_roles/${userId}`, { role: "resident", society_id: targetSocietyId });
+        await adminAuthSetCustomClaims(userId, { role: "resident", society_id: targetSocietyId });
       }
       if (flatKey) {
         await fsPatchDoc(context.firebaseToken, `flats/${flatKey}`, { resident_user_id: userId, updated_at: now });

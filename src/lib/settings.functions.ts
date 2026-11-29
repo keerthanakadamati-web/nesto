@@ -1,7 +1,7 @@
 import { createServerFn } from "@tanstack/react-start";
 import { requireFirebaseAuth } from "@/integrations/firebase/auth-middleware";
 import { fsGetDoc, fsListCollection } from "@/integrations/firebase/firestore-rest.server";
-import { extractRole } from "@/lib/society-scope";
+import { extractRole, belongsToSociety } from "@/lib/society-scope";
 
 export const reminderServiceStatus = createServerFn({ method: "GET" })
   .middleware([requireFirebaseAuth])
@@ -9,7 +9,9 @@ export const reminderServiceStatus = createServerFn({ method: "GET" })
     const roleDoc = await fsGetDoc(context.firebaseToken, `user_roles/${context.userId}`).catch(() => null);
     const role = roleDoc ? extractRole(roleDoc) : null;
     if (!role || role === "resident") throw new Error("Committee access required.");
-    const runs = await fsListCollection(context.firebaseToken, "reminder_runs").catch(() => []);
+    const callerSocietyId = typeof roleDoc?.["society_id"] === "string" ? roleDoc["society_id"] : null;
+    const allRuns = await fsListCollection(context.firebaseToken, "reminder_runs").catch(() => []);
+    const runs = role === "admin" ? allRuns : allRuns.filter((r) => belongsToSociety(r["society_id"], callerSocietyId));
     const sorted = runs.sort((a, b) => String(b["started_at"] ?? "").localeCompare(String(a["started_at"] ?? "")));
     const latest = sorted[0] ?? null;
     const env = typeof process !== "undefined" ? process.env : {};

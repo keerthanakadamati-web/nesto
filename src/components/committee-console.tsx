@@ -835,6 +835,7 @@ export function FlatForm({
   onClose: () => void;
   onSaved: () => Promise<void>;
 }) {
+  const { societyId } = useSessionRole();
   const [flatNumber, setFlatNumber] = useState(flat?.flat_number ?? "");
   const [name, setName] = useState(flat?.resident_name ?? "");
   const [mobile, setMobile] = useState(flat?.mobile ?? "");
@@ -868,6 +869,7 @@ export function FlatForm({
     setError("");
     const rented = occupancy === "rented";
     const values = {
+      ...(societyId ? { society_id: societyId } : {}),
       ...(scope === "flat" ? { flat_number: flatNumber.trim() } : {}),
       ...(scope !== "tenant" ? { resident_name: name.trim(), mobile: mobile.trim() } : {}),
       ...(scope !== "owner" ? { occupancy,

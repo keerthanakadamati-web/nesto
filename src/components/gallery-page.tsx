@@ -12,6 +12,7 @@ import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
 import { getFirebaseFirestore, getFirebaseUser } from "@/integrations/firebase/client";
 import { saveAdministrativeChange } from "@/lib/approval";
 import { fetchUserRole, useSessionRole } from "@/lib/session";
+import { belongsToSociety } from "@/lib/society-scope";
 import { isCommittee } from "@/lib/permissions";
 import { albumInput, formatBytes } from "@/lib/gallery-rules";
 import { optimizeGalleryImage } from "@/lib/gallery-images";
@@ -45,7 +46,7 @@ type GalleryPhoto = {
 async function fetchGalleryData() {
   const user = await getFirebaseUser();
   if (!user) return { committee: false, albums: [] as Album[], photos: [] as GalleryPhoto[] };
-  const { role } = await fetchUserRole(user.uid);
+  const { role, societyId } = await fetchUserRole(user.uid);
   const committee = isCommittee(role);
   const db = getFirebaseFirestore();
   const [aSnap, pSnap] = await Promise.all([
@@ -53,10 +54,12 @@ async function fetchGalleryData() {
     getDocs(collection(db, "gallery_photos")),
   ]);
   const albums = aSnap.docs
+    .filter((d) => belongsToSociety(d.data()["society_id"], societyId))
     .map((d) => ({ id: d.id, ...d.data() }) as unknown as Album)
     .filter((a) => !a.deleted && (committee || a.published))
     .sort((a, b) => String(b.created_at ?? "").localeCompare(String(a.created_at ?? "")));
   const photos = pSnap.docs
+    .filter((d) => belongsToSociety(d.data()["society_id"], societyId))
     .map((d) => ({ id: d.id, ...d.data() }) as unknown as GalleryPhoto)
     .filter((p) => !p.deleted)
     .sort((a, b) => String(b.uploaded_at ?? "").localeCompare(String(a.uploaded_at ?? "")));
@@ -65,7 +68,8 @@ async function fetchGalleryData() {
 
 export const galleryQuery = queryOptions({ queryKey: ["event-gallery"], queryFn: fetchGalleryData, staleTime: 0, refetchInterval: 240000 });
 export function GalleryPage() {
-  const { data, refetch } = useSuspenseQuery(galleryQuery); const { role, societyName } = useSessionRole();
+  const { role, societyName, societyId } = useSessionRole();
+  const { data, refetch } = useSuspenseQuery({ ...galleryQuery, queryKey: ["event-gallery", societyId ?? "none"] });
   const [search, setSearch] = useState(""), [year, setYear] = useState(""), [sort, setSort] = useState("upload");
   const [selected, setSelected] = useState<string | null>(null), [editing, setEditing] = useState<Album | "new" | null>(null);
   const [error, setError] = useState(""), [message, setMessage] = useState(""), [busy, setBusy] = useState(false), [progress, setProgress] = useState("");
@@ -115,8 +119,8 @@ export function GalleryPage() {
           deleted: false,
           uploaded_at: new Date().toISOString(),
         };
-        const saved = await saveAdministrativeChange({ module: "gallery_photos", action: "create", values }, async () => {
-          await addDoc(collection(db, "gallery_photos"), values);
+        const saved = await saveAdministrativeChange({ module: "gallery_photos", action: "create", values: { ...values, ...(societyId ? { society_id: societyId } : {}) } }, async () => {
+          await addDoc(collection(db, "gallery_photos"), { ...values, ...(societyId ? { society_id: societyId } : {}) });
           return { error: null };
         });
         if (saved.error) throw new Error(saved.error.message);
@@ -167,11 +171,13 @@ export function GalleryPage() {
 }
 
 function AlbumForm({ album, onClose, onSaved }: { album: Album | "new"; onClose: () => void; onSaved: (pending: boolean) => Promise<void> }) {
+  const { societyId } = useSessionRole();
   const existing = album === "new" ? null : album;
   const [name, setName] = useState(existing?.event_name ?? ""), [date, setDate] = useState(existing?.event_date ?? ""), [description, setDescription] = useState(existing?.description ?? ""), [published, setPublished] = useState(existing?.published ?? false), [busy, setBusy] = useState(false), [error, setError] = useState("");
   return <Dialog open onOpenChange={(open) => { if (!open && !busy) onClose(); }}><DialogContent><DialogTitle>{existing ? "Edit album" : "Create album"}</DialogTitle><form className="space-y-4" onSubmit={async (e) => {
     e.preventDefault(); setBusy(true); setError(""); try {
-      const values = albumInput.parse({ event_name: name, event_date: date, description, published });
+      const parsed = albumInput.parse({ event_name: name, event_date: date, description, published });
+      const values = existing ? parsed : { ...parsed, ...(societyId ? { society_id: societyId } : {}) };
       const result = await saveAdministrativeChange({ module: "gallery_albums", action: existing ? "update" : "create", key: existing?.id, values }, async () => {
         const db = getFirebaseFirestore();
         const now = new Date().toISOString();

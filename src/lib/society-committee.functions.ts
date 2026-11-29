@@ -2,6 +2,7 @@ import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
 import { requireFirebaseAuth } from "@/integrations/firebase/auth-middleware";
 import { lookupFirebaseAuthUser, manageFirebaseAuthUser } from "@/integrations/firebase/auth-admin.server";
+import { adminAuthSetCustomClaims } from "@/integrations/firebase/admin-rest.server";
 import { fsGetDoc, fsPatchDoc } from "@/integrations/firebase/firestore-rest.server";
 import { normalizeEmail } from "@/lib/account-actions";
 
@@ -97,6 +98,7 @@ export const saveSocietyCommitteeMember = createServerFn({ method: "POST" })
         role: data.role,
         society_id: data.societyId,
       }),
+      adminAuthSetCustomClaims(userId, { role: data.role, society_id: data.societyId }),
     ]);
 
     return { ok: true as const, active: true };

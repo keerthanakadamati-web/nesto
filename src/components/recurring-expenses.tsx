@@ -7,6 +7,8 @@ import { getFirebaseFirestore, getFirebaseUser } from "@/integrations/firebase/c
 import { saveAdministrativeChange } from "@/lib/approval";
 import { monthName, rupees, shortDate } from "@/lib/format";
 import type { Role } from "@/lib/permissions";
+import { useSessionRole } from "@/lib/session";
+import { belongsToSociety } from "@/lib/society-scope";
 import {
   FREQUENCY_LABEL,
   dueDateFor,
@@ -120,6 +122,7 @@ function ScheduleForm({
   const [requiresReceipt, setRequiresReceipt] = useState(schedule?.requires_receipt ?? false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  const { societyId } = useSessionRole();
   const isOther = !suggestedCategories.includes(category);
 
   async function submit(e: React.FormEvent) {
@@ -146,15 +149,16 @@ function ScheduleForm({
     }
     if (endDate && endDate < startDate) { setBusy(false); setError("End date cannot be before start date."); return; }
     const user = await getFirebaseUser();
+    const scopedValues = { ...values, ...(societyId ? { society_id: societyId } : {}) };
     const { error: err, pending } = await saveAdministrativeChange(
-      { module: "recurring_expenses", action: schedule ? "update" : "create", key: schedule?.id, values },
+      { module: "recurring_expenses", action: schedule ? "update" : "create", key: schedule?.id, values: schedule ? values : scopedValues },
       async () => {
         const db = getFirebaseFirestore();
         const now = new Date().toISOString();
         if (schedule) {
           await updateDoc(doc(db, "recurring_expenses", schedule.id), { ...values, updated_at: now });
         } else {
-          await addDoc(collection(db, "recurring_expenses"), { ...values, status: "active", created_by: user?.uid ?? null, created_at: now, updated_at: now });
+          await addDoc(collection(db, "recurring_expenses"), { ...scopedValues, status: "active", created_by: user?.uid ?? null, created_at: now, updated_at: now });
         }
         return { error: null };
       },
@@ -229,6 +233,7 @@ function PaymentForm({
   onClose: () => void;
   onSaved: (message: string) => Promise<void>;
 }) {
+  const { societyId } = useSessionRole();
   const [amount, setAmount] = useState(String(entry.expected_amount));
   const [paidOn, setPaidOn] = useState(new Date().toISOString().slice(0, 10));
   const [method, setMethod] = useState<"cash" | "online">("online");
@@ -292,7 +297,9 @@ function PaymentForm({
         notes: notes.trim() || null,
         updated_at: now,
       });
+      const expenseSoc = (schedule as { society_id?: string | null }).society_id ?? societyId;
       await addDoc(collection(db, "expenses"), {
+        ...(expenseSoc ? { society_id: expenseSoc } : {}),
         expense_date: paidOn,
         expense_month: entry.period,
         category: schedule.category,
@@ -363,6 +370,7 @@ export function RecurringExpensesSection({ month, role, onChanged }: { month: st
   const [paying, setPaying] = useState<{ schedule: RecurringSchedule; entry: RecurringEntry } | null>(null);
   const [viewing, setViewing] = useState<{ schedule: RecurringSchedule; entry: RecurringEntry } | null>(null);
   const [attachKey, setAttachKey] = useState(0);
+  const { societyId } = useSessionRole();
   const allowed = canAct(role);
 
   const load = useCallback(async () => {
@@ -374,12 +382,15 @@ export function RecurringExpensesSection({ month, role, onChanged }: { month: st
         getDocs(query(collection(db, "change_proposals"), where("status", "==", "pending"))).catch(() => null),
       ]);
       const sRows = sSnap.docs
+        .filter((d) => belongsToSociety(d.data()["society_id"], societyId))
         .map((d) => ({ id: d.id, ...d.data() }) as unknown as RecurringSchedule)
         .sort((a, b) => String(a.name ?? "").localeCompare(String(b.name ?? "")));
-      const eRows = eSnap.docs.map((d) => ({ id: d.id, ...d.data() }) as unknown as RecurringEntry);
+      const eRows = eSnap.docs
+        .filter((d) => belongsToSociety(d.data()["society_id"], societyId))
+        .map((d) => ({ id: d.id, ...d.data() }) as unknown as RecurringEntry);
       const pendingSet = new Set<string>(
         (pSnap?.docs ?? [])
-          .filter((d) => d.data()["module"] === "recurring_entries")
+          .filter((d) => d.data()["module"] === "recurring_entries" && belongsToSociety(d.data()["society_id"], societyId))
           .map((d) => String(d.data()["target_key"] ?? d.data()["record_key"] ?? "")),
       );
       setSchedules(sRows);
@@ -388,7 +399,7 @@ export function RecurringExpensesSection({ month, role, onChanged }: { month: st
     } catch {
       setError("Could not load recurring expenses.");
     }
-  }, [month]);
+  }, [month, societyId]);
 
   useEffect(() => {
     void load();
@@ -415,6 +426,7 @@ export function RecurringExpensesSection({ month, role, onChanged }: { month: st
         if (s.status !== "active" || !scheduleDueInMonth(s, month)) continue;
         if (entries.some((e) => e.recurring_id === s.id)) continue;
         await setDoc(doc(db, "recurring_entries", `${s.id}_${month}`), {
+          ...(societyId ? { society_id: societyId } : {}),
           recurring_id: s.id,
           period: month,
           expected_amount: s.expected_amount,
@@ -578,6 +590,7 @@ export function RecurringExpensesSection({ month, role, onChanged }: { month: st
 }
 
 export function RecurringSchedulesSettings({ role, writable }: { role: Role; writable: boolean }) {
+  const { societyId } = useSessionRole();
   const [schedules, setSchedules] = useState<RecurringSchedule[]>([]);
   const [message, setMessage] = useState("");
   const [error, setError] = useState("");
@@ -588,13 +601,14 @@ export function RecurringSchedulesSettings({ role, writable }: { role: Role; wri
     try {
       const snap = await getDocs(collection(getFirebaseFirestore(), "recurring_expenses"));
       const rows = snap.docs
+        .filter((d) => belongsToSociety(d.data()["society_id"], societyId))
         .map((d) => ({ id: d.id, ...d.data() }) as unknown as RecurringSchedule)
         .sort((a, b) => String(a.name ?? "").localeCompare(String(b.name ?? "")));
       setSchedules(rows);
     } catch {
       // Ignore load error.
     }
-  }, []);
+  }, [societyId]);
 
   useEffect(() => {
     void load();

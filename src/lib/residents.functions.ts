@@ -98,6 +98,10 @@ export const createResidentLogin = createServerFn({ method: "POST" })
 
     try {
       const existingRole = await fsGetDoc(context.firebaseToken, `user_roles/${residentId}`);
+      const existingSoc = typeof existingRole?.["society_id"] === "string" ? existingRole["society_id"].trim() : "";
+      if (existingSoc && existingSoc !== flatSocietyId) {
+        return { ok: false as const, error: "This email is already registered under another society." };
+      }
       if (!createdNewAuth && (!existingRole || extractRole(existingRole) === "resident")) {
         const allFlats = await fsListCollection(context.firebaseToken, "flats").catch(() => []);
         const hasOtherFlat = allFlats.some((f) => f["resident_user_id"] === residentId && f["id"] !== data.flatId);
@@ -170,7 +174,10 @@ export const updateResidentLogin = createServerFn({ method: "POST" })
     }
     const userId = typeof flat["resident_user_id"] === "string" ? flat["resident_user_id"] : null;
     if (!userId) return { ok: false as const, error: "This flat has no login linked." };
-    const { role: targetRole } = await getCallerInfo(context.firebaseToken, userId);
+    const { role: targetRole, societyId: targetSoc } = await getCallerInfo(context.firebaseToken, userId);
+    if (caller.role === "president" && targetSoc && !belongsToSociety(targetSoc, caller.societyId)) {
+      return { ok: false as const, error: "This login belongs to another society." };
+    }
     if (data.action !== "unlink" && targetRole && targetRole !== "resident") {
       return { ok: false as const, error: "This login belongs to a committee member. They can change it from their own account." };
     }
@@ -294,6 +301,14 @@ export const approveFlatRegistration = createServerFn({ method: "POST" })
       }
     }
     const existingRole = await fsGetDoc(context.firebaseToken, `user_roles/${userId}`);
+    const existingSoc = typeof existingRole?.["society_id"] === "string" ? existingRole["society_id"].trim() : "";
+    if (existingSoc && existingSoc !== societyId) {
+      return {
+        ok: true as const,
+        login: "failed" as const,
+        error: "Flat added, but this email already belongs to another society.",
+      };
+    }
     let usedExistingPassword = false;
     if (!createdNewAuth) {
       const hasOtherFlat = allFlats.some((f) => f["resident_user_id"] === userId && f["id"] !== flatId);

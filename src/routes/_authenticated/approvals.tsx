@@ -227,8 +227,8 @@ function Approvals() {
             if (proposal.module === "fund_years" && docId) {
               const { societyFundYearRef } = await import("@/lib/society-db");
               await setDoc(societyFundYearRef(docId, proposal.society_id), { ...proposal.proposed_values, ...(proposal.society_id ? { society_id: proposal.society_id } : {}), fy_start: Number(docId), updated_at: now }, { merge: true });
-            } else if (docId) await setDoc(doc(db, col, docId), { ...proposal.proposed_values, updated_at: now }, { merge: true });
-            else await addDoc(collection(db, col), { ...proposal.proposed_values, created_at: now, updated_at: now });
+            } else if (docId) await setDoc(doc(db, col, docId), { ...proposal.proposed_values, ...(proposal.society_id ? { society_id: proposal.society_id } : {}), updated_at: now }, { merge: true });
+            else await addDoc(collection(db, col), { ...proposal.proposed_values, ...(proposal.society_id ? { society_id: proposal.society_id } : {}), created_at: now, updated_at: now });
           } else if (proposal.action === "update" && docId) {
             if (proposal.module === "fund_years") {
               const { societyFundYearRef } = await import("@/lib/society-db");

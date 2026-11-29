@@ -58,13 +58,13 @@ function FundPage() {
     const version = ++loadVersion.current;
     setLoadError("");
     try {
-    const config = await loadBillingConfiguration();
+    const user = await getFirebaseUser();
+    const { societyId } = user ? await fetchUserRole(user.uid) : { societyId: null };
+    const config = await loadBillingConfiguration(societyId);
     const today = societyDate();
     const reference = `${Number(today.slice(0, 4)) + yearOffset}${today.slice(4)}`;
     const startMonth = rateForMonth(config.rates, reference).fy_start_month;
     const selectedYear = fyStartOf(new Date(`${reference}T12:00:00`), startMonth);
-    const user = await getFirebaseUser();
-    const { societyId } = user ? await fetchUserRole(user.uid) : { societyId: null };
     const f = await loadFund(selectedYear, startMonth, today, societyId);
     const { from, to } = fyRange(selectedYear, startMonth);
     const db = getFirebaseFirestore();

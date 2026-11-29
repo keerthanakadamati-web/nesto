@@ -66,7 +66,7 @@ async function deleteFirebaseScreenshot(path: string) {
 }
 
 function SupportPage() {
-  const { role, loading, userId, email } = useSessionRole();
+  const { role, loading, userId, email, societyId } = useSessionRole();
   const [type, setType] = useState("");
   const [text, setText] = useState("");
   const [file, setFile] = useState<File | null>(null);
@@ -134,6 +134,7 @@ function SupportPage() {
     try {
       const db = getFirebaseFirestore();
       await addDoc(collection(db, "support_tickets"), {
+        ...(societyId ? { society_id: societyId } : {}),
         category: type,
         description: text.trim(),
         image_path,

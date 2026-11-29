@@ -21,9 +21,26 @@ export const assignRoleByEmail = createServerFn({ method: "POST" })
         return { ok: false, pending: false, error: "Only an Admin can assign the Admin role." };
       }
       const callerSocietyId = typeof roleDoc?.["society_id"] === "string" ? roleDoc["society_id"] : null;
+      if (callerRole !== "admin" && !callerSocietyId) {
+        return { ok: false, pending: false, error: "Your account is not linked to a society." };
+      }
       const user = await lookupFirebaseAuthUser(context.firebaseToken, { email: normalizeEmail(data.email) });
       const userId = user?.uid ?? null;
       if (!userId) return { ok: false, pending: false, error: "No registered account matches this email address." };
+
+      const targetRoleDoc = await fsGetDoc(context.firebaseToken, `user_roles/${userId}`).catch(() => null);
+      if (callerRole !== "admin" && targetRoleDoc) {
+        const targetRole = extractRole(targetRoleDoc);
+        if (targetRole === "admin") {
+          return { ok: false, pending: false, error: "You cannot modify an Admin account." };
+        }
+        const targetSoc = typeof targetRoleDoc["society_id"] === "string" && targetRoleDoc["society_id"].trim()
+          ? targetRoleDoc["society_id"].trim()
+          : null;
+        if (targetSoc && targetSoc !== callerSocietyId) {
+          return { ok: false, pending: false, error: "This account belongs to another society and cannot be modified here." };
+        }
+      }
 
       const pending = callerRole === "secretary";
       if (pending) {

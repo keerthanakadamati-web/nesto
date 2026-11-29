@@ -5,6 +5,7 @@ import { addDoc, collection } from "firebase/firestore";
 import { Button } from "@/components/ui/button";
 import { getFirebaseFirestore, getFirebaseUser } from "@/integrations/firebase/client";
 import { askAssistant, type AssistantReply } from "@/lib/assistant.functions";
+import { fetchUserRole } from "@/lib/session";
 
 type Msg = { from: "you" | "helper"; text: string; reply?: AssistantReply | undefined };
 type Recognition = { lang: string; interimResults: boolean; continuous: boolean; start: () => void; stop: () => void; onresult: ((e: { results: ArrayLike<ArrayLike<{ transcript: string }>> }) => void) | null; onend: (() => void) | null; onerror: ((e: { error?: string }) => void) | null };
@@ -109,9 +110,11 @@ export function VoiceAssistant() {
     setBusy(true);
     try {
       const user = await getFirebaseUser();
+      const { societyId } = user ? await fetchUserRole(user.uid) : { societyId: null };
       const now = new Date().toISOString();
       const db = getFirebaseFirestore();
       const ref = await addDoc(collection(db, "complaints"), {
+        ...(societyId ? { society_id: societyId } : {}),
         flat_id: c.flatId,
         owner_id: user?.uid ?? null,
         title: c.title,

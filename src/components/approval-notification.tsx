@@ -35,10 +35,7 @@ export function ApprovalNotification() {
         }).length;
         setCount(pendingCount);
         if (regSnap) {
-          const pendingRegs = regSnap.docs.filter((d) => {
-            const regSoc = typeof d.data()["society_id"] === "string" ? d.data()["society_id"] : null;
-            return !societyId || !regSoc || regSoc === societyId;
-          }).length;
+          const pendingRegs = regSnap.docs.filter((d) => belongsToSociety(d.data()["society_id"], societyId)).length;
           setRegCount(pendingRegs);
         }
       } catch {
