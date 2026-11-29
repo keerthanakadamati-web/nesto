@@ -1,11 +1,13 @@
 import { Link, useLocation, useNavigate } from "@tanstack/react-router";
 import { VoiceAssistant } from "@/components/voice-assistant";
 import { useEffect, useState, type ReactNode } from "react";
-import { LayoutDashboard, Users, DoorOpen, UserRound, Megaphone, HandCoins, CreditCard, Receipt, MessageSquare, Files, LogOut, Menu, X, Landmark, History, Settings, PanelLeftClose, PanelLeftOpen, Images, HardDrive, PhoneCall, Vote, BadgeCheck, LifeBuoy, type LucideIcon } from "lucide-react";
+import { LayoutDashboard, Users, DoorOpen, UserRound, Megaphone, HandCoins, CreditCard, Receipt, MessageSquare, Files, LogOut, Menu, X, Landmark, History, Settings, PanelLeftClose, PanelLeftOpen, Images, HardDrive, PhoneCall, Vote, BadgeCheck, LifeBuoy, KeyRound, type LucideIcon } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
+import { Field, Modal, Notice, PrimaryButton } from "@/components/app-ui";
 import { Sidebar, SidebarContent, SidebarFooter, SidebarHeader, SidebarMenu, SidebarMenuButton, SidebarMenuItem, SidebarProvider, useSidebar } from "@/components/ui/sidebar";
 import { useSessionRole, signOutEverything } from "@/lib/session";
+import { usePortalMode } from "@/lib/portal-mode";
 import { isCommittee, roleLabel } from "@/lib/permissions";
 import { ApprovalNotification } from "@/components/approval-notification";
 import { ComplaintNotification } from "@/components/complaint-notification";
@@ -23,14 +25,21 @@ type MenuItem = { label: string; icon: LucideIcon; to?: Destination | undefined 
 
 function Navigation() {
   const { role, loading, name, societyName } = useSessionRole();
+  const portal = usePortalMode();
+  const isTenantView = role === "resident" && portal.mode === "tenant";
   const activeSlug = useActiveSocietySlug();
   const { pathname: rawPathname } = useLocation();
   const pathname = stripSocietySlug(rawPathname, activeSlug);
   const navigate = useNavigate();
   const { state, isMobile, setOpenMobile, toggleSidebar } = useSidebar();
   const [loggingOut, setLoggingOut] = useState(false);
-  const home: Destination = isCommittee(role) ? "/dashboard" : "/my-flat";
-  const items: MenuItem[] = role === "admin" ? [
+  const [pinOpen, setPinOpen] = useState(false);
+  const [pinInput, setPinInput] = useState("");
+  const [pinError, setPinError] = useState("");
+  const home: Destination = isCommittee(role) ? "/dashboard" : isTenantView ? "/my-maintenance" : "/my-flat";
+  const items: MenuItem[] = isTenantView ? [
+    { label: "Maintenance & Receipts", icon: HandCoins, to: "/my-maintenance" },
+  ] : role === "admin" ? [
     { label: "Dashboard", icon: LayoutDashboard, to: "/dashboard" },
     { label: "Technical Support", icon: LifeBuoy, to: "/support" },
     { label: "Website Renewal", icon: BadgeCheck, to: "/license" },
@@ -120,17 +129,78 @@ function Navigation() {
       <SidebarFooter className="border-t border-sidebar-border p-2">
         {!loading && (
           <div className="flex items-center gap-2 px-2 pb-2 group-data-[collapsible=icon]:hidden">
-            <div className="min-w-0 flex-1"><p className="truncate text-sm font-semibold">{name ?? "Name not set"}</p>
-            <p className="text-xs text-sidebar-foreground/70">{roleLabel(role)}</p></div>
-            <Button asChild variant="ghost" size="icon" className="shrink-0 text-sidebar-foreground hover:bg-sidebar-accent hover:text-sidebar-accent-foreground"><Link to={societyPath(settingsDestination(role), activeSlug) as never} aria-label="Settings" title="Settings" onClick={() => setOpenMobile(false)}><Settings className="size-4" /></Link></Button>
+            <div className="min-w-0 flex-1"><p className="truncate text-sm font-semibold">{isTenantView ? "Tenant" : (name ?? "Name not set")}</p>
+            <p className="text-xs text-sidebar-foreground/70">{isTenantView ? "Tenant view" : roleLabel(role)}</p></div>
+            {!isTenantView && (
+              <Button asChild variant="ghost" size="icon" className="shrink-0 text-sidebar-foreground hover:bg-sidebar-accent hover:text-sidebar-accent-foreground"><Link to={societyPath(settingsDestination(role), activeSlug) as never} aria-label="Settings" title="Settings" onClick={() => setOpenMobile(false)}><Settings className="size-4" /></Link></Button>
+            )}
           </div>
         )}
         <SidebarMenu>
-          <SidebarMenuItem className="hidden group-data-[collapsible=icon]:block"><SidebarMenuButton asChild tooltip="Settings" isActive={pathname === settingsDestination(role)}><Link to={societyPath(settingsDestination(role), activeSlug) as never} aria-label="Settings" onClick={() => setOpenMobile(false)}><Settings /></Link></SidebarMenuButton></SidebarMenuItem>
+          {!isTenantView && (
+            <SidebarMenuItem className="hidden group-data-[collapsible=icon]:block"><SidebarMenuButton asChild tooltip="Settings" isActive={pathname === settingsDestination(role)}><Link to={societyPath(settingsDestination(role), activeSlug) as never} aria-label="Settings" onClick={() => setOpenMobile(false)}><Settings /></Link></SidebarMenuButton></SidebarMenuItem>
+          )}
+          {portal.isTenantEligible && (
+            <SidebarMenuItem>
+              <SidebarMenuButton
+                onClick={() => {
+                  if (isTenantView) {
+                    setPinInput("");
+                    setPinError("");
+                    setPinOpen(true);
+                  } else {
+                    portal.switchToTenant();
+                    setOpenMobile(false);
+                    void navigate({ to: societyPath("/my-maintenance", activeSlug) as never, replace: true });
+                  }
+                }}
+                tooltip={isTenantView ? "Switch to Owner" : "Switch to Tenant"}
+                className="h-10"
+              >
+                <KeyRound />
+                <span>{isTenantView ? "Switch to Owner" : "Switch to Tenant"}</span>
+              </SidebarMenuButton>
+            </SidebarMenuItem>
+          )}
           <SidebarMenuItem><SidebarMenuButton onClick={logout} disabled={loggingOut} tooltip="Sign out" className="h-10"><LogOut /><span>{loggingOut ? "Signing out…" : "Sign out"}</span></SidebarMenuButton></SidebarMenuItem>
           {!isMobile && <SidebarMenuItem><SidebarMenuButton onClick={toggleSidebar} tooltip={state === "expanded" ? "Collapse menu" : "Expand menu"} aria-label={state === "expanded" ? "Collapse menu" : "Expand menu"} className="h-10">{state === "expanded" ? <PanelLeftClose /> : <PanelLeftOpen />}<span>Collapse menu</span></SidebarMenuButton></SidebarMenuItem>}
         </SidebarMenu>
       </SidebarFooter>
+      {pinOpen ? (
+        <Modal title="Switch to Owner view" onClose={() => setPinOpen(false)}>
+          <form
+            className="space-y-4"
+            onSubmit={(e) => {
+              e.preventDefault();
+              if (!portal.verifyAndSwitchToOwner(pinInput)) {
+                setPinError("Incorrect Owner PIN.");
+                return;
+              }
+              setPinOpen(false);
+              setOpenMobile(false);
+              void navigate({ to: societyPath("/my-flat", activeSlug) as never, replace: true });
+            }}
+          >
+            <Field
+              label="Enter 4-digit Owner PIN"
+              type="password"
+              inputMode="numeric"
+              maxLength={4}
+              autoFocus
+              required
+              value={pinInput}
+              onChange={(e) => {
+                setPinError("");
+                setPinInput(e.target.value.replace(/\D/g, "").slice(0, 4));
+              }}
+            />
+            {pinError ? <Notice tone="error">{pinError}</Notice> : null}
+            <PrimaryButton type="submit" className="w-full">
+              Unlock Owner view
+            </PrimaryButton>
+          </form>
+        </Modal>
+      ) : null}
     </Sidebar>
   );
 }
@@ -141,5 +211,37 @@ function MobileMenu() {
 }
 
 export function AppSidebarLayout({ children }: { children: ReactNode }) {
-  return <SidebarProvider className="app-navigation"><Navigation /><div className="relative min-w-0 flex-1"><MobileMenu /><div className="absolute right-4 top-3 z-20 hidden md:block"><NotificationBell className="border border-border bg-card shadow-sm" /></div><ApprovalNotification /><ComplaintNotification /><LicenseGate><FinanceTabs /><HelpTabs />{children}</LicenseGate><VoiceAssistant /></div></SidebarProvider>;
+  const { role } = useSessionRole();
+  const portal = usePortalMode();
+  const activeSlug = useActiveSocietySlug();
+  const { pathname: rawPathname } = useLocation();
+  const pathname = stripSocietySlug(rawPathname, activeSlug);
+  const navigate = useNavigate();
+  const isTenantView = role === "resident" && !portal.loading && portal.mode === "tenant";
+
+  useEffect(() => {
+    if (isTenantView && pathname !== "/my-maintenance" && pathname !== "/my-payments") {
+      void navigate({ to: societyPath("/my-maintenance", activeSlug) as never, replace: true });
+    }
+  }, [isTenantView, pathname, activeSlug, navigate]);
+
+  return (
+    <SidebarProvider className="app-navigation">
+      <Navigation />
+      <div className="relative min-w-0 flex-1">
+        <MobileMenu />
+        <div className="absolute right-4 top-3 z-20 hidden md:block">
+          <NotificationBell className="border border-border bg-card shadow-sm" />
+        </div>
+        {!isTenantView && <ApprovalNotification />}
+        {!isTenantView && <ComplaintNotification />}
+        <LicenseGate>
+          <FinanceTabs />
+          <HelpTabs />
+          {children}
+        </LicenseGate>
+        {!isTenantView && <VoiceAssistant />}
+      </div>
+    </SidebarProvider>
+  );
 }

@@ -26,6 +26,7 @@ import { societyDate } from "@/lib/accounting-date";
 import { isCommittee, roleLabel } from "@/lib/permissions";
 import { downloadReceipt } from "@/lib/receipt";
 import { useSessionRole } from "@/lib/session";
+import { isValidOwnerPin, setStoredPortalMode } from "@/lib/portal-mode";
 import { ProfileNameForm } from "@/components/profile-name-form";
 import { PushSettings } from "@/components/push-settings";
 import { disableThisDevice } from "@/lib/push-client";
@@ -283,6 +284,9 @@ export function OwnerPortal({ view }: { view: OwnerView }) {
               <div className="flex flex-wrap justify-between gap-3"><span className="text-muted-foreground">Flats</span><span className="min-w-0 break-words font-medium">{accounts.map((a) => a.flat_number).join(", ")}</span></div>
             </div>
             {userId && <ProfileNameForm userId={userId} initialName={name ?? account.resident_name} />}
+            {userId && accounts.some((a) => occupancyById[a.id] === "rented") && (
+              <OwnerPinSettings userId={userId} flatIds={accounts.map((a) => a.id)} />
+            )}
             {userId && <PushSettings userId={userId} />}
           </Panel>
           {userId && <MyFlatDetails userId={userId} />}
@@ -436,7 +440,16 @@ export function OwnerPortal({ view }: { view: OwnerView }) {
             )}
           </Panel>}
 
-          {view === "tenants" && <TenantPanel key={account.id} flatId={account.id} onSaved={load} />}
+          {view === "tenants" && (
+            <div className="space-y-6">
+              <TenantPanel key={account.id} flatId={account.id} onSaved={load} />
+              {userId && occupancyById[account.id] === "rented" && (
+                <Panel>
+                  <OwnerPinSettings userId={userId} flatIds={accounts.map((a) => a.id)} />
+                </Panel>
+              )}
+            </div>
+          )}
         </section>
         </>)}
         </>)}
@@ -741,6 +754,79 @@ function PayModal({
         </p>
       </form>
     </Modal>
+  );
+}
+
+function OwnerPinSettings({ userId, flatIds }: { userId: string; flatIds: string[] }) {
+  const [pin, setPin] = useState("");
+  const [hasPin, setHasPin] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [msg, setMsg] = useState("");
+  const [err, setErr] = useState("");
+
+  useEffect(() => {
+    const db = getFirebaseFirestore();
+    if (!flatIds.length) return;
+    getDoc(doc(db, "flats", flatIds[0]!)).then((snap) => {
+      const existing = snap.exists() ? snap.data()["owner_pin"] : null;
+      setHasPin(typeof existing === "string" && isValidOwnerPin(existing));
+    }).catch(() => {});
+  }, [flatIds]);
+
+  async function savePin(e: React.FormEvent) {
+    e.preventDefault();
+    setMsg(""); setErr("");
+    if (!isValidOwnerPin(pin)) {
+      setErr("Enter a 4-digit numeric PIN (e.g. 1234).");
+      return;
+    }
+    setBusy(true);
+    try {
+      const db = getFirebaseFirestore();
+      await Promise.all(
+        flatIds.map((id) =>
+          updateDoc(doc(db, "flats", id), { owner_pin: pin.trim(), updated_at: new Date().toISOString() }),
+        ),
+      );
+      setStoredPortalMode(userId, "owner");
+      window.dispatchEvent(new Event("portal-pin-updated"));
+      setHasPin(true);
+      setPin("");
+      setMsg("Owner PIN saved. New logins on this flat will open in Tenant Mode (Payments, Receipts & Notifications only) until you enter this PIN.");
+    } catch {
+      setErr("Could not save Owner PIN. Please try again.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <form onSubmit={savePin} className="mt-6 border-t border-border pt-6">
+      <p className="font-display text-lg font-semibold">Tenant Mode &amp; Owner PIN</p>
+      <p className="mt-1 text-sm text-muted-foreground">
+        {hasPin
+          ? "Owner PIN is active. Tenants see only Maintenance, Receipts & Notifications; enter this PIN to switch to Owner view."
+          : "Set a 4-digit Owner PIN so your tenant can use this same login for payments & receipts without seeing Owner tabs."}
+      </p>
+      <div className="mt-3 flex flex-wrap items-end gap-3">
+        <div className="w-44">
+          <Field
+            label={hasPin ? "Change 4-digit PIN" : "Set 4-digit PIN"}
+            type="password"
+            inputMode="numeric"
+            maxLength={4}
+            value={pin}
+            placeholder="••••"
+            onChange={(e) => setPin(e.target.value.replace(/\D/g, "").slice(0, 4))}
+          />
+        </div>
+        <PrimaryButton type="submit" disabled={busy || pin.length !== 4}>
+          {busy ? "Saving…" : hasPin ? "Update PIN" : "Enable Tenant Mode"}
+        </PrimaryButton>
+      </div>
+      {err ? <div className="mt-3"><Notice tone="error">{err}</Notice></div> : null}
+      {msg ? <div className="mt-3"><Notice tone="ok">{msg}</Notice></div> : null}
+    </form>
   );
 }
 

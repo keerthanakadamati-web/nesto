@@ -9,6 +9,7 @@ import { canConfirmPayments, isCommittee } from "@/lib/permissions";
 import { belongsToSociety } from "@/lib/society-scope";
 import { loadSocietyDocs } from "@/lib/society-db";
 import { loadBillingConfiguration, loadSocietySettings } from "@/lib/configuration";
+import { getStoredPortalMode, isValidOwnerPin } from "@/lib/portal-mode";
 import { maintenanceStatement } from "@/lib/maintenance";
 import { societyDate } from "@/lib/accounting-date";
 import { monthName } from "@/lib/format";
@@ -200,6 +201,7 @@ async function loadItems(
     });
   }
 
+  let tenantOnly = false;
   if (userId) {
     const [myFlatDocs, payDocs, loadedSettings, config] = await Promise.all([
       safeDocs(query(collection(db, "flats"), where("resident_user_id", "==", userId))),
@@ -207,6 +209,19 @@ async function loadItems(
       loadSocietySettings(scopeSoc).catch(() => null),
       loadBillingConfiguration(scopeSoc).catch(() => ({ rates: [], bills: [] })),
     ]);
+    const hasRented = myFlatDocs.some((d) => d.data()["occupancy"] === "rented");
+    const hasPin = myFlatDocs.some((d) => typeof d.data()["owner_pin"] === "string" && isValidOwnerPin(String(d.data()["owner_pin"])));
+    if (role === "resident" && hasRented && hasPin) {
+      tenantOnly = (getStoredPortalMode(userId) ?? "tenant") === "tenant";
+    }
+    if (tenantOnly) {
+      for (let idx = items.length - 1; idx >= 0; idx--) {
+        const it = items[idx]!;
+        if (it.id.startsWith("ann-") || it.id.startsWith("poll-") || it.id.startsWith("cmp-")) {
+          items.splice(idx, 1);
+        }
+      }
+    }
     const settingsSnap = loadedSettings ? { exists: () => true, data: () => loadedSettings as Record<string, unknown> } : null;
     const myFlatIds = new Set(myFlatDocs.map((f) => f.id));
     const myPayments: Parameters<typeof maintenanceStatement>[1] = [];

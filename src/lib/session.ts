@@ -5,6 +5,7 @@ import { onAuthStateChanged, signOut } from "firebase/auth";
 import { getFirebaseAuth, getFirebaseFirestore, getFirebaseUser } from "@/integrations/firebase/client";
 import { primaryRole, type Role } from "@/lib/permissions";
 import { clearPilotTermsCache } from "@/lib/pilot-terms";
+import { clearPortalModeStorage } from "@/lib/portal-mode";
 export type { Role } from "@/lib/permissions";
 
 type SessionInfo = { userId: string | null; email: string | null; role: Role; name: string | null; societyId: string | null; societyName: string | null; societySlug: string | null };
@@ -81,7 +82,7 @@ export function loadSessionInfo(): Promise<SessionInfo> {
   return cached.promise;
 }
 
-export function clearSessionCache() { cached = null; last = null; cachedRoles.clear(); clearPilotTermsCache(); }
+export function clearSessionCache() { cached = null; last = null; cachedRoles.clear(); clearPilotTermsCache(); clearPortalModeStorage(); }
 
 export function refreshSessionInfo() {
   clearSessionCache();

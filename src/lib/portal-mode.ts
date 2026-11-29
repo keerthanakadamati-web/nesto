@@ -1,0 +1,127 @@
+import { useCallback, useEffect, useState } from "react";
+import { collection, getDocs, query, where } from "firebase/firestore";
+import { getFirebaseFirestore } from "@/integrations/firebase/client";
+import { useSessionRole } from "@/lib/session";
+
+export type PortalMode = "owner" | "tenant";
+
+const STORAGE_PREFIX = "sadan.portalMode:";
+const MODE_EVENT = "portal-mode-changed";
+
+export function getStoredPortalMode(userId: string | null | undefined): PortalMode | null {
+  if (!userId || typeof window === "undefined") return null;
+  const val = window.sessionStorage.getItem(`${STORAGE_PREFIX}${userId}`);
+  return val === "owner" || val === "tenant" ? val : null;
+}
+
+export function setStoredPortalMode(userId: string | null | undefined, mode: PortalMode | null) {
+  if (!userId || typeof window === "undefined") return;
+  if (mode) window.sessionStorage.setItem(`${STORAGE_PREFIX}${userId}`, mode);
+  else window.sessionStorage.removeItem(`${STORAGE_PREFIX}${userId}`);
+  window.dispatchEvent(new Event(MODE_EVENT));
+}
+
+export function clearPortalModeStorage() {
+  if (typeof window === "undefined") return;
+  const keys: string[] = [];
+  for (let i = 0; i < window.sessionStorage.length; i++) {
+    const k = window.sessionStorage.key(i);
+    if (k && k.startsWith(STORAGE_PREFIX)) keys.push(k);
+  }
+  keys.forEach((k) => window.sessionStorage.removeItem(k));
+  window.dispatchEvent(new Event(MODE_EVENT));
+}
+
+export function isValidOwnerPin(pin: string): boolean {
+  return /^\d{4}$/.test(pin.trim());
+}
+
+export function usePortalMode() {
+  const { role, userId, loading: sessionLoading } = useSessionRole();
+  const [hasRentedFlat, setHasRentedFlat] = useState(false);
+  const [ownerPin, setOwnerPin] = useState<string | null>(null);
+  const [flatIds, setFlatIds] = useState<string[]>([]);
+  const [loaded, setLoaded] = useState(false);
+  const [, setTick] = useState(0);
+
+  const load = useCallback(async () => {
+    if (sessionLoading) return;
+    if (!userId || role !== "resident") {
+      setHasRentedFlat(false);
+      setOwnerPin(null);
+      setFlatIds([]);
+      setLoaded(true);
+      return;
+    }
+    try {
+      const db = getFirebaseFirestore();
+      const snap = await getDocs(query(collection(db, "flats"), where("resident_user_id", "==", userId)));
+      let rented = false;
+      let pin: string | null = null;
+      const ids: string[] = [];
+      snap.docs.forEach((d) => {
+        ids.push(d.id);
+        const data = d.data();
+        if (data["occupancy"] === "rented") rented = true;
+        const p = typeof data["owner_pin"] === "string" ? data["owner_pin"].trim() : "";
+        if (!pin && isValidOwnerPin(p)) pin = p;
+      });
+      setHasRentedFlat(rented);
+      setOwnerPin(pin);
+      setFlatIds(ids);
+    } catch {
+      setHasRentedFlat(false);
+      setOwnerPin(null);
+      setFlatIds([]);
+    } finally {
+      setLoaded(true);
+    }
+  }, [sessionLoading, userId, role]);
+
+  useEffect(() => {
+    void load();
+  }, [load]);
+
+  useEffect(() => {
+    const onMode = () => setTick((t) => t + 1);
+    const onReload = () => void load();
+    window.addEventListener(MODE_EVENT, onMode);
+    window.addEventListener("portal-pin-updated", onReload);
+    return () => {
+      window.removeEventListener(MODE_EVENT, onMode);
+      window.removeEventListener("portal-pin-updated", onReload);
+    };
+  }, [load]);
+
+  const hasPin = Boolean(ownerPin);
+  const isTenantEligible = role === "resident" && hasRentedFlat && hasPin;
+  const stored = getStoredPortalMode(userId);
+  const mode: PortalMode = isTenantEligible ? (stored ?? "tenant") : "owner";
+
+  const switchToTenant = useCallback(() => {
+    if (!userId || !isTenantEligible) return;
+    setStoredPortalMode(userId, "tenant");
+  }, [userId, isTenantEligible]);
+
+  const verifyAndSwitchToOwner = useCallback(
+    (enteredPin: string): boolean => {
+      if (!userId || !ownerPin) return false;
+      if (enteredPin.trim() !== ownerPin) return false;
+      setStoredPortalMode(userId, "owner");
+      return true;
+    },
+    [userId, ownerPin],
+  );
+
+  return {
+    loading: sessionLoading || !loaded,
+    hasRentedFlat,
+    hasPin,
+    flatIds,
+    mode,
+    isTenantEligible,
+    switchToTenant,
+    verifyAndSwitchToOwner,
+    reload: load,
+  };
+}
