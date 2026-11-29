@@ -39,6 +39,7 @@ function Navigation() {
   const home: Destination = isCommittee(role) ? "/dashboard" : isTenantView ? "/my-maintenance" : "/my-flat";
   const items: MenuItem[] = isTenantView ? [
     { label: "Maintenance & Receipts", icon: HandCoins, to: "/my-maintenance" },
+    { label: "Announcements", icon: Megaphone, to: "/announcements" },
   ] : role === "admin" ? [
     { label: "Dashboard", icon: LayoutDashboard, to: "/dashboard" },
     { label: "Technical Support", icon: LifeBuoy, to: "/support" },
@@ -220,7 +221,7 @@ export function AppSidebarLayout({ children }: { children: ReactNode }) {
   const isTenantView = role === "resident" && !portal.loading && portal.mode === "tenant";
 
   useEffect(() => {
-    if (isTenantView && pathname !== "/my-maintenance" && pathname !== "/my-payments") {
+    if (isTenantView && pathname !== "/my-maintenance" && pathname !== "/my-payments" && pathname !== "/announcements") {
       void navigate({ to: societyPath("/my-maintenance", activeSlug) as never, replace: true });
     }
   }, [isTenantView, pathname, activeSlug, navigate]);

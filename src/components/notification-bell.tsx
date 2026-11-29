@@ -217,7 +217,7 @@ async function loadItems(
     if (tenantOnly) {
       for (let idx = items.length - 1; idx >= 0; idx--) {
         const it = items[idx]!;
-        if (it.id.startsWith("ann-") || it.id.startsWith("poll-") || it.id.startsWith("cmp-")) {
+        if (it.id.startsWith("poll-") || it.id.startsWith("cmp-")) {
           items.splice(idx, 1);
         }
       }
