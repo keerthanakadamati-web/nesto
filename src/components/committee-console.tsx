@@ -188,7 +188,7 @@ export function CommitteeConsole({ view }: { view: "overview" | "flats" | "owner
         const flatBase = {
           id: d.id,
           flat_number: String(data["flat_number"] ?? ""),
-          resident_name: role === "treasurer" ? "" : String(data["resident_name"] ?? ""),
+          resident_name: String(data["resident_name"] ?? ""),
           mobile: role === "treasurer" ? "" : String(data["mobile"] ?? ""),
           resident_user_id: typeof data["resident_user_id"] === "string" ? data["resident_user_id"] : null,
           billing_start: String(data["billing_start"] ?? "2025-01"),
