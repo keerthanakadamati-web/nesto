@@ -1,11 +1,12 @@
 import { useNavigate } from "@tanstack/react-router";
 import { useServerFn } from "@tanstack/react-start";
-import { useEffect, useState } from "react";
-import { Building2, Plus, RotateCcw, Trash2 } from "lucide-react";
+import { useEffect, useState, type FormEvent } from "react";
+import { Building2, Lock, Plus, RotateCcw, Trash2 } from "lucide-react";
+import { EmailAuthProvider, reauthenticateWithCredential } from "firebase/auth";
 import { collection, doc, getDocs, query, setDoc, updateDoc, where } from "firebase/firestore";
 import { Button } from "@/components/ui/button";
 import { Field, Modal, Notice } from "@/components/app-ui";
-import { getFirebaseFirestore } from "@/integrations/firebase/client";
+import { getFirebaseFirestore, getFirebaseUser } from "@/integrations/firebase/client";
 import { clearSessionCache, useSessionRole } from "@/lib/session";
 import { nextSocietyCode } from "@/lib/society-code";
 import { provisionSociety } from "@/lib/society-provisioning.functions";
@@ -176,6 +177,10 @@ function SocietyForm({ society, code, onClose, onSaved }: { society?: Society | 
 }
 
 function RecycleBinModal({ society, onClose, onRestored }: { society: Society; onClose: () => void; onRestored: () => void }) {
+  const [unlocked, setUnlocked] = useState(false);
+  const [password, setPassword] = useState("");
+  const [justification, setJustification] = useState("");
+  const [verifying, setVerifying] = useState(false);
   const [records, setRecords] = useState<DeletedRecord[] | null>(null);
   const [error, setError] = useState("");
   const [restoringId, setRestoringId] = useState<string | null>(null);
@@ -190,16 +195,56 @@ function RecycleBinModal({ society, onClose, onRestored }: { society: Society; o
     }
   }
 
-  useEffect(() => {
-    void refresh();
-  }, [society.id]);
+  async function handleUnlock(e: FormEvent) {
+    e.preventDefault();
+    setError("");
+    const reason = justification.trim();
+    if (reason.length < 5) {
+      setError("Please enter a brief justification (at least 5 characters) for accessing the Recycle Bin.");
+      return;
+    }
+    if (!password) {
+      setError("Please enter your admin password.");
+      return;
+    }
+    setVerifying(true);
+    try {
+      const user = await getFirebaseUser();
+      if (!user?.email) {
+        setError("Signed-in admin account has no email/password credentials.");
+        return;
+      }
+      await reauthenticateWithCredential(user, EmailAuthProvider.credential(user.email, password));
+      setPassword("");
+      setJustification(reason);
+      setUnlocked(true);
+      await refresh();
+    } catch (err) {
+      const code = (err as { code?: string })?.code ?? "";
+      if (code === "auth/too-many-requests") {
+        setError("Too many failed attempts. Please wait a moment and try again.");
+      } else if (code === "auth/wrong-password" || code === "auth/invalid-credential" || code === "auth/invalid-login-credentials") {
+        setError("Incorrect password. Please try again.");
+      } else {
+        setError(err instanceof Error ? err.message : "Could not verify password.");
+      }
+    } finally {
+      setVerifying(false);
+    }
+  }
 
   async function handleRestore(record: DeletedRecord) {
     setRestoringId(record.id);
     setError("");
     try {
-      await restoreDeletedRecord(record);
-      setRecords((prev) => (prev ?? []).filter((r) => r.id !== record.id));
+      await restoreDeletedRecord(record, justification);
+      setRecords((prev) =>
+        (prev ?? []).map((r) =>
+          r.id === record.id
+            ? { ...r, restored_at: new Date().toISOString(), restore_reason: justification }
+            : r,
+        ),
+      );
       onRestored();
     } catch (err) {
       setError(err instanceof Error ? err.message : "Could not restore record.");
@@ -210,40 +255,89 @@ function RecycleBinModal({ society, onClose, onRestored }: { society: Society; o
 
   return (
     <Modal title={`Recycle Bin · ${society.name}`} onClose={onClose}>
-      <div className="space-y-3">
-        {error && <Notice tone="error">{error}</Notice>}
-        {records === null && <p className="text-sm text-muted-foreground">Loading deleted records…</p>}
-        {records && records.length === 0 && (
-          <p className="text-sm text-muted-foreground">No deleted records in the recycle bin.</p>
-        )}
-        {records && records.length > 0 && (
-          <div className="max-h-96 space-y-2 overflow-y-auto pr-1">
-            {records.map((r) => (
-              <div key={r.id} className="flex items-center justify-between gap-3 rounded-lg border bg-background p-3 text-sm">
-                <div className="min-w-0 flex-1">
-                  <div className="flex items-center gap-2">
-                    <span className="rounded bg-secondary px-1.5 py-0.5 text-xs font-medium">{r.collection_name}</span>
-                    <span className="truncate font-medium">{r.label || r.doc_id}</span>
-                  </div>
-                  <p className="mt-1 truncate text-xs text-muted-foreground">
-                    Deleted {r.deleted_at ? new Date(r.deleted_at).toLocaleString("en-IN") : "unknown"}
-                    {r.deleted_by_email ? ` · by ${r.deleted_by_email}` : ""}
-                  </p>
-                </div>
-                <Button
-                  size="sm"
-                  variant="outline"
-                  disabled={restoringId === r.id}
-                  onClick={() => void handleRestore(r)}
-                >
-                  <RotateCcw className="h-3.5 w-3.5" />
-                  {restoringId === r.id ? "Restoring…" : "Restore"}
-                </Button>
-              </div>
-            ))}
+      {!unlocked ? (
+        <form onSubmit={(e) => void handleUnlock(e)} className="space-y-4">
+          <div className="flex items-start gap-3 rounded-lg border bg-muted/50 p-3 text-sm text-muted-foreground">
+            <Lock className="mt-0.5 h-4 w-4 shrink-0 text-foreground" />
+            <p>
+              Enter your admin account password and a justification to unlock the Recycle Bin for <span className="font-medium text-foreground">{society.name}</span>.
+            </p>
           </div>
-        )}
-      </div>
+          <Field
+            label="Justification (why is this being accessed?)"
+            placeholder="e.g. Restoring accidentally deleted flat 101"
+            value={justification}
+            required
+            autoFocus
+            onChange={(e) => setJustification(e.target.value)}
+          />
+          <Field
+            label="Admin password"
+            type="password"
+            value={password}
+            required
+            autoComplete="current-password"
+            onChange={(e) => setPassword(e.target.value)}
+          />
+          {error && <Notice tone="error">{error}</Notice>}
+          <div className="flex gap-2">
+            <Button type="button" variant="outline" className="flex-1" onClick={onClose}>
+              Cancel
+            </Button>
+            <Button type="submit" className="flex-1" disabled={verifying}>
+              {verifying ? "Verifying…" : "Unlock Recycle Bin"}
+            </Button>
+          </div>
+        </form>
+      ) : (
+        <div className="space-y-3">
+          <p className="rounded-lg border bg-muted/50 px-3 py-2 text-xs text-muted-foreground">
+            Reason logged: <span className="font-medium text-foreground">{justification}</span>
+          </p>
+          {error && <Notice tone="error">{error}</Notice>}
+          {records === null && <p className="text-sm text-muted-foreground">Loading deleted records…</p>}
+          {records && records.length === 0 && (
+            <p className="text-sm text-muted-foreground">No deleted records in the recycle bin.</p>
+          )}
+          {records && records.length > 0 && (
+            <div className="max-h-96 space-y-2 overflow-y-auto pr-1">
+              {records.map((r) => (
+                <div key={r.id} className="flex items-center justify-between gap-3 rounded-lg border bg-background p-3 text-sm">
+                  <div className="min-w-0 flex-1">
+                    <div className="flex items-center gap-2">
+                      <span className="rounded bg-secondary px-1.5 py-0.5 text-xs font-medium">{r.collection_name}</span>
+                      <span className="truncate font-medium">{r.label || r.doc_id}</span>
+                      {r.restored_at && (
+                        <span className="rounded bg-emerald-100 px-1.5 py-0.5 text-xs font-medium text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300">
+                          Restored
+                        </span>
+                      )}
+                    </div>
+                    <p className="mt-1 truncate text-xs text-muted-foreground">
+                      Deleted {r.deleted_at ? new Date(r.deleted_at).toLocaleString("en-IN") : "unknown"}
+                      {r.deleted_by_email ? ` · by ${r.deleted_by_email}` : ""}
+                    </p>
+                    {r.restored_at && r.restore_reason && (
+                      <p className="mt-0.5 truncate text-xs text-muted-foreground">
+                        Restored reason: {r.restore_reason}
+                      </p>
+                    )}
+                  </div>
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    disabled={restoringId === r.id || Boolean(r.restored_at)}
+                    onClick={() => void handleRestore(r)}
+                  >
+                    <RotateCcw className="h-3.5 w-3.5" />
+                    {r.restored_at ? "Restored" : restoringId === r.id ? "Restoring…" : "Restore"}
+                  </Button>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+      )}
     </Modal>
   );
 }

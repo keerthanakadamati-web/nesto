@@ -15,6 +15,8 @@ export type DeletedRecord = {
   deleted_by_email: string | null;
   deleted_at: string;
   restored_at: string | null;
+  restore_reason?: string | null;
+  restored_by_email?: string | null;
 };
 
 export async function backupAndDelete(opts: {
@@ -73,13 +75,16 @@ export async function loadDeletedRecords(societyId: string): Promise<DeletedReco
         deleted_by_email: typeof x["deleted_by_email"] === "string" ? x["deleted_by_email"] : null,
         deleted_at: String(x["deleted_at"] ?? ""),
         restored_at: typeof x["restored_at"] === "string" ? x["restored_at"] : null,
+        restore_reason: typeof x["restore_reason"] === "string" ? x["restore_reason"] : null,
+        restored_by_email: typeof x["restored_by_email"] === "string" ? x["restored_by_email"] : null,
       };
     })
     .sort((a, b) => b.deleted_at.localeCompare(a.deleted_at));
 }
 
-export async function restoreDeletedRecord(record: DeletedRecord): Promise<void> {
+export async function restoreDeletedRecord(record: DeletedRecord, justification?: string): Promise<void> {
   const db = getFirebaseFirestore();
+  const user = await getFirebaseUser().catch(() => null);
   const targetRef = record.use_society_subcol
     ? societyDocRef(record.collection_name, record.doc_id, record.society_id)
     : doc(db, record.collection_name, record.doc_id);
@@ -91,5 +96,8 @@ export async function restoreDeletedRecord(record: DeletedRecord): Promise<void>
   await setDoc(targetRef, payload, { merge: true });
   await updateDoc(societyDocRef("deleted_records", record.id, record.society_id), {
     restored_at: new Date().toISOString(),
+    restore_reason: justification?.trim() || null,
+    restored_by: user?.uid ?? null,
+    restored_by_email: user?.email ?? null,
   });
 }
