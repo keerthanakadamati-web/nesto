@@ -8,7 +8,12 @@ export const Route = createFileRoute("/api/public/hooks/reminder-emails")({
         const { verifyHookToken, ownerEmail, sendGmail, inr, societyNameForFlat } = await import("@/lib/email-hooks.server");
         const { adminFsGetDoc, adminFsListCollection, adminFsPatchDoc } = await import("@/integrations/firebase/admin-rest.server");
         if (!(await verifyHookToken(request))) return new Response("Unauthorized", { status: 401 });
-        const body = z.object({ run_id: z.string().min(1).optional(), scheduled_date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional() }).safeParse(await request.json().catch(() => ({})));
+        const body = z.object({
+          run_id: z.string().min(1).optional(),
+          scheduled_date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
+          cursor: z.string().optional(),
+          limit: z.number().int().min(1).max(200).optional(),
+        }).safeParse(await request.json().catch(() => ({})));
         if (!body.success) return Response.json({ error: "Invalid reminder request" }, { status: 400 });
 
         let settings = await adminFsGetDoc("society_settings/current");
@@ -47,9 +52,16 @@ export const Route = createFileRoute("/api/public/hooks/reminder-emails")({
         }
 
         const allReminders = await adminFsListCollection("maintenance_reminders");
-        const claimed = allReminders
+        const batchSize = body.data.limit ?? 50;
+        const cursor = body.data.cursor ?? "";
+        const eligible = allReminders
           .filter((r) => r["reminder_date"] === today && r["email_status"] == null)
-          .map((r) => ({ id: String(r["id"] ?? ""), flat_id: String(r["flat_id"] ?? "") }));
+          .map((r) => ({ id: String(r["id"] ?? ""), flat_id: String(r["flat_id"] ?? "") }))
+          .sort((a, b) => a.id.localeCompare(b.id))
+          .filter((r) => !cursor || r.id > cursor);
+        const claimed = eligible.slice(0, batchSize);
+        const hasMore = eligible.length > batchSize;
+        const nextCursor = hasMore ? claimed[claimed.length - 1]?.id ?? null : null;
 
         for (const r of claimed) {
           await adminFsPatchDoc(`maintenance_reminders/${r.id}`, { email_status: "sending" });
@@ -105,7 +117,7 @@ export const Route = createFileRoute("/api/public/hooks/reminder-emails")({
           else if (!skipped) failed++;
         }
         await finish(failed ? "failed" : sent ? "completed" : "skipped", sent, failed, failed ? "One or more reminder emails failed. Check the recorded email errors." : null);
-        return Response.json({ sent, failed });
+        return Response.json({ sent, failed, processed: claimed.length, nextCursor, hasMore });
       },
     },
   },

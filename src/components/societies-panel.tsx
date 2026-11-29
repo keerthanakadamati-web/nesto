@@ -1,12 +1,14 @@
 import { useNavigate } from "@tanstack/react-router";
+import { useServerFn } from "@tanstack/react-start";
 import { useEffect, useState } from "react";
 import { Building2, Plus } from "lucide-react";
-import { addDoc, collection, doc, getDocs, query, setDoc, updateDoc, where } from "firebase/firestore";
+import { collection, doc, getDocs, query, setDoc, updateDoc, where } from "firebase/firestore";
 import { Button } from "@/components/ui/button";
 import { Field, Modal, Notice } from "@/components/app-ui";
 import { getFirebaseFirestore } from "@/integrations/firebase/client";
 import { clearSessionCache, useSessionRole } from "@/lib/session";
 import { nextSocietyCode } from "@/lib/society-code";
+import { provisionSociety } from "@/lib/society-provisioning.functions";
 import { FlatExcelImport } from "@/components/flat-excel-import";
 import { CommitteeManager } from "@/components/society-committee";
 
@@ -26,7 +28,8 @@ export function SocietiesPage({ embedded = false }: { embedded?: boolean } = {})
       await setDoc(doc(db, "user_roles", userId), { society_id: id }, { merge: true });
       clearSessionCache();
       void navigate;
-      window.location.href = "/dashboard?apartment=1";
+      const slug = rows?.find((s) => s.id === id)?.slug;
+      window.location.href = slug ? `/${slug}/dashboard` : "/dashboard?apartment=1";
     } catch {
       alert("Could not switch apartment. Please try again.");
     }
@@ -83,7 +86,7 @@ export function SocietiesPage({ embedded = false }: { embedded?: boolean } = {})
         <div className="flex items-start justify-between gap-2"><span className="rounded-lg border border-sidebar-border bg-sidebar-accent px-2.5 py-1 text-sm font-bold uppercase text-sidebar-accent-foreground">{s.code}</span><span className={`rounded-full px-2.5 py-0.5 text-xs font-medium ${s.status === "active" ? "bg-accent text-accent-foreground" : "bg-muted text-muted-foreground"}`}>{s.status === "active" ? "Active" : "Paused"}</span></div>
         <h2 className="mt-3 text-lg font-semibold">{s.name}</h2>
         <p className="text-sm text-muted-foreground">{s.city || "City not set"}</p>
-        <p className="mt-2 break-all text-sm">SadanCloud.com/<span className="font-medium">{s.slug}</span></p>
+        <a href={`https://sadan.cloud/${s.slug}`} target="_blank" rel="noreferrer" className="mt-2 inline-block break-all text-sm text-primary underline underline-offset-2 hover:opacity-80">https://sadan.cloud/<span className="font-medium">{s.slug}</span></a>
         <p className="mt-2 text-sm">Flats added: <b>{counts[s.id] ?? 0}</b> of {s.total_flats}</p>
         <p className="text-sm text-muted-foreground">President: {s.president_name || "—"}{s.president_email ? ` · ${s.president_email}` : ""}</p>
         <div className="mt-4 grid grid-cols-2 gap-2"><Button variant="outline" onClick={() => setEditing(s)}>Edit</Button><Button onClick={() => setImporting(s)}>Upload Excel</Button><Button className="col-span-2" variant="secondary" onClick={() => setCommittee(s)}>Manage Committee</Button><Button className="col-span-2" variant="outline" onClick={() => openSociety(s.id)}>Open this apartment</Button></div>
@@ -96,6 +99,7 @@ export function SocietiesPage({ embedded = false }: { embedded?: boolean } = {})
 }
 
 function SocietyForm({ society, code, onClose, onSaved }: { society?: Society | undefined; code: string; onClose: () => void; onSaved: () => Promise<void> }) {
+  const runProvision = useServerFn(provisionSociety);
   const [name, setName] = useState(society?.name ?? "");
   const [slug, setSlug] = useState(society?.slug ?? "");
   const [city, setCity] = useState(society?.city ?? "");
@@ -133,8 +137,18 @@ function SocietyForm({ society, code, onClose, onSaved }: { society?: Society | 
       }
       if (society) {
         await updateDoc(doc(db, "societies", society.id), values);
+        await setDoc(doc(db, "society_slugs", normalizedSlug), { society_id: society.id, code: society.code, name: values.name, updated_at: now }, { merge: true });
       } else {
-        await addDoc(collection(db, "societies"), { ...values, code, created_at: now });
+        await runProvision({
+          data: {
+            name: values.name,
+            slug: normalizedSlug,
+            city: values.city ?? undefined,
+            totalFlats: values.total_flats,
+            presidentName: values.president_name ?? undefined,
+            presidentEmail: values.president_email ?? "",
+          },
+        });
       }
       setBusy(false);
       await onSaved();
@@ -146,7 +160,7 @@ function SocietyForm({ society, code, onClose, onSaved }: { society?: Society | 
   return <Modal title={society ? `Edit ${code.toUpperCase()}` : `Add society · ${code.toUpperCase()}`} onClose={onClose}>
     <form onSubmit={submit} className="space-y-4">
       <Field label="Society name" value={name} required onChange={(e) => { setName(e.target.value); if (!society) setSlug(e.target.value.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 40)); }} />
-      <Field label="Web name (SadanCloud.com/…)" value={slug} required onChange={(e) => setSlug(e.target.value)} />
+      <Field label="Web name (https://sadan.cloud/…)" value={slug} required onChange={(e) => setSlug(e.target.value)} />
       <Field label="City" value={city} onChange={(e) => setCity(e.target.value)} />
       <Field label="Number of flats" type="number" min={0} max={5000} value={flats} required onChange={(e) => setFlats(e.target.value)} />
       <Field label="President name" value={pName} onChange={(e) => setPName(e.target.value)} />

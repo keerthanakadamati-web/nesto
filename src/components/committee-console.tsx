@@ -4,7 +4,7 @@ import { DashboardReports } from "@/components/dashboard-reports";
 import { CommitteeBoard } from "@/components/committee-board";
 import { FlatRegistrations } from "@/components/flat-registrations";
 import { PageLoader } from "@/components/page-loader";
-import { ChevronLeft, ChevronRight } from "lucide-react";
+import { BellRing, ChevronLeft, ChevronRight } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Bar, BarChart, CartesianGrid, XAxis, YAxis } from "recharts";
 
@@ -24,15 +24,29 @@ import { ChartContainer, ChartTooltip, ChartTooltipContent } from "@/components/
 import { Button } from "@/components/ui/button";
 import { addDoc, collection, doc, getDoc, getDocs, setDoc, updateDoc } from "firebase/firestore";
 import { getFirebaseFirestore, getFirebaseUser } from "@/integrations/firebase/client";
-import { currentMonthLabel, fyLabel, fyStartOf, monthName, rupees, shortDate } from "@/lib/format";
+import {
+  currentMonthLabel,
+  formatSocietyName,
+  fyLabel,
+  fyStartOf,
+  monthName,
+  rupees,
+  shortDate,
+} from "@/lib/format";
+import {
+  fetchMonthCommitteeReminders,
+  sendMaintenanceReminderMessage,
+  type ResidentMessage,
+} from "@/lib/resident-messages";
 import { type FundSummary, loadFund } from "@/lib/fund";
 import { downloadReceipt } from "@/lib/receipt";
 import { createResidentLogin } from "@/lib/residents.functions";
 import { fetchUserRole, useSessionRole } from "@/lib/session";
 import { belongsToSociety } from "@/lib/society-scope";
-import { canConfirmPayments, canSubmitChanges, isCommittee, roleLabel } from "@/lib/permissions";
+import { canConfirmPayments, canDecidePayment, canSubmitChanges, isCommittee, roleLabel } from "@/lib/permissions";
 import { saveAdministrativeChange } from "@/lib/approval";
-import { loadBillingConfiguration } from "@/lib/configuration";
+import { loadBillingConfiguration, loadSocietySettings, saveSocietySettings } from "@/lib/configuration";
+import { loadSocietyDocs } from "@/lib/society-db";
 import { maintenanceStatement } from "@/lib/maintenance";
 import { rateForMonth, type MaintenanceRate, type MaintenanceBill } from "@/lib/billing-config";
 import { expenseAccountingMonth, periodCutoff, societyDate } from "@/lib/accounting-date";
@@ -67,13 +81,18 @@ export type Payment = {
   reference: string | null;
   notes: string | null;
   receipt_no: string;
+  recorded_by?: string | null;
 };
 
 export function CommitteeConsole({ view }: { view: "overview" | "flats" | "owners" | "tenants" | "maintenance" | "payments" | "settings" }) {
   const navigate = useNavigate();
-  const { role, loading: roleLoading, name, societyName } = useSessionRole();
+  const { role, loading: roleLoading, name, userId, societyName } = useSessionRole();
   const writable = canSubmitChanges(role);
   const [changeMessage, setChangeMessage] = useState("");
+  const [activeSocietyId, setActiveSocietyId] = useState<string | null>(null);
+  const [maxFlats, setMaxFlats] = useState<number>(15);
+  const [reminders, setReminders] = useState<ResidentMessage[]>([]);
+  const [notifying, setNotifying] = useState<string | null>(null);
   const [ready, setReady] = useState(false);
   const [loadError, setLoadError] = useState("");
   const loadVersion = useRef(0);
@@ -119,19 +138,19 @@ export function CommitteeConsole({ view }: { view: "overview" | "flats" | "owner
     const db = getFirebaseFirestore();
     const user = await getFirebaseUser();
     const { societyId } = user ? await fetchUserRole(user.uid) : { societyId: null };
-    const [flatsSnap, paymentsSnap, settingsSnap, expensesSnap, config] = await Promise.all([
-      getDocs(collection(db, "flats")),
-      getDocs(collection(db, "payments")),
-      getDoc(doc(db, "society_settings", "current")),
-      getDocs(collection(db, "expenses")),
-      loadBillingConfiguration(),
+    const [flatDocs, paymentDocs, loadedSettings, expenseDocs, config] = await Promise.all([
+      loadSocietyDocs("flats", societyId),
+      loadSocietyDocs("payments", societyId),
+      loadSocietySettings(societyId),
+      loadSocietyDocs("expenses", societyId),
+      loadBillingConfiguration(societyId),
     ]);
     const fyMonth = rateForMonth(config.rates, month).fy_start_month;
     const loadedFund = await loadFund(fyStartOf(new Date(y ?? 2026, (m ?? 1) - 1, 1), fyMonth), fyMonth, cutoff, societyId);
     if (version !== loadVersion.current) return;
     setRates(config.rates); setBills(config.bills); setFund(loadedFund);
 
-    const allPayments: Payment[] = paymentsSnap.docs
+    const allPayments: Payment[] = paymentDocs
       .filter((d) => belongsToSociety(d.data()["society_id"], societyId))
       .map((d) => {
       const data = d.data();
@@ -146,11 +165,12 @@ export function CommitteeConsole({ view }: { view: "overview" | "flats" | "owner
         reference: typeof data["reference"] === "string" ? data["reference"] : null,
         notes: typeof data["notes"] === "string" ? data["notes"] : null,
         receipt_no: String(data["receipt_no"] ?? ""),
+        recorded_by: typeof data["recorded_by"] === "string" ? data["recorded_by"] : null,
       };
     });
     const pend = allPayments.filter((p) => p.status === "pending");
     const pays = allPayments.filter((p) => p.status === "confirmed");
-    const exps = expensesSnap.docs
+    const exps = expenseDocs
       .filter((d) => belongsToSociety(d.data()["society_id"], societyId))
       .map((d) => {
       const data = d.data();
@@ -161,7 +181,7 @@ export function CommitteeConsole({ view }: { view: "overview" | "flats" | "owner
       };
     });
 
-    const accs: Account[] = flatsSnap.docs
+    const accs: Account[] = flatDocs
       .filter((d) => belongsToSociety(d.data()["society_id"], societyId))
       .map((d) => {
         const data = d.data();
@@ -207,11 +227,17 @@ export function CommitteeConsole({ view }: { view: "overview" | "flats" | "owner
     setTrend(buckets);
     setAccounts(accs);
     setPending(pend);
-    if (settingsSnap.exists()) {
-      const sd = settingsSnap.data();
+    setActiveSocietyId(societyId);
+    const socSnap = await getDoc(doc(db, "societies", societyId ?? "s1")).catch(() => null);
+    const rawLimit = socSnap?.exists() ? Number(socSnap.data()["total_flats"] ?? 0) : 0;
+    setMaxFlats(rawLimit > 0 ? rawLimit : 15);
+    const monthReminders = await fetchMonthCommitteeReminders(month, societyId).catch(() => []);
+    if (version !== loadVersion.current) return;
+    setReminders(monthReminders);
+    if (loadedSettings) {
       setSettings({
-        upi_id: String(sd["upi_id"] ?? ""),
-        payee_name: String(sd["payee_name"] ?? ""),
+        upi_id: String(loadedSettings["upi_id"] ?? ""),
+        payee_name: String(loadedSettings["payee_name"] ?? ""),
       });
     }
     setPaysAll(pays);
@@ -275,6 +301,116 @@ export function CommitteeConsole({ view }: { view: "overview" | "flats" | "owner
     setYm(next > maxYm ? maxYm : next);
   }
 
+  const displaySocietyName = formatSocietyName(societyName);
+  const unpaidAccounts = monthAccounts.filter((a) => a.currentOutstanding > 0);
+  const priorArrears = Math.max(0, totalOutstanding - monthOutstanding);
+  const corpusNet = fund ? fund.balance - fund.opening : 0;
+
+  const paymentsToConfirmContent = (
+    <>
+      <div className="flex items-center justify-between gap-2">
+        <p className="font-display text-xl font-semibold tracking-tight">
+          Payments to confirm
+        </p>
+        <span
+          className={`inline-block rounded-md px-2.5 py-1 text-xs font-semibold ${
+            pending.length > 0 ? "bg-clay text-clay-deep" : "bg-sage text-sage-deep"
+          }`}
+        >
+          {pending.length} waiting
+        </span>
+      </div>
+      {pending.length > 0 ? (
+        <ul className="mt-4 divide-y divide-border">
+          {pending.map((p) => {
+            const flat = accounts.find((a) => a.id === p.flat_id);
+            const canDecide = canDecidePayment(
+              role,
+              { recorded_by: p.recorded_by, flat_owner_user_id: flat?.resident_user_id },
+              userId,
+            );
+            return (
+              <li
+                key={p.id}
+                className="flex flex-wrap items-center justify-between gap-3 py-3"
+              >
+                <div>
+                  <p className="font-semibold">
+                    {flat
+                      ? flat.resident_name
+                        ? `${flat.flat_number} · ${flat.resident_name}`
+                        : `Flat ${flat.flat_number}`
+                      : "Flat"}{" "}
+                    · {rupees(p.amount)}
+                  </p>
+                  <p className="text-xs text-muted-foreground">
+                    {p.method === "upi" ? "UPI / PhonePe" : "Cash"} · Reference {p.reference || "—"} · {shortDate(p.paid_on)}
+                  </p>
+                  {canConfirmPayments(role) && !canDecide ? (
+                    <p className="mt-1 text-xs font-medium text-clay-deep">
+                      Own flat payment — President must confirm
+                    </p>
+                  ) : null}
+                </div>
+                <div className="flex flex-wrap gap-2">
+                  {p.method === "upi" && (
+                    <QuietButton
+                      onClick={() =>
+                        setProofTarget({
+                          paymentId: p.id,
+                          flatId: p.flat_id,
+                          paidOn: p.paid_on,
+                          ...(flat?.flat_number ? { flatNumber: flat.flat_number } : {}),
+                          amount: p.amount,
+                          reference: p.reference,
+                        })
+                      }
+                    >
+                      View proof
+                    </QuietButton>
+                  )}
+                  <PrimaryButton
+                    disabled={!canDecide}
+                    className="px-4 py-2.5 text-sm"
+                    onClick={async () => {
+                      await updateDoc(doc(getFirebaseFirestore(), "payments", p.id), {
+                        status: "confirmed",
+                        updated_at: new Date().toISOString(),
+                      });
+                      triggerPush({ eventType: "payment_decided", eventId: p.id });
+                      setChangeMessage("Payment confirmed.");
+                      await load(ym);
+                    }}
+                  >
+                    Confirm
+                  </PrimaryButton>
+                  <QuietButton
+                    disabled={!canDecide}
+                    onClick={async () => {
+                      await updateDoc(doc(getFirebaseFirestore(), "payments", p.id), {
+                        status: "rejected",
+                        updated_at: new Date().toISOString(),
+                      });
+                      triggerPush({ eventType: "payment_decided", eventId: p.id });
+                      setChangeMessage("Payment marked not received.");
+                      await load(ym);
+                    }}
+                  >
+                    Not received
+                  </QuietButton>
+                </div>
+              </li>
+            );
+          })}
+        </ul>
+      ) : (
+        <p className="mt-4 rounded-xl bg-muted px-4 py-5 text-center text-sm text-muted-foreground">
+          All caught up — no payments waiting for confirmation.
+        </p>
+      )}
+    </>
+  );
+
   return (
     <main className="min-h-screen px-4 py-8 md:px-10">
       <div className="mx-auto max-w-6xl">
@@ -283,7 +419,7 @@ export function CommitteeConsole({ view }: { view: "overview" | "flats" | "owner
             {role === "admin" ? <a href="/dashboard" className="mb-2 inline-block text-sm font-medium text-primary underline">← Back to Admin home</a> : null}
             <Eyebrow>{view === "overview" ? "Dashboard" : view[0]?.toUpperCase() + view.slice(1)}</Eyebrow>
             <h1 className="font-display text-2xl font-semibold sm:text-3xl">
-              {(societyName ?? "Your apartment").toUpperCase()}
+              {displaySocietyName.toUpperCase()}
             </h1>
             {!roleLoading && (
               <p className="mt-2 text-sm text-muted-foreground">
@@ -291,11 +427,11 @@ export function CommitteeConsole({ view }: { view: "overview" | "flats" | "owner
               </p>
             )}
           </div>
-          {view === "flats" ? <ClayButton disabled={!writable || totalFlats >= 15} onClick={() => setAddOpen(true)}>Add flat</ClayButton> : null}
+          {view === "flats" ? <ClayButton disabled={!writable || totalFlats >= maxFlats} onClick={() => setAddOpen(true)}>Add flat</ClayButton> : null}
         </header>
         {changeMessage ? <Notice tone="ok">{changeMessage}</Notice> : null}
 
-        {view === "overview" ? <section className="mt-8">
+        {view === "overview" ? <section className="mt-8 space-y-6">
           <div className="flex flex-wrap items-center gap-3">
             <Eyebrow>
               {monthName(ym)} · {fyLabel(fyStartOf(new Date(selY ?? 2026, (selM ?? 1) - 1, 1), fyMonth))}
@@ -319,22 +455,211 @@ export function CommitteeConsole({ view }: { view: "overview" | "flats" | "owner
               </QuietButton>
             </div>
           </div>
-          <div className="mt-3 grid grid-cols-2 gap-4 lg:grid-cols-4">
-            <Tile label="Total Number of Flats" value={String(totalFlats)} />
-            <Tile label="Total Number of Flats Paid This Month" value={String(paidCount)} tone="sage" />
-            <Tile label="Number of Flats Pending This Month" value={String(pendingCount)} tone="clay" />
-            <Tile label="Total outstanding" value={rupees(totalOutstanding)} />
+
+          <div>
+            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
+              <Tile
+                label="Collection Status"
+                value={`${paidCount} / ${totalFlats} Flats Paid`}
+                badge={
+                  <span
+                    className={`inline-block rounded-md px-2 py-0.5 text-xs font-semibold ${
+                      pendingCount > 0 ? "bg-clay text-clay-deep" : "bg-sage text-sage-deep"
+                    }`}
+                  >
+                    {pendingCount} Pending
+                  </span>
+                }
+                progress={{ value: paidCount, max: totalFlats }}
+              />
+              <Tile
+                label="Maintenance Collected"
+                value={rupees(collected)}
+                tone="sage"
+                subtitle={`For ${monthName(ym)}`}
+              />
+              <Tile
+                label="Total Outstanding"
+                value={rupees(totalOutstanding)}
+                tone={totalOutstanding > 0 ? "clay" : "sage"}
+                subtitle={`This month: ${rupees(monthOutstanding)} · Prior arrears: ${rupees(priorArrears)}`}
+              />
+              <Tile
+                label="Corpus Fund Balance"
+                value={rupees(fund?.balance ?? 0)}
+                tone="sage"
+                subtitle={
+                  fund?.openingRecorded
+                    ? `Opening: ${rupees(fund.opening)} (${corpusNet >= 0 ? "+" : "-"}${rupees(Math.abs(corpusNet))} net)`
+                    : "Opening balance not recorded"
+                }
+              />
+            </div>
+
+            <div className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-2 text-sm text-muted-foreground">
+              <span>As of {shortDate(periodCutoff(ym))}</span>
+              <span className="inline-flex items-center gap-2 rounded-md bg-muted px-2.5 py-0.5 text-xs font-medium text-foreground">
+                <span className="size-2 rounded-full bg-muted-foreground/60" aria-hidden="true" />
+                Expenses this month: {rupees(spent)}
+              </span>
+              <span>Advance credit {rupees(monthAccounts.reduce((sum, a) => sum + a.credit, 0))}</span>
+            </div>
           </div>
-          <div className="mt-4 grid grid-cols-2 gap-4 lg:grid-cols-3">
-            <Tile label="Maintenance collected this month" value={rupees(collected)} tone="sage" />
-            <Tile label="Outstanding this month" value={rupees(monthOutstanding)} tone="clay" />
-            <Tile label="Expenses this month" value={rupees(spent)} tone="clay" />
-            <Tile label="Current financial year" value={fyLabel(fyStartOf(new Date(selY ?? 2026, (selM ?? 1) - 1, 1), fyMonth))} />
-            <Tile label="Corpus Fund opening balance" value={fund?.openingRecorded ? rupees(fund.opening) : "Not recorded"} />
-            <Tile label="Corpus Fund balance now" value={rupees(fund?.balance ?? 0)} tone="sage" />
+
+          <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
+            <Panel>{paymentsToConfirmContent}</Panel>
+
+            <Panel>
+              <div className="flex flex-wrap items-start justify-between gap-3">
+                <div>
+                  <p className="font-display text-xl font-semibold tracking-tight">
+                    Pending Maintenance
+                  </p>
+                  <p className="mt-1 text-sm text-muted-foreground">
+                    Unpaid flats for {monthName(ym)}
+                  </p>
+                </div>
+                {unpaidAccounts.some((a) => Boolean(a.resident_user_id)) ? (
+                  <Button
+                    type="button"
+                    size="sm"
+                    disabled={notifying !== null}
+                    className="gap-1.5"
+                    onClick={async () => {
+                      const targets = unpaidAccounts.filter((a) => a.resident_user_id);
+                      if (targets.length === 0) return;
+                      setNotifying("all");
+                      try {
+                        let sentCount = 0;
+                        for (const a of targets) {
+                          if (!a.resident_user_id) continue;
+                          await sendMaintenanceReminderMessage({
+                            societyId: activeSocietyId,
+                            flatId: a.id,
+                            flatNumber: a.flat_number,
+                            recipientUserId: a.resident_user_id,
+                            month: ym,
+                            amount: a.currentOutstanding,
+                            senderName: name,
+                            senderRole: role,
+                          });
+                          sentCount += 1;
+                        }
+                        setChangeMessage(`Sent ${sentCount} individual SadanCloud ${sentCount === 1 ? "reminder" : "reminders"}.`);
+                        await load(ym);
+                      } catch {
+                        setChangeMessage("Could not send one or more reminders. Please try again.");
+                      } finally {
+                        setNotifying(null);
+                      }
+                    }}
+                  >
+                    <BellRing className="size-4" />
+                    {notifying === "all" ? "Notifying…" : "Notify All"}
+                  </Button>
+                ) : null}
+              </div>
+
+              {unpaidAccounts.length > 0 ? (
+                <ul className="mt-4 max-h-80 divide-y divide-border overflow-y-auto pr-1">
+                  {unpaidAccounts.map((a) => {
+                    const lastReminder = reminders.find((r) => r.flat_id === a.id);
+                    return (
+                      <li key={a.id} className="flex flex-wrap items-center justify-between gap-3 py-2.5">
+                        <div className="min-w-0">
+                          <div className="flex flex-wrap items-center gap-2">
+                            <p className="font-semibold">
+                              {a.resident_name ? `${a.flat_number} · ${a.resident_name}` : `Flat ${a.flat_number}`}
+                            </p>
+                            {lastReminder ? (
+                              <span
+                                className={`rounded-md px-2 py-0.5 text-[11px] font-semibold ${
+                                  lastReminder.read_at
+                                    ? "bg-sage text-sage-deep"
+                                    : "bg-muted text-muted-foreground"
+                                }`}
+                              >
+                                {lastReminder.read_at ? "Seen" : "Notified"}
+                              </span>
+                            ) : null}
+                          </div>
+                          <p className="text-xs font-medium text-clay-deep">
+                            Due {rupees(a.currentOutstanding)}
+                          </p>
+                        </div>
+                        {a.resident_user_id ? (
+                          <Button
+                            type="button"
+                            size="sm"
+                            variant="outline"
+                            disabled={notifying !== null}
+                            className="gap-1.5"
+                            onClick={async () => {
+                              if (!a.resident_user_id) return;
+                              setNotifying(a.id);
+                              try {
+                                await sendMaintenanceReminderMessage({
+                                  societyId: activeSocietyId,
+                                  flatId: a.id,
+                                  flatNumber: a.flat_number,
+                                  recipientUserId: a.resident_user_id,
+                                  month: ym,
+                                  amount: a.currentOutstanding,
+                                  senderName: name,
+                                  senderRole: role,
+                                });
+                                setChangeMessage(`Reminder sent to Flat ${a.flat_number} via SadanCloud.`);
+                                await load(ym);
+                              } catch {
+                                setChangeMessage("Could not send reminder. Please try again.");
+                              } finally {
+                                setNotifying(null);
+                              }
+                            }}
+                          >
+                            <BellRing className="size-3.5" />
+                            {notifying === a.id ? "Sending…" : lastReminder ? "Notify again" : "Notify"}
+                          </Button>
+                        ) : (
+                          <span className="text-xs text-muted-foreground">No portal login</span>
+                        )}
+                      </li>
+                    );
+                  })}
+                </ul>
+              ) : totalFlats === 0 ? (
+                <p className="mt-4 rounded-xl bg-muted px-4 py-5 text-center text-sm text-muted-foreground">
+                  No flats added yet.
+                </p>
+              ) : (
+                <p className="mt-4 rounded-xl bg-sage/40 px-4 py-5 text-center text-sm font-medium text-sage-deep">
+                  All flats are paid for {monthName(ym)}.
+                </p>
+              )}
+
+              {reminders.length > 0 ? (
+                <details className="mt-4 border-t border-border pt-3">
+                  <summary className="cursor-pointer text-xs font-semibold text-muted-foreground hover:text-foreground">
+                    Committee messages sent ({reminders.length})
+                  </summary>
+                  <ul className="mt-2 max-h-40 space-y-1.5 overflow-y-auto text-xs text-muted-foreground">
+                    {reminders.map((r) => (
+                      <li key={r.id} className="flex items-center justify-between gap-2">
+                        <span className="truncate">
+                          Flat {r.flat_number} · {rupees(r.amount)} · by {r.sent_by_name}
+                        </span>
+                        <span className="shrink-0">
+                          {shortDate(r.sent_at)} · {r.read_at ? "Seen" : "Unread"}
+                        </span>
+                      </li>
+                    ))}
+                  </ul>
+                </details>
+              ) : null}
+            </Panel>
           </div>
-          <p className="mt-3 text-sm text-muted-foreground">As of {shortDate(periodCutoff(ym))} · Advance credit {rupees(monthAccounts.reduce((sum, a) => sum + a.credit, 0))}</p>
-          <Panel className="mt-4">
+
+          <Panel>
             <div className="flex flex-wrap items-start justify-between gap-3">
               <div>
                 <p className="font-display text-xl font-semibold tracking-tight">{annual ? "Annual trend" : "Six-month trend"}</p>
@@ -376,83 +701,13 @@ export function CommitteeConsole({ view }: { view: "overview" | "flats" | "owner
             )}
             <DashboardReports mode={annual ? "yearly" : "monthly"} />
           </Panel>
-        </section> : null}
-        {view === "overview" ? <><CommitteeBoard /><FlatRegistrations /></> : null}
 
-        {(view === "overview" || view === "payments") && pending.length > 0 ? (
-          <Panel className="mt-6">
-            <p className="font-display text-xl font-semibold tracking-tight">
-              Payments to confirm
-            </p>
-            <ul className="mt-4 divide-y divide-border">
-              {pending.map((p) => {
-                const flat = accounts.find((a) => a.id === p.flat_id);
-                return (
-                  <li
-                    key={p.id}
-                    className="flex flex-wrap items-center justify-between gap-3 py-3"
-                  >
-                    <div>
-                      <p className="font-semibold">
-                        {flat ? `${flat.flat_number} · ${flat.resident_name}` : "Flat"} ·{" "}
-                        {rupees(p.amount)}
-                      </p>
-                      <p className="text-xs text-muted-foreground">
-                        {p.method === "upi" ? "UPI / PhonePe" : "Cash"} · Reference {p.reference || "—"} · {shortDate(p.paid_on)}
-                      </p>
-                    </div>
-                    <div className="flex flex-wrap gap-2">
-                      {p.method === "upi" && (
-                        <QuietButton
-                          onClick={() =>
-                            setProofTarget({
-                              paymentId: p.id,
-                              flatId: p.flat_id,
-                              paidOn: p.paid_on,
-                              ...(flat?.flat_number ? { flatNumber: flat.flat_number } : {}),
-                              amount: p.amount,
-                              reference: p.reference,
-                            })
-                          }
-                        >
-                          View proof
-                        </QuietButton>
-                      )}
-                      <PrimaryButton
-                        disabled={!canConfirmPayments(role)}
-                        className="px-4 py-2.5 text-sm"
-                        onClick={async () => {
-                          await updateDoc(doc(getFirebaseFirestore(), "payments", p.id), {
-                            status: "confirmed",
-                            updated_at: new Date().toISOString(),
-                          });
-                          triggerPush({ eventType: "payment_decided", eventId: p.id });
-                          setChangeMessage("Payment confirmed.");
-                          await load(ym);
-                        }}
-                      >
-                        Confirm
-                      </PrimaryButton>
-                      <QuietButton
-                        disabled={!canConfirmPayments(role)}
-                        onClick={async () => {
-                          await updateDoc(doc(getFirebaseFirestore(), "payments", p.id), {
-                            status: "rejected",
-                            updated_at: new Date().toISOString(),
-                          });
-                          triggerPush({ eventType: "payment_decided", eventId: p.id });
-                          setChangeMessage("Payment marked not received.");
-                          await load(ym);
-                        }}
-                      >
-                        Not received
-                      </QuietButton>
-                    </div>
-                  </li>
-                );
-              })}
-            </ul>
-          </Panel>
+          <CommitteeBoard />
+          <FlatRegistrations />
+        </section> : null}
+
+        {view === "payments" && pending.length > 0 ? (
+          <Panel className="mt-6">{paymentsToConfirmContent}</Panel>
         ) : null}
 
       </div>
@@ -537,11 +792,9 @@ export function SettingsForm({
         setOk("");
         setError("");
         try {
-          await setDoc(
-            doc(getFirebaseFirestore(), "society_settings", "current"),
-            { upi_id: upiId.trim(), payee_name: payee.trim(), updated_at: new Date().toISOString() },
-            { merge: true },
-          );
+          const user = await getFirebaseUser();
+          const { societyId } = user ? await fetchUserRole(user.uid) : { societyId: null };
+          await saveSocietySettings({ upi_id: upiId.trim(), payee_name: payee.trim() }, societyId);
           setBusy(false);
           setOk("Saved.");
           await onSaved();

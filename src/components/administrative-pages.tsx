@@ -6,9 +6,9 @@ import { Button } from "@/components/ui/button";
 import { Field, Modal, Notice, QuietButton, StatusPill, Tile } from "@/components/app-ui";
 import { Account, Payment, CashForm, FlatForm, LoginForm, SettingsForm } from "@/components/committee-console";
 import { collection, deleteDoc, doc, getDoc, getDocs, setDoc, updateDoc } from "firebase/firestore";
-import { getFirebaseFirestore } from "@/integrations/firebase/client";
-import { canConfirmPayments, canSubmitChanges, isCommittee, roleLabel } from "@/lib/permissions";
-import { fetchUserRole, useSessionRole } from "@/lib/session";
+import { getFirebaseFirestore, getFirebaseUser } from "@/integrations/firebase/client";
+import { canConfirmPayments, canDecidePayment, canSubmitChanges, isCommittee, roleLabel } from "@/lib/permissions";
+import { fetchUserRole, refreshSessionInfo, useSessionRole } from "@/lib/session";
 import { belongsToSociety } from "@/lib/society-scope";
 import { ProfileNameForm } from "@/components/profile-name-form";
 import { PushSettings } from "@/components/push-settings";
@@ -18,7 +18,7 @@ import { maintenanceStatement, monthBounds } from "@/lib/maintenance";
 import { downloadReceipt, downloadStatement } from "@/lib/receipt";
 import { MaintenanceSettings } from "@/components/maintenance-settings";
 import { RecurringSchedulesSettings } from "@/components/recurring-expenses";
-import { loadBillingConfiguration, type SocietyConfiguration } from "@/lib/configuration";
+import { loadBillingConfiguration, loadSocietySettings, saveSocietySettings, type SocietyConfiguration } from "@/lib/configuration";
 import type { MaintenanceRate, MaintenanceBill } from "@/lib/billing-config";
 import { useServerFn } from "@tanstack/react-start";
 import { assignRoleByEmail } from "@/lib/role-assignment.functions";
@@ -82,11 +82,11 @@ export function AdministrativePage({ page }: { page: Page }) {
     try {
       const db = getFirebaseFirestore();
       const { societyId } = userId ? await fetchUserRole(userId) : { societyId: null };
-      const [configuration, flatsSnap, paymentsSnap, settingsSnap] = await Promise.all([
-        page === "settings" ? Promise.resolve({ rates: [], bills: [] }) : loadBillingConfiguration(),
+      const [configuration, flatsSnap, paymentsSnap, loadedSettings] = await Promise.all([
+        page === "settings" ? Promise.resolve({ rates: [], bills: [] }) : loadBillingConfiguration(societyId),
         page === "settings" ? Promise.resolve(null) : getDocs(collection(db, "flats")),
         finance ? getDocs(collection(db, "payments")) : Promise.resolve(null),
-        page === "settings" || page === "payments" ? getDoc(doc(db, "society_settings", "current")) : Promise.resolve(null),
+        page === "settings" || page === "payments" ? loadSocietySettings(societyId) : Promise.resolve(null),
       ]);
       setRates(configuration.rates);
       setBills(configuration.bills);
@@ -104,11 +104,11 @@ export function AdministrativePage({ page }: { page: Page }) {
           .sort((a, b) => String(b.paid_on ?? "").localeCompare(String(a.paid_on ?? "")));
         setPayments(list);
       }
-      if (settingsSnap) {
-        setSettings(settingsSnap.exists() ? (settingsSnap.data() as unknown as SocietyConfiguration) : null);
+      if (loadedSettings) {
+        setSettings(loadedSettings as unknown as SocietyConfiguration);
       }
-      if (page === "settings" && settingsSnap?.exists() && (role === "president" || role === "secretary")) {
-        const cfg = await loadBillingConfiguration();
+      if (page === "settings" && (role === "president" || role === "secretary")) {
+        const cfg = await loadBillingConfiguration(societyId);
         setRates(cfg.rates);
         setBills(cfg.bills);
       }
@@ -121,7 +121,7 @@ export function AdministrativePage({ page }: { page: Page }) {
     if (loading) return;
     setReady(false);
     (async () => {
-      const allowed = role === "treasurer" ? finance || page === "settings" : isCommittee(role);
+      const allowed = role === "treasurer" ? finance || page === "settings" || page === "flats" : isCommittee(role);
       if (!allowed) {
         await navigate({ to: "/my-flat", replace: true });
         return;
@@ -184,7 +184,7 @@ export function AdministrativePage({ page }: { page: Page }) {
       {page === "maintenance" && <div className="mt-6 grid gap-4 sm:grid-cols-3"><Tile label="Monthly bills" value={rupees(rows.reduce((t, f) => t + f.billed, 0))} /><Tile label="Carried-forward dues remaining" value={rupees(rows.reduce((t, f) => t + f.previous, 0))} /><Tile label="Outstanding" value={rupees(rows.reduce((t, f) => t + f.outstanding, 0))} tone="clay" /></div>}
       {page === "payments" ? <>
         {suspects.length > 0 && <section className="mt-8 border-t border-border pt-6"><h2 className="text-xl font-semibold">Possible duplicate payments</h2><p className="mt-2 text-sm text-muted-foreground">Review the receipts below. These may be separate payments; all records remain included in totals and nothing has been changed.</p><ul className="mt-3 divide-y divide-border">{suspects.map((group) => <li key={group[0]?.id} className="py-3 text-sm">Flat {flats.find((f) => f.id === group[0]?.flat_id)?.flat_number ?? "—"} · {rupees(group[0]?.amount)} each · {shortDate(group[0]?.paid_on)} · {group.map((p) => p.receipt_no).join(" / ")}</li>)}</ul></section>}
-        <h2 className="mt-8 text-xl font-semibold">Payment transactions</h2><div className="mt-3 overflow-x-auto"><table className="w-full text-left text-sm"><thead className="border-b border-border"><tr>{["Flat / owner", "Date", "Amount", "Method", "Status", "Actions"].map((h) => <th key={h} className="p-3">{h}</th>)}</tr></thead><tbody>{transactions.map((p) => { const f = flats.find((f) => f.id === p.flat_id); return <tr key={p.id} className="border-b border-border"><td className="p-3">{f?.flat_number ?? "—"}{role !== "treasurer" && <span className="block text-muted-foreground">{f?.resident_name}</span>}</td><td className="p-3 whitespace-nowrap">{shortDate(p.paid_on)}</td><td className="p-3 whitespace-nowrap">{rupees(p.amount)}</td><td className="p-3">{p.method === "upi" ? "UPI / PhonePe" : "Cash"}</td><td className="p-3">{p.status === "confirmed" ? "Confirmed" : p.status === "pending" ? "Pending confirmation" : "Not received"}</td><td className="p-3"><div className="flex flex-wrap gap-2"><Button variant="outline" onClick={() => setDetails(p)}>Details</Button>{p.method === "upi" && <Button variant="outline" onClick={() => setProofTarget({ paymentId: p.id, flatId: p.flat_id, paidOn: p.paid_on, ...(f?.flat_number ? { flatNumber: f.flat_number } : {}), amount: p.amount, reference: p.reference })}>View proof</Button>}{p.status === "confirmed" && f && <Button variant="outline" onClick={() => receipt(p, f, societyName)}>Receipt</Button>}{p.status === "pending" && canConfirmPayments(role) && <><Button disabled={busy} onClick={() => decide(p, true)}>Confirm</Button><Button variant="outline" disabled={busy} onClick={() => decide(p, false)}>Not received</Button></>}</div></td></tr>; })}</tbody></table>{!transactions.length && <p className="py-6 text-muted-foreground">No payments for this selection.</p>}</div>
+        <h2 className="mt-8 text-xl font-semibold">Payment transactions</h2><div className="mt-3 overflow-x-auto"><table className="w-full text-left text-sm"><thead className="border-b border-border"><tr>{["Flat / owner", "Date", "Amount", "Method", "Status", "Actions"].map((h) => <th key={h} className="p-3">{h}</th>)}</tr></thead><tbody>{transactions.map((p) => { const f = flats.find((f) => f.id === p.flat_id); return <tr key={p.id} className="border-b border-border"><td className="p-3">{f?.flat_number ?? "—"}{role !== "treasurer" && <span className="block text-muted-foreground">{f?.resident_name}</span>}</td><td className="p-3 whitespace-nowrap">{shortDate(p.paid_on)}</td><td className="p-3 whitespace-nowrap">{rupees(p.amount)}</td><td className="p-3">{p.method === "upi" ? "UPI / PhonePe" : "Cash"}</td><td className="p-3">{p.status === "confirmed" ? "Confirmed" : p.status === "pending" ? "Pending confirmation" : "Not received"}</td><td className="p-3"><div className="flex flex-wrap gap-2"><Button variant="outline" onClick={() => setDetails(p)}>Details</Button>{p.method === "upi" && <Button variant="outline" onClick={() => setProofTarget({ paymentId: p.id, flatId: p.flat_id, paidOn: p.paid_on, ...(f?.flat_number ? { flatNumber: f.flat_number } : {}), amount: p.amount, reference: p.reference })}>View proof</Button>}{p.status === "confirmed" && f && <Button variant="outline" onClick={() => receipt(p, f, societyName)}>Receipt</Button>}{p.status === "pending" && canDecidePayment(role, { recorded_by: (p as Payment & { recorded_by?: string | null }).recorded_by, flat_owner_user_id: f?.resident_user_id }, userId) && <><Button disabled={busy} onClick={() => decide(p, true)}>Confirm</Button><Button variant="outline" disabled={busy} onClick={() => decide(p, false)}>Not received</Button></>}</div></td></tr>; })}</tbody></table>{!transactions.length && <p className="py-6 text-muted-foreground">No payments for this selection.</p>}</div>
         {canConfirmPayments(role) && <section className="mt-8 border-t border-border pt-6"><h2 className="text-xl font-semibold">Payment configuration</h2><SettingsForm settings={settings ?? { upi_id: "", payee_name: "" }} onSaved={load} /></section>}
         {canConfirmPayments(role) && <MaintenanceSettings settings={settings ?? ({} as SocietyConfiguration)} rates={rates} onSaved={load} writable={canConfirmPayments(role)} />}
       </> : <div className="mt-6 divide-y divide-border border-t border-border">{!rows.length && <p className="py-6 text-muted-foreground">No matching flats.</p>}{rows.map((f) => <article key={f.id} className="grid items-start gap-4 py-5 md:grid-cols-[0.6fr_1.4fr_auto]"><p className="font-semibold">{f.flat_number}</p><div>
@@ -207,7 +207,7 @@ function GeneralSettings({ settings, onSaved, writable, role }: { settings: Soci
   const [message, setMessage] = useState("");
   const [busy, setBusy] = useState(false);
   return <>
-    <section className="mt-8 border-t border-border pt-6"><h2 className="text-xl font-semibold">Apartment configuration</h2><form className="mt-4 flex flex-wrap items-end gap-4" onSubmit={async (e) => { e.preventDefault(); setBusy(true); const values = { society_name: name.trim() }; const result = await saveAdministrativeChange({ module: "society_settings", action: "update", key: "true", values }, async () => { await setDoc(doc(getFirebaseFirestore(), "society_settings", "current"), values, { merge: true }); return { error: null }; }); setBusy(false); setMessage(result.error?.message ?? (result.pending ? "Submitted for President approval." : "Apartment name saved.")); await onSaved(); }}><div className="w-full max-w-md"><Field label="Apartment name" value={name} required disabled={!writable} onChange={(e) => setName(e.target.value)} /></div>{writable && <Button disabled={busy} type="submit">Save apartment name</Button>}</form>{message && <p className="mt-3 text-sm">{message}</p>}</section>
+    <section className="mt-8 border-t border-border pt-6"><h2 className="text-xl font-semibold">Apartment configuration</h2><form className="mt-4 flex flex-wrap items-end gap-4" onSubmit={async (e) => { e.preventDefault(); setBusy(true); const trimmed = name.trim(); const values = { society_name: trimmed }; const result = await saveAdministrativeChange({ module: "society_settings", action: "update", key: "true", values }, async () => { const db = getFirebaseFirestore(); const user = await getFirebaseUser(); const { societyId } = user ? await fetchUserRole(user.uid) : { societyId: null }; await saveSocietySettings(values, societyId); if (societyId) await updateDoc(doc(db, "societies", societyId), { name: trimmed }); refreshSessionInfo(); return { error: null }; }); setBusy(false); setMessage(result.error?.message ?? (result.pending ? "Submitted for President approval." : "Apartment name saved.")); await onSaved(); }}><div className="w-full max-w-md"><Field label="Apartment name" value={name} required disabled={!writable} onChange={(e) => setName(e.target.value)} /></div>{writable && <Button disabled={busy} type="submit">Save apartment name</Button>}</form>{message && <p className="mt-3 text-sm">{message}</p>}</section>
     {(role === "admin" || role === "president" || role === "secretary") && <RoleSettings />}
   </>;
 }

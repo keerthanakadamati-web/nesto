@@ -1,5 +1,6 @@
 import { MyFlatDetails } from "@/components/my-flat-details";
 import { CommitteeBoard } from "@/components/committee-board";
+import { CommitteeMessagesCard } from "@/components/committee-messages";
 import { PageLoader } from "@/components/page-loader";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { useCallback, useEffect, useRef, useState } from "react";
@@ -19,7 +20,7 @@ import {
 import { collection, doc, getDoc, getDocs, query, updateDoc, where } from "firebase/firestore";
 import { getFirebaseAuth, getFirebaseFirestore } from "@/integrations/firebase/client";
 import { currentMonthLabel, rupees, shortDate } from "@/lib/format";
-import { loadBillingConfiguration } from "@/lib/configuration";
+import { loadBillingConfiguration, loadSocietySettings } from "@/lib/configuration";
 import { maintenanceStatement } from "@/lib/maintenance";
 import { societyDate } from "@/lib/accounting-date";
 import { isCommittee, roleLabel } from "@/lib/permissions";
@@ -114,11 +115,14 @@ export function OwnerPortal({ view }: { view: OwnerView }) {
     if (!userId) { setLoading(false); return; }
     try {
       const db = getFirebaseFirestore();
-      const [flatsSnap, paymentsSnap, settingsSnap, config] = await Promise.all([
-        getDocs(query(collection(db, "flats"), where("resident_user_id", "==", userId))),
+      const { societyId: roleSocId } = await fetchUserRole(userId);
+      const flatsSnap = await getDocs(query(collection(db, "flats"), where("resident_user_id", "==", userId)));
+      const flatSocId = flatsSnap.docs[0]?.data()?.["society_id"];
+      const effectiveSocId = (typeof flatSocId === "string" && flatSocId.trim() ? flatSocId.trim() : roleSocId) ?? null;
+      const [paymentsSnap, loadedSettings, config] = await Promise.all([
         getDocs(collection(db, "payments")),
-        getDoc(doc(db, "society_settings", "current")),
-        loadBillingConfiguration(),
+        loadSocietySettings(effectiveSocId),
+        loadBillingConfiguration(effectiveSocId),
       ]);
       const month = societyDate().slice(0, 7);
       const myFlatIds = new Set(flatsSnap.docs.map((f) => f.id));
@@ -167,9 +171,8 @@ export function OwnerPortal({ view }: { view: OwnerView }) {
         .sort((a, b) => a.flat_number.localeCompare(b.flat_number));
       setAccounts(list);
       setOccupancyById(occ);
-      if (settingsSnap.exists()) {
-        const sd = settingsSnap.data();
-        setSettings({ upi_id: String(sd["upi_id"] ?? ""), payee_name: String(sd["payee_name"] ?? "") });
+      if (loadedSettings) {
+        setSettings({ upi_id: String(loadedSettings["upi_id"] ?? ""), payee_name: String(loadedSettings["payee_name"] ?? "") });
       } else {
         setSettings(null);
       }
@@ -226,14 +229,14 @@ export function OwnerPortal({ view }: { view: OwnerView }) {
   }
 
   useEffect(() => {
-    if (!authLoading && !loading && !account && isCommittee(role)) {
+    if (!authLoading && !loading && !account && role === "admin") {
       const target = view === "payments" ? "/payments" : view === "maintenance" ? "/maintenance" : "/dashboard";
       void navigate({ to: target, replace: true });
     }
   }, [authLoading, loading, account, role, view, navigate]);
 
   if (loadError) return <main className="p-10"><Notice tone="error">{loadError}</Notice><QuietButton onClick={async () => { await load(); if (account) await loadPayments(account.id); }}>Retry</QuietButton></main>;
-  if (authLoading || loading || (!account && isCommittee(role))) {
+  if (authLoading || loading || (!account && role === "admin")) {
     return <PageLoader title="Loading your flat…" subtitle="Fetching your dues and payments" />;
   }
 
@@ -288,6 +291,7 @@ export function OwnerPortal({ view }: { view: OwnerView }) {
         {view === "dashboard" ? (
           <>
             <AccountOverview accounts={accounts} occupancyById={occupancyById} ownerName={name ?? account.resident_name} />
+            {userId ? <CommitteeMessagesCard userId={userId} /> : null}
             <LatestAnnouncement />
             <CommitteeBoard />
           </>
@@ -319,7 +323,7 @@ export function OwnerPortal({ view }: { view: OwnerView }) {
         </Panel>
 
         <section className="mt-6 grid gap-6 lg:grid-cols-[1fr_0.95fr]">
-          {view === "maintenance" && <Panel>
+          {(view === "maintenance" || view === "payments") && <Panel>
             <div className="flex items-start justify-between gap-4">
               <div>
                 <p className="font-display text-3xl font-bold tracking-tight">
@@ -380,7 +384,7 @@ export function OwnerPortal({ view }: { view: OwnerView }) {
             </p>
           </Panel>}
 
-          {view === "payments" && <Panel>
+          {(view === "maintenance" || view === "payments") && <Panel>
             <p className="font-display text-xl font-semibold tracking-tight">Payment history</p>
             {payments.length === 0 ? (
               <p className="mt-4 text-sm text-muted-foreground">No payments yet.</p>

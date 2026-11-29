@@ -68,8 +68,16 @@ export const notifyPushEvent = createServerFn({ method: "POST" })
       };
 
       if (data.eventType === "maintenance_reminder") {
+        let targets = [context.userId];
+        if (data.recipientId && data.recipientId !== context.userId) {
+          const callerRoleDoc = await adminFsGetDoc(`user_roles/${context.userId}`);
+          const callerRole = callerRoleDoc ? extractRole(callerRoleDoc) : "";
+          if (["admin", "president", "secretary", "treasurer"].includes(callerRole)) {
+            targets = [data.recipientId];
+          }
+        }
         return await sendPushToUsers(
-          [context.userId],
+          targets,
           {
             title: data.title || "Maintenance reminder",
             body: data.body || "Your society maintenance payment is due.",

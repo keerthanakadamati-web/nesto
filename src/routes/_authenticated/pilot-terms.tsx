@@ -38,7 +38,9 @@ function PilotAgreement() {
       await acceptUserPilotTerms(user, pilotTerms);
       await router.invalidate();
       const info = await loadSessionInfo();
-      await navigate({ to: isCommittee(info.role) ? "/dashboard" : "/my-flat", replace: true });
+      const home = isCommittee(info.role) ? "/dashboard" : "/my-flat";
+      const dest = info.role === "admin" ? home : (info.societySlug ? `/${info.societySlug}${home}` : home);
+      await navigate({ to: dest as never, replace: true });
     } catch (err) { setError(err instanceof Error ? err.message : "Acceptance could not be saved. Please try again."); }
     finally { setBusy(false); }
   }

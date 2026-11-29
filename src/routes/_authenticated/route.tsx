@@ -3,6 +3,8 @@ import { Outlet, createFileRoute, redirect, useRouterState } from "@tanstack/rea
 import { getFirebaseUser } from "@/integrations/firebase/client";
 import { AppSidebarLayout } from "@/components/app-sidebar";
 import { fetchUserPilotTermsStatus, requiresPilotAcceptance } from "@/lib/pilot-terms";
+import { loadSessionInfo } from "@/lib/session";
+import { societyPath } from "@/lib/society-url";
 
 export const Route = createFileRoute("/_authenticated")({
   ssr: false,
@@ -14,6 +16,15 @@ export const Route = createFileRoute("/_authenticated")({
     const pilotTerms = await fetchUserPilotTermsStatus(user.uid);
     if (requiresPilotAcceptance(pilotTerms) && location.pathname !== "/pilot-terms") {
       throw redirect({ to: "/pilot-terms", replace: true });
+    }
+    if (location.pathname !== "/pilot-terms" && location.pathname !== "/societies" && location.pathname !== "/license") {
+      const info = await loadSessionInfo().catch(() => null);
+      if (info && info.role !== "admin" && info.societySlug) {
+        const target = societyPath(location.pathname, info.societySlug);
+        if (target !== location.pathname) {
+          throw redirect({ to: target as never, replace: true });
+        }
+      }
     }
     return { pilotTerms };
   },

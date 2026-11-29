@@ -7,12 +7,14 @@ import { getFirebaseFirestore } from "@/integrations/firebase/client";
 import { fetchUserRole, useSessionRole } from "@/lib/session";
 import { canConfirmPayments, isCommittee } from "@/lib/permissions";
 import { belongsToSociety } from "@/lib/society-scope";
-import { loadBillingConfiguration } from "@/lib/configuration";
+import { loadSocietyDocs } from "@/lib/society-db";
+import { loadBillingConfiguration, loadSocietySettings } from "@/lib/configuration";
 import { maintenanceStatement } from "@/lib/maintenance";
 import { societyDate } from "@/lib/accounting-date";
 import { monthName } from "@/lib/format";
 import { triggerPush } from "@/lib/push-client";
 import { Button } from "@/components/ui/button";
+import { societyPath, useActiveSocietySlug } from "@/lib/society-url";
 
 type Item = { id: string; title: string; detail: string; at: string; to: string };
 
@@ -51,14 +53,30 @@ async function loadItems(
 
   const scopeSoc = societyId;
 
-  const [annDocs, pollDocs, cmpDocs] = await Promise.all([
-    safeDocs(query(collection(db, "announcements"), where("published", "==", true), limit(25))),
-    safeDocs(query(collection(db, "society_polls"), where("status", "==", "active"), limit(20))),
+  const [annDocs, pollDocs, cmpDocs, msgDocs] = await Promise.all([
+    loadSocietyDocs("announcements", scopeSoc).catch(() => []),
+    loadSocietyDocs("society_polls", scopeSoc).catch(() => []),
     safeDocs(query(collection(db, "complaints"), orderBy("updated_at", "desc"), limit(20))),
+    userId ? safeDocs(query(collection(db, "resident_messages"), where("recipient_user_id", "==", userId), limit(15))) : Promise.resolve([]),
   ]);
+
+  msgDocs.forEach((d) => {
+    const m = d.data();
+    const at = String(m["sent_at"] ?? "");
+    if (at >= since) {
+      items.push({
+        id: `msg-${d.id}`,
+        title: String(m["title"] ?? "Committee reminder"),
+        detail: String(m["body"] ?? ""),
+        at,
+        to: "/my-maintenance",
+      });
+    }
+  });
 
   annDocs.forEach((d) => {
     const a = d.data();
+    if (!a["published"]) return;
     if (!belongsToSociety(a["society_id"], scopeSoc)) return;
     if (!isCommittee(role) && a["audience"] === "committee") return;
     const at = String(a["created_at"] ?? "");
@@ -75,6 +93,7 @@ async function loadItems(
 
   pollDocs.forEach((d) => {
     const p = d.data();
+    if (p["status"] !== "active") return;
     if (!belongsToSociety(p["society_id"], scopeSoc)) return;
     const at = String(p["created_at"] ?? "");
     const expires = typeof p["expires_at"] === "string" ? p["expires_at"] : null;
@@ -167,24 +186,28 @@ async function loadItems(
       });
     });
     pendDocs.forEach((d) => {
-      if (!canConfirmPayments(role)) return;
+      if (!canConfirmPayments(role) && role !== "president") return;
       const p = d.data();
       if (!belongsToSociety(p["society_id"], scopeSoc)) return;
+      if (userId && p["recorded_by"] === userId) return;
       items.push({
         id: `pay-${d.id}`,
         title: "Payment to confirm",
-        detail: `${rupees(Number(p["amount"] ?? 0))} waiting for Treasurer`,
+        detail: `${rupees(Number(p["amount"] ?? 0))} waiting for confirmation`,
         at: String(p["created_at"] ?? ""),
         to: "/payments",
       });
     });
-  } else {
-    const [myFlatDocs, payDocs, settingsSnap, config] = await Promise.all([
+  }
+
+  if (userId) {
+    const [myFlatDocs, payDocs, loadedSettings, config] = await Promise.all([
       safeDocs(query(collection(db, "flats"), where("resident_user_id", "==", userId))),
       safeDocs(query(collection(db, "payments"), limit(100))),
-      getDoc(doc(db, "society_settings", "current")).catch(() => null),
-      loadBillingConfiguration().catch(() => ({ rates: [], bills: [] })),
+      loadSocietySettings(scopeSoc).catch(() => null),
+      loadBillingConfiguration(scopeSoc).catch(() => ({ rates: [], bills: [] })),
     ]);
+    const settingsSnap = loadedSettings ? { exists: () => true, data: () => loadedSettings as Record<string, unknown> } : null;
     const myFlatIds = new Set(myFlatDocs.map((f) => f.id));
     const myPayments: Parameters<typeof maintenanceStatement>[1] = [];
     payDocs.forEach((d) => {
@@ -252,6 +275,7 @@ async function loadItems(
 
 export function NotificationBell({ className }: { className?: string }) {
   const { role, userId, loading } = useSessionRole();
+  const activeSlug = useActiveSocietySlug();
   const [items, setItems] = useState<Item[]>([]);
   const [read, setRead] = useState<string[]>([]);
   const key = `nl-read-${userId}`;
@@ -306,7 +330,7 @@ export function NotificationBell({ className }: { className?: string }) {
           {items.map((i) => {
             const isNew = !read.includes(i.id);
             return (
-              <Link key={i.id} to={i.to} onClick={() => { save([i.id]); setOpen(false); }} className={`block border-b border-border px-4 py-3 text-sm hover:bg-muted ${isNew ? "bg-accent/40" : ""}`}>
+              <Link key={i.id} to={societyPath(i.to, activeSlug) as never} onClick={() => { save([i.id]); setOpen(false); }} className={`block border-b border-border px-4 py-3 text-sm hover:bg-muted ${isNew ? "bg-accent/40" : ""}`}>
                 <p className="flex items-center gap-2 font-medium">{isNew && <span className="size-2 rounded-full bg-primary" />}{i.title}</p>
                 <p className="text-muted-foreground">{i.detail}</p>
                 <p className="mt-1 text-xs text-muted-foreground">{new Date(i.at).toLocaleString("en-IN", { day: "2-digit", month: "short", hour: "2-digit", minute: "2-digit" })}</p>

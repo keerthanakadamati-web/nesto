@@ -3,6 +3,7 @@ import { getFirebaseFirestore } from "@/integrations/firebase/client";
 
 import { fyRange } from "./format";
 import { expenseAccountingMonth, societyDate } from "./accounting-date";
+import { societyFundYearRef } from "./society-db";
 import { belongsToSociety } from "./society-scope";
 
 export type FundSummary = { opening: number; received: number; spent: number; balance: number; openingRecorded: boolean; asOf: string };
@@ -16,11 +17,14 @@ export async function loadFund(
 ): Promise<FundSummary> {
   const { from, to } = fyRange(fy, startMonth);
   const db = getFirebaseFirestore();
-  const [openingSnap, paymentSnap, expenseSnap] = await Promise.all([
-    getDoc(doc(db, "fund_years", String(fy))),
+  const allowLegacy = !societyId || societyId === "s1";
+  const [scopedOpeningSnap, legacyOpeningSnap, paymentSnap, expenseSnap] = await Promise.all([
+    societyId ? getDoc(societyFundYearRef(fy, societyId)) : Promise.resolve(null),
+    allowLegacy ? getDoc(doc(db, "fund_years", String(fy))) : Promise.resolve(null),
     getDocs(query(collection(db, "payments"), where("status", "==", "confirmed"))),
     getDocs(collection(db, "expenses")),
   ]);
+  const openingSnap = scopedOpeningSnap?.exists() ? scopedOpeningSnap : legacyOpeningSnap;
   const pays = paymentSnap.docs
     .map((d) => d.data())
     .filter((p) => {
@@ -43,8 +47,8 @@ export async function loadFund(
       const month = expenseAccountingMonth(e);
       return month >= from.slice(0, 7) && month < to.slice(0, 7) && month <= asOf.slice(0, 7);
     });
-  const opening = openingSnap.exists() ? Number(openingSnap.data()["opening_balance"] ?? 0) : 0;
+  const opening = openingSnap?.exists() ? Number(openingSnap.data()["opening_balance"] ?? 0) : 0;
   const received = pays.reduce((t, p) => t + Number(p["amount"] ?? 0), 0);
   const spent = exps.reduce((t, e) => t + Number(e.amount), 0);
-  return { opening, received, spent, balance: opening + received - spent, openingRecorded: openingSnap.exists(), asOf };
+  return { opening, received, spent, balance: opening + received - spent, openingRecorded: Boolean(openingSnap?.exists()), asOf };
 }

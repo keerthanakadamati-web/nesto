@@ -25,3 +25,41 @@ export function belongsToSociety(
   const docSid = typeof docSocietyId === "string" && docSocietyId.trim() ? docSocietyId.trim() : "s1";
   return docSid === userSocietyId;
 }
+
+/** Enforces dedicated society URL logins and restricts root `/auth` to platform admins. */
+export function validateSocietyLogin(opts: {
+  role: Role;
+  userSocietyId: string | null | undefined;
+  targetSocietyId: string | null | undefined;
+  targetSocietyName?: string | null;
+  userSocietyName?: string | null;
+  userSocietySlug?: string | null;
+  userSocietyCode?: string | null;
+}): { allowed: true } | { allowed: false; message: string; redirectUrl: string | null } {
+  if (opts.role === "admin") return { allowed: true };
+  const ownSlug = opts.userSocietySlug?.trim() || null;
+  const ownUrl = ownSlug ? `https://sadan.cloud/${ownSlug}` : null;
+  const ownCode = opts.userSocietyCode?.trim().toUpperCase() || opts.userSocietyId?.toUpperCase() || null;
+  const ownLabel = opts.userSocietyName?.trim()
+    ? `${opts.userSocietyName.trim()}${ownCode ? ` (${ownCode})` : ""}`
+    : ownCode;
+
+  if (!opts.targetSocietyId) {
+    return {
+      allowed: false,
+      redirectUrl: ownUrl,
+      message: `https://sadan.cloud is for SadanCloud administrators only.${ownLabel ? ` Your account belongs to ${ownLabel}.` : ""} Please sign in using your society URL only${ownUrl ? `: ${ownUrl}` : "."}`,
+    };
+  }
+
+  if (opts.userSocietyId === opts.targetSocietyId) return { allowed: true };
+  const targetLabel = opts.targetSocietyName?.trim() || opts.targetSocietyId;
+  const prefix = ownLabel
+    ? `This account belongs to ${ownLabel}, not ${targetLabel}.`
+    : `This account does not belong to ${targetLabel}.`;
+  return {
+    allowed: false,
+    redirectUrl: ownUrl,
+    message: `${prefix} Please login with your society URL only${ownUrl ? `: ${ownUrl}` : "."}`,
+  };
+}

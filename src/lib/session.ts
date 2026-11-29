@@ -7,7 +7,7 @@ import { primaryRole, type Role } from "@/lib/permissions";
 import { clearPilotTermsCache } from "@/lib/pilot-terms";
 export type { Role } from "@/lib/permissions";
 
-type SessionInfo = { userId: string | null; email: string | null; role: Role; name: string | null; societyName: string | null };
+type SessionInfo = { userId: string | null; email: string | null; role: Role; name: string | null; societyId: string | null; societyName: string | null; societySlug: string | null };
 
 // One shared lookup per signed-in user, reused across page switches.
 let cached: { key: string | null; promise: Promise<SessionInfo> } | null = null;
@@ -45,17 +45,20 @@ export async function fetchUserRole(userId: string): Promise<{ role: Role; socie
 
 async function fetchInfo(): Promise<SessionInfo> {
   const user = await getFirebaseUser();
-  if (!user) return { userId: null, email: null, role: null, name: null, societyName: null };
+  if (!user) return { userId: null, email: null, role: null, name: null, societyId: null, societyName: null, societySlug: null };
   const db = getFirebaseFirestore();
   const [{ role, societyId }, profileSnap] = await Promise.all([
     fetchUserRole(user.uid),
     getDoc(doc(db, "profiles", user.uid)),
   ]);
   let societyName: string | null = null;
+  let societySlug: string | null = null;
   if (societyId) {
     const societySnap = await getDoc(doc(db, "societies", societyId));
     const rawName = societySnap.exists() ? societySnap.data()["name"] : null;
+    const rawSlug = societySnap.exists() ? societySnap.data()["slug"] : null;
     societyName = typeof rawName === "string" && rawName.trim() ? rawName.trim() : null;
+    societySlug = typeof rawSlug === "string" && rawSlug.trim() ? rawSlug.trim() : null;
   }
   const fullName = profileSnap.exists() ? profileSnap.data()["full_name"] : null;
   return {
@@ -63,7 +66,9 @@ async function fetchInfo(): Promise<SessionInfo> {
     email: user.email ?? null,
     role,
     name: typeof fullName === "string" && fullName.trim() ? fullName.trim() : null,
+    societyId,
     societyName,
+    societySlug,
   };
 }
 
@@ -78,6 +83,11 @@ export function loadSessionInfo(): Promise<SessionInfo> {
 
 export function clearSessionCache() { cached = null; last = null; cachedRoles.clear(); clearPilotTermsCache(); }
 
+export function refreshSessionInfo() {
+  clearSessionCache();
+  if (typeof window !== "undefined") window.dispatchEvent(new Event("session-changed"));
+}
+
 if (typeof window !== "undefined") {
   onAuthStateChanged(getFirebaseAuth(), clearSessionCache);
 }
@@ -87,8 +97,10 @@ export function useSessionRole() {
 
   useEffect(() => {
     let active = true;
-    loadSessionInfo().then((i) => { if (active) setInfo(i); });
-    return () => { active = false; };
+    const sync = () => { loadSessionInfo().then((i) => { if (active) setInfo(i); }); };
+    sync();
+    window.addEventListener("session-changed", sync);
+    return () => { active = false; window.removeEventListener("session-changed", sync); };
   }, []);
 
   return {
@@ -97,7 +109,9 @@ export function useSessionRole() {
     email: info?.email ?? null,
     role: info?.role ?? null,
     name: info?.name ?? null,
+    societyId: info?.societyId ?? null,
     societyName: info?.societyName ?? null,
+    societySlug: info?.societySlug ?? null,
   };
 }
 

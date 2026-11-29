@@ -53,6 +53,64 @@ export function reportFormat(report: FinancialReport) {
 
 export type SummaryRow = { label: string; amount?: number; detail?: string; emphasis?: boolean };
 
+export type PeriodLedgerRow = {
+  id: string;
+  date: string;
+  particulars: string;
+  flat: string | null;
+  mode: string;
+  reference: string | null;
+  cashIn: number | null;
+  expense: number | null;
+  balance: number;
+};
+
+export function buildPeriodLedger(s: ReportSnapshot): {
+  rows: PeriodLedgerRow[];
+  openingBalance: number;
+  totalCashIn: number;
+  totalExpenses: number;
+  closingBalance: number;
+} {
+  const sorted = [...s.transactions].sort((a, b) => {
+    const byDate = String(a.date ?? "").localeCompare(String(b.date ?? ""));
+    if (byDate !== 0) return byDate;
+    return String(a.kind ?? "").localeCompare(String(b.kind ?? ""));
+  });
+  let running = Number(s.openingBalance ?? 0);
+  let totalCashIn = 0;
+  let totalExpenses = 0;
+  const rows: PeriodLedgerRow[] = sorted.map((t) => {
+    const amount = Number(t.amount ?? 0);
+    const isExpense = t.kind === "Expense";
+    if (isExpense) {
+      running -= amount;
+      totalExpenses += amount;
+    } else {
+      running += amount;
+      totalCashIn += amount;
+    }
+    return {
+      id: t.id,
+      date: t.date,
+      particulars: t.description || (isExpense ? "Expense" : "Maintenance"),
+      flat: t.flat ?? null,
+      mode: (t.method || "").toUpperCase(),
+      reference: t.reference ?? null,
+      cashIn: isExpense ? null : amount,
+      expense: isExpense ? amount : null,
+      balance: running,
+    };
+  });
+  return {
+    rows,
+    openingBalance: Number(s.openingBalance ?? 0),
+    totalCashIn,
+    totalExpenses,
+    closingBalance: Number(s.closingBalance ?? running),
+  };
+}
+
 // Presentation only: totals always come from the immutable report snapshot.
 export function buildSummaryStatement(s: ReportSnapshot): SummaryRow[] {
   const expenses = s.transactions.filter((t) => t.kind === "Expense").sort((a, b) => a.date.localeCompare(b.date));
@@ -126,6 +184,7 @@ export function reportCsv(report: FinancialReport, societyName?: string | null) 
   const L = buildAuditLedger(s);
   const soc = (societyName?.trim() || "Apartment Society").toUpperCase();
   if (reportFormat(report) === "period-summary") {
+    const ledger = buildPeriodLedger(s);
     const rows: unknown[][] = [
       [soc],
       ["Financial Summary", reportPeriodLabel(report), `${dmy(report.period_start)} to ${dmy(periodEndIso(report))}`],
@@ -134,6 +193,20 @@ export function reportCsv(report: FinancialReport, societyName?: string | null) 
       ...buildSummaryStatement(s).map((r) => [r.label, r.detail ?? "", r.amount ?? ""]),
       [], ["MAINTENANCE DUES", "", "Amount (INR)"],
       ...reportDuesRows(s).map((r) => [r.label, "", r.amount]),
+      [], ["TRANSACTION LEDGER (CASH IN & EXPENSES)"],
+      ["Date", "Particulars", "Flat", "Mode", "Reference", "Cash In (INR)", "Expenses (INR)", "Balance (INR)"],
+      [dmy(report.period_start), "Opening Balance", "", "", "", "", "", ledger.openingBalance],
+      ...ledger.rows.map((r) => [
+        dmy(r.date),
+        r.particulars,
+        r.flat ?? "",
+        r.mode,
+        r.reference ?? "",
+        r.cashIn ?? "",
+        r.expense ?? "",
+        r.balance,
+      ]),
+      ["", "Totals / Closing Balance", "", "", "", ledger.totalCashIn, ledger.totalExpenses, ledger.closingBalance],
       [], ["Accounting basis", s.basis],
       ["President signature", "Secretary signature", "Treasurer signature"],
     ];
@@ -286,9 +359,91 @@ export async function reportPdf(report: FinancialReport, societyName?: string | 
       pdf.line(x - 22, signatureY + 13, x + 22, signatureY + 13);
       pdf.text(role, x, signatureY + 17, { align: "center" });
     });
+    const ledger = buildPeriodLedger(s);
+    const totalPages = ledger.rows.length > 0 ? 2 : 1;
     pdf.setFont("times", "normal");
     pdf.text(`Generated via SadanCloud | ${dmy(report.generated_at)}`, M, 290);
-    pdf.text("Page 1 of 1", W - M, 290, { align: "right" });
+    pdf.text(`Page 1 of ${totalPages}`, W - M, 290, { align: "right" });
+
+    if (ledger.rows.length > 0) {
+      pdf.addPage();
+      let ly = 16;
+      pdf.setFont("times", "bold");
+      pdf.setFontSize(12);
+      pdf.text(soc, W / 2, ly, { align: "center" });
+      ly += 5;
+      pdf.setFontSize(10);
+      pdf.text(`${report.period_type === "quarterly" ? "Quarterly" : "Monthly"} Ledger (Cash In & Expenses) — ${reportPeriodLabel(report)}`, W / 2, ly, { align: "center" });
+      ly += 7;
+      const cols = {
+        date: M,
+        part: M + 21,
+        mode: M + 89,
+        inX: M + 132,
+        expX: M + 157,
+        balX: W - M - 2,
+      };
+      const drawLedgerHead = () => {
+        pdf.setLineWidth(0.2);
+        pdf.rect(M, ly, CW, 7);
+        pdf.setFont("times", "bold");
+        pdf.setFontSize(8.5);
+        pdf.text("Date", cols.date + 1.5, ly + 4.8);
+        pdf.text("Particulars", cols.part + 1.5, ly + 4.8);
+        pdf.text("Mode / Ref", cols.mode + 1.5, ly + 4.8);
+        pdf.text("Cash In", cols.inX, ly + 4.8, { align: "right" });
+        pdf.text("Expenses", cols.expX, ly + 4.8, { align: "right" });
+        pdf.text("Balance", cols.balX, ly + 4.8, { align: "right" });
+        ly += 7;
+      };
+      drawLedgerHead();
+      // Opening balance row
+      pdf.rect(M, ly, CW, 6);
+      pdf.setFont("times", "bold");
+      pdf.setFontSize(8);
+      pdf.text(fromStr, cols.date + 1.5, ly + 4.2);
+      pdf.text("Opening Balance (Corpus Fund)", cols.part + 1.5, ly + 4.2);
+      pdf.text(amt(ledger.openingBalance), cols.balX, ly + 4.2, { align: "right" });
+      ly += 6;
+
+      pdf.setFont("times", "normal");
+      for (const r of ledger.rows) {
+        if (ly > 268) {
+          pdf.addPage();
+          ly = 16;
+          drawLedgerHead();
+          pdf.setFont("times", "normal");
+        }
+        const label = r.flat ? `${r.particulars} (Flat ${r.flat})` : r.particulars;
+        const modeRef = [r.mode, r.reference].filter(Boolean).join(" · ").slice(0, 18);
+        const lines = pdf.splitTextToSize(label, 65) as string[];
+        const h = Math.max(5.5, lines.length * 3.6 + 2);
+        pdf.rect(M, ly, CW, h);
+        pdf.setFontSize(8);
+        pdf.text(dmy(r.date), cols.date + 1.5, ly + 4);
+        pdf.text(lines, cols.part + 1.5, ly + 4);
+        pdf.text(modeRef || "—", cols.mode + 1.5, ly + 4);
+        if (r.cashIn !== null) pdf.text(amt(r.cashIn), cols.inX, ly + 4, { align: "right" });
+        if (r.expense !== null) pdf.text(amt(r.expense), cols.expX, ly + 4, { align: "right" });
+        pdf.text(amt(r.balance), cols.balX, ly + 4, { align: "right" });
+        ly += h;
+      }
+      if (ly > 268) {
+        pdf.addPage();
+        ly = 16;
+        drawLedgerHead();
+      }
+      pdf.rect(M, ly, CW, 6.5);
+      pdf.setFont("times", "bold");
+      pdf.setFontSize(8.5);
+      pdf.text("Totals / Closing Balance", cols.part + 1.5, ly + 4.5);
+      pdf.text(amt(ledger.totalCashIn), cols.inX, ly + 4.5, { align: "right" });
+      pdf.text(amt(ledger.totalExpenses), cols.expX, ly + 4.5, { align: "right" });
+      pdf.text(amt(ledger.closingBalance), cols.balX, ly + 4.5, { align: "right" });
+      pdf.setFont("times", "normal");
+      pdf.setFontSize(8);
+      pdf.text(`Generated via SadanCloud | ${dmy(report.generated_at)}`, M, 290);
+    }
     return pdf.output("blob");
   }
 

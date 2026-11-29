@@ -1,10 +1,10 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { useCallback, useEffect, useState } from "react";
 
-import { addDoc, collection, deleteDoc, doc, updateDoc } from "firebase/firestore";
+import { addDoc, deleteDoc, updateDoc } from "firebase/firestore";
 import { AnnouncementCard, CATEGORIES, loadAnnouncements, type Announcement, type AnnouncementAudience } from "@/components/announcements-ui";
 import { Field, Modal, Notice, Panel, PrimaryButton, QuietButton } from "@/components/app-ui";
-import { getFirebaseFirestore } from "@/integrations/firebase/client";
+import { societyCol, societyDocRef } from "@/lib/society-db";
 import { fetchUserRole, useSessionRole } from "@/lib/session";
 import { triggerPush } from "@/lib/push-client";
 import { canSubmitChanges, isCommittee } from "@/lib/permissions";
@@ -25,7 +25,7 @@ export const Route = createFileRoute("/_authenticated/announcements")({
 });
 
 function Announcements() {
-  const { role, loading } = useSessionRole();
+  const { role, loading, societyId } = useSessionRole();
   const isAdmin = isCommittee(role);
   const [message, setMessage] = useState("");
   const [items, setItems] = useState<Announcement[]>([]);
@@ -34,10 +34,10 @@ function Announcements() {
   const [filter, setFilter] = useState<"all_tabs" | AnnouncementAudience>("all_tabs");
 
   const refresh = useCallback(async () => {
-    const list = await loadAnnouncements(!isAdmin);
+    const list = await loadAnnouncements(!isAdmin, undefined, societyId);
     setItems(list);
     setCanSeeCommittee(isCommittee(role));
-  }, [isAdmin, role]);
+  }, [isAdmin, role, societyId]);
 
   useEffect(() => {
     if (!loading) refresh();
@@ -48,7 +48,7 @@ function Announcements() {
     const result = await saveAdministrativeChange(
       { module: "announcements", action: "delete", key: a.id, values: {} },
       async () => {
-        await deleteDoc(doc(getFirebaseFirestore(), "announcements", a.id));
+        await deleteDoc(societyDocRef("announcements", a.id, societyId));
         return { error: null };
       },
     );
@@ -139,7 +139,7 @@ function AnnouncementForm({
   onClose: () => void;
   onSaved: () => void;
 }) {
-  const { userId } = useSessionRole();
+  const { userId, societyId: sessionSocietyId } = useSessionRole();
   const today = new Date().toISOString().slice(0, 10);
   const [title, setTitle] = useState(initial?.title ?? "");
   const [category, setCategory] = useState(initial?.category ?? CATEGORIES[0]);
@@ -173,20 +173,23 @@ function AnnouncementForm({
     const { error: err } = await saveAdministrativeChange(
       { module: "announcements", action: initial ? "update" : "create", key: initial?.id, values: row },
       async () => {
-        const db = getFirebaseFirestore();
+        const resolvedSocietyId = sessionSocietyId ?? (userId ? (await fetchUserRole(userId)).societyId : null);
         let annId = initial?.id ?? "";
         if (initial) {
-          await updateDoc(doc(db, "announcements", initial.id), row);
+          await updateDoc(societyDocRef("announcements", initial.id, resolvedSocietyId), row);
         } else {
-          const added = await addDoc(collection(db, "announcements"), { ...row, created_at: new Date().toISOString() });
+          const added = await addDoc(societyCol("announcements", resolvedSocietyId), {
+            ...row,
+            ...(resolvedSocietyId ? { society_id: resolvedSocietyId } : {}),
+            created_at: new Date().toISOString(),
+          });
           annId = added.id;
         }
         if (published && annId) {
-          const { societyId } = userId ? await fetchUserRole(userId) : { societyId: null };
           triggerPush({
             eventType: "announcement_published",
             eventId: annId,
-            societyId: societyId ?? null,
+            societyId: resolvedSocietyId ?? null,
             audience: row.audience,
             title: row.audience === "committee" ? "Committee notice" : "New announcement",
             body: row.title,

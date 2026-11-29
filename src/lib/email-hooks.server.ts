@@ -36,7 +36,7 @@ const header = (v: string) => (/^[\x00-\x7F]*$/.test(v) ? v : `=?UTF-8?B?${b64(v
 
 /** Returns null on confirmed success, otherwise the error text. */
 export async function sendGmail(to: string, subject: string, body: string, societyName?: string): Promise<string | null> {
-  // Prefer the society's own domain (SadanCloud.com); fall back to Gmail only if it is not ready.
+  // Prefer the society's own domain (sadan.cloud); fall back to Gmail only if it is not ready.
   try {
     const { sendTemplateEmail } = await import("@/lib/email-templates/send-email");
     const r = await sendTemplateEmail("society-notice", to, { templateData: { subject, body, ...(societyName ? { societyName } : {}) } });

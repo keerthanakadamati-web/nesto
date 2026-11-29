@@ -191,3 +191,26 @@ export async function adminLookupUserEmail(uid: string): Promise<string | null> 
     return null;
   }
 }
+
+export async function adminAuthSetCustomClaims(
+  uid: string,
+  claims: Record<string, unknown>,
+): Promise<boolean> {
+  try {
+    const token = await getAdminAccessToken();
+    const res = await fetch(
+      `https://identitytoolkit.googleapis.com/v1/projects/${PROJECT_ID}/accounts:update`,
+      {
+        method: "POST",
+        headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
+        body: JSON.stringify({
+          localId: uid,
+          customAttributes: JSON.stringify(claims),
+        }),
+      },
+    );
+    return res.ok;
+  } catch {
+    return false;
+  }
+}

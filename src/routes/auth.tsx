@@ -1,28 +1,24 @@
 import { BrandLogo } from "@/components/brand-logo";
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Lock, Mail } from "lucide-react";
 
 import { Notice, PrimaryButton, QuietButton } from "@/components/app-ui";
-import { getFirebaseAuth, getFirebaseUser } from "@/integrations/firebase/client";
+import { getFirebaseAuth, getFirebaseFirestore } from "@/integrations/firebase/client";
 import { sendPasswordResetEmail, signInWithEmailAndPassword, signOut } from "firebase/auth";
+import { collection, doc, getDoc, getDocs, query, where } from "firebase/firestore";
 import { isCommittee } from "@/lib/permissions";
 import { PasswordField } from "@/components/password-field";
 import { Button } from "@/components/ui/button";
-import { Checkbox } from "@/components/ui/checkbox";
-import { queryOptions, useSuspenseQuery, useQueryClient } from "@tanstack/react-query";
-import { acceptUserPilotTerms, fetchPublicPilotTerms, signInWithPilotAcceptance } from "@/lib/pilot-terms";
-import { clearSessionCache, fetchUserRole } from "@/lib/session";
-
-const publicPilotTerms = queryOptions({
-  queryKey: ["public-pilot-terms"],
-  queryFn: fetchPublicPilotTerms,
-  staleTime: 60_000,
-});
+import { clearPilotTermsCache, fetchUserPilotTermsStatus, requiresPilotAcceptance } from "@/lib/pilot-terms";
+import { clearSessionCache, fetchUserRole, loadSessionInfo } from "@/lib/session";
+import { validateSocietyLogin } from "@/lib/society-scope";
+import { societyPath } from "@/lib/society-url";
 
 export const Route = createFileRoute("/auth")({
   ssr: false,
-  loader: ({ context }) => context.queryClient.ensureQueryData(publicPilotTerms),
+  validateSearch: (s: Record<string, unknown>): { society?: string } =>
+    s["society"] ? { society: String(s["society"]) } : {},
   head: () => ({
     meta: [
       { title: "Sign in — SadanCloud" },
@@ -105,26 +101,56 @@ function SkylineIllustration() {
 
 function AuthPage() {
   const navigate = useNavigate();
+  const { society: societySlug } = Route.useSearch();
+  const [targetSociety, setTargetSociety] = useState<{ id: string; slug: string; name: string } | null>(null);
   const [mode, setMode] = useState<"signin" | "forgot">("signin");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  const [redirectUrl, setRedirectUrl] = useState<string | null>(null);
   const [ok, setOk] = useState("");
-  const [acknowledged, setAcknowledged] = useState(false);
-  const { data: terms } = useSuspenseQuery(publicPilotTerms);
-  const queryClient = useQueryClient();
+
+  useEffect(() => {
+    let active = true;
+    if (!societySlug) {
+      setTargetSociety(null);
+      return;
+    }
+    getDocs(query(collection(getFirebaseFirestore(), "societies"), where("slug", "==", societySlug)))
+      .then((snap) => {
+        if (!active) return;
+        const first = snap.docs[0];
+        if (!first) { setTargetSociety(null); return; }
+        const data = first.data();
+        setTargetSociety({
+          id: first.id,
+          slug: String(data["slug"] ?? societySlug),
+          name: String(data["name"] ?? societySlug),
+        });
+      })
+      .catch(() => { if (active) setTargetSociety(null); });
+    return () => { active = false; };
+  }, [societySlug]);
 
   async function routeByRole(userId: string) {
     const { role } = await fetchUserRole(userId);
     const isAdmin = isCommittee(role);
-    navigate({ to: isAdmin ? "/dashboard" : "/my-flat", replace: true });
+    const target = isAdmin ? "/dashboard" : "/my-flat";
+    if (role === "admin") {
+      navigate({ to: target, replace: true });
+      return;
+    }
+    const info = await loadSessionInfo().catch(() => null);
+    const slug = targetSociety?.slug ?? info?.societySlug ?? null;
+    navigate({ to: societyPath(target, slug) as never, replace: true });
   }
 
   async function submit(e: React.FormEvent) {
     e.preventDefault();
     setBusy(true);
     setError("");
+    setRedirectUrl(null);
     setOk("");
     try {
       if (mode === "forgot") {
@@ -135,26 +161,46 @@ function AuthPage() {
         return;
       }
 
-      const user = await signInWithPilotAcceptance({
-        acknowledged,
-        version: terms.version,
-        signIn: async () => {
-          const result = await signInWithEmailAndPassword(getFirebaseAuth(), email.trim(), password);
-          return result.user;
-        },
-        accept: async () => {
-          const signedInUser = await getFirebaseUser();
-          if (!signedInUser) throw new Error("Acceptance could not be saved. Please try again.");
-          await acceptUserPilotTerms(signedInUser, terms);
-        },
-        signOut: async () => {
-          await queryClient.cancelQueries();
-          queryClient.clear();
-          clearSessionCache();
+      const result = await signInWithEmailAndPassword(getFirebaseAuth(), email.trim(), password);
+      clearSessionCache();
+      clearPilotTermsCache();
+      const { role, societyId } = await fetchUserRole(result.user.uid);
+      if (role !== "admin" && (!targetSociety || societyId !== targetSociety.id)) {
+        let userSocietyName: string | null = null;
+        let userSocietySlug: string | null = null;
+        let userSocietyCode: string | null = null;
+        if (societyId) {
+          const ownSnap = await getDoc(doc(getFirebaseFirestore(), "societies", societyId)).catch(() => null);
+          if (ownSnap?.exists()) {
+            const own = ownSnap.data();
+            userSocietyName = typeof own["name"] === "string" ? own["name"] : null;
+            userSocietySlug = typeof own["slug"] === "string" ? own["slug"] : null;
+            userSocietyCode = typeof own["code"] === "string" ? own["code"] : null;
+          }
+        }
+        const check = validateSocietyLogin({
+          role,
+          userSocietyId: societyId,
+          targetSocietyId: targetSociety?.id ?? null,
+          targetSocietyName: targetSociety?.name ?? null,
+          userSocietyName,
+          userSocietySlug,
+          userSocietyCode,
+        });
+        if (!check.allowed) {
           await signOut(getFirebaseAuth());
-        },
-      });
-      await routeByRole(user.uid);
+          clearSessionCache();
+          setError(check.message);
+          setRedirectUrl(check.redirectUrl);
+          return;
+        }
+      }
+      const pilotTerms = await fetchUserPilotTermsStatus(result.user.uid);
+      if (requiresPilotAcceptance(pilotTerms)) {
+        navigate({ to: "/pilot-terms", replace: true });
+        return;
+      }
+      await routeByRole(result.user.uid);
     } catch (err) {
       const msg = err instanceof Error ? err.message : "";
       if (/invalid-credential|wrong-password|user-not-found|invalid-email/i.test(msg)) {
@@ -178,7 +224,18 @@ function AuthPage() {
         </div>
 
         <div className="mt-7 rounded-lg bg-card p-6 shadow-card ring-1 ring-border sm:p-8">
-          <h2 className="font-display text-xl font-bold tracking-tight">
+          <div className="mb-3 flex justify-center">
+            {targetSociety ? (
+              <p className="inline-block rounded-full bg-sidebar-accent px-3 py-1 text-center text-xs font-semibold text-sidebar-accent-foreground">
+                {targetSociety.name}
+              </p>
+            ) : (
+              <p className="inline-block rounded-full bg-muted px-3 py-1 text-center text-xs font-semibold text-muted-foreground">
+                SadanCloud Admin Portal
+              </p>
+            )}
+          </div>
+          <h2 className="text-center font-display text-xl font-bold tracking-tight">
             {mode === "forgot" ? "Forgot password" : "Sign in to your account"}
           </h2>
           <form onSubmit={submit} className="mt-5 space-y-4">
@@ -212,23 +269,18 @@ function AuthPage() {
                 </Button>
               </div>
             )}
-            {error ? <Notice tone="error">{error}</Notice> : null}
+            {error ? (
+              <Notice tone="error">
+                <span>{error}</span>
+                {redirectUrl ? (
+                  <a href={redirectUrl} className="mt-2 block font-semibold underline">
+                    Go to your society login ({redirectUrl}) →
+                  </a>
+                ) : null}
+              </Notice>
+            ) : null}
             {ok ? <Notice tone="ok">{ok}</Notice> : null}
-            {mode === "signin" && <div className="space-y-3 border-t border-border pt-4">
-              <p className="text-sm font-semibold text-primary">Pilot testing acknowledgment</p>
-              <details className="rounded-lg border border-border bg-background p-3">
-                <summary className="cursor-pointer text-sm font-medium">Read Terms & Conditions</summary>
-                <div tabIndex={0} aria-label="Pilot terms and conditions" className="mt-3 max-h-64 overflow-y-auto text-sm leading-6 text-muted-foreground">
-                  <p className="mb-3 font-semibold text-foreground">{terms.title} · {terms.version}</p>
-                  {terms.text.split("\n\n").map((paragraph, index) => <p key={index} className="mb-4 whitespace-pre-line last:mb-0">{paragraph}</p>)}
-                </div>
-              </details>
-              <label htmlFor="pre-login-terms" className="flex cursor-pointer items-start gap-3 text-sm leading-6">
-                <Checkbox id="pre-login-terms" className="mt-1 size-5 shrink-0" checked={acknowledged} disabled={busy} onCheckedChange={value => setAcknowledged(value === true)} />
-                <span>I have read, understood, and accept the Pilot Evaluation Agreement &amp; Privacy Notice. I confirm that I am fully authorized by my Resident Welfare Association / Managing Committee to execute this agreement and run this pilot on behalf of my society.</span>
-              </label>
-            </div>}
-            <PrimaryButton type="submit" className="w-full" disabled={busy || (mode === "signin" && !acknowledged)}>
+            <PrimaryButton type="submit" className="w-full" disabled={busy}>
               {busy ? "Please wait…" : mode === "forgot" ? "Send reset email" : "Sign in"}
             </PrimaryButton>
           </form>

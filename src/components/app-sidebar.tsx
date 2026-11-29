@@ -14,14 +14,18 @@ import { LicenseGate } from "@/components/license-gate";
 import { FinanceTabs, FINANCE_PATHS } from "@/components/finance-tabs";
 import { HelpTabs, HELP_PATHS } from "@/components/help-tabs";
 import { BrandLogo, BrandMark } from "@/components/brand-logo";
+import { formatSocietyName } from "@/lib/format";
 import { settingsDestination } from "@/lib/settings-access";
+import { societyPath, stripSocietySlug, useActiveSocietySlug } from "@/lib/society-url";
 
 type Destination = "/societies" | "/license" | "/polls" | "/equipment" | "/directory" | "/gallery" | "/storage" | "/complaints" | "/documents" | "/owners" | "/tenants" | "/maintenance" | "/payments" | "/settings" | "/reports" | "/approvals" | "/dashboard" | "/my-flat" | "/expenses" | "/flats" | "/fund" | "/my-maintenance" | "/my-payments" | "/my-tenants" | "/announcements" | "/profile" | "/support" | "/demo";
 type MenuItem = { label: string; icon: LucideIcon; to?: Destination | undefined };
 
 function Navigation() {
   const { role, loading, name, societyName } = useSessionRole();
-  const { pathname } = useLocation();
+  const activeSlug = useActiveSocietySlug();
+  const { pathname: rawPathname } = useLocation();
+  const pathname = stripSocietySlug(rawPathname, activeSlug);
   const navigate = useNavigate();
   const { state, isMobile, setOpenMobile, toggleSidebar } = useSidebar();
   const [loggingOut, setLoggingOut] = useState(false);
@@ -32,6 +36,8 @@ function Navigation() {
     { label: "Website Renewal", icon: BadgeCheck, to: "/license" },
   ] : role === "treasurer" ? [
     { label: "Dashboard", icon: LayoutDashboard, to: home },
+    { label: "My Flat & Maintenance", icon: UserRound, to: "/my-maintenance" },
+    { label: "Flats & Residents", icon: DoorOpen, to: "/flats" },
     { label: "Announcements", icon: Megaphone, to: "/announcements" },
     { label: "Maintenance", icon: HandCoins, to: "/maintenance" },
     { label: "Finances", icon: Landmark, to: "/fund" },
@@ -42,6 +48,7 @@ function Navigation() {
     { label: "Polls & Voting", icon: Vote, to: "/polls" },
   ] : isCommittee(role) ? [
     { label: "Dashboard", icon: LayoutDashboard, to: home },
+    { label: "My Flat & Maintenance", icon: UserRound, to: "/my-maintenance" },
     { label: "Flats & Residents", icon: DoorOpen, to: "/flats" },
     { label: "Announcements", icon: Megaphone, to: "/announcements" },
     { label: "Maintenance", icon: HandCoins, to: "/maintenance" },
@@ -55,7 +62,6 @@ function Navigation() {
   ] : [
     { label: "Dashboard", icon: LayoutDashboard, to: home },
     { label: "Maintenance", icon: HandCoins, to: "/my-maintenance" },
-    { label: "Payments", icon: CreditCard, to: "/my-payments" },
     { label: "Announcements", icon: Megaphone, to: "/announcements" },
     { label: "Tenants", icon: Users, to: "/my-tenants" },
     { label: "Complaints", icon: MessageSquare, to: "/complaints" },
@@ -88,9 +94,9 @@ function Navigation() {
         {!loading && societyName && role !== "admin" ? (
           <p
             className="mt-1.5 w-full break-words rounded-lg bg-sidebar-accent/70 px-2.5 py-1.5 text-center text-xs font-semibold uppercase leading-snug tracking-wide text-sidebar-accent-foreground group-data-[collapsible=icon]:hidden"
-            title={societyName}
+            title={formatSocietyName(societyName)}
           >
-            {societyName}
+            {formatSocietyName(societyName)}
           </p>
         ) : null}
       </SidebarHeader>
@@ -100,8 +106,8 @@ function Navigation() {
             {!loading && items.map(({ label, icon: Icon, to }) => (
               <SidebarMenuItem key={label}>
                 {to ? (
-                  <SidebarMenuButton asChild isActive={pathname === to || (to === "/fund" && FINANCE_PATHS.includes(pathname)) || (to === "/directory" && HELP_PATHS.includes(pathname))} tooltip={label} className="relative h-9 rounded-lg transition-colors data-[active=true]:bg-sidebar-accent data-[active=true]:text-sidebar-accent-foreground data-[active=true]:font-medium data-[active=true]:before:absolute data-[active=true]:before:left-0 data-[active=true]:before:top-2 data-[active=true]:before:bottom-2 data-[active=true]:before:w-[3px] data-[active=true]:before:rounded-full data-[active=true]:before:bg-sidebar-primary">
-                    <Link to={to} aria-current={pathname === to ? "page" : undefined} onClick={() => setOpenMobile(false)}><Icon /><span>{label}</span></Link>
+                  <SidebarMenuButton asChild isActive={pathname === to || (to === "/my-maintenance" && (pathname === "/my-payments" || (isCommittee(role) && pathname === "/my-flat"))) || (to === "/fund" && FINANCE_PATHS.includes(pathname)) || (to === "/directory" && HELP_PATHS.includes(pathname))} tooltip={label} className="relative h-9 rounded-lg transition-colors data-[active=true]:bg-sidebar-accent data-[active=true]:text-sidebar-accent-foreground data-[active=true]:font-medium data-[active=true]:before:absolute data-[active=true]:before:left-0 data-[active=true]:before:top-2 data-[active=true]:before:bottom-2 data-[active=true]:before:w-[3px] data-[active=true]:before:rounded-full data-[active=true]:before:bg-sidebar-primary">
+                    <Link to={societyPath(to, activeSlug) as never} aria-current={pathname === to ? "page" : undefined} onClick={() => setOpenMobile(false)}><Icon /><span>{label}</span></Link>
                   </SidebarMenuButton>
                 ) : (
                   <SidebarMenuButton disabled tooltip={label} className="h-10"><Icon /><span>{label}</span></SidebarMenuButton>
@@ -116,11 +122,11 @@ function Navigation() {
           <div className="flex items-center gap-2 px-2 pb-2 group-data-[collapsible=icon]:hidden">
             <div className="min-w-0 flex-1"><p className="truncate text-sm font-semibold">{name ?? "Name not set"}</p>
             <p className="text-xs text-sidebar-foreground/70">{roleLabel(role)}</p></div>
-            <Button asChild variant="ghost" size="icon" className="shrink-0 text-sidebar-foreground hover:bg-sidebar-accent hover:text-sidebar-accent-foreground"><Link to={settingsDestination(role)} aria-label="Settings" title="Settings" onClick={() => setOpenMobile(false)}><Settings className="size-4" /></Link></Button>
+            <Button asChild variant="ghost" size="icon" className="shrink-0 text-sidebar-foreground hover:bg-sidebar-accent hover:text-sidebar-accent-foreground"><Link to={societyPath(settingsDestination(role), activeSlug) as never} aria-label="Settings" title="Settings" onClick={() => setOpenMobile(false)}><Settings className="size-4" /></Link></Button>
           </div>
         )}
         <SidebarMenu>
-          <SidebarMenuItem className="hidden group-data-[collapsible=icon]:block"><SidebarMenuButton asChild tooltip="Settings" isActive={pathname === settingsDestination(role)}><Link to={settingsDestination(role)} aria-label="Settings" onClick={() => setOpenMobile(false)}><Settings /></Link></SidebarMenuButton></SidebarMenuItem>
+          <SidebarMenuItem className="hidden group-data-[collapsible=icon]:block"><SidebarMenuButton asChild tooltip="Settings" isActive={pathname === settingsDestination(role)}><Link to={societyPath(settingsDestination(role), activeSlug) as never} aria-label="Settings" onClick={() => setOpenMobile(false)}><Settings /></Link></SidebarMenuButton></SidebarMenuItem>
           <SidebarMenuItem><SidebarMenuButton onClick={logout} disabled={loggingOut} tooltip="Sign out" className="h-10"><LogOut /><span>{loggingOut ? "Signing out…" : "Sign out"}</span></SidebarMenuButton></SidebarMenuItem>
           {!isMobile && <SidebarMenuItem><SidebarMenuButton onClick={toggleSidebar} tooltip={state === "expanded" ? "Collapse menu" : "Expand menu"} aria-label={state === "expanded" ? "Collapse menu" : "Expand menu"} className="h-10">{state === "expanded" ? <PanelLeftClose /> : <PanelLeftOpen />}<span>Collapse menu</span></SidebarMenuButton></SidebarMenuItem>}
         </SidebarMenu>

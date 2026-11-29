@@ -1,6 +1,6 @@
 import { queryOptions, useQuery } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
-import { addDoc, collection, doc, getDoc, getDocs, updateDoc } from "firebase/firestore";
+import { addDoc, doc, getDoc, getDocs, collection, updateDoc } from "firebase/firestore";
 import { Download, FileSpreadsheet, Send, Check, FileText, Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Field, Notice } from "@/components/app-ui";
@@ -9,11 +9,12 @@ import { getFirebaseFirestore, getFirebaseUser } from "@/integrations/firebase/c
 import { loadBillingConfiguration } from "@/lib/configuration";
 import { isCommittee } from "@/lib/permissions";
 import { maintenanceStatement, type BillingFlat, type BillingPayment } from "@/lib/maintenance";
-import { buildAuditLedger, buildSummaryStatement, reportDuesRows, reportFormat, reportPeriod, reportPeriodLabel, reportPdf, reportCsv, downloadReport, reportFileName, type FinancialReport, type ReportSnapshot } from "@/lib/report-downloads";
+import { buildAuditLedger, buildPeriodLedger, buildSummaryStatement, reportDuesRows, reportFormat, reportPeriod, reportPeriodLabel, reportPdf, reportCsv, downloadReport, reportFileName, type FinancialReport, type ReportSnapshot } from "@/lib/report-downloads";
 import { fyStartOf, rupees, shortDate } from "@/lib/format";
 import { rateForMonth } from "@/lib/billing-config";
 import { fetchUserRole, useSessionRole } from "@/lib/session";
 import { belongsToSociety } from "@/lib/society-scope";
+import { loadSocietyDocs, societyCol, societyDocRef } from "@/lib/society-db";
 
 async function fetchFinancialReportsData() {
   const user = await getFirebaseUser();
@@ -21,13 +22,13 @@ async function fetchFinancialReportsData() {
   const { role, societyId } = await fetchUserRole(user.uid);
   if (!isCommittee(role)) throw new Error("Committee finance access required.");
   const db = getFirebaseFirestore();
-  const [repSnap, config, socSnap, boardSnap] = await Promise.all([
-    getDocs(collection(db, "financial_reports")),
-    loadBillingConfiguration(),
+  const [repDocs, config, socSnap, boardSnap] = await Promise.all([
+    loadSocietyDocs("financial_reports", societyId),
+    loadBillingConfiguration(societyId),
     societyId ? getDoc(doc(db, "societies", societyId)) : Promise.resolve(null),
     societyId ? getDoc(doc(db, "society_board", societyId)) : Promise.resolve(null),
   ]);
-  const reports = repSnap.docs
+  const reports = repDocs
     .filter((d) => belongsToSociety(d.data()["society_id"], societyId))
     .map((d) => ({ id: d.id, ...d.data() }) as unknown as FinancialReport)
     .sort((a, b) => String(b.generated_at ?? "").localeCompare(String(a.generated_at ?? "")));
@@ -61,7 +62,7 @@ function quarterOptions(fyMonth: number) {
 }
 
 export function DashboardReports({ mode }: { mode: "monthly" | "yearly" }) {
-  const { societyName } = useSessionRole();
+  const { societyId, societyName } = useSessionRole();
   const { data: raw, refetch, isError } = useQuery(reportsQuery);
   const data = raw ?? { roles: [] as string[], reports: [] as unknown[], rates: [] as never[], associationName: null as string | null, societyCity: null as string | null };
   const reportOrgName = data.associationName || societyName;
@@ -106,21 +107,30 @@ export function DashboardReports({ mode }: { mode: "monthly" | "yearly" }) {
 
     const db = getFirebaseFirestore();
     const user = await getFirebaseUser();
+    const resolvedSocietyId = societyId ?? (user ? (await fetchUserRole(user.uid)).societyId : null);
     const [paySnap, expSnap, flatSnap, fundSnap, config] = await Promise.all([
       getDocs(collection(db, "payments")),
       getDocs(collection(db, "expenses")),
       getDocs(collection(db, "flats")),
       getDocs(collection(db, "corpus_fund")).catch(() => null),
-      loadBillingConfiguration(),
+      loadBillingConfiguration(resolvedSocietyId),
     ]);
 
-    const flatsList = flatSnap.docs.map((d) => ({ id: d.id, ...d.data() }) as unknown as BillingFlat & { flat_number?: string });
+    const flatsList = flatSnap.docs
+      .filter((d) => belongsToSociety(d.data()["society_id"], resolvedSocietyId))
+      .map((d) => ({ id: d.id, ...d.data() }) as unknown as BillingFlat & { flat_number?: string });
     const flatById = new Map(flatsList.map((f) => [f.id, f]));
-    const allPayments = paySnap.docs.map((d) => ({ id: d.id, ...d.data() }) as unknown as BillingPayment & { id: string; method?: string; reference?: string | null });
+    const allPayments = paySnap.docs
+      .filter((d) => belongsToSociety(d.data()["society_id"], resolvedSocietyId))
+      .map((d) => ({ id: d.id, ...d.data() }) as unknown as BillingPayment & { id: string; method?: string; reference?: string | null });
     const confirmedPayments = allPayments.filter((p) => p.status === "confirmed");
 
-    const allExpenses = expSnap.docs.map((d) => ({ id: d.id, ...d.data() }) as Record<string, unknown>);
-    const fundEntries = (fundSnap?.docs ?? []).map((d) => ({ id: d.id, ...d.data() }) as Record<string, unknown>);
+    const allExpenses = expSnap.docs
+      .filter((d) => belongsToSociety(d.data()["society_id"], resolvedSocietyId))
+      .map((d) => ({ id: d.id, ...d.data() }) as Record<string, unknown>);
+    const fundEntries = (fundSnap?.docs ?? [])
+      .filter((d) => belongsToSociety(d.data()["society_id"], resolvedSocietyId))
+      .map((d) => ({ id: d.id, ...d.data() }) as Record<string, unknown>);
     const openingFundRow = fundEntries.find((f) => f["kind"] === "opening" || f["type"] === "opening");
     const openingFundInitial = Number(openingFundRow?.["amount"] ?? 0);
 
@@ -247,7 +257,8 @@ export function DashboardReports({ mode }: { mode: "monthly" | "yearly" }) {
     };
 
     const now = new Date().toISOString();
-    const ref = await addDoc(collection(db, "financial_reports"), {
+    const ref = await addDoc(societyCol("financial_reports", resolvedSocietyId), {
+      ...(resolvedSocietyId ? { society_id: resolvedSocietyId } : {}),
       period_type: type,
       period_start: start,
       period_end: periodEnd,
@@ -286,7 +297,7 @@ export function DashboardReports({ mode }: { mode: "monthly" | "yearly" }) {
         if (secretary) extra["secretary_reviewed_at"] = now;
       }
       if (action === "approve") extra["approved_at"] = now;
-      await updateDoc(doc(getFirebaseFirestore(), "financial_reports", report.id), extra);
+      await updateDoc(societyDocRef("financial_reports", report.id, societyId), extra);
       await refetch();
     } catch { setError("This action could not be completed. Refresh and check the report status and your access."); }
     finally { setBusy(false); }
@@ -344,12 +355,74 @@ export function DashboardReports({ mode }: { mode: "monthly" | "yearly" }) {
           {confirmDialog}
         </div>
       </div>
-      {reportFormat(selected) === "period-summary" ? <div className="mt-6">
-        <h3 className="text-base font-semibold">{selected.period_type === "quarterly" ? "Quarterly" : "Monthly"} financial summary</h3>
-        <table className="mt-3 w-full text-left text-sm"><thead className="border-b border-border text-muted-foreground"><tr><th className="p-3">Particulars</th><th className="p-3 text-right">Amount</th></tr></thead><tbody>
-          {[...buildSummaryStatement(selected.snapshot), { label: "Maintenance dues", emphasis: true }, ...reportDuesRows(selected.snapshot)].map((r, i) => <tr key={i} className={`border-b border-border ${r.emphasis ? "bg-muted/40 font-semibold" : ""}`}><td className="p-3 break-words">{r.label}{r.detail && <span className="mt-1 block text-xs font-normal text-muted-foreground">{r.detail}</span>}</td><td className="p-3 text-right whitespace-nowrap tabular-nums">{r.amount !== undefined ? rupees(r.amount) : ""}</td></tr>)}
-        </tbody></table>
-      </div> : <><div className="mt-6 space-y-6">
+      {reportFormat(selected) === "period-summary" ? (() => {
+        const periodLedger = buildPeriodLedger(selected.snapshot);
+        return (
+          <div className="mt-6 space-y-6">
+            <div>
+              <h3 className="text-base font-semibold">{selected.period_type === "quarterly" ? "Quarterly" : "Monthly"} financial summary</h3>
+              <table className="mt-3 w-full text-left text-sm"><thead className="border-b border-border text-muted-foreground"><tr><th className="p-3">Particulars</th><th className="p-3 text-right">Amount</th></tr></thead><tbody>
+                {[...buildSummaryStatement(selected.snapshot), { label: "Maintenance dues", emphasis: true }, ...reportDuesRows(selected.snapshot)].map((r, i) => <tr key={i} className={`border-b border-border ${r.emphasis ? "bg-muted/40 font-semibold" : ""}`}><td className="p-3 break-words">{r.label}{r.detail && <span className="mt-1 block text-xs font-normal text-muted-foreground">{r.detail}</span>}</td><td className="p-3 text-right whitespace-nowrap tabular-nums">{r.amount !== undefined ? rupees(r.amount) : ""}</td></tr>)}
+              </tbody></table>
+            </div>
+            <div>
+              <h3 className="text-base font-semibold">Transaction Ledger (Cash In &amp; Expenses)</h3>
+              <div className="mt-3 overflow-x-auto">
+                <table className="w-full text-left text-sm">
+                  <thead className="border-b border-border text-muted-foreground">
+                    <tr>
+                      <th className="p-3">Date</th>
+                      <th className="p-3">Particulars</th>
+                      <th className="p-3">Mode / Ref</th>
+                      <th className="p-3 text-right">Cash In</th>
+                      <th className="p-3 text-right">Expenses</th>
+                      <th className="p-3 text-right">Balance</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    <tr className="border-b border-border bg-muted/30 font-semibold">
+                      <td className="p-3 whitespace-nowrap">{shortDate(selected.period_start)}</td>
+                      <td className="p-3" colSpan={2}>Opening Balance (Corpus Fund)</td>
+                      <td className="p-3 text-right tabular-nums">—</td>
+                      <td className="p-3 text-right tabular-nums">—</td>
+                      <td className="p-3 text-right whitespace-nowrap tabular-nums">{rupees(periodLedger.openingBalance)}</td>
+                    </tr>
+                    {periodLedger.rows.length === 0 ? (
+                      <tr className="border-b border-border">
+                        <td className="p-3 text-muted-foreground" colSpan={6}>No transactions recorded in this period.</td>
+                      </tr>
+                    ) : periodLedger.rows.map((row) => (
+                      <tr key={row.id} className="border-b border-border">
+                        <td className="p-3 whitespace-nowrap">{shortDate(row.date)}</td>
+                        <td className="p-3">
+                          {row.particulars}
+                          {row.flat ? <span className="block text-xs text-muted-foreground">Flat {row.flat}</span> : null}
+                        </td>
+                        <td className="p-3 text-xs text-muted-foreground">
+                          {row.mode || "—"}{row.reference ? ` · ${row.reference}` : ""}
+                        </td>
+                        <td className="p-3 text-right whitespace-nowrap font-medium text-sage-deep tabular-nums">
+                          {row.cashIn !== null ? rupees(row.cashIn) : "—"}
+                        </td>
+                        <td className="p-3 text-right whitespace-nowrap font-medium text-destructive tabular-nums">
+                          {row.expense !== null ? rupees(row.expense) : "—"}
+                        </td>
+                        <td className="p-3 text-right whitespace-nowrap tabular-nums">{rupees(row.balance)}</td>
+                      </tr>
+                    ))}
+                    <tr className="border-t-2 border-border bg-muted/40 font-semibold">
+                      <td className="p-3" colSpan={3}>Totals / Closing Balance</td>
+                      <td className="p-3 text-right whitespace-nowrap text-sage-deep tabular-nums">{rupees(periodLedger.totalCashIn)}</td>
+                      <td className="p-3 text-right whitespace-nowrap text-destructive tabular-nums">{rupees(periodLedger.totalExpenses)}</td>
+                      <td className="p-3 text-right whitespace-nowrap tabular-nums">{rupees(periodLedger.closingBalance)}</td>
+                    </tr>
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          </div>
+        );
+      })() : <><div className="mt-6 space-y-6">
         <div>
           <h3 className="text-base font-semibold">1. Receipts &amp; Payments Account</h3>
           <div className="mt-2 grid grid-cols-1 gap-4 md:grid-cols-2">

@@ -97,7 +97,7 @@ const slides: { title: string; el: ReactNode }[] = [
       <div className="m-auto text-center">
         <h2 className="text-[100px] font-extrabold tracking-tight">Ready to simplify your society?</h2>
         <p className="text-[40px] mt-8 opacity-90">Works on any phone · Install like an app · Your data stays yours</p>
-        <p className="text-[44px] mt-14 font-bold text-accent">SadanCloud.com</p>
+        <p className="text-[44px] mt-14 font-bold text-accent">sadan.cloud</p>
       </div>
     </Frame>) },
 ];

@@ -125,12 +125,21 @@ export function CommitteeBoard() {
   if (!board && !canEdit) return null;
   const blank: Board = { association_name: "", registration_details: "", office_address: "", meeting_date: null, term: "", members: [] };
 
+  function printCommitteeBoard() {
+    document.body.classList.add("print-committee-only");
+    const cleanup = () => document.body.classList.remove("print-committee-only");
+    window.addEventListener("afterprint", cleanup, { once: true });
+    window.print();
+    setTimeout(cleanup, 1500);
+  }
+
   return (
-    <Panel className="mt-6 print:shadow-none">
+    <div data-print-committee>
+    <Panel className="mt-6 print:mt-0 print:shadow-none print:ring-0">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <p className="font-display text-xl font-semibold tracking-tight">Elected Managing Committee</p>
         <div className="flex gap-2 print:hidden">
-          {board && <Button variant="outline" size="sm" onClick={() => window.print()}><Printer />Print</Button>}
+          {board && <Button variant="outline" size="sm" onClick={printCommitteeBoard}><Printer />Print</Button>}
           {canEdit && <Button size="sm" onClick={() => setEditing(board ? structuredClone(board) : blank)}>{board ? <><Pencil />Edit</> : <><Plus />Add committee</>}</Button>}
         </div>
       </div>
@@ -181,5 +190,6 @@ export function CommitteeBoard() {
         </Modal>
       )}
     </Panel>
+    </div>
   );
 }

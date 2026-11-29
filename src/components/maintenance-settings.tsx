@@ -3,9 +3,10 @@ import { doc, setDoc } from "firebase/firestore";
 import { Button } from "@/components/ui/button";
 import { Switch } from "@/components/ui/switch";
 import { Field, Notice } from "@/components/app-ui";
-import { getFirebaseFirestore } from "@/integrations/firebase/client";
+import { getFirebaseUser } from "@/integrations/firebase/client";
 import { saveAdministrativeChange } from "@/lib/approval";
-import { type SocietyConfiguration } from "@/lib/configuration";
+import { type SocietyConfiguration, saveSocietySettings, upsertMaintenanceRate } from "@/lib/configuration";
+import { fetchUserRole } from "@/lib/session";
 import { rateForMonth, type MaintenanceRate } from "@/lib/billing-config";
 import { monthName, rupees } from "@/lib/format";
 
@@ -26,8 +27,8 @@ function normalizeSettings(settings: SocietyConfiguration, fallbackMonth: string
   };
 }
 export function MaintenanceSettings({ settings, rates, writable, onSaved }: { settings: SocietyConfiguration; rates: MaintenanceRate[]; writable: boolean; onSaved: () => Promise<void> }) {
-  const next = new Date(); next.setMonth(next.getMonth() + 1, 1);
-  const minMonth = `${next.getFullYear()}-${String(next.getMonth() + 1).padStart(2, "0")}`;
+  const currentMonth = new Date().toLocaleDateString("en-CA", { timeZone: "Asia/Kolkata", year: "numeric", month: "2-digit" }).slice(0, 7);
+  const minMonth = currentMonth;
   const safeSettings = normalizeSettings(settings, minMonth);
   const [draft, setDraft] = useState(safeSettings);
   const [numInput, setNumInput] = useState({
@@ -47,7 +48,6 @@ export function MaintenanceSettings({ settings, rates, writable, onSaved }: { se
       reminder_start_day: String(normalized.reminder_start_day),
     });
   }, [settings, minMonth]);
-  const currentMonth = new Date().toLocaleDateString("en-CA", { timeZone: "Asia/Kolkata", year: "numeric", month: "2-digit" }).slice(0, 7);
   const current = rateForMonth(rates, currentMonth);
   const change = <K extends keyof SocietyConfiguration>(key: K, value: SocietyConfiguration[K]) => setDraft((d) => ({ ...d, [key]: value }));
   const changeNum = (key: "monthly_amount" | "due_day" | "reminder_start_day", raw: string) => {
@@ -59,13 +59,19 @@ export function MaintenanceSettings({ settings, rates, writable, onSaved }: { se
     setError(""); setMessage("");
     const keys: (keyof SocietyConfiguration)[] = section === "maintenance" ? ["monthly_amount", "effective_month", "due_day", "fy_start_month"] : ["reminders_enabled", "reminder_start_day", "reminder_time", "reminder_timezone"];
     const values: Partial<SocietyConfiguration> = Object.fromEntries(keys.filter((key) => draft[key] !== settings[key]).map((key) => [key, draft[key]]));
-    if (!Object.keys(values).length) { setMessage("No changes to save."); return; }
+    const effYm = draft.effective_month.slice(0, 7);
+    const existingRate = rates.find((r) => r.effective_month.slice(0, 7) === effYm);
+    const rateNeedsSave = section === "maintenance" && (!existingRate || existingRate.monthly_amount !== draft.monthly_amount || existingRate.due_day !== draft.due_day || existingRate.fy_start_month !== draft.fy_start_month);
+    if (!Object.keys(values).length && !rateNeedsSave) { setMessage("No changes to save."); return; }
     if (section === "maintenance") {
       if (!Number.isFinite(draft.monthly_amount) || draft.monthly_amount <= 0 || draft.monthly_amount > 100000000) { setError("Enter a positive maintenance amount."); return; }
       if (!Number.isInteger(draft.due_day) || draft.due_day < 1 || draft.due_day > 31) { setError("Enter a due day between 1 and 31."); return; }
-      if (draft.effective_month.slice(0, 7) < minMonth) { setError("Choose a future effective month."); return; }
-      // Always include the chosen effective month when proposing a billing change.
+      if (effYm < minMonth) { setError("Choose the current month or a future effective month."); return; }
+      // Always include the chosen effective month and rate fields when proposing a billing change.
+      values.monthly_amount = draft.monthly_amount;
       values.effective_month = draft.effective_month;
+      values.due_day = draft.due_day;
+      values.fy_start_month = draft.fy_start_month;
     } else if (!Number.isInteger(draft.reminder_start_day) || draft.reminder_start_day < 1 || draft.reminder_start_day > 31) {
       setError("Enter a reminder start day between 1 and 31."); return;
     }
@@ -74,7 +80,20 @@ export function MaintenanceSettings({ settings, rates, writable, onSaved }: { se
       const result = await saveAdministrativeChange(
         { module: "society_settings", action: "update", key: "true", values },
         async () => {
-          await setDoc(doc(getFirebaseFirestore(), "society_settings", "current"), values, { merge: true });
+          const user = await getFirebaseUser();
+          const { societyId } = user ? await fetchUserRole(user.uid) : { societyId: null };
+          await saveSocietySettings(values, societyId);
+          if (section === "maintenance") {
+            await upsertMaintenanceRate(
+              draft.effective_month,
+              {
+                monthly_amount: draft.monthly_amount,
+                due_day: draft.due_day,
+                fy_start_month: draft.fy_start_month,
+              },
+              societyId,
+            );
+          }
           return { error: null };
         },
       );

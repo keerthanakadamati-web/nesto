@@ -4,6 +4,19 @@ export function isCommittee(role: Role) { return role !== null && role !== "resi
 export function canWriteLive(role: Role) { return role === "admin" || role === "president"; }
 export function canSubmitChanges(role: Role) { return canWriteLive(role) || role === "secretary"; }
 export function canConfirmPayments(role: Role) { return role === "treasurer" || role === "admin"; }
+export function canDecidePayment(
+  role: Role,
+  payment: { recorded_by?: string | null | undefined; flat_owner_user_id?: string | null | undefined },
+  currentUserId: string | null | undefined,
+): boolean {
+  if (role === "admin") return true;
+  const isOwn = Boolean(
+    currentUserId &&
+      (payment.recorded_by === currentUserId || payment.flat_owner_user_id === currentUserId),
+  );
+  if (role === "treasurer" || role === "president") return !isOwn;
+  return false;
+}
 export function canAddExpenses(role: Role) { return canSubmitChanges(role) || role === "treasurer"; }
 export function primaryRole(roles: { role: string }[]): Role {
   for (const role of [...committeeRoles, "resident"] as const) {

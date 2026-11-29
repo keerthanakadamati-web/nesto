@@ -259,3 +259,15 @@
   animation: sadan-3d-open 0.85s cubic-bezier(0.22, 1, 0.36, 1) forwards, sadan-3d-float 4.2s ease-in-out 0.9s infinite;
   filter: drop-shadow(0 10px 20px rgba(19, 35, 74, 0.16));
 }
+
+@media print {
+  body.print-committee-only *:not(:has([data-print-committee])):not([data-print-committee]):not([data-print-committee] *) {
+    display: none !important;
+  }
+  body.print-committee-only [data-print-committee] {
+    margin: 0 !important;
+    padding: 16px !important;
+    box-shadow: none !important;
+    ring: 0 !important;
+  }
+}

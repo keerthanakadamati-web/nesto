@@ -1,9 +1,9 @@
-import { useEffect, useState } from "react";
-import { addDoc, collection, deleteDoc, doc, getDocs } from "firebase/firestore";
+import { useCallback, useEffect, useState } from "react";
+import { addDoc, deleteDoc } from "firebase/firestore";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { DocumentPreviewModal } from "@/components/document-preview-modal";
-import { getFirebaseFirestore } from "@/integrations/firebase/client";
+import { loadSocietyDocs, societyCol, societyDocRef } from "@/lib/society-db";
 import { useSessionRole } from "@/lib/session";
 import { shortDate } from "@/lib/format";
 
@@ -12,7 +12,7 @@ const MAX = 10 * 1024 * 1024;
 type Doc = { id: string; title: string; category: string; vendor: string | null; valid_until: string | null; notes: string | null; file_path: string; file_name: string; created_at: string };
 
 export function SocietyDocuments() {
-  const { role, userId } = useSessionRole();
+  const { role, userId, societyId, loading } = useSessionRole();
   const canManage = role === "admin" || role === "president" || role === "secretary" || role === "treasurer";
   const [docs, setDocs] = useState<Doc[]>([]);
   const [open, setOpen] = useState(false);
@@ -22,18 +22,19 @@ export function SocietyDocuments() {
   const [form, setForm] = useState({ title: "", category: "General", vendor: "", valid_until: "", notes: "" });
   const [file, setFile] = useState<File | null>(null);
 
-  async function load() {
+  const load = useCallback(async () => {
+    if (loading) return;
     try {
-      const snap = await getDocs(collection(getFirebaseFirestore(), "society_files"));
-      const rows = snap.docs
+      const snapDocs = await loadSocietyDocs("society_files", societyId);
+      const rows = snapDocs
         .map((d) => ({ id: d.id, ...d.data() }) as unknown as Doc)
         .sort((a, b) => String(b.created_at ?? "").localeCompare(String(a.created_at ?? "")));
       setDocs(rows);
     } catch {
       setDocs([]);
     }
-  }
-  useEffect(() => { load(); }, []);
+  }, [loading, societyId]);
+  useEffect(() => { load(); }, [load]);
 
   async function upload(e: React.FormEvent) {
     e.preventDefault(); setMsg("");
@@ -43,11 +44,13 @@ export function SocietyDocuments() {
     setBusy(true);
     try {
       const { getDownloadURL, getStorage, ref, uploadBytes } = await import("firebase/storage");
-      const path = `society-documents/${crypto.randomUUID()}-${file.name.replace(/[^\w.-]+/g, "_")}`;
+      const safeName = `${crypto.randomUUID()}-${file.name.replace(/[^\w.-]+/g, "_")}`;
+      const path = societyId ? `societies/${societyId}/documents/${safeName}` : `society-documents/${safeName}`;
       const storageRef = ref(getStorage(), path);
       await uploadBytes(storageRef, file, { contentType: file.type });
       const url = await getDownloadURL(storageRef);
-      await addDoc(collection(getFirebaseFirestore(), "society_files"), {
+      await addDoc(societyCol("society_files", societyId), {
+        ...(societyId ? { society_id: societyId } : {}),
         title: form.title.trim(),
         category: form.category,
         vendor: form.vendor.trim() || null,
@@ -76,7 +79,7 @@ export function SocietyDocuments() {
   }
   async function remove(d: Doc) {
     if (!confirm(`Delete "${d.title}"?`)) return;
-    await deleteDoc(doc(getFirebaseFirestore(), "society_files", d.id));
+    await deleteDoc(societyDocRef("society_files", d.id, societyId));
     load();
   }
 

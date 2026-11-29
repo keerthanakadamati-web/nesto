@@ -16,6 +16,7 @@ import { getFirebaseFirestore, getFirebaseUser } from "@/integrations/firebase/c
 import { fyLabel, fyStartOf, fyRange, rupees, shortDate } from "@/lib/format";
 import { type FundSummary, loadFund } from "@/lib/fund";
 import { fetchUserRole, useSessionRole } from "@/lib/session";
+import { societyFundYearRef } from "@/lib/society-db";
 import { belongsToSociety } from "@/lib/society-scope";
 import { canConfirmPayments, isCommittee } from "@/lib/permissions";
 import { saveAdministrativeChange } from "@/lib/approval";
@@ -148,14 +149,16 @@ function FundPage() {
     e.preventDefault();
     setBusy(true);
     setMsg(null);
-    const db = getFirebaseFirestore();
-    const existingSnap = await getDoc(doc(db, "fund_years", String(fy)));
+    const { getFirebaseUser } = await import("@/integrations/firebase/client");
+    const user = await getFirebaseUser();
+    const { societyId } = user ? await fetchUserRole(user.uid) : { societyId: null };
+    const existingSnap = await getDoc(societyFundYearRef(fy, societyId));
     const { error, pending } = await saveAdministrativeChange(
       { module: "fund_years", action: existingSnap.exists() ? "update" : "create", key: String(fy), values: { opening_balance: Number(opening) || 0 } },
       async () => {
         await setDoc(
-          doc(db, "fund_years", String(fy)),
-          { fy_start: fy, opening_balance: Number(opening) || 0, updated_at: new Date().toISOString() },
+          societyFundYearRef(fy, societyId),
+          { ...(societyId ? { society_id: societyId } : {}), fy_start: fy, opening_balance: Number(opening) || 0, updated_at: new Date().toISOString() },
           { merge: true },
         );
         return { error: null };

@@ -37,6 +37,18 @@ service firebase.storage {
       allow write: if isSignedIn() && request.resource.size <= 15 * 1024 * 1024;
     }
 
+    match /pilot-acknowledgments/{roleGroup}/{userId}/{allPaths=**} {
+      allow read: if isSignedIn();
+      allow write: if isSignedIn() && request.auth.uid == userId && request.resource.size <= 1 * 1024 * 1024;
+    }
+
+    match /societies/{societyId}/{allPaths=**} {
+      allow read, delete: if isSignedIn() &&
+        (request.auth.token.role == 'admin' || !('society_id' in request.auth.token) || request.auth.token.society_id == societyId);
+      allow write: if isSignedIn() && request.resource.size <= 15 * 1024 * 1024 &&
+        (request.auth.token.role == 'admin' || !('society_id' in request.auth.token) || request.auth.token.society_id == societyId);
+    }
+
     match /{allPaths=**} {
       allow read, write: if false;
     }

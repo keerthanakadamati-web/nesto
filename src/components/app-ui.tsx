@@ -23,20 +23,59 @@ export function Panel({
   );
 }
 
-export function Tile({ label, value, tone }: { label: string; value: string; tone?: "sage" | "clay" }) {
+export function Tile({
+  label,
+  value,
+  tone,
+  subtitle,
+  badge,
+  progress,
+}: {
+  label: string;
+  value: string;
+  tone?: "sage" | "clay" | "neutral";
+  subtitle?: ReactNode;
+  badge?: ReactNode;
+  progress?: { value: number; max: number };
+}) {
+  const pct =
+    progress && progress.max > 0
+      ? Math.max(0, Math.min(100, (progress.value / progress.max) * 100))
+      : 0;
   return (
     <div className="group relative min-w-0 overflow-hidden rounded-xl border border-border bg-card p-4 shadow-tile transition-all duration-200 hover:-translate-y-0.5 hover:shadow-lift sm:p-5">
       <span
         aria-hidden="true"
         className={cn(
           "absolute inset-x-0 top-0 h-[2px] bg-gradient-to-r from-transparent to-transparent opacity-70",
-          tone === "sage" ? "via-sage-deep" : tone === "clay" ? "via-clay-deep" : "via-primary/40",
+          tone === "sage"
+            ? "via-sage-deep"
+            : tone === "clay"
+              ? "via-clay-deep"
+              : tone === "neutral"
+                ? "via-border"
+                : "via-primary/40",
         )}
       />
-      <p className="flex min-h-10 items-start gap-2 text-[13px] font-medium leading-5 text-muted-foreground">
-        {tone ? <span className={cn("live-dot mt-1.5 shrink-0", tone === "sage" ? "text-sage-deep" : "text-clay-deep")} aria-hidden="true" /> : null}
-        {label}
-      </p>
+      <div className="flex min-h-6 items-start justify-between gap-2">
+        <p className="flex items-start gap-2 text-[13px] font-medium leading-5 text-muted-foreground">
+          {tone ? (
+            <span
+              className={cn(
+                "live-dot mt-1.5 shrink-0",
+                tone === "sage"
+                  ? "text-sage-deep"
+                  : tone === "clay"
+                    ? "text-clay-deep"
+                    : "text-muted-foreground/60",
+              )}
+              aria-hidden="true"
+            />
+          ) : null}
+          {label}
+        </p>
+        {badge ? <div className="shrink-0">{badge}</div> : null}
+      </div>
       <p
         className={cn(
           "mt-2 break-words font-display text-2xl font-semibold leading-tight tracking-tight tabular-nums sm:text-3xl",
@@ -46,6 +85,24 @@ export function Tile({ label, value, tone }: { label: string; value: string; ton
       >
         {value}
       </p>
+      {progress ? (
+        <div
+          className="mt-3 h-2 w-full overflow-hidden rounded-full bg-muted"
+          role="progressbar"
+          aria-valuenow={progress.value}
+          aria-valuemin={0}
+          aria-valuemax={progress.max}
+          aria-label={label}
+        >
+          <div
+            className="h-full rounded-full bg-sage-deep transition-all duration-300"
+            style={{ width: `${pct}%` }}
+          />
+        </div>
+      ) : null}
+      {subtitle ? (
+        <p className="mt-2 text-xs leading-relaxed text-muted-foreground">{subtitle}</p>
+      ) : null}
     </div>
   );
 }

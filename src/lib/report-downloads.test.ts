@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { buildAuditLedger, buildSummaryStatement, reportFormat, reportCsv, reportFileName, reportPeriodLabel, type FinancialReport } from "./report-downloads";
+import { buildAuditLedger, buildPeriodLedger, buildSummaryStatement, reportFormat, reportCsv, reportFileName, reportPeriodLabel, type FinancialReport } from "./report-downloads";
 
 const baseReport: FinancialReport = {
   id: "r1",
@@ -101,5 +101,29 @@ describe("CA audit ledger helpers", () => {
     expect(details.map((r) => r.amount)).toEqual([24000, 18000]);
     expect(details[0]?.detail).toBe("10-04-2026 · V-01");
     expect(rows.find((r) => r.label === "Total expenses")?.amount).toBe(42000);
+  });
+
+  it("builds separate Cash In and Expenses ledger columns for monthly and quarterly reports", () => {
+    const withExpense: FinancialReport = {
+      ...baseReport,
+      snapshot: {
+        ...baseReport.snapshot,
+        transactions: [
+          ...baseReport.snapshot.transactions,
+          { id: "e1", date: "2026-04-10", kind: "Expense", flat: null, amount: 12000, method: "upi", reference: "INV-9", description: "Water Bill", accounting_month: "2026-04" },
+        ],
+      },
+    };
+    const ledger = buildPeriodLedger(withExpense.snapshot);
+    expect(ledger.totalCashIn).toBe(60000);
+    expect(ledger.totalExpenses).toBe(12000);
+    expect(ledger.rows[0]?.cashIn).toBe(15000);
+    expect(ledger.rows[0]?.expense).toBeNull();
+    expect(ledger.rows[2]?.cashIn).toBeNull();
+    expect(ledger.rows[2]?.expense).toBe(12000);
+    const csv = reportCsv(withExpense, "Labanya Enclave");
+    expect(csv).toContain("TRANSACTION LEDGER (CASH IN & EXPENSES)");
+    expect(csv).toContain("Cash In (INR)");
+    expect(csv).toContain("Expenses (INR)");
   });
 });

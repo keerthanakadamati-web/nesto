@@ -2,11 +2,11 @@ import { createFileRoute } from "@tanstack/react-router";
 import { useCallback, useEffect, useState } from "react";
 import { CalendarClock, CheckCircle2, ChevronDown, Plus, Trash2, Users, Vote as VoteIcon, X } from "lucide-react";
 
-import { addDoc, collection, deleteDoc, doc, getDocs, setDoc, updateDoc } from "firebase/firestore";
+import { addDoc, deleteDoc, setDoc, updateDoc } from "firebase/firestore";
 import { Field, Modal, Notice } from "@/components/app-ui";
 import { Button } from "@/components/ui/button";
 import { PageLoader } from "@/components/page-loader";
-import { getFirebaseFirestore } from "@/integrations/firebase/client";
+import { loadSocietyDocs, societyCol, societyDocRef } from "@/lib/society-db";
 import { useSessionRole } from "@/lib/session";
 import { canSubmitChanges } from "@/lib/permissions";
 
@@ -35,7 +35,7 @@ const isOpen = (p: Poll) => p.status === "active" && (!p.expires_at || new Date(
 const fmt = (d: string) => new Date(d).toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" });
 
 function Polls() {
-  const { role, userId, loading, societyName } = useSessionRole();
+  const { role, userId, loading, societyId, societyName } = useSessionRole();
   const canManage = canSubmitChanges(role);
   const canSeeVoters = role === "president" || role === "secretary";
   const [eligible, setEligible] = useState(0);
@@ -55,14 +55,13 @@ function Polls() {
 
   const refresh = useCallback(async () => {
     try {
-      const db = getFirebaseFirestore();
-      const [pSnap, oSnap, vSnap, fSnap] = await Promise.all([
-        getDocs(collection(db, "society_polls")),
-        getDocs(collection(db, "society_poll_options")),
-        getDocs(collection(db, "society_poll_votes")),
-        getDocs(collection(db, "flats")),
+      const [pDocs, oDocs, vDocs, fDocs] = await Promise.all([
+        loadSocietyDocs("society_polls", societyId),
+        loadSocietyDocs("society_poll_options", societyId),
+        loadSocietyDocs("society_poll_votes", societyId),
+        loadSocietyDocs("flats", societyId),
       ]);
-      const pollRows: Poll[] = pSnap.docs
+      const pollRows: Poll[] = pDocs
         .map((d) => {
           const data = d.data();
           return {
@@ -75,7 +74,7 @@ function Polls() {
           };
         })
         .sort((a, b) => b.created_at.localeCompare(a.created_at));
-      const optionRows: Option[] = oSnap.docs
+      const optionRows: Option[] = oDocs
         .map((d) => {
           const data = d.data();
           return {
@@ -86,7 +85,7 @@ function Polls() {
           };
         })
         .sort((a, b) => a.sort_order - b.sort_order);
-      const voteRows: Vote[] = vSnap.docs.map((d) => {
+      const voteRows: Vote[] = vDocs.map((d) => {
         const data = d.data();
         return {
           poll_id: String(data["poll_id"] ?? ""),
@@ -94,7 +93,7 @@ function Polls() {
           flat_id: String(data["flat_id"] ?? ""),
         };
       });
-      const flatDocs = fSnap.docs.map((d) => ({ id: d.id, ...d.data() }) as Record<string, unknown>);
+      const flatDocs = fDocs.map((d) => ({ id: d.id, ...d.data() }) as Record<string, unknown>);
       const ownerFlats = flatDocs.filter((x) => x["occupancy"] === "owner");
       const countMap = new Map<string, Count>();
       voteRows.forEach((v) => {
@@ -132,7 +131,7 @@ function Polls() {
       setErr(e instanceof Error ? e.message : "Could not load polls.");
       setPolls([]);
     }
-  }, [userId, canSeeVoters]);
+  }, [userId, canSeeVoters, societyId]);
   useEffect(() => { if (!loading) refresh(); }, [loading, refresh]);
 
   async function vote(poll: Poll) {
@@ -141,8 +140,8 @@ function Polls() {
     if (!opt || !flat) return;
     setErr(""); setMsg(""); setBusyId(poll.id);
     try {
-      const db = getFirebaseFirestore();
-      await setDoc(doc(db, "society_poll_votes", `${poll.id}_${flat.id}`), {
+      await setDoc(societyDocRef("society_poll_votes", `${poll.id}_${flat.id}`, societyId), {
+        ...(societyId ? { society_id: societyId } : {}),
         poll_id: poll.id,
         option_id: opt,
         flat_id: flat.id,
@@ -164,8 +163,8 @@ function Polls() {
     if (opts.length < 2) { setErr("Please give at least 2 choices."); return; }
     setBusyId("create"); setErr("");
     try {
-      const db = getFirebaseFirestore();
-      const pollRef = await addDoc(collection(db, "society_polls"), {
+      const pollRef = await addDoc(societyCol("society_polls", societyId), {
+        ...(societyId ? { society_id: societyId } : {}),
         title: form.title.trim(),
         description: form.description.trim() || null,
         status: "active",
@@ -174,7 +173,12 @@ function Polls() {
       });
       await Promise.all(
         opts.map((label, i) =>
-          addDoc(collection(db, "society_poll_options"), { poll_id: pollRef.id, label, sort_order: i }),
+          addDoc(societyCol("society_poll_options", societyId), {
+            ...(societyId ? { society_id: societyId } : {}),
+            poll_id: pollRef.id,
+            label,
+            sort_order: i,
+          }),
         ),
       );
       setCreating(false); setForm({ title: "", description: "", options: ["", ""], deadline: "" });
@@ -189,7 +193,7 @@ function Polls() {
   async function close(p: Poll) {
     setBusyId(p.id);
     try {
-      await updateDoc(doc(getFirebaseFirestore(), "society_polls", p.id), { status: "closed" });
+      await updateDoc(societyDocRef("society_polls", p.id, societyId), { status: "closed" });
       refresh();
     } catch (e) {
       setErr(e instanceof Error ? e.message : "Could not close poll.");
@@ -201,7 +205,7 @@ function Polls() {
     if (!window.confirm(`Delete poll "${p.title}"? This cannot be undone.`)) return;
     setBusyId(p.id);
     try {
-      await deleteDoc(doc(getFirebaseFirestore(), "society_polls", p.id));
+      await deleteDoc(societyDocRef("society_polls", p.id, societyId));
       refresh();
     } catch (e) {
       setErr(e instanceof Error ? e.message : "Could not delete poll.");

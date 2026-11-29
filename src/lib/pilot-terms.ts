@@ -86,9 +86,13 @@ export async function acceptUserPilotTerms(user: User, terms: Pick<PilotTerms, "
   const termsHash = await sha256Hex(terms.text);
   let societyCode: string | null = null;
   let societyName: string | null = null;
+  let role = "resident";
 
   try {
     const roleSnap = await getDoc(doc(db, "user_roles", user.uid));
+    if (roleSnap.exists() && typeof roleSnap.data()["role"] === "string") {
+      role = roleSnap.data()["role"];
+    }
     const societyId = roleSnap.exists() && typeof roleSnap.data()["society_id"] === "string" ? roleSnap.data()["society_id"] : null;
     if (societyId) {
       const socSnap = await getDoc(doc(db, "societies", societyId));
@@ -102,16 +106,35 @@ export async function acceptUserPilotTerms(user: User, terms: Pick<PilotTerms, "
     // Society metadata is optional for platform-level accounts.
   }
 
-  await setDoc(doc(db, "pilot_acknowledgments", user.uid), {
+  const accountGroup = ["admin", "president", "secretary", "treasurer"].includes(role)
+    ? "committee"
+    : "resident";
+  const safeVersion = terms.version.replace(/[^a-zA-Z0-9._-]+/g, "_");
+  const storagePath = `pilot-acknowledgments/${accountGroup}/${user.uid}/${safeVersion}.json`;
+  const payload = {
     user_id: user.uid,
     email: user.email ?? "",
+    role,
+    account_group: accountGroup,
     society_code: societyCode,
     society_name: societyName,
     terms_version: terms.version,
     terms_text: terms.text,
     terms_hash: termsHash,
     accepted_at: acceptedAt,
-  });
+    storage_path: storagePath,
+  };
+
+  await setDoc(doc(db, "pilot_acknowledgments", user.uid), payload);
+
+  const { getStorage, ref, uploadString } = await import("firebase/storage");
+  await uploadString(
+    ref(getStorage(), storagePath),
+    JSON.stringify(payload, null, 2),
+    "raw",
+    { contentType: "application/json" },
+  );
+
   cachedUserTerms.delete(user.uid);
 }
 

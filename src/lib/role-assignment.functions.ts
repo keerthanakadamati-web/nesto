@@ -2,6 +2,7 @@ import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
 import { requireFirebaseAuth } from "@/integrations/firebase/auth-middleware";
 import { lookupFirebaseAuthUser } from "@/integrations/firebase/auth-admin.server";
+import { adminAuthSetCustomClaims } from "@/integrations/firebase/admin-rest.server";
 import { fsAddDoc, fsGetDoc, fsPatchDoc } from "@/integrations/firebase/firestore-rest.server";
 import { assignableRoles, normalizeEmail } from "@/lib/account-actions";
 import { extractRole } from "@/lib/society-scope";
@@ -40,6 +41,10 @@ export const assignRoleByEmail = createServerFn({ method: "POST" })
         await fsPatchDoc(context.firebaseToken, `user_roles/${userId}`, {
           role: data.role,
           ...(callerSocietyId ? { society_id: callerSocietyId } : {}),
+        });
+        await adminAuthSetCustomClaims(userId, {
+          role: data.role,
+          society_id: data.role === "admin" ? null : callerSocietyId,
         });
       }
       return { ok: true, pending, error: "" };

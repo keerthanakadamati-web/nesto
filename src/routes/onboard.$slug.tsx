@@ -79,8 +79,13 @@ function Onboard() {
         <Panel className="text-center"><CheckCircle2 className="mx-auto size-12 text-sage-deep" /><h1 className="mt-3 font-display text-2xl font-semibold">Thank you!</h1><p className="mt-2 text-muted-foreground">Your details were sent to the {name} committee.</p><Button className="mt-5" variant="outline" onClick={() => { setV(empty); setDone(false); }}>Add another flat</Button></Panel>
       ) : (
         <Panel>
-          <h1 className="font-display text-2xl font-semibold">Register your flat</h1>
-          <p className="mt-1 text-sm text-muted-foreground">{name} · Only your committee can see these details.</p>
+          <div className="mb-3 flex justify-center">
+            <span className="inline-block rounded-full bg-sidebar-accent px-3 py-1 text-center text-xs font-semibold text-sidebar-accent-foreground">
+              {name} · /{slug}
+            </span>
+          </div>
+          <h1 className="text-center font-display text-2xl font-semibold">Register your flat</h1>
+          <p className="mt-1 text-center text-sm text-muted-foreground">Only your committee can see these details.</p>
           <form onSubmit={submit} className="mt-5 space-y-4">
             <div className="grid grid-cols-2 gap-3"><Field label="Flat number *" value={v.flat_number} onChange={set("flat_number")} maxLength={20} /><Field label="Floor" value={v.floor} onChange={set("floor")} maxLength={20} /></div>
             <Field label="Owner name *" value={v.owner_name} onChange={set("owner_name")} maxLength={100} />

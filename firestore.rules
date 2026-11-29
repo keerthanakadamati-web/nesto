@@ -39,6 +39,16 @@ service cloud.firestore {
       return hasRole('admin') || hasRole('president') || hasRole('secretary') || hasRole('treasurer');
     }
 
+    function belongsToCallerSociety(societyId) {
+      return isAdmin() || (
+        isAuthenticated() && (
+          request.auth.token.society_id == societyId ||
+          (exists(/databases/$(database)/documents/user_roles/$(request.auth.uid)) &&
+           userRoleDoc().society_id == societyId)
+        )
+      );
+    }
+
     match /pilot_terms_config/{docId} {
       allow read: if true;
       allow write: if isAdmin();
@@ -62,6 +72,50 @@ service cloud.firestore {
     }
 
     match /societies/{societyId} {
+      allow read: if true;
+      allow create, delete: if isAdmin();
+      allow update: if isAdmin() ||
+        (hasRole('president') &&
+          userRoleDoc().society_id == societyId &&
+          request.resource.data.diff(resource.data).affectedKeys().hasOnly(['name']));
+
+      match /settings/{docId} {
+        allow read: if isAuthenticated();
+        allow write: if isCommittee() && (isAdmin() || userRoleDoc().society_id == societyId);
+      }
+
+      match /maintenance_rates/{docId} {
+        allow read: if isAuthenticated();
+        allow write: if isCommittee() && (isAdmin() || userRoleDoc().society_id == societyId);
+      }
+
+      match /fund_years/{docId} {
+        allow read: if belongsToCallerSociety(societyId);
+        allow write: if isCommittee() && belongsToCallerSociety(societyId);
+      }
+
+      match /board/{docId} {
+        allow read: if belongsToCallerSociety(societyId);
+        allow write: if (hasRole('president') || isAdmin()) && belongsToCallerSociety(societyId);
+      }
+
+      match /resident_messages/{docId} {
+        allow read: if (isCommittee() && belongsToCallerSociety(societyId)) ||
+          (isAuthenticated() && resource.data.recipient_user_id == request.auth.uid);
+        allow create, delete: if isCommittee() && belongsToCallerSociety(societyId);
+        allow update: if (isCommittee() && belongsToCallerSociety(societyId)) ||
+          (isAuthenticated() &&
+            resource.data.recipient_user_id == request.auth.uid &&
+            request.resource.data.diff(resource.data).affectedKeys().hasOnly(['read_at']));
+      }
+
+      match /{subcol}/{docId} {
+        allow read: if belongsToCallerSociety(societyId);
+        allow write: if isCommittee() && belongsToCallerSociety(societyId);
+      }
+    }
+
+    match /society_slugs/{slug} {
       allow read: if true;
       allow write: if isAdmin();
     }
@@ -256,6 +310,16 @@ service cloud.firestore {
       allow create, delete: if isCommittee();
       allow update: if isCommittee() ||
         (isAuthenticated() && resource.data.resident_user_id == request.auth.uid);
+    }
+
+    match /resident_messages/{docId} {
+      allow read: if isCommittee() ||
+        (isAuthenticated() && resource.data.recipient_user_id == request.auth.uid);
+      allow create, delete: if isCommittee();
+      allow update: if isCommittee() ||
+        (isAuthenticated() &&
+          resource.data.recipient_user_id == request.auth.uid &&
+          request.resource.data.diff(resource.data).affectedKeys().hasOnly(['read_at']));
     }
 
     function uidUnchanged() {

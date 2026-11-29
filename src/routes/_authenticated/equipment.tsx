@@ -2,9 +2,9 @@ import { createFileRoute } from "@tanstack/react-router";
 import { useCallback, useEffect, useState } from "react";
 import { Phone } from "lucide-react";
 
-import { addDoc, collection, deleteDoc, doc, getDocs, updateDoc } from "firebase/firestore";
+import { addDoc, deleteDoc, updateDoc } from "firebase/firestore";
 import { Field, Modal, Notice, Panel, PrimaryButton, QuietButton } from "@/components/app-ui";
-import { getFirebaseFirestore } from "@/integrations/firebase/client";
+import { loadSocietyDocs, societyCol, societyDocRef } from "@/lib/society-db";
 import { useSessionRole } from "@/lib/session";
 import { canSubmitChanges } from "@/lib/permissions";
 
@@ -40,7 +40,7 @@ function Tag({ days, label }: { days: number | null; label: string }) {
 }
 
 function Equipment() {
-  const { role, loading } = useSessionRole();
+  const { role, loading, societyId } = useSessionRole();
   const canEdit = canSubmitChanges(role);
   const [items, setItems] = useState<Item[]>([]);
   const [logs, setLogs] = useState<Log[]>([]);
@@ -52,25 +52,24 @@ function Equipment() {
 
   const refresh = useCallback(async () => {
     try {
-      const db = getFirebaseFirestore();
-      const [aSnap, bSnap] = await Promise.all([
-        getDocs(collection(db, "society_equipment")),
-        getDocs(collection(db, "equipment_service_logs")),
+      const [aDocs, bDocs] = await Promise.all([
+        loadSocietyDocs("society_equipment", societyId),
+        loadSocietyDocs("equipment_service_logs", societyId),
       ]);
       setItems(
-        aSnap.docs
+        aDocs
           .map((d) => ({ id: d.id, ...d.data() }) as unknown as Item)
           .sort((a, b) => String(a.name ?? "").localeCompare(String(b.name ?? ""))),
       );
       setLogs(
-        bSnap.docs
+        bDocs
           .map((d) => ({ id: d.id, ...d.data() }) as unknown as Log)
           .sort((a, b) => String(b.service_date ?? "").localeCompare(String(a.service_date ?? ""))),
       );
     } catch (e) {
       setMsg(e instanceof Error ? e.message : "Could not load equipment.");
     }
-  }, []);
+  }, [societyId]);
   useEffect(() => { if (!loading) refresh(); }, [loading, refresh]);
 
   async function save() {
@@ -79,12 +78,16 @@ function Equipment() {
     const row = { name: editing.name.trim(), category: editing.category, vendor_name: n(editing.vendor_name), vendor_phone: n(editing.vendor_phone), amc_start: n(editing.amc_start), amc_end: n(editing.amc_end), amc_cost: editing.amc_cost ? Number(editing.amc_cost) : null, last_service: n(editing.last_service), next_service: n(editing.next_service), notes: n(editing.notes) };
     if (!row.name) { setMsg("Please enter the equipment name."); return; }
     try {
-      const db = getFirebaseFirestore();
       const now = new Date().toISOString();
       if (editing.id) {
-        await updateDoc(doc(db, "society_equipment", editing.id), { ...row, updated_at: now });
+        await updateDoc(societyDocRef("society_equipment", editing.id, societyId), { ...row, updated_at: now });
       } else {
-        await addDoc(collection(db, "society_equipment"), { ...row, created_at: now, updated_at: now });
+        await addDoc(societyCol("society_equipment", societyId), {
+          ...row,
+          ...(societyId ? { society_id: societyId } : {}),
+          created_at: now,
+          updated_at: now,
+        });
       }
       setEditing(null); setMsg("Saved."); refresh();
     } catch (e) {
@@ -98,8 +101,8 @@ function Equipment() {
     const date = logForm.service_date || new Date().toISOString().slice(0, 10);
     const next = logForm.next_service || null;
     try {
-      const db = getFirebaseFirestore();
-      await addDoc(collection(db, "equipment_service_logs"), {
+      await addDoc(societyCol("equipment_service_logs", societyId), {
+        ...(societyId ? { society_id: societyId } : {}),
         equipment_id: logFor.id,
         service_date: date,
         technician: logForm.technician.trim() || null,
@@ -107,7 +110,7 @@ function Equipment() {
         next_service: next,
         created_at: new Date().toISOString(),
       });
-      await updateDoc(doc(db, "society_equipment", logFor.id), {
+      await updateDoc(societyDocRef("society_equipment", logFor.id, societyId), {
         last_service: date,
         next_service: next ?? logFor.next_service,
         updated_at: new Date().toISOString(),
@@ -121,7 +124,7 @@ function Equipment() {
   async function remove(i: Item) {
     if (!confirm(`Remove ${i.name} and its service history?`)) return;
     try {
-      await deleteDoc(doc(getFirebaseFirestore(), "society_equipment", i.id));
+      await deleteDoc(societyDocRef("society_equipment", i.id, societyId));
       setMsg("Removed."); refresh();
     } catch (e) {
       setMsg(e instanceof Error ? e.message : "Could not remove equipment.");

@@ -9,7 +9,7 @@ import { getFirebaseFirestore } from "@/integrations/firebase/client";
 
 type Society = { slug: string; code: string; name: string; city: string | null };
 
-export const Route = createFileRoute("/$slug")({
+export const Route = createFileRoute("/$slug/")({
   head: ({ params }) => ({
     meta: [
       { title: `Sign in — ${params.slug} · SadanCloud` },
@@ -78,6 +78,7 @@ function SocietyEntry() {
             {state.city ? <p className="mt-1 text-muted-foreground">{state.city}</p> : null}
             <Link
               to="/auth"
+              search={{ society: state.slug }}
               className="mt-8 inline-flex w-full items-center justify-center gap-2 rounded-2xl border border-sidebar-border bg-sidebar-accent px-6 py-4 text-base font-semibold text-sidebar-accent-foreground shadow-pill hover:bg-accent"
             >
               Sign in <ArrowRight className="size-5" aria-hidden="true" />

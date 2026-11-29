@@ -11,7 +11,7 @@ import { b64url, deriveVapidKeys, encryptPayload, sha256Hex, vapidAuthorization,
 export type PushPayload = { title: string; body: string; url?: string; tag?: string };
 export type PushEvent = { eventType: string; eventId: string };
 
-const SUBJECT = "mailto:notify@SadanCloud.com";
+const SUBJECT = "mailto:notify@sadan.cloud";
 
 let cached: Promise<VapidKeys> | null = null;
 function vapidKeys(): Promise<VapidKeys> {

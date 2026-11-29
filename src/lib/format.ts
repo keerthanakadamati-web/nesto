@@ -49,3 +49,49 @@ export function monthName(ym: string): string {
     year: "numeric",
   });
 }
+
+/** Normalizes concatenated society names like "LABANYAENCLAVE" or "LabanyaEnclave" into spaced words. */
+export function formatSocietyName(name: string | null | undefined, fallback = "Your apartment"): string {
+  const raw = (name ?? "").trim();
+  if (!raw) return fallback;
+  return raw
+    .replace(/([a-z])([A-Z])/g, "$1 $2")
+    .replace(/(labanya)(enclave)/gi, "$1 $2")
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
+function whatsappDigits(phone: string | null | undefined): string | null {
+  const digits = (phone ?? "").replace(/\D/g, "");
+  if (digits.length < 10) return null;
+  return digits.length === 10 ? `91${digits}` : digits;
+}
+
+export function whatsappDueReminderUrl(
+  phone: string | null | undefined,
+  opts: { flatNumber: string; residentName?: string; monthLabel: string; amount: number; societyName: string },
+): string | null {
+  const digits = whatsappDigits(phone);
+  if (!digits) return null;
+  const greeting = opts.residentName ? `Hi ${opts.residentName},` : "Hello,";
+  const text = `${greeting} gentle reminder from ${opts.societyName}: maintenance of ${rupees(opts.amount)} for Flat ${opts.flatNumber} (${opts.monthLabel}) is pending. Please pay and share the receipt on SadanCloud.`;
+  return `https://wa.me/${digits}?text=${encodeURIComponent(text)}`;
+}
+
+export function whatsappBulkReminderText(opts: {
+  societyName: string;
+  monthLabel: string;
+  pendingFlats: { flatNumber: string; amount: number }[];
+}): string {
+  const total = opts.pendingFlats.reduce((sum, f) => sum + f.amount, 0);
+  const lines = opts.pendingFlats.map((f) => `• Flat ${f.flatNumber}: ${rupees(f.amount)}`);
+  return [
+    `${opts.societyName} — Maintenance Reminder (${opts.monthLabel})`,
+    "",
+    "Pending flats:",
+    ...lines,
+    "",
+    `Total pending: ${rupees(total)}`,
+    "Please pay and upload your receipt on SadanCloud.",
+  ].join("\n");
+}

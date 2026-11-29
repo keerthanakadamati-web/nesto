@@ -3,6 +3,7 @@ import { z } from "zod";
 
 import { requireFirebaseAuth } from "@/integrations/firebase/auth-middleware";
 import { lookupFirebaseAuthUser, manageFirebaseAuthUser } from "@/integrations/firebase/auth-admin.server";
+import { adminAuthSetCustomClaims } from "@/integrations/firebase/admin-rest.server";
 import { fsAddDoc, fsGetDoc, fsListCollection, fsPatchDoc } from "@/integrations/firebase/firestore-rest.server";
 import { belongsToSociety, extractRole } from "@/lib/society-scope";
 
@@ -29,6 +30,12 @@ async function requireRoleManager(token: string, userId: string) {
   return info;
 }
 
+async function getSocietyFlatLimit(token: string, societyId: string): Promise<number | null> {
+  const soc = await fsGetDoc(token, `societies/${societyId}`).catch(() => null);
+  const limit = Number(soc?.["total_flats"] ?? 0);
+  return Number.isFinite(limit) && limit > 0 ? limit : null;
+}
+
 export const createResidentLogin = createServerFn({ method: "POST" })
   .middleware([requireFirebaseAuth])
   .inputValidator((data: unknown) => schema.parse(data))
@@ -40,6 +47,24 @@ export const createResidentLogin = createServerFn({ method: "POST" })
       return { ok: false as const, error: "This flat belongs to another society." };
     }
     const flatSocietyId = String(flat["society_id"] ?? caller.societyId ?? "s1");
+    if (!flat["resident_user_id"]) {
+      const limit = await getSocietyFlatLimit(context.firebaseToken, flatSocietyId);
+      if (limit !== null) {
+        const allFlats = await fsListCollection(context.firebaseToken, "flats").catch(() => []);
+        const activeLogins = allFlats.filter(
+          (f) =>
+            belongsToSociety(f["society_id"], flatSocietyId) &&
+            Boolean(f["resident_user_id"]) &&
+            f["id"] !== data.flatId,
+        ).length;
+        if (activeLogins >= limit) {
+          return {
+            ok: false as const,
+            error: `Resident login limit reached (${limit} flats). Ask Admin to increase total flats.`,
+          };
+        }
+      }
+    }
     const email = data.email.trim().toLowerCase();
 
     const existing = await lookupFirebaseAuthUser(context.firebaseToken, { email });
@@ -87,6 +112,7 @@ export const createResidentLogin = createServerFn({ method: "POST" })
       }
       if (!existingRole) {
         await fsPatchDoc(context.firebaseToken, `user_roles/${residentId}`, { role: "resident", society_id: flatSocietyId });
+        await adminAuthSetCustomClaims(residentId, { role: "resident", society_id: flatSocietyId });
       }
       await fsPatchDoc(context.firebaseToken, `flats/${data.flatId}`, {
         resident_user_id: residentId,
@@ -199,6 +225,13 @@ export const approveFlatRegistration = createServerFn({ method: "POST" })
     );
     let flatId = flat ? String(flat["id"]) : "";
     if (!flatId) {
+      const limit = await getSocietyFlatLimit(context.firebaseToken, societyId);
+      if (limit !== null) {
+        const societyFlats = allFlats.filter((f) => belongsToSociety(f["society_id"], societyId));
+        if (societyFlats.length >= limit) {
+          throw new Error(`Flat limit reached (${limit} flats). Ask Admin to increase total flats.`);
+        }
+      }
       flatId = await fsAddDoc(context.firebaseToken, "flats", {
         society_id: societyId,
         flat_number: flatNumber,

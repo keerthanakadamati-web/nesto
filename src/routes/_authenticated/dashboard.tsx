@@ -1,4 +1,4 @@
-import { createFileRoute } from "@tanstack/react-router";
+import { createFileRoute, useParams, useSearch } from "@tanstack/react-router";
 
 import { CommitteeConsole } from "@/components/committee-console";
 import { AdminHome } from "@/components/admin-home";
@@ -28,7 +28,8 @@ export const Route = createFileRoute("/_authenticated/dashboard")({
 
 function Dashboard() {
   const { role, loading } = useSessionRole();
-  const { apartment } = Route.useSearch();
-  if (!loading && role === "admin" && !apartment) return <AdminHome />;
+  const { apartment } = useSearch({ strict: false }) as { apartment?: string };
+  const { slug } = useParams({ strict: false }) as { slug?: string };
+  if (!loading && role === "admin" && !apartment && !slug) return <AdminHome />;
   return <CommitteeConsole view="overview" />;
 }

@@ -10,11 +10,12 @@
 
 import { Route as rootRouteImport } from './routes/__root'
 import { Route as IndexRouteImport } from './routes/index'
-import { Route as SlugRouteImport } from './routes/$slug'
 import { Route as AuthenticatedRouteRouteImport } from './routes/_authenticated/route'
 import { Route as AuthRouteImport } from './routes/auth'
 import { Route as DemoRouteImport } from './routes/demo'
 import { Route as ResetPasswordRouteImport } from './routes/reset-password'
+import { Route as SlugIndexRouteImport } from './routes/$slug/index'
+import { Route as SlugSplatRouteImport } from './routes/$slug/$'
 import { Route as AuthenticatedAnnouncementsRouteImport } from './routes/_authenticated/announcements'
 import { Route as AuthenticatedApprovalsRouteImport } from './routes/_authenticated/approvals'
 import { Route as AuthenticatedComplaintsRouteImport } from './routes/_authenticated/complaints'
@@ -56,11 +57,6 @@ const IndexRoute = IndexRouteImport.update({
   path: '/',
   getParentRoute: () => rootRouteImport,
 } as any)
-const SlugRoute = SlugRouteImport.update({
-  id: '/$slug',
-  path: '/$slug',
-  getParentRoute: () => rootRouteImport,
-} as any)
 const AuthenticatedRouteRoute = AuthenticatedRouteRouteImport.update({
   id: '/_authenticated',
   getParentRoute: () => rootRouteImport,
@@ -78,6 +74,16 @@ const DemoRoute = DemoRouteImport.update({
 const ResetPasswordRoute = ResetPasswordRouteImport.update({
   id: '/reset-password',
   path: '/reset-password',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const SlugIndexRoute = SlugIndexRouteImport.update({
+  id: '/$slug/',
+  path: '/$slug/',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const SlugSplatRoute = SlugSplatRouteImport.update({
+  id: '/$slug/$',
+  path: '/$slug/$',
   getParentRoute: () => rootRouteImport,
 } as any)
 const AuthenticatedAnnouncementsRoute =
@@ -265,10 +271,10 @@ const LovableEmailTransactionalPreviewRoute =
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
-  '/$slug': typeof SlugRoute
   '/auth': typeof AuthRoute
   '/demo': typeof DemoRoute
   '/reset-password': typeof ResetPasswordRoute
+  '/$slug/$': typeof SlugSplatRoute
   '/announcements': typeof AuthenticatedAnnouncementsRoute
   '/approvals': typeof AuthenticatedApprovalsRoute
   '/complaints': typeof AuthenticatedComplaintsRoute
@@ -298,6 +304,7 @@ export interface FileRoutesByFullPath {
   '/support': typeof AuthenticatedSupportRoute
   '/tenants': typeof AuthenticatedTenantsRoute
   '/onboard/$slug': typeof OnboardSlugRoute
+  '/$slug/': typeof SlugIndexRoute
   '/api/public/hooks/complaint-email': typeof ApiPublicHooksComplaintEmailRoute
   '/api/public/hooks/payment-email': typeof ApiPublicHooksPaymentEmailRoute
   '/api/public/hooks/push-event': typeof ApiPublicHooksPushEventRoute
@@ -307,10 +314,10 @@ export interface FileRoutesByFullPath {
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
-  '/$slug': typeof SlugRoute
   '/auth': typeof AuthRoute
   '/demo': typeof DemoRoute
   '/reset-password': typeof ResetPasswordRoute
+  '/$slug/$': typeof SlugSplatRoute
   '/announcements': typeof AuthenticatedAnnouncementsRoute
   '/approvals': typeof AuthenticatedApprovalsRoute
   '/complaints': typeof AuthenticatedComplaintsRoute
@@ -340,6 +347,7 @@ export interface FileRoutesByTo {
   '/support': typeof AuthenticatedSupportRoute
   '/tenants': typeof AuthenticatedTenantsRoute
   '/onboard/$slug': typeof OnboardSlugRoute
+  '/$slug': typeof SlugIndexRoute
   '/api/public/hooks/complaint-email': typeof ApiPublicHooksComplaintEmailRoute
   '/api/public/hooks/payment-email': typeof ApiPublicHooksPaymentEmailRoute
   '/api/public/hooks/push-event': typeof ApiPublicHooksPushEventRoute
@@ -351,10 +359,10 @@ export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/': typeof IndexRoute
   '/_authenticated': typeof AuthenticatedRouteRouteWithChildren
-  '/$slug': typeof SlugRoute
   '/auth': typeof AuthRoute
   '/demo': typeof DemoRoute
   '/reset-password': typeof ResetPasswordRoute
+  '/$slug/$': typeof SlugSplatRoute
   '/_authenticated/announcements': typeof AuthenticatedAnnouncementsRoute
   '/_authenticated/approvals': typeof AuthenticatedApprovalsRoute
   '/_authenticated/complaints': typeof AuthenticatedComplaintsRoute
@@ -384,6 +392,7 @@ export interface FileRoutesById {
   '/_authenticated/support': typeof AuthenticatedSupportRoute
   '/_authenticated/tenants': typeof AuthenticatedTenantsRoute
   '/onboard/$slug': typeof OnboardSlugRoute
+  '/$slug/': typeof SlugIndexRoute
   '/api/public/hooks/complaint-email': typeof ApiPublicHooksComplaintEmailRoute
   '/api/public/hooks/payment-email': typeof ApiPublicHooksPaymentEmailRoute
   '/api/public/hooks/push-event': typeof ApiPublicHooksPushEventRoute
@@ -395,10 +404,10 @@ export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
   fullPaths:
     | '/'
-    | '/$slug'
     | '/auth'
     | '/demo'
     | '/reset-password'
+    | '/$slug/$'
     | '/announcements'
     | '/approvals'
     | '/complaints'
@@ -428,6 +437,7 @@ export interface FileRouteTypes {
     | '/support'
     | '/tenants'
     | '/onboard/$slug'
+    | '/$slug/'
     | '/api/public/hooks/complaint-email'
     | '/api/public/hooks/payment-email'
     | '/api/public/hooks/push-event'
@@ -437,10 +447,10 @@ export interface FileRouteTypes {
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/'
-    | '/$slug'
     | '/auth'
     | '/demo'
     | '/reset-password'
+    | '/$slug/$'
     | '/announcements'
     | '/approvals'
     | '/complaints'
@@ -470,6 +480,7 @@ export interface FileRouteTypes {
     | '/support'
     | '/tenants'
     | '/onboard/$slug'
+    | '/$slug'
     | '/api/public/hooks/complaint-email'
     | '/api/public/hooks/payment-email'
     | '/api/public/hooks/push-event'
@@ -480,10 +491,10 @@ export interface FileRouteTypes {
     | '__root__'
     | '/'
     | '/_authenticated'
-    | '/$slug'
     | '/auth'
     | '/demo'
     | '/reset-password'
+    | '/$slug/$'
     | '/_authenticated/announcements'
     | '/_authenticated/approvals'
     | '/_authenticated/complaints'
@@ -513,6 +524,7 @@ export interface FileRouteTypes {
     | '/_authenticated/support'
     | '/_authenticated/tenants'
     | '/onboard/$slug'
+    | '/$slug/'
     | '/api/public/hooks/complaint-email'
     | '/api/public/hooks/payment-email'
     | '/api/public/hooks/push-event'
@@ -524,11 +536,12 @@ export interface FileRouteTypes {
 export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
   AuthenticatedRouteRoute: typeof AuthenticatedRouteRouteWithChildren
-  SlugRoute: typeof SlugRoute
   AuthRoute: typeof AuthRoute
   DemoRoute: typeof DemoRoute
   ResetPasswordRoute: typeof ResetPasswordRoute
+  SlugSplatRoute: typeof SlugSplatRoute
   OnboardSlugRoute: typeof OnboardSlugRoute
+  SlugIndexRoute: typeof SlugIndexRoute
   ApiPublicHooksComplaintEmailRoute: typeof ApiPublicHooksComplaintEmailRoute
   ApiPublicHooksPaymentEmailRoute: typeof ApiPublicHooksPaymentEmailRoute
   ApiPublicHooksPushEventRoute: typeof ApiPublicHooksPushEventRoute
@@ -544,13 +557,6 @@ declare module '@tanstack/react-router' {
       path: '/'
       fullPath: '/'
       preLoaderRoute: typeof IndexRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/$slug': {
-      id: '/$slug'
-      path: '/$slug'
-      fullPath: '/$slug'
-      preLoaderRoute: typeof SlugRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/_authenticated': {
@@ -579,6 +585,20 @@ declare module '@tanstack/react-router' {
       path: '/reset-password'
       fullPath: '/reset-password'
       preLoaderRoute: typeof ResetPasswordRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/$slug/': {
+      id: '/$slug/'
+      path: '/$slug'
+      fullPath: '/$slug/'
+      preLoaderRoute: typeof SlugIndexRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/$slug/$': {
+      id: '/$slug/$'
+      path: '/$slug/$'
+      fullPath: '/$slug/$'
+      preLoaderRoute: typeof SlugSplatRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/_authenticated/announcements': {
@@ -897,11 +917,12 @@ const AuthenticatedRouteRouteWithChildren =
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
   AuthenticatedRouteRoute: AuthenticatedRouteRouteWithChildren,
-  SlugRoute: SlugRoute,
   AuthRoute: AuthRoute,
   DemoRoute: DemoRoute,
   ResetPasswordRoute: ResetPasswordRoute,
+  SlugSplatRoute: SlugSplatRoute,
   OnboardSlugRoute: OnboardSlugRoute,
+  SlugIndexRoute: SlugIndexRoute,
   ApiPublicHooksComplaintEmailRoute: ApiPublicHooksComplaintEmailRoute,
   ApiPublicHooksPaymentEmailRoute: ApiPublicHooksPaymentEmailRoute,
   ApiPublicHooksPushEventRoute: ApiPublicHooksPushEventRoute,

@@ -1,14 +1,14 @@
 import { useState } from "react";
 import { queryOptions, useQueryClient, useSuspenseQuery } from "@tanstack/react-query";
-import { addDoc, collection, getDocs } from "firebase/firestore";
+import { addDoc } from "firebase/firestore";
 import { FileLock2, Upload, Eye, Download, FileText, LockKeyhole } from "lucide-react";
 import { PrimaryButton, QuietButton, Field, Notice } from "@/components/app-ui";
 import { DocumentPreviewModal, loadDocumentBlob } from "@/components/document-preview-modal";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from "@/components/ui/dialog";
-import { getFirebaseFirestore, getFirebaseUser } from "@/integrations/firebase/client";
+import { getFirebaseUser } from "@/integrations/firebase/client";
 import { fetchUserRole } from "@/lib/session";
 import { isCommittee } from "@/lib/permissions";
-import { belongsToSociety } from "@/lib/society-scope";
+import { loadSocietyDocs, societyCol } from "@/lib/society-db";
 import { legalFileError } from "@/lib/legal-documents";
 import { shortDate } from "@/lib/format";
 
@@ -29,9 +29,8 @@ async function fetchLegalDocuments() {
   const canView = isCommittee(role);
   const canUpload = role === "president" || role === "admin";
   if (!canView) return { canView: false, canUpload: false, societyId, documents: [] as LegalDoc[] };
-  const snap = await getDocs(collection(getFirebaseFirestore(), "legal_documents"));
-  const documents: LegalDoc[] = snap.docs
-    .filter((d) => belongsToSociety(d.data()["society_id"], societyId))
+  const docs = await loadSocietyDocs("legal_documents", societyId);
+  const documents: LegalDoc[] = docs
     .map((d) => {
       const data = d.data();
       return {
@@ -73,11 +72,11 @@ export function LegalDocuments() {
       const user = await getFirebaseUser();
       if (!user || !latest.canUpload || !latest.societyId) throw new Error("Only your President can upload legal documents.");
       const { getDownloadURL, getStorage, ref, uploadBytes } = await import("firebase/storage");
-      const path = `legal-documents/${latest.societyId}/${user.uid}/${crypto.randomUUID()}-${file.name.replace(/[^\w.-]+/g, "_")}`;
+      const path = `societies/${latest.societyId}/legal-documents/${user.uid}/${crypto.randomUUID()}-${file.name.replace(/[^\w.-]+/g, "_")}`;
       const storageRef = ref(getStorage(), path);
       await uploadBytes(storageRef, file, { contentType: file.type });
       const url = await getDownloadURL(storageRef);
-      await addDoc(collection(getFirebaseFirestore(), "legal_documents"), {
+      await addDoc(societyCol("legal_documents", latest.societyId), {
         society_id: latest.societyId,
         title: title.trim(),
         file_name: file.name,

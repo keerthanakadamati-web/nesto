@@ -45,7 +45,7 @@ export function FlatRegistrations() {
       const regSnap = await getDocs(collection(db, "flat_registrations"));
       const list = regSnap.docs
         .map((d) => ({ id: d.id, ...d.data() }) as unknown as Row)
-        .filter((r) => !resolvedSocietyId || role === "admin" || !r.society_id || r.society_id === resolvedSocietyId)
+        .filter((r) => !resolvedSocietyId || role === "admin" || (resolvedSocietyId === "s1" ? !r.society_id || r.society_id === "s1" : r.society_id === resolvedSocietyId))
         .sort((a, b) => String(b.created_at ?? "").localeCompare(String(a.created_at ?? "")))
         .slice(0, 500);
       setRows(list);
@@ -57,7 +57,7 @@ export function FlatRegistrations() {
   useEffect(() => { if (visible) void load(); }, [visible, load]);
   if (!visible) return null;
   const configuredOrigin = import.meta.env["VITE_PUBLIC_APP_URL"]?.replace(/\/+$/, "");
-  const origin = configuredOrigin || (typeof window !== "undefined" ? window.location.origin : "https://SadanCloud.com");
+  const origin = configuredOrigin || (typeof window !== "undefined" ? window.location.origin : "https://sadan.cloud");
   const localPath = society?.slug ? `/onboard/${society.slug}` : "";
   const link = localPath ? `${origin}${localPath}` : "";
   const pending = rows.filter((r) => r.status === "pending");
@@ -67,7 +67,7 @@ export function FlatRegistrations() {
       try {
         const r = await approve({ data: { id } });
         setMsg(r.login === "created" ? { tone: "ok", text: `Flat added. Login created: ${r.email} — password is their mobile number.` } : r.login === "linked-existing" ? { tone: "ok", text: `Flat added and linked to ${r.email} (existing password kept).` } : r.login === "exists" ? { tone: "ok", text: "Flat added. This flat already had a login." } : r.login === "no-email" ? { tone: "ok", text: "Flat added. No email given, so use Create login on Flats & Residents." } : { tone: "error", text: r.error ?? "Flat added, but login failed." });
-      } catch (e) { setMsg({ tone: "error", text: e instanceof Error && /15|capacity/i.test(e.message) ? "Flat limit reached." : "Could not add. Please try again." }); }
+      } catch (e) { setMsg({ tone: "error", text: e instanceof Error && /15|limit|capacity|flats/i.test(e.message) ? e.message : "Could not add. Please try again." }); }
       await load(); window.dispatchEvent(new Event("registrations-changed")); return;
     }
     try {

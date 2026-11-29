@@ -2,9 +2,9 @@ import { createFileRoute } from "@tanstack/react-router";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { Phone, MessageCircle, Search } from "lucide-react";
 
-import { addDoc, collection, deleteDoc, doc, getDocs, updateDoc } from "firebase/firestore";
+import { addDoc, deleteDoc, updateDoc } from "firebase/firestore";
 import { Field, Modal, Notice, Panel, PrimaryButton, QuietButton } from "@/components/app-ui";
-import { getFirebaseFirestore } from "@/integrations/firebase/client";
+import { loadSocietyDocs, societyCol, societyDocRef } from "@/lib/society-db";
 import { useSessionRole } from "@/lib/session";
 import { canSubmitChanges } from "@/lib/permissions";
 
@@ -27,7 +27,7 @@ const CATS: Record<string, string> = { emergency: "Emergency", technician: "Tech
 const empty = { name: "", category: "emergency", phone: "", role_note: "", availability: "daytime", contract_no: "" };
 
 function Directory() {
-  const { role, loading } = useSessionRole();
+  const { role, loading, societyId } = useSessionRole();
   const canEdit = canSubmitChanges(role);
   const [items, setItems] = useState<Contact[]>([]);
   const [tab, setTab] = useState("all");
@@ -37,9 +37,8 @@ function Directory() {
 
   const refresh = useCallback(async () => {
     try {
-      const db = getFirebaseFirestore();
-      const snap = await getDocs(collection(db, "society_directory"));
-      const rows: Contact[] = snap.docs
+      const docs = await loadSocietyDocs("society_directory", societyId);
+      const rows: Contact[] = docs
         .map((d) => {
           const data = d.data();
           return {
@@ -57,7 +56,7 @@ function Directory() {
     } catch (err) {
       setMsg(err instanceof Error ? err.message : "Could not load directory.");
     }
-  }, []);
+  }, [societyId]);
   useEffect(() => { if (!loading) refresh(); }, [loading, refresh]);
 
   const shown = useMemo(() => items.filter((c) => (tab === "all" || c.category === tab) && `${c.name} ${c.role_note ?? ""} ${c.phone}`.toLowerCase().includes(q.toLowerCase())), [items, tab, q]);
@@ -68,11 +67,14 @@ function Directory() {
     if (!row.name || !row.phone) { setMsg("Please enter a name and phone number."); return; }
     if (!/^[0-9+\s-]+$/.test(row.phone)) { setMsg("Please check the phone number (digits, +, spaces only)."); return; }
     try {
-      const db = getFirebaseFirestore();
       if (editing.id) {
-        await updateDoc(doc(db, "society_directory", editing.id), { ...row, updated_at: new Date().toISOString() });
+        await updateDoc(societyDocRef("society_directory", editing.id, societyId), { ...row, updated_at: new Date().toISOString() });
       } else {
-        await addDoc(collection(db, "society_directory"), { ...row, created_at: new Date().toISOString() });
+        await addDoc(societyCol("society_directory", societyId), {
+          ...row,
+          ...(societyId ? { society_id: societyId } : {}),
+          created_at: new Date().toISOString(),
+        });
       }
       setEditing(null); setMsg("Saved."); refresh();
     } catch (err) {
@@ -82,7 +84,7 @@ function Directory() {
   async function remove(c: Contact) {
     if (!confirm(`Remove ${c.name}?`)) return;
     try {
-      await deleteDoc(doc(getFirebaseFirestore(), "society_directory", c.id));
+      await deleteDoc(societyDocRef("society_directory", c.id, societyId));
       setMsg("Removed."); refresh();
     } catch (err) {
       setMsg(err instanceof Error ? err.message : "Could not remove contact.");

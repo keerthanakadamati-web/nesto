@@ -15,7 +15,7 @@ import type { Json } from "@/lib/db-types";
 import { RecurringEntryDocuments } from "@/components/recurring-expenses";
 import { PaymentProofModal, type PaymentProofTarget } from "@/components/payment-proof-modal";
 import { rupees, shortDate } from "@/lib/format";
-import { canConfirmPayments, canDecideModule, isCommittee } from "@/lib/permissions";
+import { canConfirmPayments, canDecideModule, canDecidePayment, isCommittee } from "@/lib/permissions";
 import { triggerPush } from "@/lib/push-client";
 import { assignRoleByEmail } from "@/lib/role-assignment.functions";
 
@@ -31,6 +31,7 @@ type PendingPaymentRow = {
 
 type ProposalRow = {
   id: string;
+  society_id: string | null;
   module: string;
   action: string;
   record_key: string;
@@ -67,19 +68,33 @@ const options = queryOptions({
       getDocs(collection(db, "change_proposals")),
       getDocs(collection(db, "change_audit")).catch(() => null),
       getDocs(collection(db, "profiles")).catch(() => null),
-      canConfirmPayments(role)
+      canConfirmPayments(role) || role === "president"
         ? getDocs(query(collection(db, "payments"), where("status", "==", "pending"))).catch(() => null)
         : Promise.resolve(null),
-      canConfirmPayments(role)
+      canConfirmPayments(role) || role === "president"
         ? getDocs(collection(db, "flats")).catch(() => null)
         : Promise.resolve(null),
     ]);
     const flatNumbers: Record<string, string> = {};
+    const flatOwners: Record<string, string | null> = {};
     flatSnap?.docs.forEach((d) => {
       flatNumbers[d.id] = String(d.data()["flat_number"] ?? "Flat");
+      flatOwners[d.id] = typeof d.data()["resident_user_id"] === "string" ? d.data()["resident_user_id"] : null;
     });
     const pendingPayments: PendingPaymentRow[] = (paySnap?.docs ?? [])
-      .filter((d) => belongsToSociety(d.data()["society_id"], societyId))
+      .filter((d) => {
+        const data = d.data();
+        if (!belongsToSociety(data["society_id"], societyId)) return false;
+        const flatId = String(data["flat_id"] ?? "");
+        return canDecidePayment(
+          role,
+          {
+            recorded_by: typeof data["recorded_by"] === "string" ? data["recorded_by"] : null,
+            flat_owner_user_id: flatOwners[flatId] ?? null,
+          },
+          user.uid,
+        );
+      })
       .map((d) => {
         const data = d.data();
         const flatId = String(data["flat_id"] ?? "");
@@ -105,6 +120,7 @@ const options = queryOptions({
         const data = d.data();
         return {
           id: d.id,
+          society_id: typeof data["society_id"] === "string" ? data["society_id"] : null,
           module: String(data["module"] ?? ""),
           action: String(data["action"] ?? ""),
           record_key: String(data["target_key"] ?? data["record_key"] ?? ""),
@@ -201,10 +217,32 @@ function Approvals() {
           if (proposal.action === "delete" && docId) {
             await deleteDoc(doc(db, col, docId));
           } else if (proposal.action === "create") {
-            if (docId) await setDoc(doc(db, col, docId), { ...proposal.proposed_values, updated_at: now }, { merge: true });
+            if (proposal.module === "fund_years" && docId) {
+              const { societyFundYearRef } = await import("@/lib/society-db");
+              await setDoc(societyFundYearRef(docId, proposal.society_id), { ...proposal.proposed_values, ...(proposal.society_id ? { society_id: proposal.society_id } : {}), fy_start: Number(docId), updated_at: now }, { merge: true });
+            } else if (docId) await setDoc(doc(db, col, docId), { ...proposal.proposed_values, updated_at: now }, { merge: true });
             else await addDoc(collection(db, col), { ...proposal.proposed_values, created_at: now, updated_at: now });
           } else if (proposal.action === "update" && docId) {
-            await setDoc(doc(db, col, docId), { ...proposal.proposed_values, updated_at: now }, { merge: true });
+            if (proposal.module === "fund_years") {
+              const { societyFundYearRef } = await import("@/lib/society-db");
+              await setDoc(societyFundYearRef(docId, proposal.society_id), { ...proposal.proposed_values, ...(proposal.society_id ? { society_id: proposal.society_id } : {}), fy_start: Number(docId), updated_at: now }, { merge: true });
+            } else if (proposal.module === "society_settings") {
+              const { saveSocietySettings, upsertMaintenanceRate } = await import("@/lib/configuration");
+              await saveSocietySettings(proposal.proposed_values, proposal.society_id);
+              if (typeof proposal.proposed_values["effective_month"] === "string" && Number(proposal.proposed_values["monthly_amount"]) > 0) {
+                await upsertMaintenanceRate(
+                  String(proposal.proposed_values["effective_month"]),
+                  {
+                    monthly_amount: Number(proposal.proposed_values["monthly_amount"]),
+                    due_day: Number(proposal.proposed_values["due_day"] ?? 1),
+                    fy_start_month: Number(proposal.proposed_values["fy_start_month"] ?? 4),
+                  },
+                  proposal.society_id,
+                );
+              }
+            } else {
+              await setDoc(doc(db, col, docId), { ...proposal.proposed_values, updated_at: now }, { merge: true });
+            }
           }
         }
         await updateDoc(doc(db, "change_proposals", id), {
@@ -242,7 +280,7 @@ function Approvals() {
     <div className="my-6 flex flex-wrap items-end gap-3"><div className="min-w-0 flex-1"><Field label="Search history" value={search} onChange={(e) => setSearch(e.target.value)} /></div><QuietButton onClick={() => refetch()}>Refresh</QuietButton></div>
     <div className="mb-5 flex flex-wrap gap-2">{["pending", "approved", "rejected", "all"].map((s) => <Button key={s} variant={s === status ? "default" : "outline"} onClick={() => setStatus(s)}>{s === "all" ? "All history" : s[0]?.toUpperCase() + s.slice(1)} ({data.proposals.filter((p) => s === "all" || p.status === s).length})</Button>)}</div>
     {error ? <Notice tone="error">{error}</Notice> : null}
-    {canConfirmPayments(role) && status === "pending" && data.pendingPayments.length > 0 ? (
+    {(canConfirmPayments(role) || role === "president") && status === "pending" && data.pendingPayments.length > 0 ? (
       <Panel className="mb-6">
         <h2 className="text-lg font-semibold">Payments waiting for confirmation ({data.pendingPayments.length})</h2>
         <ul className="mt-3 divide-y divide-border">
@@ -279,7 +317,7 @@ function Approvals() {
         </ul>
       </Panel>
     ) : null}
-    {!shown.length && !(canConfirmPayments(role) && status === "pending" && data.pendingPayments.length > 0) ? <p className="py-8 text-muted-foreground">No {status === "all" ? "recorded" : status} changes.</p> : null}
+    {!shown.length && !((canConfirmPayments(role) || role === "president") && status === "pending" && data.pendingPayments.length > 0) ? <p className="py-8 text-muted-foreground">No {status === "all" ? "recorded" : status} changes.</p> : null}
     <div className="space-y-5">{shown.map((p) => <Panel key={p.id}>
       <div className="flex flex-wrap justify-between gap-2"><h2 className="text-lg font-semibold">{approvalModules.find((m) => m.value === p.module)?.label ?? p.module} · {p.action.replaceAll("_", " ")}</h2><span className="text-sm font-semibold">{p.status}</span></div>
       <p className="mt-2 break-words text-sm text-muted-foreground">Submitted by {data.names[p.submitted_by] ?? p.submitted_email} · {new Date(p.submitted_at).toLocaleString("en-IN", { timeZone: "Asia/Kolkata" })} IST</p>

@@ -1,7 +1,5 @@
-import { collection, getDocs, query, where } from "firebase/firestore";
-import { getFirebaseFirestore } from "@/integrations/firebase/client";
 import { shortDate } from "@/lib/format";
-import { belongsToSociety } from "@/lib/society-scope";
+import { loadSocietyDocs } from "@/lib/society-db";
 
 export const CATEGORIES = [
   "Meetings",
@@ -34,15 +32,11 @@ export async function loadAnnouncements(
   societyId?: string | null,
   includeCommittee = true,
 ) {
-  const db = getFirebaseFirestore();
-  const q = onlyPublished
-    ? query(collection(db, "announcements"), where("published", "==", true))
-    : collection(db, "announcements");
-  const snap = await getDocs(q);
-  const rows = snap.docs
+  const docs = await loadSocietyDocs("announcements", societyId);
+  const rows = docs
     .filter((d) => {
       const data = d.data();
-      if (!belongsToSociety(data["society_id"], societyId)) return false;
+      if (onlyPublished && !data["published"]) return false;
       if (!includeCommittee && data["audience"] === "committee") return false;
       return true;
     })
