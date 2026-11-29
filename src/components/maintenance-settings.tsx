@@ -7,7 +7,7 @@ import { getFirebaseUser } from "@/integrations/firebase/client";
 import { saveAdministrativeChange } from "@/lib/approval";
 import { type SocietyConfiguration, saveSocietySettings, upsertMaintenanceRate } from "@/lib/configuration";
 import { fetchUserRole } from "@/lib/session";
-import { rateForMonth, type MaintenanceRate } from "@/lib/billing-config";
+import { type MaintenanceRate } from "@/lib/billing-config";
 import { monthName, rupees } from "@/lib/format";
 
 const months = Array.from({ length: 12 }, (_, i) => ({ value: i + 1, name: new Date(2026, i, 1).toLocaleString("en-IN", { month: "long" }) }));
@@ -48,7 +48,17 @@ export function MaintenanceSettings({ settings, rates, writable, onSaved }: { se
       reminder_start_day: String(normalized.reminder_start_day),
     });
   }, [settings, minMonth]);
-  const current = rateForMonth(rates, currentMonth);
+  const applicable = rates
+    .filter((r) => r.effective_month.slice(0, 7) <= currentMonth)
+    .sort((a, b) => b.effective_month.localeCompare(a.effective_month))[0];
+  const current = applicable
+    ?? [...rates].sort((a, b) => a.effective_month.localeCompare(b.effective_month))[0]
+    ?? {
+      effective_month: safeSettings.effective_month,
+      monthly_amount: safeSettings.monthly_amount,
+      due_day: safeSettings.due_day,
+      fy_start_month: safeSettings.fy_start_month,
+    };
   const change = <K extends keyof SocietyConfiguration>(key: K, value: SocietyConfiguration[K]) => setDraft((d) => ({ ...d, [key]: value }));
   const changeNum = (key: "monthly_amount" | "due_day" | "reminder_start_day", raw: string) => {
     const cleaned = raw.replace(/^0+(?=\d)/, "");
