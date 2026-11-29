@@ -1,5 +1,5 @@
 import { BrandLogo } from "@/components/brand-logo";
-import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
+import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
 import { Lock, Mail } from "lucide-react";
 
@@ -338,23 +338,11 @@ function AuthPage() {
             </div>
           )}
           {mode === "signin" && (
-            <div className="mt-5 space-y-2 text-sm text-muted-foreground">
-              {targetSociety ? (
-                <>
-                  <p>
-                    Residents: sign in with your registered email and temporary password (your mobile number if you self-onboarded, or the password from your committee). You will be asked to change your password on first login.
-                  </p>
-                  <p>
-                    Not registered yet?{" "}
-                    <Link to="/onboard/$slug" params={{ slug: targetSociety.slug }} className="font-semibold text-primary underline">
-                      Complete self-onboarding →
-                    </Link>
-                  </p>
-                </>
-              ) : (
-                <p>Administrators: sign in with your SadanCloud admin email and password.</p>
-              )}
-            </div>
+            <p className="mt-5 text-sm text-muted-foreground">
+              {targetSociety
+                ? "Residents: sign in with your registered email and temporary password (your mobile number if you self-onboarded, or the password from your committee). You will be asked to change your password on first login."
+                : "Administrators: sign in with your SadanCloud admin email and password."}
+            </p>
           )}
         </div>
       </div>
