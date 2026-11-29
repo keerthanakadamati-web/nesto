@@ -1,7 +1,7 @@
 import { useNavigate } from "@tanstack/react-router";
 import { useServerFn } from "@tanstack/react-start";
 import { useEffect, useState } from "react";
-import { Building2, Plus } from "lucide-react";
+import { Building2, Plus, RotateCcw, Trash2 } from "lucide-react";
 import { collection, doc, getDocs, query, setDoc, updateDoc, where } from "firebase/firestore";
 import { Button } from "@/components/ui/button";
 import { Field, Modal, Notice } from "@/components/app-ui";
@@ -11,6 +11,7 @@ import { nextSocietyCode } from "@/lib/society-code";
 import { provisionSociety } from "@/lib/society-provisioning.functions";
 import { FlatExcelImport } from "@/components/flat-excel-import";
 import { CommitteeManager } from "@/components/society-committee";
+import { loadDeletedRecords, restoreDeletedRecord, type DeletedRecord } from "@/lib/recycle-bin";
 
 type Society = { id: string; code: string; slug: string; name: string; city: string | null; total_flats: number; president_name: string | null; president_email: string | null; status: string; created_at: string };
 
@@ -20,6 +21,7 @@ export function SocietiesPage({ embedded = false }: { embedded?: boolean } = {})
   const [rows, setRows] = useState<Society[] | null>(null);
   const [counts, setCounts] = useState<Record<string, number>>({});
   const [editing, setEditing] = useState<Society | "new" | null>(null);
+  const [recycleFor, setRecycleFor] = useState<Society | null>(null);
   const navigate = useNavigate();
   async function openSociety(id: string) {
     if (!userId) return;
@@ -89,12 +91,13 @@ export function SocietiesPage({ embedded = false }: { embedded?: boolean } = {})
         <a href={`https://sadan.cloud/${s.slug}`} target="_blank" rel="noreferrer" className="mt-2 inline-block break-all text-sm text-primary underline underline-offset-2 hover:opacity-80">https://sadan.cloud/<span className="font-medium">{s.slug}</span></a>
         <p className="mt-2 text-sm">Flats added: <b>{counts[s.id] ?? 0}</b> of {s.total_flats}</p>
         <p className="text-sm text-muted-foreground">President: {s.president_name || "—"}{s.president_email ? ` · ${s.president_email}` : ""}</p>
-        <div className="mt-4 grid grid-cols-2 gap-2"><Button variant="outline" onClick={() => setEditing(s)}>Edit</Button><Button onClick={() => setImporting(s)}>Upload Excel</Button><Button className="col-span-2" variant="secondary" onClick={() => setCommittee(s)}>Manage Committee</Button><Button className="col-span-2" variant="outline" onClick={() => openSociety(s.id)}>Open this apartment</Button></div>
+        <div className="mt-4 grid grid-cols-2 gap-2"><Button variant="outline" onClick={() => setEditing(s)}>Edit</Button><Button onClick={() => setImporting(s)}>Upload Excel</Button><Button className="col-span-2" variant="secondary" onClick={() => setCommittee(s)}>Manage Committee</Button><Button className="col-span-2" variant="outline" onClick={() => setRecycleFor(s)}><Trash2 className="h-4 w-4" />Recycle Bin</Button><Button className="col-span-2" variant="outline" onClick={() => openSociety(s.id)}>Open this apartment</Button></div>
       </article>)}
     </div>}
     {importing && <FlatExcelImport societyId={importing.id} societyName={importing.name} onClose={() => setImporting(null)} onDone={() => void load()} />}
     {editing && <SocietyForm society={editing === "new" ? undefined : editing} code={editing === "new" ? nextSocietyCode((rows ?? []).map((r) => r.code)) : editing.code} onClose={() => setEditing(null)} onSaved={async () => { setEditing(null); await load(); }} />}
     {committee && <CommitteeManager society={committee} onClose={() => setCommittee(null)} />}
+    {recycleFor && <RecycleBinModal society={recycleFor} onClose={() => setRecycleFor(null)} onRestored={() => void load()} />}
   </section>;
 }
 
@@ -170,4 +173,77 @@ function SocietyForm({ society, code, onClose, onSaved }: { society?: Society | 
       <Button type="submit" className="w-full" disabled={busy}>{busy ? "Saving…" : society ? "Save changes" : "Add society"}</Button>
     </form>
   </Modal>;
+}
+
+function RecycleBinModal({ society, onClose, onRestored }: { society: Society; onClose: () => void; onRestored: () => void }) {
+  const [records, setRecords] = useState<DeletedRecord[] | null>(null);
+  const [error, setError] = useState("");
+  const [restoringId, setRestoringId] = useState<string | null>(null);
+
+  async function refresh() {
+    setError("");
+    try {
+      setRecords(await loadDeletedRecords(society.id));
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Could not load deleted records.");
+      setRecords([]);
+    }
+  }
+
+  useEffect(() => {
+    void refresh();
+  }, [society.id]);
+
+  async function handleRestore(record: DeletedRecord) {
+    setRestoringId(record.id);
+    setError("");
+    try {
+      await restoreDeletedRecord(record);
+      setRecords((prev) => (prev ?? []).filter((r) => r.id !== record.id));
+      onRestored();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Could not restore record.");
+    } finally {
+      setRestoringId(null);
+    }
+  }
+
+  return (
+    <Modal title={`Recycle Bin · ${society.name}`} onClose={onClose}>
+      <div className="space-y-3">
+        {error && <Notice tone="error">{error}</Notice>}
+        {records === null && <p className="text-sm text-muted-foreground">Loading deleted records…</p>}
+        {records && records.length === 0 && (
+          <p className="text-sm text-muted-foreground">No deleted records in the recycle bin.</p>
+        )}
+        {records && records.length > 0 && (
+          <div className="max-h-96 space-y-2 overflow-y-auto pr-1">
+            {records.map((r) => (
+              <div key={r.id} className="flex items-center justify-between gap-3 rounded-lg border bg-background p-3 text-sm">
+                <div className="min-w-0 flex-1">
+                  <div className="flex items-center gap-2">
+                    <span className="rounded bg-secondary px-1.5 py-0.5 text-xs font-medium">{r.collection_name}</span>
+                    <span className="truncate font-medium">{r.label || r.doc_id}</span>
+                  </div>
+                  <p className="mt-1 truncate text-xs text-muted-foreground">
+                    Deleted {r.deleted_at ? new Date(r.deleted_at).toLocaleString("en-IN") : "unknown"}
+                    {r.deleted_by_email ? ` · by ${r.deleted_by_email}` : ""}
+                  </p>
+                </div>
+                <Button
+                  size="sm"
+                  variant="outline"
+                  disabled={restoringId === r.id}
+                  onClick={() => void handleRestore(r)}
+                >
+                  <RotateCcw className="h-3.5 w-3.5" />
+                  {restoringId === r.id ? "Restoring…" : "Restore"}
+                </Button>
+              </div>
+            ))}
+          </div>
+        )}
+      </div>
+    </Modal>
+  );
 }

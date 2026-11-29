@@ -2,9 +2,10 @@ import { createFileRoute } from "@tanstack/react-router";
 import { useCallback, useEffect, useState } from "react";
 import { Phone } from "lucide-react";
 
-import { addDoc, deleteDoc, updateDoc } from "firebase/firestore";
+import { addDoc, updateDoc } from "firebase/firestore";
 import { Field, Modal, Notice, Panel, PrimaryButton, QuietButton } from "@/components/app-ui";
 import { loadSocietyDocs, societyCol, societyDocRef } from "@/lib/society-db";
+import { backupAndDelete } from "@/lib/recycle-bin";
 import { useSessionRole } from "@/lib/session";
 import { canSubmitChanges } from "@/lib/permissions";
 
@@ -124,7 +125,7 @@ function Equipment() {
   async function remove(i: Item) {
     if (!confirm(`Remove ${i.name} and its service history?`)) return;
     try {
-      await deleteDoc(societyDocRef("society_equipment", i.id, societyId));
+      await backupAndDelete({ societyId, collectionName: "society_equipment", docId: i.id, useSocietySubcol: true, label: i.name });
       setMsg("Removed."); refresh();
     } catch (e) {
       setMsg(e instanceof Error ? e.message : "Could not remove equipment.");

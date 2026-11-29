@@ -1,9 +1,10 @@
 import { useCallback, useEffect, useState } from "react";
-import { addDoc, deleteDoc } from "firebase/firestore";
+import { addDoc } from "firebase/firestore";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { DocumentPreviewModal } from "@/components/document-preview-modal";
-import { loadSocietyDocs, societyCol, societyDocRef } from "@/lib/society-db";
+import { loadSocietyDocs, societyCol } from "@/lib/society-db";
+import { backupAndDelete } from "@/lib/recycle-bin";
 import { useSessionRole } from "@/lib/session";
 import { shortDate } from "@/lib/format";
 
@@ -79,7 +80,7 @@ export function SocietyDocuments() {
   }
   async function remove(d: Doc) {
     if (!confirm(`Delete "${d.title}"?`)) return;
-    await deleteDoc(societyDocRef("society_files", d.id, societyId));
+    await backupAndDelete({ societyId, collectionName: "society_files", docId: d.id, useSocietySubcol: true, label: d.title });
     load();
   }
 

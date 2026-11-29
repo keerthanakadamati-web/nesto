@@ -2,9 +2,10 @@ import { createFileRoute } from "@tanstack/react-router";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { Phone, MessageCircle, Search } from "lucide-react";
 
-import { addDoc, deleteDoc, updateDoc } from "firebase/firestore";
+import { addDoc, updateDoc } from "firebase/firestore";
 import { Field, Modal, Notice, Panel, PrimaryButton, QuietButton } from "@/components/app-ui";
 import { loadSocietyDocs, societyCol, societyDocRef } from "@/lib/society-db";
+import { backupAndDelete } from "@/lib/recycle-bin";
 import { useSessionRole } from "@/lib/session";
 import { canSubmitChanges } from "@/lib/permissions";
 
@@ -84,7 +85,7 @@ function Directory() {
   async function remove(c: Contact) {
     if (!confirm(`Remove ${c.name}?`)) return;
     try {
-      await deleteDoc(societyDocRef("society_directory", c.id, societyId));
+      await backupAndDelete({ societyId, collectionName: "society_directory", docId: c.id, useSocietySubcol: true, label: `${c.name} (${c.phone})` });
       setMsg("Removed."); refresh();
     } catch (err) {
       setMsg(err instanceof Error ? err.message : "Could not remove contact.");

@@ -1,10 +1,11 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { useCallback, useEffect, useState } from "react";
 
-import { addDoc, deleteDoc, updateDoc } from "firebase/firestore";
+import { addDoc, updateDoc } from "firebase/firestore";
 import { AnnouncementCard, AUDIENCE_OPTIONS, CATEGORIES, isElectedMember, loadAnnouncements, type Announcement, type AnnouncementAudience } from "@/components/announcements-ui";
 import { Field, Modal, Notice, Panel, PrimaryButton, QuietButton } from "@/components/app-ui";
 import { societyCol, societyDocRef } from "@/lib/society-db";
+import { backupAndDelete } from "@/lib/recycle-bin";
 import { fetchUserRole, useSessionRole } from "@/lib/session";
 import { usePortalMode } from "@/lib/portal-mode";
 import { triggerPush } from "@/lib/push-client";
@@ -56,7 +57,7 @@ function Announcements() {
     const result = await saveAdministrativeChange(
       { module: "announcements", action: "delete", key: a.id, values: {} },
       async () => {
-        await deleteDoc(societyDocRef("announcements", a.id, societyId));
+        await backupAndDelete({ societyId, collectionName: "announcements", docId: a.id, useSocietySubcol: true, label: a.title });
         return { error: null };
       },
     );

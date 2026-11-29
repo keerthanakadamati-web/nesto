@@ -2,11 +2,12 @@ import { createFileRoute } from "@tanstack/react-router";
 import { useCallback, useEffect, useState } from "react";
 import { CalendarClock, CheckCircle2, ChevronDown, Plus, Trash2, Users, Vote as VoteIcon, X } from "lucide-react";
 
-import { addDoc, deleteDoc, setDoc, updateDoc } from "firebase/firestore";
+import { addDoc, setDoc, updateDoc } from "firebase/firestore";
 import { Field, Modal, Notice } from "@/components/app-ui";
 import { Button } from "@/components/ui/button";
 import { PageLoader } from "@/components/page-loader";
 import { loadSocietyDocs, societyCol, societyDocRef } from "@/lib/society-db";
+import { backupAndDelete } from "@/lib/recycle-bin";
 import { useSessionRole } from "@/lib/session";
 import { canSubmitChanges } from "@/lib/permissions";
 
@@ -205,7 +206,7 @@ function Polls() {
     if (!window.confirm(`Delete poll "${p.title}"? This cannot be undone.`)) return;
     setBusyId(p.id);
     try {
-      await deleteDoc(societyDocRef("society_polls", p.id, societyId));
+      await backupAndDelete({ societyId, collectionName: "society_polls", docId: p.id, useSocietySubcol: true, label: p.title });
       refresh();
     } catch (e) {
       setErr(e instanceof Error ? e.message : "Could not delete poll.");

@@ -215,7 +215,14 @@ function Approvals() {
           const col = proposal.module === "society_settings" ? "society_settings" : proposal.module;
           const docId = proposal.module === "society_settings" ? "current" : proposal.record_key;
           if (proposal.action === "delete" && docId) {
-            await deleteDoc(doc(db, col, docId));
+            const { backupAndDelete } = await import("@/lib/recycle-bin");
+            await backupAndDelete({
+              societyId: proposal.society_id ?? null,
+              collectionName: col,
+              docId,
+              useSocietySubcol: col === "announcements",
+              label: `${proposal.module} · ${docId}`,
+            });
           } else if (proposal.action === "create") {
             if (proposal.module === "fund_years" && docId) {
               const { societyFundYearRef } = await import("@/lib/society-db");

@@ -13,11 +13,12 @@ import {
   QuietButton,
   Tile,
 } from "@/components/app-ui";
-import { addDoc, collection, deleteDoc, doc, getDocs, query, updateDoc, where } from "firebase/firestore";
+import { addDoc, collection, doc, getDocs, query, updateDoc, where } from "firebase/firestore";
 import { getFirebaseFirestore, getFirebaseUser } from "@/integrations/firebase/client";
 import { fyLabel, fyMonths, fyStartOf, monthName, rupees, shortDate } from "@/lib/format";
 import { fetchUserRole, useSessionRole } from "@/lib/session";
 import { belongsToSociety } from "@/lib/society-scope";
+import { backupAndDelete } from "@/lib/recycle-bin";
 import { canAddExpenses, isCommittee } from "@/lib/permissions";
 import { saveAdministrativeChange } from "@/lib/approval";
 import { RecurringExpensesSection } from "@/components/recurring-expenses";
@@ -256,7 +257,7 @@ function ExpensesPage() {
                       const result = await saveAdministrativeChange(
                         { module: "expenses", action: "delete", key: e.id, values: {} },
                         async () => {
-                          await deleteDoc(doc(getFirebaseFirestore(), "expenses", e.id));
+                          await backupAndDelete({ societyId: null, collectionName: "expenses", docId: e.id, useSocietySubcol: false, label: `${e.category} · ${e.description}` });
                           return { error: null };
                         },
                       );
