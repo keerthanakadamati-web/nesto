@@ -75,7 +75,7 @@ export const approveOwnerLogin = createServerFn({ method: "POST" })
         }
       } else {
         await fsPatchDoc(context.firebaseToken, `user_roles/${userId}`, { role: "resident", society_id: targetSocietyId, must_change_password: true });
-        await adminAuthSetCustomClaims(userId, { role: "resident", society_id: targetSocietyId });
+        await adminAuthSetCustomClaims(userId, { role: "resident", society_id: targetSocietyId }).catch(() => {});
       }
       if (flatKey) {
         await fsPatchDoc(context.firebaseToken, `flats/${flatKey}`, { resident_user_id: userId, updated_at: now });
@@ -87,6 +87,7 @@ export const approveOwnerLogin = createServerFn({ method: "POST" })
         review_comment: data.comment,
       });
       await fsAddDoc(context.firebaseToken, "change_audit", {
+        society_id: targetSocietyId,
         proposal_id: data.id,
         event: "applied",
         occurred_at: now,

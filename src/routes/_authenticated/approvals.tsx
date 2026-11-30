@@ -249,7 +249,7 @@ function Approvals() {
                 );
               }
             } else {
-              await setDoc(doc(db, col, docId), { ...proposal.proposed_values, updated_at: now }, { merge: true });
+              await setDoc(doc(db, col, docId), { ...proposal.proposed_values, ...(proposal.society_id ? { society_id: proposal.society_id } : {}), updated_at: now }, { merge: true });
             }
           }
         }
@@ -260,6 +260,7 @@ function Approvals() {
           review_comment: comment,
         });
         await addDoc(collection(db, "change_audit"), {
+          ...(proposal.society_id ? { society_id: proposal.society_id } : {}),
           proposal_id: id,
           event: approve ? "applied" : "rejected",
           occurred_at: now,

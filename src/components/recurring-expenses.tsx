@@ -34,7 +34,7 @@ function canAct(role: Role): boolean {
   return role === "admin" || role === "president" || role === "treasurer";
 }
 
-async function uploadAttachment(entryId: string, file: File): Promise<string> {
+async function uploadAttachment(entryId: string, file: File, societyId?: string | null): Promise<string> {
   if (file.size > 5 * 1024 * 1024) return "File is larger than 5 MB.";
   try {
     const { getDownloadURL, getStorage, ref, uploadBytes } = await import("firebase/storage");
@@ -44,6 +44,7 @@ async function uploadAttachment(entryId: string, file: File): Promise<string> {
     await uploadBytes(storageRef, file, { contentType: file.type });
     const url = await getDownloadURL(storageRef);
     await addDoc(collection(getFirebaseFirestore(), "expense_attachments"), {
+      ...(societyId ? { society_id: societyId } : {}),
       entry_id: entryId,
       file_path: url,
       file_name: file.name,
@@ -274,7 +275,7 @@ function PaymentForm({
       }
     }
     if (file) {
-      const uploadError = await uploadAttachment(entry.id, file);
+      const uploadError = await uploadAttachment(entry.id, file, societyId);
       if (uploadError) { setBusy(false); setError(uploadError); return; }
     }
     if (role === "treasurer") {
@@ -582,7 +583,7 @@ export function RecurringExpensesSection({ month, role, onChanged }: { month: st
                 onChange={async (e) => {
                   const f = e.target.files?.[0];
                   if (!f) return;
-                  const err = await uploadAttachment(viewing.entry.id, f);
+                  const err = await uploadAttachment(viewing.entry.id, f, societyId);
                   if (err) setError(err);
                   setAttachKey((k) => k + 1);
                   e.target.value = "";

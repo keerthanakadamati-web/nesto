@@ -381,7 +381,8 @@ function ExpenseForm({
       return;
     }
     if (bill && savedId && (!pending || expense)) {
-      const uploadError = await uploadExpenseBill(savedId, bill);
+      const { societyId: billSoc } = user ? await fetchUserRole(user.uid) : { societyId: null };
+      const uploadError = await uploadExpenseBill(savedId, bill, billSoc);
       if (uploadError) {
         setBusy(false);
         setError(`Expense saved, but the bill was not attached: ${uploadError}`);
@@ -458,7 +459,7 @@ function ExpenseForm({
   );
 }
 
-async function uploadExpenseBill(expenseId: string, file: File): Promise<string> {
+async function uploadExpenseBill(expenseId: string, file: File, societyId?: string | null): Promise<string> {
   try {
     const { getDownloadURL, getStorage, ref, uploadBytes } = await import("firebase/storage");
     const safe = file.name.replace(/[^a-zA-Z0-9._-]/g, "_");
@@ -467,6 +468,7 @@ async function uploadExpenseBill(expenseId: string, file: File): Promise<string>
     await uploadBytes(storageRef, file, { contentType: file.type });
     const url = await getDownloadURL(storageRef);
     await addDoc(collection(getFirebaseFirestore(), "expense_attachments"), {
+      ...(societyId ? { society_id: societyId } : {}),
       expense_id: expenseId,
       file_path: url,
       file_name: file.name,

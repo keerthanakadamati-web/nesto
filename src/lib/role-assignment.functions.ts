@@ -62,7 +62,7 @@ export const assignRoleByEmail = createServerFn({ method: "POST" })
         await adminAuthSetCustomClaims(userId, {
           role: data.role,
           society_id: data.role === "admin" ? null : callerSocietyId,
-        });
+        }).catch(() => {});
       }
       return { ok: true, pending, error: "" };
     } catch {

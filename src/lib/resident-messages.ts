@@ -99,13 +99,15 @@ export async function fetchMonthCommitteeReminders(
   month: string,
   societyId?: string | null,
 ): Promise<ResidentMessage[]> {
+  const sid = typeof societyId === "string" ? societyId.trim() : "";
+  if (!sid) return [];
   const db = getFirebaseFirestore();
   const snap = await getDocs(
-    query(collection(db, "resident_messages"), where("month", "==", month)),
+    query(collection(db, "resident_messages"), where("society_id", "==", sid)),
   );
   return snap.docs
     .map((d) => mapMessage(d.id, d.data()))
-    .filter((m) => belongsToSociety(m.society_id, societyId))
+    .filter((m) => m.month === month && belongsToSociety(m.society_id, sid))
     .sort((a, b) => b.sent_at.localeCompare(a.sent_at));
 }
 
