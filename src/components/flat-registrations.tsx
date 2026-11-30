@@ -6,6 +6,7 @@ import { Notice, Panel } from "@/components/app-ui";
 import { Button } from "@/components/ui/button";
 import { getFirebaseFirestore, getFirebaseUser } from "@/integrations/firebase/client";
 import { fetchUserRole, useSessionRole } from "@/lib/session";
+import { belongsToSociety } from "@/lib/society-scope";
 import { maskAadhaar, whatsappInvite } from "@/lib/flat-registration";
 import { useServerFn } from "@tanstack/react-start";
 import { approveFlatRegistration } from "@/lib/residents.functions";
@@ -45,7 +46,7 @@ export function FlatRegistrations() {
       const regSnap = await getDocs(collection(db, "flat_registrations"));
       const list = regSnap.docs
         .map((d) => ({ id: d.id, ...d.data() }) as unknown as Row)
-        .filter((r) => !resolvedSocietyId || role === "admin" || (resolvedSocietyId === "s1" ? !r.society_id || r.society_id === "s1" : r.society_id === resolvedSocietyId))
+        .filter((r) => belongsToSociety(r.society_id, resolvedSocietyId))
         .sort((a, b) => String(b.created_at ?? "").localeCompare(String(a.created_at ?? "")))
         .slice(0, 500);
       setRows(list);
