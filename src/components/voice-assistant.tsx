@@ -1,4 +1,4 @@
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Link } from "@tanstack/react-router";
 import { Mic, MicOff, Send, Sparkles, Volume2, VolumeX, X } from "lucide-react";
 import { addDoc, collection } from "firebase/firestore";
@@ -19,7 +19,16 @@ export function VoiceAssistant() {
   const [listening, setListening] = useState(false);
   const [busy, setBusy] = useState(false);
   const [msgs, setMsgs] = useState<Msg[]>([{ from: "helper", text: "Hi, I am Naina! Ask about your dues, complaints or announcements, or tell me a problem to report. On iPhone, turn off the silent switch to hear my replies." }]);
+  const [voices, setVoices] = useState<SpeechSynthesisVoice[]>([]);
   const rec = useRef<Recognition | null>(null);
+
+  useEffect(() => {
+    if (typeof window === "undefined" || !("speechSynthesis" in window)) return;
+    const sync = () => setVoices(window.speechSynthesis.getVoices());
+    sync();
+    window.speechSynthesis.addEventListener?.("voiceschanged", sync);
+    return () => window.speechSynthesis.removeEventListener?.("voiceschanged", sync);
+  }, []);
   const [voiceOn, setVoiceOn] = useState(true);
 
   function listen(retry = 0) {
@@ -85,27 +94,28 @@ export function VoiceAssistant() {
     rec.current = null; setListening(false); setLang(v);
   }
   function stopSpeaking() { if (typeof window !== "undefined" && "speechSynthesis" in window) window.speechSynthesis.cancel(); }
-  function pickFemaleVoice(voices: SpeechSynthesisVoice[], targetLang: string): SpeechSynthesisVoice | undefined {
-    const exact = voices.filter((x) => x.lang.toLowerCase() === targetLang.toLowerCase());
-    const prefix = voices.filter((x) => x.lang.toLowerCase().startsWith(targetLang.slice(0, 2).toLowerCase()));
+  function pickFemaleVoice(list: SpeechSynthesisVoice[], targetLang: string): { voice: SpeechSynthesisVoice | undefined; matchedFemale: boolean } {
+    const exact = list.filter((x) => x.lang.toLowerCase() === targetLang.toLowerCase());
+    const prefix = list.filter((x) => x.lang.toLowerCase().startsWith(targetLang.slice(0, 2).toLowerCase()));
     const pool = exact.length ? exact : prefix;
-    if (!pool.length) return undefined;
-    const femaleRe = /female|zira|samantha|victoria|karen|veena|lekha|heera|kalpana|swara|shruti|neerja|priya|aditi|raveena|sangeeta|vani|aria|jenny|natasha|susan|hazel|libby|sonia|google uk english female/i;
-    const maleRe = /\bmale\b|david|mark|george|daniel|rishi|prabhat|madhur|mohan|hemant|ravi|alex/i;
-    return (
-      pool.find((x) => femaleRe.test(x.name)) ??
-      pool.find((x) => !maleRe.test(x.name)) ??
-      pool[0]
-    );
+    if (!pool.length) return { voice: undefined, matchedFemale: false };
+    const femaleRe = /female|zira|samantha|victoria|karen|veena|lekha|heera|kalpana|swara|shruti|chitra|neerja|priya|aditi|raveena|sangeeta|vani|ananya|kavya|kajal|isha|aria|jenny|natasha|susan|hazel|libby|sonia|google हिन्दी|google తెలుగు|google uk english female|hi-in-x-hia|hi-in-x-cfn|te-in-x-tea|te-in-x-tef/i;
+    const maleRe = /\bmale\b|\bman\b|david|mark|george|daniel|rishi|prabhat|madhur|mohan|hemant|ravi|alex|hi-in-x-hid|te-in-x-teb|te-in-x-tem/i;
+    const explicitFemale = pool.find((x) => femaleRe.test(x.name));
+    if (explicitFemale) return { voice: explicitFemale, matchedFemale: true };
+    const nonMale = pool.find((x) => !maleRe.test(x.name));
+    if (nonMale) return { voice: nonMale, matchedFemale: false };
+    return { voice: pool[0], matchedFemale: false };
   }
   function speak(say: string) {
     if (!voiceOn || !say || !("speechSynthesis" in window)) return;
     window.speechSynthesis.cancel();
     const u = new SpeechSynthesisUtterance(say);
     u.lang = lang;
-    const v = pickFemaleVoice(window.speechSynthesis.getVoices(), lang);
-    if (v) u.voice = v;
-    u.pitch = 1.06;
+    const available = voices.length ? voices : window.speechSynthesis.getVoices();
+    const { voice, matchedFemale } = pickFemaleVoice(available, lang);
+    if (voice) u.voice = voice;
+    u.pitch = matchedFemale ? 1.05 : 1.15;
     // iPhone Safari can stay paused after cancel; resume before speaking.
     window.speechSynthesis.resume();
     setTimeout(() => window.speechSynthesis.speak(u), isIOS() ? 50 : 0);
