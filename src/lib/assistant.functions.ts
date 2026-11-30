@@ -124,14 +124,14 @@ function localAssistantReply(
     });
     if (match) {
       return reply(
-        `${String(match["name"] ?? match["role"] ?? "Contact")}: ${String(match["phone"] ?? "No phone listed")}${match["notes"] ? ` (${String(match["notes"])})` : ""}.`,
+        `${String(match["name"] ?? match["role"] ?? "Contact")}: ${String(match["phone"] ?? "No phone listed")}${match["notes"] ? ` (${String(match["notes"])})` : ""}. Would you like me to open the Emergency Directory?`,
         "/directory",
       );
     }
     return reply(
       facts.emergency_directory.length
-        ? `I have ${facts.emergency_directory.length} contacts in the Emergency Directory, though none matched directly. You can view them on the Directory page.`
-        : "No emergency contacts have been added yet. You can check or add them in the Emergency Directory.",
+        ? `There are ${facts.emergency_directory.length} contacts in the Emergency Directory, though none matched directly. Would you like me to open the Emergency Directory?`
+        : "No emergency contacts have been added yet. Would you like me to open the Emergency Directory so you can check or add contacts?",
       "/directory",
     );
   }
@@ -139,7 +139,9 @@ function localAssistantReply(
   if (/approval|approve|pending/.test(q) && pick("/approvals")) {
     const count = facts.pending_approvals.length;
     return reply(
-      count ? `There ${count === 1 ? "is 1 pending approval" : `are ${count} pending approvals`} waiting for review.` : "There are no pending approvals right now.",
+      count
+        ? `There ${count === 1 ? "is 1 pending approval" : `are ${count} pending approvals`} waiting for review. Would you like me to open Approvals?`
+        : "There are no pending approvals right now. Would you like me to open the Approvals page?",
       "/approvals",
     );
   }
@@ -148,19 +150,21 @@ function localAssistantReply(
     const open = facts.complaints.filter((c) => c["status"] !== "resolved" && c["status"] !== "closed").length;
     if (/report|raise|new|submit|file/.test(q) && myFlats[0]) {
       return {
-        answer: `I've prepared a complaint draft for Flat ${myFlats[0].flat_number}. Please review and submit it, or open Complaints.`,
+        answer: `I've prepared a complaint draft for Flat ${myFlats[0].flat_number}. Please review and submit it below, or let me know if you'd like me to open Complaints.`,
         link: "/complaints",
         linkLabel: "Complaints",
         complaint: {
-          flatId: myFlats[0].flat_number ? myFlats[0].id : myFlats[0].id,
+          flatId: myFlats[0].id,
           title: question.slice(0, 80),
           description: question,
           category: "Other",
         },
       };
     }
+    const latest = facts.complaints[0];
+    const detail = latest ? ` Latest: "${String(latest["title"] ?? "Complaint")}" (${String(latest["status"] ?? "open")}).` : "";
     return reply(
-      `There ${open === 1 ? "is 1 open complaint" : `are ${open} open complaints`} (${facts.complaints.length} total visible to you).`,
+      `There ${open === 1 ? "is 1 open complaint" : `are ${open} open complaints`} (${facts.complaints.length} total visible to you).${detail} Would you like me to open Complaints?`,
       "/complaints",
     );
   }
@@ -169,52 +173,60 @@ function localAssistantReply(
     const latest = facts.announcements[0];
     return reply(
       latest
-        ? `Latest announcement: "${String(latest["title"] ?? "Notice")}". (${facts.announcements.length} published)`
-        : "There are no published announcements right now.",
+        ? `Latest announcement: "${String(latest["title"] ?? "Notice")}". (${facts.announcements.length} published). Would you like me to open Announcements?`
+        : "There are no published announcements right now. Would you like me to open Announcements?",
       "/announcements",
     );
   }
 
-  if (/poll|vote/.test(q)) return reply("You can view and vote in active society polls on the Polls & Voting page.", "/polls");
+  if (/poll|vote/.test(q)) return reply("Society polls let residents vote on community decisions. Would you like me to open Polls & Voting?", "/polls");
   if (/pay|upi|receipt|maintenance|due|bill/.test(q)) {
     const path = pick("/my-payments") ? "/my-payments" : "/payments";
+    const label = pick("/my-payments") ? "My Payments" : "Payments";
+    const flatList = myFlats.length ? `Your linked flat${myFlats.length === 1 ? " is" : "s are"} ${myFlats.map((f) => f.flat_number).join(", ")}. ` : "";
     return reply(
-      `You have ${facts.flat_accounts.length} flat record${facts.flat_accounts.length === 1 ? "" : "s"} in ${facts.society_name}. Check Payments or Maintenance for dues and receipts.`,
+      `${flatList}There ${facts.flat_accounts.length === 1 ? "is 1 flat record" : `are ${facts.flat_accounts.length} flat records`} in ${facts.society_name}. Would you like me to open ${label}?`,
       path,
     );
   }
   if (/expense|spend|fund|corpus/.test(q)) {
-    return reply("You can review society expenses and corpus fund details in the Expenses and Corpus Fund sections.", pick("/expenses") ? "/expenses" : "/fund");
+    const path = pick("/expenses") ? "/expenses" : "/fund";
+    const label = path === "/expenses" ? "Expenses" : "Corpus Fund";
+    return reply(`You can track society spending and reserves in Expenses and Corpus Fund. Would you like me to open ${label}?`, path);
   }
   if (/document|file|report|amc|equipment|lift|generator/.test(q)) {
-    if (/amc|equipment|generator|motor/.test(q)) return reply("Check Equipment & AMC for lift, motor, and generator service dates.", "/equipment");
+    if (/amc|equipment|generator|motor/.test(q)) return reply("Equipment & AMC tracks lift, motor, and generator service dates. Would you like me to open Equipment & AMC?", "/equipment");
     return reply(
-      `There are ${facts.documents_on_documents_page.length} society files and ${facts.financial_reports_on_reports_page.length} financial reports available.`,
+      `There are ${facts.documents_on_documents_page.length} society files and ${facts.financial_reports_on_reports_page.length} financial reports available. Would you like me to open Documents?`,
       "/documents",
     );
   }
   if (/flat|resident|tenant|owner/.test(q)) {
     const path = pick("/flats") ? "/flats" : "/my-flat";
-    return reply(`There ${facts.flat_accounts.length === 1 ? "is 1 flat" : `are ${facts.flat_accounts.length} flats`} visible in ${facts.society_name}.`, path);
+    const label = path === "/flats" ? "Flats & Residents" : "My Flat & Maintenance";
+    const flatList = myFlats.length ? ` Your flat${myFlats.length === 1 ? "" : "s"}: ${myFlats.map((f) => f.flat_number).join(", ")}.` : "";
+    return reply(`There ${facts.flat_accounts.length === 1 ? "is 1 flat" : `are ${facts.flat_accounts.length} flats`} visible in ${facts.society_name}.${flatList} Would you like me to open ${label}?`, path);
   }
   if (/setting|reminder|profile|password/.test(q)) {
-    return reply("You can update your profile/password on Profile, or society settings on Settings.", pick("/settings") ? "/settings" : "/profile");
+    const path = pick("/settings") ? "/settings" : "/profile";
+    const label = path === "/settings" ? "Settings" : "Profile";
+    return reply(`You can update your profile or password in Profile, and society settings in Settings. Would you like me to open ${label}?`, path);
   }
 
   const matchedSection = sections.find(
     (s) => q.includes(s.label.toLowerCase()) || s.about.toLowerCase().split(/[\s,]+/).some((w) => w.length > 3 && q.includes(w)),
   );
   if (matchedSection) {
-    return reply(`You can find ${matchedSection.about} in ${matchedSection.label}.`, matchedSection.path);
+    return reply(`${matchedSection.label} covers ${matchedSection.about}. Would you like me to open ${matchedSection.label}?`, matchedSection.path);
   }
 
   return reply(
-    `I'm your ${facts.society_name} helper. You can ask me about flats, maintenance, payments, complaints, announcements, emergency contacts, or where to find any section.`,
-    sections[0]?.path ?? null,
+    `I'm Naina, your ${facts.society_name} assistant. Ask me about your flat, maintenance dues, payments, complaints, announcements, or emergency contacts, and I'll share the details and offer to take you to the right page.`,
+    null,
   );
 }
 
-    const systemPrompt = `You are the helper for ${societyName} apartment society app. Reply in the same language as the user (English, Telugu or Hindi), in 1-3 short simple sentences. Use only the FACTS JSON; never invent numbers. Amounts are Indian Rupees (₹). If the user describes a problem they want to report, fill "complaint" with flatId from own_flats (first one if unsure; null complaint if own_flats is empty), a short title, the description in their words, and a category from: ${complaintCategories.join(", ")}. For phone numbers of watchman, security, plumber, electrician, lift, hospital, police or any other contact, answer from emergency_directory with the name, phone number and availability; if not listed, say it is not added yet and set link to /directory. Otherwise complaint is null. You cannot change any record; for approvals, payments or announcements, point to the page. If the user asks what the app has, list the app_sections labels briefly. If they ask where to do something or how to find a page, file, document, receipt, report, photo or contact, say which section has it (name the matching document title if it is in documents_on_documents_page or financial_reports_on_reports_page; if not found, say so) and set link to that section path. "link" must be a path from app_sections or null.\nFACTS: ${JSON.stringify(facts)}`;
+    const systemPrompt = `You are Naina, the friendly female voice assistant for ${societyName} apartment society app. Reply in the same language as the user (English, Telugu or Hindi), in 1-3 short simple sentences. Use only the FACTS JSON; never invent numbers. Amounts are Indian Rupees (₹). FIRST, always give the concrete details answering what they asked (e.g. actual flat number, phone number, announcement title, complaint status, pending approval count, document title). THEN, at the end, ask if they would like you to redirect/open the relevant page or section for them (e.g. "Would you like me to open Payments?"), and set "link" to that section path from app_sections (or null if no redirect is needed). If the user describes a problem they want to report, fill "complaint" with flatId from own_flats (first one if unsure; null complaint if own_flats is empty), a short title, the description in their words, and a category from: ${complaintCategories.join(", ")}. For phone numbers of watchman, security, plumber, electrician, lift, hospital, police or any other contact, answer from emergency_directory with the name, phone number and availability; if not listed, say it is not added yet and set link to /directory. Otherwise complaint is null. You cannot change any record. "link" must be a path from app_sections or null.\nFACTS: ${JSON.stringify(facts)}`;
 
     const finalize = (parsed: AssistantReply): AssistantReply => {
       if (parsed.complaint && !myFlats.some((f) => f.id === parsed.complaint?.flatId)) parsed.complaint = null;

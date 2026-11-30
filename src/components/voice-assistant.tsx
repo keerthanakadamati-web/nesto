@@ -85,13 +85,27 @@ export function VoiceAssistant() {
     rec.current = null; setListening(false); setLang(v);
   }
   function stopSpeaking() { if (typeof window !== "undefined" && "speechSynthesis" in window) window.speechSynthesis.cancel(); }
+  function pickFemaleVoice(voices: SpeechSynthesisVoice[], targetLang: string): SpeechSynthesisVoice | undefined {
+    const exact = voices.filter((x) => x.lang.toLowerCase() === targetLang.toLowerCase());
+    const prefix = voices.filter((x) => x.lang.toLowerCase().startsWith(targetLang.slice(0, 2).toLowerCase()));
+    const pool = exact.length ? exact : prefix;
+    if (!pool.length) return undefined;
+    const femaleRe = /female|zira|samantha|victoria|karen|veena|lekha|heera|kalpana|swara|shruti|neerja|priya|aditi|raveena|sangeeta|vani|aria|jenny|natasha|susan|hazel|libby|sonia|google uk english female/i;
+    const maleRe = /\bmale\b|david|mark|george|daniel|rishi|prabhat|madhur|mohan|hemant|ravi|alex/i;
+    return (
+      pool.find((x) => femaleRe.test(x.name)) ??
+      pool.find((x) => !maleRe.test(x.name)) ??
+      pool[0]
+    );
+  }
   function speak(say: string) {
     if (!voiceOn || !say || !("speechSynthesis" in window)) return;
     window.speechSynthesis.cancel();
     const u = new SpeechSynthesisUtterance(say);
     u.lang = lang;
-    const v = window.speechSynthesis.getVoices().find((x) => x.lang === lang) ?? window.speechSynthesis.getVoices().find((x) => x.lang.startsWith(lang.slice(0, 2)));
+    const v = pickFemaleVoice(window.speechSynthesis.getVoices(), lang);
     if (v) u.voice = v;
+    u.pitch = 1.06;
     // iPhone Safari can stay paused after cancel; resume before speaking.
     window.speechSynthesis.resume();
     setTimeout(() => window.speechSynthesis.speak(u), isIOS() ? 50 : 0);
@@ -146,7 +160,7 @@ export function VoiceAssistant() {
     <div className="flex items-center justify-between border-b border-border p-3"><p className="font-semibold">Naina</p><div className="flex items-center gap-2"><select aria-label="Voice language" className="rounded-md border border-input bg-card px-2 py-1 text-xs" value={lang} onChange={(e) => changeLang(e.target.value)}>{languages.map(([v, l]) => <option key={v} value={v}>{l}</option>)}</select><Button variant="ghost" size="icon" aria-label={voiceOn ? "Mute voice replies" : "Turn on voice replies"} onClick={() => { if (voiceOn) stopSpeaking(); else unlockSpeech(); setVoiceOn(!voiceOn); }}>{voiceOn ? <Volume2 className="size-4" /> : <VolumeX className="size-4" />}</Button><Button variant="ghost" size="icon" aria-label="Close Naina" onClick={() => { stopSpeaking(); setOpen(false); }}><X className="size-4" /></Button></div></div>
     <div className="flex-1 space-y-3 overflow-y-auto p-3 text-sm">{msgs.map((m, i) => <div key={i} className={m.from === "you" ? "ml-8 rounded-lg border border-sidebar-border bg-sidebar-accent p-2 text-sidebar-accent-foreground" : "mr-8 rounded-lg bg-muted p-2"}>
       {m.text && <p className="whitespace-pre-wrap break-words">{m.text}</p>}
-      {m.reply?.link && <Button asChild size="sm" className="mt-2"><Link to={m.reply.link} onClick={() => setOpen(false)}>Go to {m.reply.linkLabel ?? "page"} →</Link></Button>}
+      {m.reply?.link && <Button asChild size="sm" className="mt-2"><Link to={m.reply.link} onClick={() => setOpen(false)}>Yes, open {m.reply.linkLabel ?? "page"} →</Link></Button>}
       {m.reply?.complaint && <div className="mt-2 rounded-md border border-border bg-card p-2"><p className="font-medium">{m.reply.complaint.title}</p><p className="text-xs text-muted-foreground">{m.reply.complaint.category}</p><p className="mt-1 text-xs">{m.reply.complaint.description}</p><Button size="sm" className="mt-2" disabled={busy} onClick={() => submitComplaint(i)}>Submit complaint</Button></div>}
     </div>)}{busy && <p className="text-muted-foreground">Thinking…</p>}</div>
     <form className="flex gap-2 border-t border-border p-3" onSubmit={(e) => { e.preventDefault(); unlockSpeech(); void send(); }}>
