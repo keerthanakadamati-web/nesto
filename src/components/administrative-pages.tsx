@@ -63,6 +63,7 @@ export function AdministrativePage({ page }: { page: Page }) {
   const [error, setError] = useState("");
   const [message, setMessage] = useState("");
   const [flats, setFlats] = useState<Flat[]>([]);
+  const [maxFlats, setMaxFlats] = useState<number | null>(null);
   const [payments, setPayments] = useState<Payment[]>([]);
   const [settings, setSettings] = useState<SocietyConfiguration | null>(null);
   const [rates, setRates] = useState<MaintenanceRate[]>([]);
@@ -83,12 +84,19 @@ export function AdministrativePage({ page }: { page: Page }) {
     try {
       const db = getFirebaseFirestore();
       const { societyId } = userId ? await fetchUserRole(userId) : { societyId: null };
-      const [configuration, flatsSnap, paymentsSnap, loadedSettings] = await Promise.all([
+      const [configuration, flatsSnap, paymentsSnap, loadedSettings, socSnap] = await Promise.all([
         page === "settings" ? Promise.resolve({ rates: [], bills: [] }) : loadBillingConfiguration(societyId),
         page === "settings" || !societyId ? Promise.resolve(null) : getDocs(query(collection(db, "flats"), where("society_id", "==", societyId))),
         finance && societyId ? getDocs(query(collection(db, "payments"), where("society_id", "==", societyId))) : Promise.resolve(null),
         page === "settings" || page === "payments" ? loadSocietySettings(societyId) : Promise.resolve(null),
+        page === "flats" && societyId ? getDoc(doc(db, "societies", societyId)).catch(() => null) : Promise.resolve(null),
       ]);
+      if (socSnap?.exists()) {
+        const rawLimit = Number(socSnap.data()["total_flats"] ?? 0);
+        setMaxFlats(Number.isFinite(rawLimit) && rawLimit > 0 ? rawLimit : null);
+      } else if (page === "flats") {
+        setMaxFlats(null);
+      }
       setRates(configuration.rates);
       setBills(configuration.bills);
       if (flatsSnap) {
@@ -162,7 +170,7 @@ export function AdministrativePage({ page }: { page: Page }) {
   const sections = settingsSections(role, settings !== null);
 
   return <main className="min-h-screen px-4 py-8 md:px-10"><div className="mx-auto max-w-6xl">
-    <header className="flex flex-wrap items-end justify-between gap-4"><div><p className="text-sm uppercase text-muted-foreground">{societyName ?? "Your apartment"}</p><h1 className="mt-1 font-display text-4xl font-bold capitalize">{page === "flats" ? "Flats & Residents" : page}</h1>{page === "flats" && <p className="mt-1 text-sm text-muted-foreground">Flat, owner, login and tenant details in one place.</p>}</div>{page === "flats" && role === "president" && <PresidentFlatTools onReveal={setFullAadhaar} />}{page === "flats" && <Button disabled={!writable || flats.length >= 15} onClick={() => setEditing("new")}>Add flat</Button>}{page === "payments" && canConfirmPayments(role) && <Selector label="Force confirm receipt for flat" value="" onChange={(id) => setCash(flats.find((f) => f.id === id) ?? null)} options={[{ value: "", label: "Select flat" }, ...flats.map((f) => ({ value: f.id, label: f.flat_number }))]} />}</header>
+    <header className="flex flex-wrap items-end justify-between gap-4"><div><p className="text-sm uppercase text-muted-foreground">{societyName ?? "Your apartment"}</p><h1 className="mt-1 font-display text-4xl font-bold capitalize">{page === "flats" ? "Flats & Residents" : page}</h1>{page === "flats" && <p className="mt-1 text-sm text-muted-foreground">Flat, owner, login and tenant details in one place.</p>}</div>{page === "flats" && role === "president" && <PresidentFlatTools onReveal={setFullAadhaar} />}{page === "flats" && <Button disabled={!writable || (maxFlats !== null && flats.length >= maxFlats)} onClick={() => setEditing("new")}>Add flat</Button>}{page === "payments" && canConfirmPayments(role) && <Selector label="Force confirm receipt for flat" value="" onChange={(id) => setCash(flats.find((f) => f.id === id) ?? null)} options={[{ value: "", label: "Select flat" }, ...flats.map((f) => ({ value: f.id, label: f.flat_number }))]} />}</header>
     {error && <div className="mt-4"><Notice tone="error">{error}</Notice><Button variant="outline" onClick={load}>Retry</Button></div>}{message && <div className="mt-4"><Notice tone="ok">{message}</Notice></div>}
     {page === "settings" ? <>
       <section className="mt-6 rounded-3xl border border-border bg-card p-6">
