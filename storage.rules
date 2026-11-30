@@ -42,11 +42,19 @@ service firebase.storage {
       allow write: if isSignedIn() && request.auth.uid == userId && request.resource.size <= 1 * 1024 * 1024;
     }
 
+    function belongsToSociety(societyId) {
+      return isSignedIn() && (
+        request.auth.token.role == 'admin' ||
+        request.auth.token.society_id == societyId ||
+        (firestore.exists(/databases/(default)/documents/user_roles/$(request.auth.uid)) &&
+          (firestore.get(/databases/(default)/documents/user_roles/$(request.auth.uid)).data.role == 'admin' ||
+           firestore.get(/databases/(default)/documents/user_roles/$(request.auth.uid)).data.society_id == societyId))
+      );
+    }
+
     match /societies/{societyId}/{allPaths=**} {
-      allow read, delete: if isSignedIn() &&
-        (request.auth.token.role == 'admin' || request.auth.token.society_id == societyId || (!('society_id' in request.auth.token) && societyId == 's1'));
-      allow write: if isSignedIn() && request.resource.size <= 15 * 1024 * 1024 &&
-        (request.auth.token.role == 'admin' || request.auth.token.society_id == societyId || (!('society_id' in request.auth.token) && societyId == 's1'));
+      allow read, delete: if belongsToSociety(societyId);
+      allow write: if belongsToSociety(societyId) && request.resource.size <= 15 * 1024 * 1024;
     }
 
     match /{allPaths=**} {
