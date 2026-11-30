@@ -3,7 +3,7 @@ import { useServerFn } from "@tanstack/react-start";
 import { useEffect, useState, type FormEvent } from "react";
 import { Building2, Lock, Plus, RotateCcw, Trash2 } from "lucide-react";
 import { EmailAuthProvider, reauthenticateWithCredential } from "firebase/auth";
-import { collection, doc, getDocs, query, setDoc, updateDoc, where } from "firebase/firestore";
+import { collection, deleteDoc, doc, getDocs, query, setDoc, updateDoc, where } from "firebase/firestore";
 import { Button } from "@/components/ui/button";
 import { Field, Modal, Notice } from "@/components/app-ui";
 import { getFirebaseFirestore, getFirebaseUser } from "@/integrations/firebase/client";
@@ -23,6 +23,7 @@ export function SocietiesPage({ embedded = false }: { embedded?: boolean } = {})
   const [counts, setCounts] = useState<Record<string, number>>({});
   const [editing, setEditing] = useState<Society | "new" | null>(null);
   const [recycleFor, setRecycleFor] = useState<Society | null>(null);
+  const [resetFor, setResetFor] = useState<Society | null>(null);
   const navigate = useNavigate();
   async function openSociety(id: string) {
     if (!userId) return;
@@ -92,13 +93,14 @@ export function SocietiesPage({ embedded = false }: { embedded?: boolean } = {})
         <a href={`https://sadan.cloud/${s.slug}`} target="_blank" rel="noreferrer" className="mt-2 inline-block break-all text-sm text-primary underline underline-offset-2 hover:opacity-80">https://sadan.cloud/<span className="font-medium">{s.slug}</span></a>
         <p className="mt-2 text-sm">Flats added: <b>{counts[s.id] ?? 0}</b> of {s.total_flats}</p>
         <p className="text-sm text-muted-foreground">President: {s.president_name || "—"}{s.president_email ? ` · ${s.president_email}` : ""}</p>
-        <div className="mt-4 grid grid-cols-2 gap-2"><Button variant="outline" onClick={() => setEditing(s)}>Edit</Button><Button onClick={() => setImporting(s)}>Upload Excel</Button><Button className="col-span-2" variant="secondary" onClick={() => setCommittee(s)}>Manage Committee</Button><Button className="col-span-2" variant="outline" onClick={() => setRecycleFor(s)}><Trash2 className="h-4 w-4" />Recycle Bin</Button><Button className="col-span-2" variant="outline" onClick={() => openSociety(s.id)}>Open this apartment</Button></div>
+        <div className="mt-4 grid grid-cols-2 gap-2"><Button variant="outline" onClick={() => setEditing(s)}>Edit</Button><Button onClick={() => setImporting(s)}>Upload Excel</Button><Button className="col-span-2" variant="secondary" onClick={() => setCommittee(s)}>Manage Committee</Button><Button variant="outline" onClick={() => setRecycleFor(s)}><Trash2 className="h-4 w-4" />Recycle Bin</Button><Button variant="outline" onClick={() => setResetFor(s)}><RotateCcw className="h-4 w-4" />Reset Test Data</Button><Button className="col-span-2" variant="outline" onClick={() => openSociety(s.id)}>Open this apartment</Button></div>
       </article>)}
     </div>}
     {importing && <FlatExcelImport societyId={importing.id} societyName={importing.name} onClose={() => setImporting(null)} onDone={() => void load()} />}
     {editing && <SocietyForm society={editing === "new" ? undefined : editing} code={editing === "new" ? nextSocietyCode((rows ?? []).map((r) => r.code)) : editing.code} onClose={() => setEditing(null)} onSaved={async () => { setEditing(null); await load(); }} />}
     {committee && <CommitteeManager society={committee} onClose={() => setCommittee(null)} />}
     {recycleFor && <RecycleBinModal society={recycleFor} onClose={() => setRecycleFor(null)} onRestored={() => void load()} />}
+    {resetFor && <ResetTestDataModal society={resetFor} onClose={() => setResetFor(null)} onDone={() => void load()} />}
   </section>;
 }
 
@@ -337,6 +339,158 @@ function RecycleBinModal({ society, onClose, onRestored }: { society: Society; o
             </div>
           )}
         </div>
+      )}
+    </Modal>
+  );
+}
+
+const RESET_TOP_COLLECTIONS = [
+  "flat_registrations",
+  "flats",
+  "payments",
+  "expenses",
+  "expense_attachments",
+  "maintenance_bills",
+  "fund_years",
+  "change_proposals",
+  "complaints",
+  "complaint_events",
+  "complaint_notifications",
+  "announcements",
+  "society_polls",
+  "society_poll_options",
+  "society_poll_votes",
+  "society_directory",
+  "society_equipment",
+  "equipment_service_logs",
+  "society_files",
+  "recurring_expenses",
+  "recurring_entries",
+  "financial_reports",
+  "gallery_albums",
+  "gallery_photos",
+  "resident_messages",
+  "support_tickets",
+] as const;
+
+const RESET_SUBCOLLECTIONS = [
+  "deleted_records",
+  "announcements",
+  "resident_messages",
+  "fund_years",
+  "society_files",
+  "society_directory",
+  "society_equipment",
+  "society_polls",
+  "board",
+] as const;
+
+function ResetTestDataModal({ society, onClose, onDone }: { society: Society; onClose: () => void; onDone: () => void }) {
+  const [confirmCode, setConfirmCode] = useState("");
+  const [password, setPassword] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const [doneMsg, setDoneMsg] = useState("");
+
+  async function handleReset(e: FormEvent) {
+    e.preventDefault();
+    setError("");
+    if (confirmCode.trim().toUpperCase() !== society.code.toUpperCase()) {
+      setError(`Type ${society.code.toUpperCase()} to confirm resetting test data.`);
+      return;
+    }
+    if (!password) {
+      setError("Enter your admin password.");
+      return;
+    }
+    setBusy(true);
+    try {
+      const user = await getFirebaseUser();
+      if (!user?.email) {
+        setError("Signed-in admin account has no email/password credentials.");
+        return;
+      }
+      await reauthenticateWithCredential(user, EmailAuthProvider.credential(user.email, password));
+      const db = getFirebaseFirestore();
+      let deleted = 0;
+
+      for (const colName of RESET_TOP_COLLECTIONS) {
+        try {
+          const snap = await getDocs(query(collection(db, colName), where("society_id", "==", society.id)));
+          for (const d of snap.docs) {
+            await deleteDoc(doc(db, colName, d.id));
+            deleted++;
+          }
+        } catch {
+          // Skip collections without delete permission or empty.
+        }
+      }
+
+      for (const subName of RESET_SUBCOLLECTIONS) {
+        try {
+          const snap = await getDocs(collection(db, "societies", society.id, subName));
+          for (const d of snap.docs) {
+            await deleteDoc(doc(db, "societies", society.id, subName, d.id));
+            deleted++;
+          }
+        } catch {
+          // Skip empty or restricted subcollections.
+        }
+      }
+
+      setPassword("");
+      setDoneMsg(`Reset complete — removed ${deleted} test record${deleted === 1 ? "" : "s"} from ${society.name}. Committee logins and maintenance settings were preserved.`);
+      onDone();
+    } catch (err) {
+      const code = (err as { code?: string })?.code ?? "";
+      if (code === "auth/wrong-password" || code === "auth/invalid-credential" || code === "auth/invalid-login-credentials") {
+        setError("Incorrect password. Please try again.");
+      } else {
+        setError(err instanceof Error ? err.message : "Could not reset test data.");
+      }
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <Modal title={`Reset Test Data · ${society.name}`} onClose={onClose}>
+      {doneMsg ? (
+        <div className="space-y-4">
+          <Notice tone="ok">{doneMsg}</Notice>
+          <Button className="w-full" onClick={onClose}>Done</Button>
+        </div>
+      ) : (
+        <form onSubmit={(e) => void handleReset(e)} className="space-y-4">
+          <div className="flex items-start gap-3 rounded-lg border border-destructive/40 bg-destructive/5 p-3 text-sm text-muted-foreground">
+            <Lock className="mt-0.5 h-4 w-4 shrink-0 text-destructive" />
+            <p>
+              This permanently clears test flats, onboarding submissions (<span className="font-medium text-foreground">flat registrations</span>), payments, expenses, proposals, announcements, complaints, and recycle bin items for <span className="font-medium text-foreground">{society.name} ({society.code.toUpperCase()})</span>. Committee logins and maintenance rate settings are kept.
+            </p>
+          </div>
+          <Field
+            label={`Type ${society.code.toUpperCase()} to confirm`}
+            placeholder={society.code.toUpperCase()}
+            value={confirmCode}
+            required
+            onChange={(e) => setConfirmCode(e.target.value)}
+          />
+          <Field
+            label="Admin password"
+            type="password"
+            value={password}
+            required
+            autoComplete="current-password"
+            onChange={(e) => setPassword(e.target.value)}
+          />
+          {error && <Notice tone="error">{error}</Notice>}
+          <div className="flex gap-2">
+            <Button type="button" variant="outline" className="flex-1" onClick={onClose}>Cancel</Button>
+            <Button type="submit" variant="destructive" className="flex-1" disabled={busy}>
+              {busy ? "Resetting…" : "Reset Test Data"}
+            </Button>
+          </div>
+        </form>
       )}
     </Modal>
   );
