@@ -87,6 +87,43 @@ export async function fsListCollection(token: string, collection: string): Promi
   return out;
 }
 
+export async function fsQueryEqual(
+  token: string,
+  collection: string,
+  field: string,
+  value: string,
+  limit = 500,
+): Promise<Record<string, unknown>[]> {
+  const res = await fetch(`${BASE_URL}:runQuery`, {
+    method: "POST",
+    headers: {
+      Authorization: `Bearer ${token}`,
+      "Content-Type": "application/json",
+    },
+    body: JSON.stringify({
+      structuredQuery: {
+        from: [{ collectionId: collection }],
+        where: {
+          fieldFilter: {
+            field: { fieldPath: field },
+            op: "EQUAL",
+            value: { stringValue: value },
+          },
+        },
+        limit,
+      },
+    }),
+    signal: AbortSignal.timeout(8_000),
+  });
+  if (!res.ok) throw new Error(`Firestore query failed (${res.status})`);
+  const rows = (await res.json()) as Array<{ document?: { name?: string; fields?: Record<string, FirestoreValue> } }>;
+  const out: Record<string, unknown>[] = [];
+  for (const row of rows) {
+    if (row.document) out.push(decodeDoc(row.document));
+  }
+  return out;
+}
+
 export async function fsPatchDoc(
   token: string,
   path: string,

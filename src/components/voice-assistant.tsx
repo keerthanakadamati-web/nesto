@@ -1,26 +1,133 @@
 import { useEffect, useRef, useState } from "react";
-import { Link } from "@tanstack/react-router";
+import { Link, useNavigate } from "@tanstack/react-router";
 import { Mic, MicOff, Send, Sparkles, Volume2, VolumeX, X } from "lucide-react";
 import { addDoc, collection } from "firebase/firestore";
 import { Button } from "@/components/ui/button";
 import { getFirebaseFirestore, getFirebaseUser } from "@/integrations/firebase/client";
-import { askAssistant, type AssistantReply } from "@/lib/assistant.functions";
-import { fetchUserRole } from "@/lib/session";
+import {
+  askAssistant,
+  synthesizeNainaSpeech,
+  type AssistantLang,
+  type AssistantReply,
+} from "@/lib/assistant.functions";
+import { fetchUserRole, useSessionRole } from "@/lib/session";
+import { societyPath, useActiveSocietySlug } from "@/lib/society-url";
 
 type Msg = { from: "you" | "helper"; text: string; reply?: AssistantReply | undefined };
-type Recognition = { lang: string; interimResults: boolean; continuous: boolean; start: () => void; stop: () => void; onresult: ((e: { results: ArrayLike<ArrayLike<{ transcript: string }>> }) => void) | null; onend: (() => void) | null; onerror: ((e: { error?: string }) => void) | null };
+type Recognition = {
+  lang: string;
+  interimResults: boolean;
+  continuous: boolean;
+  start: () => void;
+  stop: () => void;
+  onresult: ((e: { results: ArrayLike<ArrayLike<{ transcript: string }>> }) => void) | null;
+  onend: (() => void) | null;
+  onerror: ((e: { error?: string }) => void) | null;
+};
 
-const languages = [["en-IN", "English"], ["te-IN", "తెలుగు"], ["hi-IN", "हिन्दी"]] as const;
+const languages: ReadonlyArray<readonly [AssistantLang, string]> = [
+  ["en-IN", "English"],
+  ["te-IN", "తెలుగు"],
+  ["hi-IN", "हिन्दी"],
+];
+
+const LANG_STORAGE_KEY = "sadan.naina.lang";
+
+// Minimal 1-sample silent WAV used to unlock HTMLAudioElement playback on iOS Safari during a user tap.
+const SILENT_WAV_DATA_URI =
+  "data:audio/wav;base64,UklGRiQAAABXQVZFZm10IBAAAAABAAEARKwAAIhYAQACABAAZGF0YQAAAAA=";
+
+const UI_COPY: Record<
+  AssistantLang,
+  {
+    greeting: (name: string) => string;
+    placeholder: string;
+    listening: string;
+    thinking: string;
+    openLabel: (label: string) => string;
+    submitComplaint: string;
+    complaintSubmitted: string;
+    genericError: string;
+    chips: readonly string[];
+  }
+> = {
+  "en-IN": {
+    greeting: (name) =>
+      `Hi${name ? ` ${name}` : ""}! I'm Naina, your friendly society assistant. Ask about your dashboard, dues, payments, complaints, or say "open Dashboard" and I'll take you right there!`,
+    placeholder: "Type or tap the mic…",
+    listening: "Listening…",
+    thinking: "Naina is thinking…",
+    openLabel: (label) => `Open ${label} →`,
+    submitComplaint: "Submit complaint",
+    complaintSubmitted: "Your complaint has been submitted! The committee has been notified.",
+    genericError: "Sorry, I couldn't answer just now. Please try again.",
+    chips: ["Open Dashboard", "My maintenance dues", "My complaints", "Emergency numbers"],
+  },
+  "te-IN": {
+    greeting: (name) =>
+      `నమస్కారం${name ? ` ${name}` : ""}! నేను నైనా, మీ సొసైటీ అసిస్టెంట్. మీ డాష్‌బోర్డ్, మెయింటెనెన్స్, చెల్లింపులు లేదా ఫిర్యాదుల గురించి అడగండి — లేదా "డాష్‌బోర్డ్ ఓపెన్ చేయి" అని చెప్పండి!`,
+    placeholder: "టైప్ చేయండి లేదా మైక్ నొక్కండి…",
+    listening: "వింటున్నాను…",
+    thinking: "నైనా ఆలోచిస్తోంది…",
+    openLabel: (label) => `${label} ఓపెన్ చేయి →`,
+    submitComplaint: "ఫిర్యాదు సబ్మిట్ చేయండి",
+    complaintSubmitted: "మీ ఫిర్యాదు నమోదైంది! కమిటీకి తెలియజేశాము.",
+    genericError: "క్షమించండి, ఇప్పుడే సమాధానం ఇవ్వలేకపోయాను. మళ్ళీ ప్రయత్నించండి.",
+    chips: ["డాష్‌బోర్డ్ ఓపెన్ చేయి", "నా మెయింటెనెన్స్", "నా ఫిర్యాదులు", "ఎమర్జెన్సీ నంబర్లు"],
+  },
+  "hi-IN": {
+    greeting: (name) =>
+      `नमस्ते${name ? ` ${name}` : ""}! मैं नैना हूँ, आपकी सोसायटी असिस्टेंट। मुझसे अपने डैशबोर्ड, मेंटेनेंस, भुगतान या शिकायतों के बारे में पूछें — या बस बोलें "डैशबोर्ड खोलो"!`,
+    placeholder: "टाइप करें या माइक दबाएं…",
+    listening: "सुन रही हूँ…",
+    thinking: "नैना सोच रही है…",
+    openLabel: (label) => `${label} खोलें →`,
+    submitComplaint: "शिकायत सबमिट करें",
+    complaintSubmitted: "आपकी शिकायत दर्ज हो गई है! कमेटी को सूचित कर दिया गया है।",
+    genericError: "माफ़ कीजिए, अभी जवाब नहीं दे सकी। कृपया फिर से कोशिश करें।",
+    chips: ["डैशबोर्ड खोलो", "मेरा मेंटेनेंस", "मेरी शिकायतें", "इमरजेंसी नंबर"],
+  },
+};
+
+function readInitialLang(): AssistantLang {
+  if (typeof window === "undefined") return "en-IN";
+  const saved = window.localStorage.getItem(LANG_STORAGE_KEY);
+  return saved === "te-IN" || saved === "hi-IN" || saved === "en-IN" ? saved : "en-IN";
+}
 
 export function VoiceAssistant() {
+  const navigate = useNavigate();
+  const slug = useActiveSocietySlug();
+  const { name } = useSessionRole();
+  const firstName = (name ?? "").trim().split(/\s+/)[0] ?? "";
+
   const [open, setOpen] = useState(false);
   const [text, setText] = useState("");
-  const [lang, setLang] = useState<string>("en-IN");
+  const [lang, setLang] = useState<AssistantLang>(readInitialLang);
   const [listening, setListening] = useState(false);
   const [busy, setBusy] = useState(false);
-  const [msgs, setMsgs] = useState<Msg[]>([{ from: "helper", text: "Hi, I am Naina! Ask about your dues, complaints or announcements, or tell me a problem to report. On iPhone, turn off the silent switch to hear my replies." }]);
+  const [voiceOn, setVoiceOn] = useState(true);
+  const [msgs, setMsgs] = useState<Msg[]>(() => [{ from: "helper", text: UI_COPY[readInitialLang()].greeting("") }]);
   const [voices, setVoices] = useState<SpeechSynthesisVoice[]>([]);
+
   const rec = useRef<Recognition | null>(null);
+  const audioRef = useRef<HTMLAudioElement | null>(null);
+  const speechVersion = useRef(0);
+  const scrollEndRef = useRef<HTMLDivElement | null>(null);
+
+  // Update the initial welcome message with the user's first name or newly selected language if no conversation has started yet.
+  useEffect(() => {
+    setMsgs((prev) => {
+      if (prev.length === 1 && prev[0]?.from === "helper" && !prev[0].reply) {
+        return [{ from: "helper", text: UI_COPY[lang].greeting(firstName) }];
+      }
+      return prev;
+    });
+  }, [lang, firstName]);
+
+  useEffect(() => {
+    scrollEndRef.current?.scrollIntoView({ behavior: "smooth" });
+  }, [msgs, busy, open]);
 
   useEffect(() => {
     if (typeof window === "undefined" || !("speechSynthesis" in window)) return;
@@ -29,77 +136,79 @@ export function VoiceAssistant() {
     window.speechSynthesis.addEventListener?.("voiceschanged", sync);
     return () => window.speechSynthesis.removeEventListener?.("voiceschanged", sync);
   }, []);
-  const [voiceOn, setVoiceOn] = useState(true);
 
-  function listen(retry = 0) {
-    const w = window as unknown as { SpeechRecognition?: new () => Recognition; webkitSpeechRecognition?: new () => Recognition };
-    const Ctor = w.SpeechRecognition ?? w.webkitSpeechRecognition;
-    if (!Ctor) { setMsgs((m) => [...m, { from: "helper", text: "Voice is not supported on this browser. Please type instead." }]); return; }
-    stopSpeaking();
-    unlockSpeech();
-    if (listening && retry === 0) { rec.current?.stop(); return; }
-    try { rec.current?.stop(); } catch { /* ignore */ }
-    const r = new Ctor(); r.lang = lang; r.interimResults = true; r.continuous = !isIOS();
-    let said = ""; let sent = false; let timer: ReturnType<typeof setTimeout> | undefined;
-    const finish = () => { if (sent) return; sent = true; clearTimeout(timer); r.stop(); if (said.trim()) void send(said.trim()); };
-    r.onresult = (e) => {
-      // Some phones return each growing phrase as a new result; keep only the newest version of overlapping phrases.
-      const parts: string[] = [];
-      for (const x of Array.from(e.results)) {
-        const t = (x[0]?.transcript ?? "").trim(); if (!t) continue;
-        const last = parts[parts.length - 1];
-        if (last && t.toLowerCase().startsWith(last.toLowerCase())) parts[parts.length - 1] = t;
-        else if (last && last.toLowerCase().startsWith(t.toLowerCase())) continue;
-        else parts.push(t);
-      }
-      said = parts.join(" ");
-      setText(said);
-      clearTimeout(timer); timer = setTimeout(finish, 2000);
-    };
-    let retrying = false;
-    r.onend = () => { if (retrying) return; setListening(false); finish(); };
-    r.onerror = (e) => {
-      clearTimeout(timer);
-      const err = e?.error;
-      // Speech service sometimes drops quietly or on weak internet: try again automatically once.
-      if (!said.trim() && retry < 1 && (err === "network" || err === "audio-capture" || err === "no-speech")) {
-        retrying = true; sent = true;
-        setTimeout(() => listen(retry + 1), 400);
-        return;
-      }
-      setListening(false);
-      const name = languages.find(([v]) => v === lang)?.[1] ?? "This language";
-      const msg = e?.error === "not-allowed" || e?.error === "service-not-allowed"
-        ? "Microphone is blocked. Please allow microphone and Speech Recognition for this site in your phone settings."
-        : e?.error === "language-not-supported"
-          ? `${name} voice typing is not available on this phone. Please type, or turn on ${name} dictation in your phone's keyboard settings.`
-          : e?.error === "aborted" ? ""
-            : e?.error === "network" ? "Voice needs internet. Please check your connection and tap the mic again, or type your question."
-              : e?.error === "no-speech" ? "I didn't hear anything. Tap the mic, wait for \"Listening…\", then speak a little louder."
-                : "Could not hear you clearly. Please tap the mic and speak again, or type your question.";
-      if (msg) setMsgs((m) => [...m, { from: "helper", text: msg }]);
-    };
-    rec.current = r; setListening(true);
-    try { r.start(); } catch { setListening(false); }
+  function isIOS() {
+    return (
+      (typeof navigator !== "undefined" && /iPad|iPhone|iPod/.test(navigator.userAgent)) ||
+      (typeof navigator !== "undefined" && navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1)
+    );
   }
 
-  function isIOS() { return typeof navigator !== "undefined" && /iPad|iPhone|iPod/.test(navigator.userAgent) || (typeof navigator !== "undefined" && navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1); }
-  // iPhones only allow speech that starts from a tap; speak a silent word on tap so later replies can play.
-  function unlockSpeech() {
-    if (typeof window === "undefined" || !("speechSynthesis" in window)) return;
-    try { const u = new SpeechSynthesisUtterance(" "); u.volume = 0; window.speechSynthesis.speak(u); } catch { /* ignore */ }
+  function ensureAudioElement(): HTMLAudioElement | null {
+    if (typeof window === "undefined") return null;
+    if (!audioRef.current) {
+      audioRef.current = new Audio();
+      audioRef.current.preload = "auto";
+    }
+    return audioRef.current;
   }
-  function changeLang(v: string) {
-    try { rec.current?.stop(); } catch { /* ignore */ }
-    rec.current = null; setListening(false); setLang(v);
+
+  // Unlocks both HTMLAudioElement (for server-side Indian female TTS) and speechSynthesis on iOS Safari during a tap gesture.
+  function unlockAudio() {
+    const audio = ensureAudioElement();
+    if (audio) {
+      try {
+        audio.src = SILENT_WAV_DATA_URI;
+        audio.volume = 0;
+        const p = audio.play();
+        if (p && typeof p.then === "function") {
+          p.then(() => {
+            audio.pause();
+            audio.volume = 1;
+          }).catch(() => {
+            audio.volume = 1;
+          });
+        }
+      } catch {
+        audio.volume = 1;
+      }
+    }
+    if (typeof window !== "undefined" && "speechSynthesis" in window) {
+      try {
+        const u = new SpeechSynthesisUtterance(" ");
+        u.volume = 0;
+        window.speechSynthesis.speak(u);
+      } catch {
+        /* ignore */
+      }
+    }
   }
-  function stopSpeaking() { if (typeof window !== "undefined" && "speechSynthesis" in window) window.speechSynthesis.cancel(); }
-  function pickFemaleVoice(list: SpeechSynthesisVoice[], targetLang: string): { voice: SpeechSynthesisVoice | undefined; matchedFemale: boolean } {
+
+  function stopSpeaking() {
+    speechVersion.current += 1;
+    if (audioRef.current) {
+      try {
+        audioRef.current.pause();
+        audioRef.current.currentTime = 0;
+      } catch {
+        /* ignore */
+      }
+    }
+    if (typeof window !== "undefined" && "speechSynthesis" in window) {
+      window.speechSynthesis.cancel();
+    }
+  }
+
+  function pickFemaleVoice(
+    list: SpeechSynthesisVoice[],
+    targetLang: AssistantLang,
+  ): { voice: SpeechSynthesisVoice | undefined; matchedFemale: boolean } {
     const exact = list.filter((x) => x.lang.toLowerCase() === targetLang.toLowerCase());
     const prefix = list.filter((x) => x.lang.toLowerCase().startsWith(targetLang.slice(0, 2).toLowerCase()));
     const pool = exact.length ? exact : prefix;
     if (!pool.length) return { voice: undefined, matchedFemale: false };
-    const femaleRe = /female|zira|samantha|victoria|karen|veena|lekha|heera|kalpana|swara|shruti|chitra|neerja|priya|aditi|raveena|sangeeta|vani|ananya|kavya|kajal|isha|aria|jenny|natasha|susan|hazel|libby|sonia|google हिन्दी|google తెలుగు|google uk english female|hi-in-x-hia|hi-in-x-cfn|te-in-x-tea|te-in-x-tef/i;
+    const femaleRe =
+      /female|zira|samantha|victoria|karen|veena|lekha|heera|kalpana|swara|shruti|chitra|neerja|priya|aditi|raveena|sangeeta|vani|ananya|kavya|kajal|isha|aria|jenny|natasha|susan|hazel|libby|sonia|google हिन्दी|google తెలుగు|google uk english female|hi-in-x-hia|hi-in-x-cfn|te-in-x-tea|te-in-x-tef/i;
     const maleRe = /\bmale\b|\bman\b|david|mark|george|daniel|rishi|prabhat|madhur|mohan|hemant|ravi|alex|hi-in-x-hid|te-in-x-teb|te-in-x-tem/i;
     const explicitFemale = pool.find((x) => femaleRe.test(x.name));
     if (explicitFemale) return { voice: explicitFemale, matchedFemale: true };
@@ -107,30 +216,195 @@ export function VoiceAssistant() {
     if (nonMale) return { voice: nonMale, matchedFemale: false };
     return { voice: pool[0], matchedFemale: false };
   }
-  function speak(say: string) {
-    if (!voiceOn || !say || !("speechSynthesis" in window)) return;
+
+  function speakWithBrowser(say: string, targetLang: AssistantLang) {
+    if (typeof window === "undefined" || !("speechSynthesis" in window)) return;
     window.speechSynthesis.cancel();
     const u = new SpeechSynthesisUtterance(say);
-    u.lang = lang;
+    u.lang = targetLang;
     const available = voices.length ? voices : window.speechSynthesis.getVoices();
-    const { voice, matchedFemale } = pickFemaleVoice(available, lang);
+    const { voice, matchedFemale } = pickFemaleVoice(available, targetLang);
     if (voice) u.voice = voice;
     u.pitch = matchedFemale ? 1.05 : 1.15;
-    // iPhone Safari can stay paused after cancel; resume before speaking.
     window.speechSynthesis.resume();
     setTimeout(() => window.speechSynthesis.speak(u), isIOS() ? 50 : 0);
   }
 
+  async function speak(say: string, targetLang: AssistantLang) {
+    if (!voiceOn || !say.trim()) return;
+    stopSpeaking();
+    const myVersion = speechVersion.current;
+    try {
+      const tts = await synthesizeNainaSpeech({ data: { text: say, lang: targetLang } });
+      if (myVersion !== speechVersion.current) return;
+      if (tts.ok && tts.audioBase64) {
+        const audio = ensureAudioElement();
+        if (audio) {
+          audio.volume = 1;
+          audio.src = `data:${tts.mimeType};base64,${tts.audioBase64}`;
+          await audio.play();
+          return;
+        }
+      }
+    } catch {
+      // Fall back to browser speech synthesis below.
+    }
+    if (myVersion === speechVersion.current) {
+      speakWithBrowser(say, targetLang);
+    }
+  }
+
+  function listen(retry = 0) {
+    const w = window as unknown as {
+      SpeechRecognition?: new () => Recognition;
+      webkitSpeechRecognition?: new () => Recognition;
+    };
+    const Ctor = w.SpeechRecognition ?? w.webkitSpeechRecognition;
+    if (!Ctor) {
+      setMsgs((m) => [
+        ...m,
+        { from: "helper", text: "Voice input is not supported on this browser. Please type your question instead." },
+      ]);
+      return;
+    }
+    stopSpeaking();
+    unlockAudio();
+    if (listening && retry === 0) {
+      rec.current?.stop();
+      return;
+    }
+    try {
+      rec.current?.stop();
+    } catch {
+      /* ignore */
+    }
+    const r = new Ctor();
+    r.lang = lang;
+    r.interimResults = true;
+    r.continuous = !isIOS();
+    let said = "";
+    let sent = false;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const finish = () => {
+      if (sent) return;
+      sent = true;
+      clearTimeout(timer);
+      r.stop();
+      if (said.trim()) void send(said.trim());
+    };
+    r.onresult = (e) => {
+      const parts: string[] = [];
+      for (const x of Array.from(e.results)) {
+        const t = (x[0]?.transcript ?? "").trim();
+        if (!t) continue;
+        const last = parts[parts.length - 1];
+        if (last && t.toLowerCase().startsWith(last.toLowerCase())) parts[parts.length - 1] = t;
+        else if (last && last.toLowerCase().startsWith(t.toLowerCase())) continue;
+        else parts.push(t);
+      }
+      said = parts.join(" ");
+      setText(said);
+      clearTimeout(timer);
+      timer = setTimeout(finish, 1800);
+    };
+    let retrying = false;
+    r.onend = () => {
+      if (retrying) return;
+      setListening(false);
+      finish();
+    };
+    r.onerror = (e) => {
+      clearTimeout(timer);
+      const err = e?.error;
+      if (!said.trim() && retry < 1 && (err === "network" || err === "audio-capture" || err === "no-speech")) {
+        retrying = true;
+        sent = true;
+        setTimeout(() => listen(retry + 1), 400);
+        return;
+      }
+      setListening(false);
+      const langName = languages.find(([v]) => v === lang)?.[1] ?? "This language";
+      const msg =
+        err === "not-allowed" || err === "service-not-allowed"
+          ? "Microphone is blocked. Please allow microphone access for this site in your browser settings."
+          : err === "language-not-supported"
+            ? `${langName} voice typing is not enabled on this device. You can still type in English, Telugu, or Hindi and I will reply in ${langName}!`
+            : err === "aborted"
+              ? ""
+              : err === "network"
+                ? "Voice needs internet. Please check your connection and tap the mic again, or type your question."
+                : err === "no-speech"
+                  ? "I didn't hear anything. Tap the mic, wait for \"Listening…\", then speak clearly."
+                  : "Could not hear you clearly. Please tap the mic again or type your question.";
+      if (msg) setMsgs((m) => [...m, { from: "helper", text: msg }]);
+    };
+    rec.current = r;
+    setListening(true);
+    try {
+      r.start();
+    } catch {
+      setListening(false);
+    }
+  }
+
+  function changeLang(v: string) {
+    const next: AssistantLang = v === "te-IN" || v === "hi-IN" ? v : "en-IN";
+    try {
+      rec.current?.stop();
+    } catch {
+      /* ignore */
+    }
+    rec.current = null;
+    setListening(false);
+    stopSpeaking();
+    setLang(next);
+    if (typeof window !== "undefined") {
+      window.localStorage.setItem(LANG_STORAGE_KEY, next);
+    }
+  }
+
   async function send(q = text) {
-    if (!q.trim() || busy) return;
-    setText(""); setBusy(true); setMsgs((m) => [...m, { from: "you", text: q }]);
-    try { const reply = await askAssistant({ data: { question: q } }); setMsgs((m) => [...m, { from: "helper", text: reply.answer, reply }]); speak(reply.answer); }
-    catch { const t = "Sorry, I could not answer just now."; setMsgs((m) => [...m, { from: "helper", text: t }]); speak(t); }
-    finally { setBusy(false); }
+    const trimmed = q.trim();
+    if (!trimmed || busy) return;
+    setText("");
+    setBusy(true);
+    const lastHelper = [...msgs].reverse().find((m) => m.from === "helper");
+    const pendingLink = lastHelper?.reply?.link ?? null;
+    const pendingLinkLabel = lastHelper?.reply?.linkLabel ?? null;
+    const history = msgs.slice(-6).map((m) => ({ from: m.from, text: m.text.slice(0, 500) }));
+
+    setMsgs((m) => [...m, { from: "you", text: trimmed }]);
+    try {
+      const reply = await askAssistant({
+        data: {
+          question: trimmed,
+          lang,
+          history,
+          pendingLink,
+          pendingLinkLabel,
+        },
+      });
+      setMsgs((m) => [...m, { from: "helper", text: reply.answer, reply }]);
+      void speak(reply.answer, lang);
+      if (reply.autoNavigate && reply.link) {
+        const dest = societyPath(slug, reply.link);
+        setTimeout(() => {
+          void navigate({ to: dest as never });
+          setOpen(false);
+        }, 450);
+      }
+    } catch {
+      const t = UI_COPY[lang].genericError;
+      setMsgs((m) => [...m, { from: "helper", text: t }]);
+      void speak(t, lang);
+    } finally {
+      setBusy(false);
+    }
   }
 
   async function submitComplaint(i: number) {
-    const c = msgs[i]?.reply?.complaint; if (!c) return;
+    const c = msgs[i]?.reply?.complaint;
+    if (!c) return;
     setBusy(true);
     try {
       const user = await getFirebaseUser();
@@ -150,33 +424,181 @@ export function VoiceAssistant() {
         updated_at: now,
       });
       await addDoc(collection(db, "complaint_events"), {
+        ...(societyId ? { society_id: societyId } : {}),
         complaint_id: ref.id,
         event: "submitted",
         actor_id: user?.uid ?? "",
         occurred_at: now,
         comment: null,
       });
-      setMsgs((m) => m.map((x, j) => (j === i ? { ...x, reply: { ...x.reply!, complaint: null } } : x)).concat({ from: "helper", text: "Your complaint is submitted. The committee has been told.", reply: { answer: "", link: "/complaints", complaint: null } }));
+      const submittedMsg = UI_COPY[lang].complaintSubmitted;
+      setMsgs((m) =>
+        m
+          .map((x, j) => (j === i ? { ...x, reply: { ...x.reply!, complaint: null } } : x))
+          .concat({
+            from: "helper",
+            text: submittedMsg,
+            reply: { answer: submittedMsg, link: "/complaints", linkLabel: "Complaints", complaint: null },
+          }),
+      );
+      void speak(submittedMsg, lang);
       window.dispatchEvent(new Event("complaints-changed"));
     } catch (e) {
-      setMsgs((m) => m.concat({ from: "helper", text: `Could not submit: ${e instanceof Error ? e.message : "Please try again."}` }));
+      setMsgs((m) =>
+        m.concat({
+          from: "helper",
+          text: `Could not submit: ${e instanceof Error ? e.message : "Please try again."}`,
+        }),
+      );
     } finally {
       setBusy(false);
     }
   }
 
-  if (!open) return <Button className="fixed bottom-5 right-5 z-40 size-14 rounded-full shadow-lg" aria-label="Open Naina" onClick={() => setOpen(true)}><Sparkles className="size-6" /></Button>;
-  return <div className="fixed bottom-4 right-4 z-40 flex h-[min(560px,80vh)] w-[min(380px,calc(100vw-2rem))] flex-col rounded-xl border border-border bg-card shadow-2xl">
-    <div className="flex items-center justify-between border-b border-border p-3"><p className="font-semibold">Naina</p><div className="flex items-center gap-2"><select aria-label="Voice language" className="rounded-md border border-input bg-card px-2 py-1 text-xs" value={lang} onChange={(e) => changeLang(e.target.value)}>{languages.map(([v, l]) => <option key={v} value={v}>{l}</option>)}</select><Button variant="ghost" size="icon" aria-label={voiceOn ? "Mute voice replies" : "Turn on voice replies"} onClick={() => { if (voiceOn) stopSpeaking(); else unlockSpeech(); setVoiceOn(!voiceOn); }}>{voiceOn ? <Volume2 className="size-4" /> : <VolumeX className="size-4" />}</Button><Button variant="ghost" size="icon" aria-label="Close Naina" onClick={() => { stopSpeaking(); setOpen(false); }}><X className="size-4" /></Button></div></div>
-    <div className="flex-1 space-y-3 overflow-y-auto p-3 text-sm">{msgs.map((m, i) => <div key={i} className={m.from === "you" ? "ml-8 rounded-lg border border-sidebar-border bg-sidebar-accent p-2 text-sidebar-accent-foreground" : "mr-8 rounded-lg bg-muted p-2"}>
-      {m.text && <p className="whitespace-pre-wrap break-words">{m.text}</p>}
-      {m.reply?.link && <Button asChild size="sm" className="mt-2"><Link to={m.reply.link} onClick={() => setOpen(false)}>Yes, open {m.reply.linkLabel ?? "page"} →</Link></Button>}
-      {m.reply?.complaint && <div className="mt-2 rounded-md border border-border bg-card p-2"><p className="font-medium">{m.reply.complaint.title}</p><p className="text-xs text-muted-foreground">{m.reply.complaint.category}</p><p className="mt-1 text-xs">{m.reply.complaint.description}</p><Button size="sm" className="mt-2" disabled={busy} onClick={() => submitComplaint(i)}>Submit complaint</Button></div>}
-    </div>)}{busy && <p className="text-muted-foreground">Thinking…</p>}</div>
-    <form className="flex gap-2 border-t border-border p-3" onSubmit={(e) => { e.preventDefault(); unlockSpeech(); void send(); }}>
-      <Button type="button" variant={listening ? "destructive" : "outline"} size="icon" aria-label={listening ? "Stop listening" : "Speak"} onClick={() => listen()}>{listening ? <MicOff className="size-4" /> : <Mic className="size-4" />}</Button>
-      <input className="min-w-0 flex-1 rounded-lg border border-input bg-card px-3 text-sm" placeholder={listening ? "Listening…" : "Type or tap the mic"} value={text} onChange={(e) => setText(e.target.value)} maxLength={1000} />
-      <Button type="submit" size="icon" aria-label="Send" disabled={busy || !text.trim()}><Send className="size-4" /></Button>
-    </form>
-  </div>;
+  const copy = UI_COPY[lang];
+
+  if (!open) {
+    return (
+      <Button
+        className="fixed bottom-5 right-5 z-40 size-14 rounded-full shadow-lg"
+        aria-label="Open Naina"
+        onClick={() => {
+          unlockAudio();
+          setOpen(true);
+        }}
+      >
+        <Sparkles className="size-6" />
+      </Button>
+    );
+  }
+
+  return (
+    <div className="fixed bottom-4 right-4 z-40 flex h-[min(580px,82vh)] w-[min(390px,calc(100vw-2rem))] flex-col rounded-xl border border-border bg-card shadow-2xl">
+      <div className="flex items-center justify-between border-b border-border p-3">
+        <div className="flex items-center gap-2">
+          <Sparkles className="size-4 text-primary" />
+          <p className="font-semibold">Naina</p>
+        </div>
+        <div className="flex items-center gap-2">
+          <select
+            aria-label="Voice language"
+            className="rounded-md border border-input bg-card px-2 py-1 text-xs"
+            value={lang}
+            onChange={(e) => changeLang(e.target.value)}
+          >
+            {languages.map(([v, l]) => (
+              <option key={v} value={v}>
+                {l}
+              </option>
+            ))}
+          </select>
+          <Button
+            variant="ghost"
+            size="icon"
+            aria-label={voiceOn ? "Mute voice replies" : "Turn on voice replies"}
+            onClick={() => {
+              if (voiceOn) stopSpeaking();
+              else unlockAudio();
+              setVoiceOn(!voiceOn);
+            }}
+          >
+            {voiceOn ? <Volume2 className="size-4" /> : <VolumeX className="size-4" />}
+          </Button>
+          <Button
+            variant="ghost"
+            size="icon"
+            aria-label="Close Naina"
+            onClick={() => {
+              stopSpeaking();
+              setOpen(false);
+            }}
+          >
+            <X className="size-4" />
+          </Button>
+        </div>
+      </div>
+
+      <div className="flex-1 space-y-3 overflow-y-auto p-3 text-sm">
+        {msgs.map((m, i) => (
+          <div
+            key={i}
+            className={
+              m.from === "you"
+                ? "ml-8 rounded-lg border border-sidebar-border bg-sidebar-accent p-2.5 text-sidebar-accent-foreground"
+                : "mr-8 rounded-lg bg-muted p-2.5"
+            }
+          >
+            {m.text && <p className="whitespace-pre-wrap break-words">{m.text}</p>}
+            {m.reply?.link && (
+              <Button asChild size="sm" className="mt-2">
+                <Link to={societyPath(slug, m.reply.link) as never} onClick={() => setOpen(false)}>
+                  {copy.openLabel(m.reply.linkLabel ?? "page")}
+                </Link>
+              </Button>
+            )}
+            {m.reply?.complaint && (
+              <div className="mt-2 rounded-md border border-border bg-card p-2">
+                <p className="font-medium">{m.reply.complaint.title}</p>
+                <p className="text-xs text-muted-foreground">{m.reply.complaint.category}</p>
+                <p className="mt-1 text-xs">{m.reply.complaint.description}</p>
+                <Button size="sm" className="mt-2" disabled={busy} onClick={() => submitComplaint(i)}>
+                  {copy.submitComplaint}
+                </Button>
+              </div>
+            )}
+          </div>
+        ))}
+
+        {msgs.length === 1 && !busy && (
+          <div className="flex flex-wrap gap-1.5 pt-1">
+            {copy.chips.map((chip) => (
+              <button
+                key={chip}
+                type="button"
+                onClick={() => {
+                  unlockAudio();
+                  void send(chip);
+                }}
+                className="rounded-full border border-border bg-background px-3 py-1 text-xs text-foreground transition-colors hover:bg-muted"
+              >
+                {chip}
+              </button>
+            ))}
+          </div>
+        )}
+
+        {busy && <p className="text-xs text-muted-foreground">{copy.thinking}</p>}
+        <div ref={scrollEndRef} />
+      </div>
+
+      <form
+        className="flex gap-2 border-t border-border p-3"
+        onSubmit={(e) => {
+          e.preventDefault();
+          unlockAudio();
+          void send();
+        }}
+      >
+        <Button
+          type="button"
+          variant={listening ? "destructive" : "outline"}
+          size="icon"
+          aria-label={listening ? "Stop listening" : "Speak"}
+          onClick={() => listen()}
+        >
+          {listening ? <MicOff className="size-4" /> : <Mic className="size-4" />}
+        </Button>
+        <input
+          className="min-w-0 flex-1 rounded-lg border border-input bg-card px-3 text-sm"
+          placeholder={listening ? copy.listening : copy.placeholder}
+          value={text}
+          onChange={(e) => setText(e.target.value)}
+          maxLength={1000}
+        />
+        <Button type="submit" size="icon" aria-label="Send" disabled={busy || !text.trim()}>
+          <Send className="size-4" />
+        </Button>
+      </form>
+    </div>
+  );
 }

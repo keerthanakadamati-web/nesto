@@ -56,11 +56,9 @@ function fromDoc(doc: { name: string; fields?: Record<string, FirestoreValue> })
 }
 
 let cachedToken: { token: string; expiresAt: number } | null = null;
+let cachedCloudToken: { token: string; expiresAt: number } | null = null;
 
-async function getAdminAccessToken(): Promise<string> {
-  if (cachedToken && Date.now() < cachedToken.expiresAt - 60_000) {
-    return cachedToken.token;
-  }
+async function mintServiceAccountToken(scope: string): Promise<{ token: string; expiresAt: number }> {
   const raw = process.env["FIREBASE_SERVICE_ACCOUNT_JSON"] || process.env["GOOGLE_SERVICE_ACCOUNT_JSON"];
   if (!raw) {
     throw new Error("FIREBASE_SERVICE_ACCOUNT_JSON is not configured for server hooks.");
@@ -68,9 +66,7 @@ async function getAdminAccessToken(): Promise<string> {
   const sa = JSON.parse(raw) as { client_email: string; private_key: string };
   const key = await importPKCS8(sa.private_key, "RS256");
   const now = Math.floor(Date.now() / 1000);
-  const jwt = await new SignJWT({
-    scope: "https://www.googleapis.com/auth/datastore https://www.googleapis.com/auth/identitytoolkit",
-  })
+  const jwt = await new SignJWT({ scope })
     .setProtectedHeader({ alg: "RS256", typ: "JWT" })
     .setIssuer(sa.client_email)
     .setSubject(sa.client_email)
@@ -89,8 +85,25 @@ async function getAdminAccessToken(): Promise<string> {
   });
   if (!res.ok) throw new Error(`Google OAuth token exchange failed (${res.status})`);
   const json = (await res.json()) as { access_token: string; expires_in?: number };
-  cachedToken = { token: json.access_token, expiresAt: Date.now() + (json.expires_in ?? 3600) * 1000 };
-  return json.access_token;
+  return { token: json.access_token, expiresAt: Date.now() + (json.expires_in ?? 3600) * 1000 };
+}
+
+async function getAdminAccessToken(): Promise<string> {
+  if (cachedToken && Date.now() < cachedToken.expiresAt - 60_000) {
+    return cachedToken.token;
+  }
+  cachedToken = await mintServiceAccountToken(
+    "https://www.googleapis.com/auth/datastore https://www.googleapis.com/auth/identitytoolkit",
+  );
+  return cachedToken.token;
+}
+
+export async function getCloudPlatformAccessToken(): Promise<string> {
+  if (cachedCloudToken && Date.now() < cachedCloudToken.expiresAt - 60_000) {
+    return cachedCloudToken.token;
+  }
+  cachedCloudToken = await mintServiceAccountToken("https://www.googleapis.com/auth/cloud-platform");
+  return cachedCloudToken.token;
 }
 
 export async function adminFsGetDoc(docPath: string): Promise<Record<string, unknown> | null> {
