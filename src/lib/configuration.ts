@@ -1,4 +1,4 @@
-import { collection, doc, getDoc, getDocs, setDoc } from "firebase/firestore";
+import { collection, doc, getDoc, getDocs, query, setDoc, where } from "firebase/firestore";
 import { getFirebaseFirestore } from "@/integrations/firebase/client";
 import type { SocietySettingsRow } from "@/lib/db-types";
 import { societyCol, societyRateRef, societySettingsRef } from "@/lib/society-db";
@@ -23,19 +23,21 @@ function mapRates(docs: { data: () => Record<string, unknown> }[]) {
 
 export async function loadBillingConfiguration(societyId?: string | null) {
   const db = getFirebaseFirestore();
-  const allowLegacy = !societyId || societyId === "s1";
+  const sid = typeof societyId === "string" ? societyId.trim() : "";
+  if (!sid) return { rates: [], bills: [] };
+  const allowLegacy = sid === "s1";
   const [scopedRatesSnap, legacyRatesSnap, billsSnap] = await Promise.all([
-    societyId ? getDocs(societyCol("maintenance_rates", societyId)) : Promise.resolve(null),
-    allowLegacy ? getDocs(collection(db, "maintenance_rates")) : Promise.resolve(null),
-    getDocs(collection(db, "maintenance_bills")),
+    getDocs(societyCol("maintenance_rates", sid)),
+    allowLegacy ? getDocs(query(collection(db, "maintenance_rates"), where("society_id", "==", sid))) : Promise.resolve(null),
+    getDocs(query(collection(db, "maintenance_bills"), where("society_id", "==", sid))),
   ]);
   const scopedRates = scopedRatesSnap ? mapRates(scopedRatesSnap.docs) : [];
   const legacyRates = legacyRatesSnap
-    ? mapRates(legacyRatesSnap.docs.filter((d) => belongsToSociety(d.data()["society_id"], societyId)))
+    ? mapRates(legacyRatesSnap.docs.filter((d) => belongsToSociety(d.data()["society_id"], sid)))
     : [];
   const rates = scopedRates.length > 0 ? scopedRates : legacyRates;
   const bills = billsSnap.docs
-    .filter((d) => belongsToSociety(d.data()["society_id"], societyId))
+    .filter((d) => belongsToSociety(d.data()["society_id"], sid))
     .map((d) => {
       const data = d.data();
       return {

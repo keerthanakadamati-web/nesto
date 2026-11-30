@@ -17,16 +17,21 @@ export function ApprovalNotification() {
     const refresh = async () => {
       try {
         const db = getFirebaseFirestore();
-        const [{ societyId }, propSnap, regSnap] = await Promise.all([
-          userId ? fetchUserRole(userId) : Promise.resolve({ societyId: null }),
-          getDocs(query(collection(db, "change_proposals"), where("status", "==", "pending"))),
+        const { societyId } = userId ? await fetchUserRole(userId) : { societyId: null };
+        if (!societyId) {
+          if (active) { setCount(0); setRegCount(0); }
+          return;
+        }
+        const [propSnap, regSnap] = await Promise.all([
+          getDocs(query(collection(db, "change_proposals"), where("society_id", "==", societyId))),
           role === "president"
-            ? getDocs(query(collection(db, "flat_registrations"), where("status", "==", "pending")))
+            ? getDocs(query(collection(db, "flat_registrations"), where("society_id", "==", societyId)))
             : Promise.resolve(null),
         ]);
         if (!active) return;
         const pendingCount = propSnap.docs.filter((d) => {
           const data = d.data();
+          if (data["status"] !== "pending") return false;
           if (!belongsToSociety(data["society_id"], societyId)) return false;
           if (role === "president") {
             return canDecideModule("president", String(data["module"] ?? "")) && String(data["submitted_by"] ?? "") !== userId;
@@ -35,7 +40,7 @@ export function ApprovalNotification() {
         }).length;
         setCount(pendingCount);
         if (regSnap) {
-          const pendingRegs = regSnap.docs.filter((d) => belongsToSociety(d.data()["society_id"], societyId)).length;
+          const pendingRegs = regSnap.docs.filter((d) => d.data()["status"] === "pending" && belongsToSociety(d.data()["society_id"], societyId)).length;
           setRegCount(pendingRegs);
         }
       } catch {

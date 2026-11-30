@@ -1,7 +1,7 @@
 import { Link } from "@tanstack/react-router";
 import { queryOptions, useSuspenseQuery } from "@tanstack/react-query";
 import { useState } from "react";
-import { addDoc, collection, doc, getDocs, updateDoc } from "firebase/firestore";
+import { addDoc, collection, doc, getDocs, query, updateDoc, where } from "firebase/firestore";
 import { Images, Plus, Upload, Download, Image as ImageIcon, Pencil, Trash2, Eye, EyeOff, HardDrive } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -48,10 +48,11 @@ async function fetchGalleryData() {
   if (!user) return { committee: false, albums: [] as Album[], photos: [] as GalleryPhoto[] };
   const { role, societyId } = await fetchUserRole(user.uid);
   const committee = isCommittee(role);
+  if (!societyId) return { committee, albums: [] as Album[], photos: [] as GalleryPhoto[] };
   const db = getFirebaseFirestore();
   const [aSnap, pSnap] = await Promise.all([
-    getDocs(collection(db, "gallery_albums")),
-    getDocs(collection(db, "gallery_photos")),
+    getDocs(query(collection(db, "gallery_albums"), where("society_id", "==", societyId))),
+    getDocs(query(collection(db, "gallery_photos"), where("society_id", "==", societyId))),
   ]);
   const albums = aSnap.docs
     .filter((d) => belongsToSociety(d.data()["society_id"], societyId))

@@ -1,6 +1,5 @@
-import { collection, doc, getDocs } from "firebase/firestore";
+import { collection, doc, getDocs, getDocsFromServer, query, where } from "firebase/firestore";
 import { getFirebaseFirestore } from "@/integrations/firebase/client";
-import { belongsToSociety } from "@/lib/society-scope";
 
 /** Pure path segments for society-scoped Firestore collections and documents. */
 export function societyCollectionPath(societyId: string | null | undefined, name: string): string[] {
@@ -64,22 +63,34 @@ export function societyDocRef(name: string, docId: string, societyId?: string | 
 }
 
 /**
- * Reads from `societies/{societyId}/{name}` first; for legacy s1/s2/s3 transition before
- * migration completes, falls back to root `{name}` filtered by `belongsToSociety`.
+ * Builds a society-scoped Firestore query against a root collection using
+ * `where("society_id", "==", societyId)` so isolation is enforced server-side
+ * by Firestore Security Rules and cross-society documents are never transmitted.
+ */
+export function societyQuery(name: string, societyId: string) {
+  const id = societyId.trim();
+  if (!id) throw new Error(`Missing societyId when querying ${name}`);
+  return query(collection(getFirebaseFirestore(), name), where("society_id", "==", id));
+}
+
+/**
+ * Reads from `societies/{societyId}/{name}` first; if empty, reads from root `{name}`
+ * strictly filtered server-side by `where("society_id", "==", societyId)`.
+ * Fails closed (returns []) when `societyId` is missing.
  */
 export async function loadSocietyDocs(
   name: string,
   societyId?: string | null,
+  options?: { fromServer?: boolean },
 ): Promise<{ id: string; data: () => Record<string, unknown> }[]> {
   const db = getFirebaseFirestore();
   const id = typeof societyId === "string" ? societyId.trim() : "";
-  if (id) {
-    const scoped = await getDocs(collection(db, "societies", id, name));
-    if (!scoped.empty) return scoped.docs;
-  }
-  const legacy = await getDocs(collection(db, name));
-  if (!id || id === "s1") {
-    return legacy.docs.filter((d) => belongsToSociety(d.data()["society_id"], id || null));
-  }
-  return legacy.docs.filter((d) => d.data()["society_id"] === id);
+  if (!id) return [];
+  const fetchSnap = options?.fromServer
+    ? (q: Parameters<typeof getDocs>[0]) => getDocsFromServer(q).catch(() => getDocs(q))
+    : getDocs;
+  const scoped = await fetchSnap(collection(db, "societies", id, name));
+  if (!scoped.empty) return scoped.docs;
+  const rooted = await fetchSnap(query(collection(db, name), where("society_id", "==", id)));
+  return rooted.docs;
 }

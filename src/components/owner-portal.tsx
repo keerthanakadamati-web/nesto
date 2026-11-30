@@ -121,13 +121,15 @@ export function OwnerPortal({ view }: { view: OwnerView }) {
       const flatSocId = flatsSnap.docs[0]?.data()?.["society_id"];
       const effectiveSocId = (typeof flatSocId === "string" && flatSocId.trim() ? flatSocId.trim() : roleSocId) ?? null;
       const [paymentsSnap, loadedSettings, config] = await Promise.all([
-        getDocs(collection(db, "payments")),
+        effectiveSocId
+          ? getDocs(query(collection(db, "payments"), where("society_id", "==", effectiveSocId)))
+          : Promise.resolve(null),
         loadSocietySettings(effectiveSocId),
         loadBillingConfiguration(effectiveSocId),
       ]);
       const month = societyDate().slice(0, 7);
       const myFlatIds = new Set(flatsSnap.docs.map((f) => f.id));
-      const allPayments: Payment[] = paymentsSnap.docs
+      const allPayments: Payment[] = (paymentsSnap?.docs ?? [])
         .filter((d) => myFlatIds.has(String(d.data()["flat_id"] ?? "")))
         .map((d) => {
         const data = d.data();
@@ -189,9 +191,12 @@ export function OwnerPortal({ view }: { view: OwnerView }) {
     setPayments([]);
     try {
       const db = getFirebaseFirestore();
-      const snap = await getDocs(query(collection(db, "payments"), where("flat_id", "==", flatId)));
+      const { societyId: roleSocId } = userId ? await fetchUserRole(userId) : { societyId: null };
+      if (!roleSocId) { setPayments([]); return; }
+      const snap = await getDocs(query(collection(db, "payments"), where("society_id", "==", roleSocId)));
       if (version !== paymentVersion.current) return;
       const pays = snap.docs
+        .filter((d) => String(d.data()["flat_id"] ?? "") === flatId)
         .map((d) => {
           const data = d.data();
           return {

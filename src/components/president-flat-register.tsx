@@ -1,7 +1,7 @@
 import { useState } from "react";
 import * as XLSX from "xlsx";
 import { Eye, EyeOff, Download } from "lucide-react";
-import { collection, getDocs } from "firebase/firestore";
+import { collection, getDocs, query, where } from "firebase/firestore";
 import { getFirebaseFirestore } from "@/integrations/firebase/client";
 import { Button } from "@/components/ui/button";
 import { useSessionRole } from "@/lib/session";
@@ -11,7 +11,8 @@ import { belongsToSociety } from "@/lib/society-scope";
 export type RegisterRow = { id: string; flat_number: string; floor: string | null; resident_name: string; mobile: string; owner_email: string | null; occupancy: string; tenant_name: string | null; tenant_phone: string | null; tenant_email: string | null; parking_slot: string | null; vehicle_type: string | null; vehicle_numbers: string | null; house_tax_number: string | null; aadhaar_number: string | null };
 
 async function fetchRegister(societyId: string | null) {
-  const snap = await getDocs(collection(getFirebaseFirestore(), "flats"));
+  if (!societyId) return [];
+  const snap = await getDocs(query(collection(getFirebaseFirestore(), "flats"), where("society_id", "==", societyId)));
   return snap.docs
     .filter((d) => belongsToSociety(d.data()["society_id"], societyId))
     .map((d) => ({ id: d.id, ...d.data() }) as unknown as RegisterRow)

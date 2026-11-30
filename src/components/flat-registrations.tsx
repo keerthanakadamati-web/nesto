@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { Check, Copy, Download, ExternalLink, MessageCircle, X } from "lucide-react";
 import * as XLSX from "xlsx";
-import { collection, doc, getDoc, getDocs, getDocsFromServer, limit, query, updateDoc } from "firebase/firestore";
+import { collection, doc, getDoc, getDocs, getDocsFromServer, query, updateDoc, where } from "firebase/firestore";
 import { Notice, Panel } from "@/components/app-ui";
 import { Button } from "@/components/ui/button";
 import { getFirebaseFirestore, getFirebaseUser } from "@/integrations/firebase/client";
@@ -27,28 +27,23 @@ export function FlatRegistrations() {
       const db = getFirebaseFirestore();
       const user = await getFirebaseUser();
       const { societyId } = user ? await fetchUserRole(user.uid) : { societyId: null };
-      let resolvedSocietyId = societyId;
-      if (societyId) {
-        const socSnap = await getDoc(doc(db, "societies", societyId));
-        if (socSnap.exists()) {
-          const sd = socSnap.data();
-          setSociety({ slug: String(sd["slug"] ?? ""), name: String(sd["name"] ?? "") });
-        }
-      } else {
-        const socList = await getDocs(query(collection(db, "societies"), limit(1)));
-        const firstSoc = socList.docs[0];
-        if (firstSoc) {
-          resolvedSocietyId = firstSoc.id;
-          const sd = firstSoc.data();
-          setSociety({ slug: String(sd["slug"] ?? ""), name: String(sd["name"] ?? "") });
-        }
+      if (!societyId) {
+        setSociety(null);
+        setRows([]);
+        return;
       }
-      const regSnap = await getDocsFromServer(collection(db, "flat_registrations")).catch(() =>
-        getDocs(collection(db, "flat_registrations")),
-      );
+      const socSnap = await getDoc(doc(db, "societies", societyId));
+      if (socSnap.exists()) {
+        const sd = socSnap.data();
+        setSociety({ slug: String(sd["slug"] ?? ""), name: String(sd["name"] ?? "") });
+      } else {
+        setSociety(null);
+      }
+      const regQuery = query(collection(db, "flat_registrations"), where("society_id", "==", societyId));
+      const regSnap = await getDocsFromServer(regQuery).catch(() => getDocs(regQuery));
       const list = regSnap.docs
         .map((d) => ({ id: d.id, ...d.data() }) as unknown as Row)
-        .filter((r) => belongsToSociety(r.society_id, resolvedSocietyId))
+        .filter((r) => belongsToSociety(r.society_id, societyId))
         .sort((a, b) => String(b.created_at ?? "").localeCompare(String(a.created_at ?? "")))
         .slice(0, 500);
       setRows(list);

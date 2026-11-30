@@ -17,18 +17,23 @@ export async function loadFund(
 ): Promise<FundSummary> {
   const { from, to } = fyRange(fy, startMonth);
   const db = getFirebaseFirestore();
-  const allowLegacy = !societyId || societyId === "s1";
+  const sid = typeof societyId === "string" ? societyId.trim() : "";
+  if (!sid) {
+    return { opening: 0, received: 0, spent: 0, balance: 0, openingRecorded: false, asOf };
+  }
+  const allowLegacy = sid === "s1";
   const [scopedOpeningSnap, legacyOpeningSnap, paymentSnap, expenseSnap] = await Promise.all([
-    societyId ? getDoc(societyFundYearRef(fy, societyId)) : Promise.resolve(null),
+    getDoc(societyFundYearRef(fy, sid)),
     allowLegacy ? getDoc(doc(db, "fund_years", String(fy))) : Promise.resolve(null),
-    getDocs(query(collection(db, "payments"), where("status", "==", "confirmed"))),
-    getDocs(collection(db, "expenses")),
+    getDocs(query(collection(db, "payments"), where("society_id", "==", sid))),
+    getDocs(query(collection(db, "expenses"), where("society_id", "==", sid))),
   ]);
   const openingSnap = scopedOpeningSnap?.exists() ? scopedOpeningSnap : legacyOpeningSnap;
   const pays = paymentSnap.docs
     .map((d) => d.data())
     .filter((p) => {
-      if (!belongsToSociety(p["society_id"], societyId)) return false;
+      if (p["status"] !== "confirmed") return false;
+      if (!belongsToSociety(p["society_id"], sid)) return false;
       const paidOn = String(p["paid_on"] ?? "");
       return paidOn >= from && paidOn < to && paidOn <= asOf;
     });

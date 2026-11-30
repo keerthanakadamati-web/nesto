@@ -5,7 +5,7 @@ import { Link, useNavigate } from "@tanstack/react-router";
 import { Button } from "@/components/ui/button";
 import { Field, Modal, Notice, QuietButton, StatusPill, Tile } from "@/components/app-ui";
 import { Account, Payment, CashForm, FlatForm, LoginForm, SettingsForm } from "@/components/committee-console";
-import { collection, doc, getDoc, getDocs, setDoc, updateDoc } from "firebase/firestore";
+import { collection, doc, getDoc, getDocs, query, setDoc, updateDoc, where } from "firebase/firestore";
 import { getFirebaseFirestore, getFirebaseUser } from "@/integrations/firebase/client";
 import { canConfirmPayments, canDecidePayment, canSubmitChanges, isCommittee, roleLabel } from "@/lib/permissions";
 import { fetchUserRole, refreshSessionInfo, useSessionRole } from "@/lib/session";
@@ -85,8 +85,8 @@ export function AdministrativePage({ page }: { page: Page }) {
       const { societyId } = userId ? await fetchUserRole(userId) : { societyId: null };
       const [configuration, flatsSnap, paymentsSnap, loadedSettings] = await Promise.all([
         page === "settings" ? Promise.resolve({ rates: [], bills: [] }) : loadBillingConfiguration(societyId),
-        page === "settings" ? Promise.resolve(null) : getDocs(collection(db, "flats")),
-        finance ? getDocs(collection(db, "payments")) : Promise.resolve(null),
+        page === "settings" || !societyId ? Promise.resolve(null) : getDocs(query(collection(db, "flats"), where("society_id", "==", societyId))),
+        finance && societyId ? getDocs(query(collection(db, "payments"), where("society_id", "==", societyId))) : Promise.resolve(null),
         page === "settings" || page === "payments" ? loadSocietySettings(societyId) : Promise.resolve(null),
       ]);
       setRates(configuration.rates);

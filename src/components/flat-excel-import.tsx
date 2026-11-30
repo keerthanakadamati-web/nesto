@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { Download, Upload } from "lucide-react";
-import { addDoc, collection, doc, getDocs, query, updateDoc, where } from "firebase/firestore";
+import { addDoc, collection, doc, getDoc, getDocs, query, updateDoc, where } from "firebase/firestore";
 import { Button } from "@/components/ui/button";
 import { Modal, Notice } from "@/components/app-ui";
 import { getFirebaseFirestore } from "@/integrations/firebase/client";
@@ -48,13 +48,19 @@ export function FlatExcelImport({ societyId, societyName, onClose, onDone }: { s
   const bad = rows?.filter((r) => r.errors.length) ?? [];
   const good = rows?.filter((r) => !r.errors.length) ?? [];
   async function save() {
+    if (!societyId?.trim()) {
+      return setError("No society selected for this upload.");
+    }
     setBusy(true); setError(""); setLogins([]);
     const db = getFirebaseFirestore();
     let added = 0;
     let updated = 0;
     const flatByNumber = new Map<string, { id: string; resident_user_id: string | null }>();
     try {
-      const existingSnap = await getDocs(query(collection(db, "flats"), where("society_id", "==", societyId)));
+      const [existingSnap, socSnap] = await Promise.all([
+        getDocs(query(collection(db, "flats"), where("society_id", "==", societyId))),
+        getDoc(doc(db, "societies", societyId)),
+      ]);
       existingSnap.docs.forEach((d) => {
         const data = d.data();
         const key = String(data["flat_number"] ?? "").trim().toLowerCase();
@@ -65,18 +71,33 @@ export function FlatExcelImport({ societyId, societyName, onClose, onDone }: { s
           });
         }
       });
+      const flatLimit = Number(socSnap.exists() ? socSnap.data()["total_flats"] ?? 0 : 0);
+      const newRowsCount = good.filter((item) => !flatByNumber.has(item.row.flat_number.trim().toLowerCase())).length;
+      if (flatLimit > 0 && flatByNumber.size + newRowsCount > flatLimit) {
+        setBusy(false);
+        return setError(
+          `Upload exceeds society capacity (${flatLimit} flats max; ${flatByNumber.size} already exist, ${newRowsCount} new in sheet).`,
+        );
+      }
       const now = new Date().toISOString();
       for (const item of good) {
-        const { email: _e, ...rest } = item.row;
+        const { email, owner_name, occupancy, ...rest } = item.row;
+        const canonical = {
+          ...rest,
+          society_id: societyId,
+          resident_name: owner_name,
+          owner_email: email || null,
+          occupancy: occupancy === "tenant" ? "rented" : "owner",
+        };
         const key = rest.flat_number.trim().toLowerCase();
         const existing = flatByNumber.get(key);
         if (existing) {
-          await updateDoc(doc(db, "flats", existing.id), { ...rest, updated_at: now });
+          await updateDoc(doc(db, "flats", existing.id), { ...canonical, updated_at: now });
           updated++;
         } else {
           const ref = await addDoc(collection(db, "flats"), {
-            ...rest,
-            society_id: societyId,
+            ...canonical,
+            billing_start: now.slice(0, 7),
             resident_user_id: null,
             created_at: now,
             updated_at: now,

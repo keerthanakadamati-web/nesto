@@ -51,9 +51,10 @@ service cloud.firestore {
 
     function docMatchesCallerSociety(data) {
       return isAdmin() || (
-        (!('society_id' in data) || data.society_id == null || data.society_id == '')
-          ? belongsToCallerSociety('s1')
-          : belongsToCallerSociety(data.society_id)
+        'society_id' in data &&
+        data.society_id is string &&
+        data.society_id != '' &&
+        belongsToCallerSociety(data.society_id)
       );
     }
 
@@ -69,7 +70,7 @@ service cloud.firestore {
     }
 
     match /user_roles/{userId} {
-      allow read: if isOwner(userId) || isCommittee();
+      allow read: if isOwner(userId) || isAdmin() || (isCommittee() && docMatchesCallerSociety(resource.data));
       allow write: if isAdmin() || (
         hasRole('president') &&
         request.resource.data.role == 'resident' &&
@@ -156,156 +157,181 @@ service cloud.firestore {
     }
 
     match /society_committee/{docId} {
-      allow read: if isAuthenticated();
+      allow read: if isAdmin() || (isAuthenticated() && docMatchesCallerSociety(resource.data));
       allow write: if isAdmin();
     }
 
     match /society_settings/{docId} {
-      allow read: if isAuthenticated();
+      allow read: if isAuthenticated() && docMatchesCallerSociety(resource.data);
       allow create: if isCommittee() && docMatchesCallerSociety(request.resource.data);
-      allow update, delete: if isCommittee() && docMatchesCallerSociety(resource.data);
+      allow update: if isCommittee() && docMatchesCallerSociety(resource.data) && docMatchesCallerSociety(request.resource.data);
+      allow delete: if isCommittee() && docMatchesCallerSociety(resource.data);
     }
 
     match /maintenance_rates/{docId} {
-      allow read: if isAuthenticated();
+      allow read: if isAuthenticated() && docMatchesCallerSociety(resource.data);
       allow create: if isCommittee() && docMatchesCallerSociety(request.resource.data);
-      allow update, delete: if isCommittee() && docMatchesCallerSociety(resource.data);
+      allow update: if isCommittee() && docMatchesCallerSociety(resource.data) && docMatchesCallerSociety(request.resource.data);
+      allow delete: if isCommittee() && docMatchesCallerSociety(resource.data);
     }
 
     match /maintenance_bills/{docId} {
-      allow read: if isAuthenticated();
+      allow read: if isAuthenticated() && docMatchesCallerSociety(resource.data);
       allow create: if isCommittee() && docMatchesCallerSociety(request.resource.data);
-      allow update, delete: if isCommittee() && docMatchesCallerSociety(resource.data);
+      allow update: if isCommittee() && docMatchesCallerSociety(resource.data) && docMatchesCallerSociety(request.resource.data);
+      allow delete: if isCommittee() && docMatchesCallerSociety(resource.data);
     }
 
     match /fund_years/{docId} {
-      allow read: if isAuthenticated();
+      allow read: if isAuthenticated() && docMatchesCallerSociety(resource.data);
       allow create: if isCommittee() && docMatchesCallerSociety(request.resource.data);
-      allow update, delete: if isCommittee() && docMatchesCallerSociety(resource.data);
+      allow update: if isCommittee() && docMatchesCallerSociety(resource.data) && docMatchesCallerSociety(request.resource.data);
+      allow delete: if isCommittee() && docMatchesCallerSociety(resource.data);
     }
 
     match /expenses/{docId} {
-      allow read: if isAuthenticated();
+      allow read: if isAuthenticated() && docMatchesCallerSociety(resource.data);
       allow create: if isCommittee() && docMatchesCallerSociety(request.resource.data);
-      allow update, delete: if isCommittee() && docMatchesCallerSociety(resource.data);
+      allow update: if isCommittee() && docMatchesCallerSociety(resource.data) && docMatchesCallerSociety(request.resource.data);
+      allow delete: if isCommittee() && docMatchesCallerSociety(resource.data);
     }
 
     match /expense_attachments/{docId} {
-      allow read: if isAuthenticated();
+      allow read: if isAuthenticated() && docMatchesCallerSociety(resource.data);
       allow create: if isCommittee() && docMatchesCallerSociety(request.resource.data);
-      allow update, delete: if isCommittee() && docMatchesCallerSociety(resource.data);
+      allow update: if isCommittee() && docMatchesCallerSociety(resource.data) && docMatchesCallerSociety(request.resource.data);
+      allow delete: if isCommittee() && docMatchesCallerSociety(resource.data);
     }
 
     match /society_directory/{docId} {
-      allow read: if isAuthenticated();
+      allow read: if isAuthenticated() && docMatchesCallerSociety(resource.data);
       allow create: if isCommittee() && docMatchesCallerSociety(request.resource.data);
-      allow update, delete: if isCommittee() && docMatchesCallerSociety(resource.data);
+      allow update: if isCommittee() && docMatchesCallerSociety(resource.data) && docMatchesCallerSociety(request.resource.data);
+      allow delete: if isCommittee() && docMatchesCallerSociety(resource.data);
     }
 
     match /society_poll_options/{docId} {
-      allow read: if isAuthenticated();
+      allow read: if isAuthenticated() && docMatchesCallerSociety(resource.data);
       allow create: if isCommittee() && docMatchesCallerSociety(request.resource.data);
-      allow update, delete: if isCommittee() && docMatchesCallerSociety(resource.data);
+      allow update: if isCommittee() && docMatchesCallerSociety(resource.data) && docMatchesCallerSociety(request.resource.data);
+      allow delete: if isCommittee() && docMatchesCallerSociety(resource.data);
     }
 
     match /society_poll_votes/{docId} {
-      allow read: if isAuthenticated();
+      allow read: if isAuthenticated() && docMatchesCallerSociety(resource.data);
       allow create: if isAuthenticated() && docMatchesCallerSociety(request.resource.data);
       allow delete: if isCommittee() && docMatchesCallerSociety(resource.data);
     }
 
     match /society_equipment/{docId} {
-      allow read: if isAuthenticated();
+      allow read: if isAuthenticated() && docMatchesCallerSociety(resource.data);
       allow create: if isCommittee() && docMatchesCallerSociety(request.resource.data);
-      allow update, delete: if isCommittee() && docMatchesCallerSociety(resource.data);
+      allow update: if isCommittee() && docMatchesCallerSociety(resource.data) && docMatchesCallerSociety(request.resource.data);
+      allow delete: if isCommittee() && docMatchesCallerSociety(resource.data);
     }
 
     match /equipment_service_logs/{docId} {
-      allow read: if isAuthenticated();
+      allow read: if isAuthenticated() && docMatchesCallerSociety(resource.data);
       allow create: if isCommittee() && docMatchesCallerSociety(request.resource.data);
-      allow update, delete: if isCommittee() && docMatchesCallerSociety(resource.data);
+      allow update: if isCommittee() && docMatchesCallerSociety(resource.data) && docMatchesCallerSociety(request.resource.data);
+      allow delete: if isCommittee() && docMatchesCallerSociety(resource.data);
     }
 
     match /society_board/{docId} {
-      allow read: if isAuthenticated();
+      allow read: if isAuthenticated() && docMatchesCallerSociety(resource.data);
       allow create: if (hasRole('president') || isAdmin()) && docMatchesCallerSociety(request.resource.data);
-      allow update, delete: if (hasRole('president') || isAdmin()) && docMatchesCallerSociety(resource.data);
+      allow update: if (hasRole('president') || isAdmin()) && docMatchesCallerSociety(resource.data) && docMatchesCallerSociety(request.resource.data);
+      allow delete: if (hasRole('president') || isAdmin()) && docMatchesCallerSociety(resource.data);
     }
 
     match /flat_registrations/{docId} {
-      allow create: if true;
-      allow read: if isCommittee();
-      allow update, delete: if isCommittee() && docMatchesCallerSociety(resource.data);
+      allow create: if request.resource.data.society_id is string &&
+        request.resource.data.society_id != '' &&
+        exists(/databases/$(database)/documents/societies/$(request.resource.data.society_id)) &&
+        request.resource.data.status == 'pending';
+      allow read: if isCommittee() && docMatchesCallerSociety(resource.data);
+      allow update: if isCommittee() && docMatchesCallerSociety(resource.data) && docMatchesCallerSociety(request.resource.data);
+      allow delete: if isCommittee() && docMatchesCallerSociety(resource.data);
     }
 
     match /gallery_notifications/{docId} {
-      allow read: if isCommittee();
+      allow read: if isCommittee() && docMatchesCallerSociety(resource.data);
       allow create: if isCommittee() && docMatchesCallerSociety(request.resource.data);
-      allow update, delete: if isCommittee() && docMatchesCallerSociety(resource.data);
+      allow update: if isCommittee() && docMatchesCallerSociety(resource.data) && docMatchesCallerSociety(request.resource.data);
+      allow delete: if isCommittee() && docMatchesCallerSociety(resource.data);
     }
 
     match /change_audit/{docId} {
-      allow read: if isCommittee();
+      allow read: if isCommittee() && docMatchesCallerSociety(resource.data);
       allow create: if isCommittee() && docMatchesCallerSociety(request.resource.data);
     }
 
     match /society_files/{docId} {
-      allow read: if isAuthenticated();
+      allow read: if isAuthenticated() && docMatchesCallerSociety(resource.data);
       allow create: if isCommittee() && docMatchesCallerSociety(request.resource.data);
-      allow update, delete: if isCommittee() && docMatchesCallerSociety(resource.data);
+      allow update: if isCommittee() && docMatchesCallerSociety(resource.data) && docMatchesCallerSociety(request.resource.data);
+      allow delete: if isCommittee() && docMatchesCallerSociety(resource.data);
     }
 
     match /legal_documents/{docId} {
-      allow read: if isCommittee();
+      allow read: if isCommittee() && docMatchesCallerSociety(resource.data);
       allow create: if isCommittee() && docMatchesCallerSociety(request.resource.data);
-      allow update, delete: if isCommittee() && docMatchesCallerSociety(resource.data);
+      allow update: if isCommittee() && docMatchesCallerSociety(resource.data) && docMatchesCallerSociety(request.resource.data);
+      allow delete: if isCommittee() && docMatchesCallerSociety(resource.data);
     }
 
     match /complaint_events/{docId} {
-      allow read: if isAuthenticated();
+      allow read: if isAuthenticated() && docMatchesCallerSociety(resource.data);
       allow create: if isAuthenticated() && docMatchesCallerSociety(request.resource.data);
     }
 
     match /financial_reports/{docId} {
-      allow read: if isCommittee();
+      allow read: if isCommittee() && docMatchesCallerSociety(resource.data);
       allow create: if isCommittee() && docMatchesCallerSociety(request.resource.data);
-      allow update, delete: if isCommittee() && docMatchesCallerSociety(resource.data);
+      allow update: if isCommittee() && docMatchesCallerSociety(resource.data) && docMatchesCallerSociety(request.resource.data);
+      allow delete: if isCommittee() && docMatchesCallerSociety(resource.data);
     }
 
     match /recurring_expenses/{docId} {
-      allow read: if isCommittee();
+      allow read: if isCommittee() && docMatchesCallerSociety(resource.data);
       allow create: if isCommittee() && docMatchesCallerSociety(request.resource.data);
-      allow update, delete: if isCommittee() && docMatchesCallerSociety(resource.data);
+      allow update: if isCommittee() && docMatchesCallerSociety(resource.data) && docMatchesCallerSociety(request.resource.data);
+      allow delete: if isCommittee() && docMatchesCallerSociety(resource.data);
     }
 
     match /recurring_entries/{docId} {
-      allow read: if isCommittee();
+      allow read: if isCommittee() && docMatchesCallerSociety(resource.data);
       allow create: if isCommittee() && docMatchesCallerSociety(request.resource.data);
-      allow update, delete: if isCommittee() && docMatchesCallerSociety(resource.data);
+      allow update: if isCommittee() && docMatchesCallerSociety(resource.data) && docMatchesCallerSociety(request.resource.data);
+      allow delete: if isCommittee() && docMatchesCallerSociety(resource.data);
     }
 
     match /recurring_documents/{docId} {
-      allow read: if isCommittee();
+      allow read: if isCommittee() && docMatchesCallerSociety(resource.data);
       allow create: if isCommittee() && docMatchesCallerSociety(request.resource.data);
-      allow update, delete: if isCommittee() && docMatchesCallerSociety(resource.data);
+      allow update: if isCommittee() && docMatchesCallerSociety(resource.data) && docMatchesCallerSociety(request.resource.data);
+      allow delete: if isCommittee() && docMatchesCallerSociety(resource.data);
     }
 
     match /gallery_albums/{docId} {
-      allow read: if isAuthenticated();
+      allow read: if isAuthenticated() && docMatchesCallerSociety(resource.data);
       allow create: if isCommittee() && docMatchesCallerSociety(request.resource.data);
-      allow update, delete: if isCommittee() && docMatchesCallerSociety(resource.data);
+      allow update: if isCommittee() && docMatchesCallerSociety(resource.data) && docMatchesCallerSociety(request.resource.data);
+      allow delete: if isCommittee() && docMatchesCallerSociety(resource.data);
     }
 
     match /gallery_photos/{docId} {
-      allow read: if isAuthenticated();
+      allow read: if isAuthenticated() && docMatchesCallerSociety(resource.data);
       allow create: if isCommittee() && docMatchesCallerSociety(request.resource.data);
-      allow update, delete: if isCommittee() && docMatchesCallerSociety(resource.data);
+      allow update: if isCommittee() && docMatchesCallerSociety(resource.data) && docMatchesCallerSociety(request.resource.data);
+      allow delete: if isCommittee() && docMatchesCallerSociety(resource.data);
     }
 
     match /gallery_budget/{docId} {
-      allow read: if isAuthenticated();
+      allow read: if isAuthenticated() && docMatchesCallerSociety(resource.data);
       allow create: if isCommittee() && docMatchesCallerSociety(request.resource.data);
-      allow update, delete: if isCommittee() && docMatchesCallerSociety(resource.data);
+      allow update: if isCommittee() && docMatchesCallerSociety(resource.data) && docMatchesCallerSociety(request.resource.data);
+      allow delete: if isCommittee() && docMatchesCallerSociety(resource.data);
     }
 
     match /push_subscriptions/{docId} {
@@ -326,57 +352,66 @@ service cloud.firestore {
     }
 
     match /change_proposals/{proposalId} {
-      allow read: if isCommittee();
+      allow read: if isCommittee() && docMatchesCallerSociety(resource.data);
       allow create: if isCommittee() && docMatchesCallerSociety(request.resource.data);
-      allow update: if isCommittee() && docMatchesCallerSociety(resource.data);
+      allow update: if isCommittee() && docMatchesCallerSociety(resource.data) && docMatchesCallerSociety(request.resource.data);
     }
 
     match /complaint_notifications/{notifId} {
       allow read: if isAuthenticated() &&
-        (resource.data.user_id == request.auth.uid || isCommittee());
-      allow update: if isAuthenticated() &&
         (resource.data.user_id == request.auth.uid || (isCommittee() && docMatchesCallerSociety(resource.data)));
+      allow update: if isAuthenticated() &&
+        (resource.data.user_id == request.auth.uid || (isCommittee() && docMatchesCallerSociety(resource.data) && docMatchesCallerSociety(request.resource.data)));
       allow create: if isAuthenticated() && docMatchesCallerSociety(request.resource.data);
     }
 
     match /announcements/{docId} {
-      allow read: if isAuthenticated();
+      allow read: if isAuthenticated() && docMatchesCallerSociety(resource.data);
       allow create: if isCommittee() && docMatchesCallerSociety(request.resource.data);
-      allow update, delete: if isCommittee() && docMatchesCallerSociety(resource.data);
+      allow update: if isCommittee() && docMatchesCallerSociety(resource.data) && docMatchesCallerSociety(request.resource.data);
+      allow delete: if isCommittee() && docMatchesCallerSociety(resource.data);
     }
 
     match /society_polls/{docId} {
-      allow read: if isAuthenticated();
+      allow read: if isAuthenticated() && docMatchesCallerSociety(resource.data);
       allow create: if isCommittee() && docMatchesCallerSociety(request.resource.data);
-      allow update, delete: if isCommittee() && docMatchesCallerSociety(resource.data);
+      allow update: if isCommittee() && docMatchesCallerSociety(resource.data) && docMatchesCallerSociety(request.resource.data);
+      allow delete: if isCommittee() && docMatchesCallerSociety(resource.data);
     }
 
     match /complaints/{docId} {
-      allow read: if isAuthenticated();
+      allow read: if isAuthenticated() && docMatchesCallerSociety(resource.data);
       allow create: if isAuthenticated() && docMatchesCallerSociety(request.resource.data);
-      allow update: if isAuthenticated() && docMatchesCallerSociety(resource.data);
+      allow update: if isAuthenticated() && docMatchesCallerSociety(resource.data) && docMatchesCallerSociety(request.resource.data);
     }
 
     match /payments/{docId} {
-      allow read: if isAuthenticated();
+      allow read: if isAuthenticated() && docMatchesCallerSociety(resource.data);
       allow create: if isAuthenticated() && docMatchesCallerSociety(request.resource.data);
-      allow update, delete: if isCommittee() && docMatchesCallerSociety(resource.data);
+      allow update: if isCommittee() && docMatchesCallerSociety(resource.data) && docMatchesCallerSociety(request.resource.data);
+      allow delete: if isCommittee() && docMatchesCallerSociety(resource.data);
     }
 
     match /flats/{docId} {
-      allow read: if isAuthenticated();
+      allow read: if isAuthenticated() && (
+        docMatchesCallerSociety(resource.data) ||
+        resource.data.resident_user_id == request.auth.uid
+      );
       allow create: if isCommittee() && docMatchesCallerSociety(request.resource.data);
       allow delete: if isCommittee() && docMatchesCallerSociety(resource.data);
-      allow update: if (isCommittee() && docMatchesCallerSociety(resource.data)) ||
-        (isAuthenticated() && resource.data.resident_user_id == request.auth.uid);
+      allow update: if (isCommittee() && docMatchesCallerSociety(resource.data) && docMatchesCallerSociety(request.resource.data)) ||
+        (isAuthenticated() &&
+          resource.data.resident_user_id == request.auth.uid &&
+          request.resource.data.society_id == resource.data.society_id &&
+          request.resource.data.resident_user_id == resource.data.resident_user_id);
     }
 
     match /resident_messages/{docId} {
-      allow read: if isCommittee() ||
+      allow read: if (isCommittee() && docMatchesCallerSociety(resource.data)) ||
         (isAuthenticated() && resource.data.recipient_user_id == request.auth.uid);
       allow create: if isCommittee() && docMatchesCallerSociety(request.resource.data);
       allow delete: if isCommittee() && docMatchesCallerSociety(resource.data);
-      allow update: if (isCommittee() && docMatchesCallerSociety(resource.data)) ||
+      allow update: if (isCommittee() && docMatchesCallerSociety(resource.data) && docMatchesCallerSociety(request.resource.data)) ||
         (isAuthenticated() &&
           resource.data.recipient_user_id == request.auth.uid &&
           request.resource.data.diff(resource.data).affectedKeys().hasOnly(['read_at']));

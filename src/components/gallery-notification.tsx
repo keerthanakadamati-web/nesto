@@ -1,7 +1,7 @@
 import { Link } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
 import { Bell } from "lucide-react";
-import { collection, getDocs } from "firebase/firestore";
+import { collection, getDocs, query, where } from "firebase/firestore";
 import { getFirebaseFirestore } from "@/integrations/firebase/client";
 import { useSessionRole } from "@/lib/session";
 import { belongsToSociety } from "@/lib/society-scope";
@@ -9,11 +9,11 @@ import { belongsToSociety } from "@/lib/society-scope";
 export function GalleryNotification() {
   const { role, societyId } = useSessionRole(); const [threshold, setThreshold] = useState(0);
   useEffect(() => {
-    if (role !== "president" && role !== "secretary") return;
+    if ((role !== "president" && role !== "secretary") || !societyId) return;
     let active = true;
     const refresh = async () => {
       try {
-        const snap = await getDocs(collection(getFirebaseFirestore(), "gallery_notifications"));
+        const snap = await getDocs(query(collection(getFirebaseFirestore(), "gallery_notifications"), where("society_id", "==", societyId)));
         const max = snap.docs
           .filter((d) => !d.data()["read_at"] && belongsToSociety(d.data()["society_id"], societyId))
           .reduce((m, d) => Math.max(m, Number(d.data()["threshold"] ?? 0)), 0);

@@ -62,17 +62,17 @@ const options = queryOptions({
     const user = await getFirebaseUser();
     if (!user) return { allowed: false, proposals: [] as ProposalRow[], audit: [] as AuditRow[], names: {} as Record<string, string>, pendingPayments: [] as PendingPaymentRow[] };
     const { role, societyId } = await fetchUserRole(user.uid);
-    if (!isCommittee(role)) return { allowed: false, proposals: [] as ProposalRow[], audit: [] as AuditRow[], names: {} as Record<string, string>, pendingPayments: [] as PendingPaymentRow[] };
+    if (!isCommittee(role) || !societyId) return { allowed: isCommittee(role), proposals: [] as ProposalRow[], audit: [] as AuditRow[], names: {} as Record<string, string>, pendingPayments: [] as PendingPaymentRow[] };
     const db = getFirebaseFirestore();
     const [pSnap, aSnap, profSnap, paySnap, flatSnap] = await Promise.all([
-      getDocs(collection(db, "change_proposals")),
-      getDocs(collection(db, "change_audit")).catch(() => null),
+      getDocs(query(collection(db, "change_proposals"), where("society_id", "==", societyId))),
+      getDocs(query(collection(db, "change_audit"), where("society_id", "==", societyId))).catch(() => null),
       getDocs(collection(db, "profiles")).catch(() => null),
       canConfirmPayments(role) || role === "president"
-        ? getDocs(query(collection(db, "payments"), where("status", "==", "pending"))).catch(() => null)
+        ? getDocs(query(collection(db, "payments"), where("society_id", "==", societyId))).catch(() => null)
         : Promise.resolve(null),
       canConfirmPayments(role) || role === "president"
-        ? getDocs(collection(db, "flats")).catch(() => null)
+        ? getDocs(query(collection(db, "flats"), where("society_id", "==", societyId))).catch(() => null)
         : Promise.resolve(null),
     ]);
     const flatNumbers: Record<string, string> = {};
@@ -84,6 +84,7 @@ const options = queryOptions({
     const pendingPayments: PendingPaymentRow[] = (paySnap?.docs ?? [])
       .filter((d) => {
         const data = d.data();
+        if (data["status"] !== "pending") return false;
         if (!belongsToSociety(data["society_id"], societyId)) return false;
         const flatId = String(data["flat_id"] ?? "");
         return canDecidePayment(

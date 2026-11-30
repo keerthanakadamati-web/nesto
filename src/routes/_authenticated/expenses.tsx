@@ -95,10 +95,11 @@ function ExpensesPage() {
     const db = getFirebaseFirestore();
     const user = await getFirebaseUser();
     const { societyId } = user ? await fetchUserRole(user.uid) : { societyId: null };
+    if (!societyId) { setAll([]); setPendingProposals([]); return; }
     const monthsSet = new Set(fyMonths(fy, fyMonth));
     const [snap, propSnap] = await Promise.all([
-      getDocs(collection(db, "expenses")),
-      getDocs(query(collection(db, "change_proposals"), where("module", "==", "expenses"), where("status", "==", "pending"))).catch(() => null),
+      getDocs(query(collection(db, "expenses"), where("society_id", "==", societyId))),
+      getDocs(query(collection(db, "change_proposals"), where("society_id", "==", societyId))).catch(() => null),
     ]);
     const rows = snap.docs
       .filter((d) => belongsToSociety(d.data()["society_id"], societyId))
@@ -106,7 +107,7 @@ function ExpensesPage() {
       .filter((e) => e.expense_month && monthsSet.has(e.expense_month))
       .sort((a, b) => String(b.expense_date ?? "").localeCompare(String(a.expense_date ?? "")));
     const pendingList = (propSnap?.docs ?? [])
-      .filter((d) => belongsToSociety(d.data()["society_id"], societyId))
+      .filter((d) => d.data()["module"] === "expenses" && d.data()["status"] === "pending" && belongsToSociety(d.data()["society_id"], societyId))
       .map((d) => {
         const data = d.data();
         const vals = (data["proposed_values"] && typeof data["proposed_values"] === "object" ? data["proposed_values"] : {}) as Record<string, unknown>;
@@ -479,28 +480,32 @@ async function uploadExpenseBill(expenseId: string, file: File): Promise<string>
 }
 
 function ExpenseBills({ expenseId, compact }: { expenseId: string; compact?: boolean }) {
+  const { societyId } = useSessionRole();
   const [items, setItems] = useState<{ id: string; file_name: string; file_path: string }[]>([]);
   const [preview, setPreview] = useState<{ title: string; url: string; fileName?: string } | null>(null);
   useEffect(() => {
     let active = true;
+    if (!societyId) { setItems([]); return; }
     const db = getFirebaseFirestore();
-    getDocs(query(collection(db, "expense_attachments"), where("expense_id", "==", expenseId)))
+    getDocs(query(collection(db, "expense_attachments"), where("society_id", "==", societyId)))
       .then((snap) => {
         if (!active) return;
         setItems(
-          snap.docs.map((d) => {
-            const data = d.data();
-            return {
-              id: d.id,
-              file_name: String(data["file_name"] ?? "Bill"),
-              file_path: String(data["file_path"] ?? ""),
-            };
-          }),
+          snap.docs
+            .filter((d) => String(d.data()["expense_id"] ?? "") === expenseId)
+            .map((d) => {
+              const data = d.data();
+              return {
+                id: d.id,
+                file_name: String(data["file_name"] ?? "Bill"),
+                file_path: String(data["file_path"] ?? ""),
+              };
+            }),
         );
       })
       .catch(() => { if (active) setItems([]); });
     return () => { active = false; };
-  }, [expenseId]);
+  }, [expenseId, societyId]);
   if (!items.length) return compact ? null : <p className="text-xs text-muted-foreground">No bill attached yet.</p>;
   return (
     <div className="flex flex-wrap gap-2">

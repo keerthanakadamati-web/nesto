@@ -1,6 +1,6 @@
 import { queryOptions, useQuery } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
-import { addDoc, doc, getDoc, getDocs, collection, updateDoc } from "firebase/firestore";
+import { addDoc, doc, getDoc, getDocs, collection, query, updateDoc, where } from "firebase/firestore";
 import { Download, FileSpreadsheet, Send, Check, FileText, Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Field, Notice } from "@/components/app-ui";
@@ -108,11 +108,12 @@ export function DashboardReports({ mode }: { mode: "monthly" | "yearly" }) {
     const db = getFirebaseFirestore();
     const user = await getFirebaseUser();
     const resolvedSocietyId = societyId ?? (user ? (await fetchUserRole(user.uid)).societyId : null);
+    if (!resolvedSocietyId) throw new Error("No active society selected.");
     const [paySnap, expSnap, flatSnap, fundSnap, config] = await Promise.all([
-      getDocs(collection(db, "payments")),
-      getDocs(collection(db, "expenses")),
-      getDocs(collection(db, "flats")),
-      getDocs(collection(db, "corpus_fund")).catch(() => null),
+      getDocs(query(collection(db, "payments"), where("society_id", "==", resolvedSocietyId))),
+      getDocs(query(collection(db, "expenses"), where("society_id", "==", resolvedSocietyId))),
+      getDocs(query(collection(db, "flats"), where("society_id", "==", resolvedSocietyId))),
+      getDocs(query(collection(db, "corpus_fund"), where("society_id", "==", resolvedSocietyId))).catch(() => null),
       loadBillingConfiguration(resolvedSocietyId),
     ]);
 

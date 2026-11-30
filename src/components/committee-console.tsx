@@ -22,7 +22,7 @@ import {
 } from "@/components/app-ui";
 import { ChartContainer, ChartTooltip, ChartTooltipContent } from "@/components/ui/chart";
 import { Button } from "@/components/ui/button";
-import { addDoc, collection, doc, getDoc, getDocs, setDoc, updateDoc } from "firebase/firestore";
+import { addDoc, collection, doc, getDoc, getDocs, query, setDoc, updateDoc, where } from "firebase/firestore";
 import { getFirebaseFirestore, getFirebaseUser } from "@/integrations/firebase/client";
 import {
   currentMonthLabel,
@@ -865,11 +865,15 @@ export function FlatForm({
 
   async function submit(e: React.FormEvent) {
     e.preventDefault();
+    if (!societyId) {
+      setError("No active society selected. Please reload or open your society first.");
+      return;
+    }
     setBusy(true);
     setError("");
     const rented = occupancy === "rented";
     const values = {
-      ...(societyId ? { society_id: societyId } : {}),
+      society_id: societyId,
       ...(scope === "flat" ? { flat_number: flatNumber.trim() } : {}),
       ...(scope !== "tenant" ? { resident_name: name.trim(), mobile: mobile.trim() } : {}),
       ...(scope !== "owner" ? { occupancy,
@@ -1146,21 +1150,23 @@ function FlatHistory({ flat, onClose }: { flat: Account; onClose: () => void }) 
   useEffect(() => {
     const db = getFirebaseFirestore();
     getDoc(doc(db, "flats", flat.id)).then((snap) => {
-      if (!snap.exists()) { setTenant(null); return; }
+      if (!snap.exists()) { setTenant(null); setPayments([]); return; }
       const d = snap.data();
+      const flatSocId = typeof d["society_id"] === "string" ? d["society_id"].trim() : "";
       setTenant({
         occupancy: String(d["occupancy"] ?? "owner"),
         tenant_name: typeof d["tenant_name"] === "string" ? d["tenant_name"] : null,
         tenant_phone: typeof d["tenant_phone"] === "string" ? d["tenant_phone"] : null,
         tenant_email: typeof d["tenant_email"] === "string" ? d["tenant_email"] : null,
       });
-    });
-    getDocs(collection(db, "payments")).then((snap) => {
-      const rows = snap.docs
-        .map((d) => ({ id: d.id, ...d.data() }) as unknown as Payment)
-        .filter((p) => p.flat_id === flat.id)
-        .sort((a, b) => String(b.paid_on ?? "").localeCompare(String(a.paid_on ?? "")));
-      setPayments(rows);
+      if (!flatSocId) { setPayments([]); return; }
+      getDocs(query(collection(db, "payments"), where("society_id", "==", flatSocId))).then((paySnap) => {
+        const rows = paySnap.docs
+          .map((p) => ({ id: p.id, ...p.data() }) as unknown as Payment)
+          .filter((p) => p.flat_id === flat.id)
+          .sort((a, b) => String(b.paid_on ?? "").localeCompare(String(a.paid_on ?? "")));
+        setPayments(rows);
+      });
     });
   }, [flat.id]);
 

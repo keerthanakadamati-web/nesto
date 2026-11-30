@@ -57,21 +57,24 @@ async function uploadAttachment(entryId: string, file: File): Promise<string> {
 }
 
 function AttachmentList({ entryId, refreshKey }: { entryId: string; refreshKey: number }) {
+  const { societyId } = useSessionRole();
   const [items, setItems] = useState<ExpenseAttachment[]>([]);
   const [preview, setPreview] = useState<{ title: string; url: string; fileName: string } | null>(null);
   useEffect(() => {
     let active = true;
-    getDocs(query(collection(getFirebaseFirestore(), "expense_attachments"), where("entry_id", "==", entryId)))
+    if (!societyId) { setItems([]); return; }
+    getDocs(query(collection(getFirebaseFirestore(), "expense_attachments"), where("society_id", "==", societyId)))
       .then((snap) => {
         if (!active) return;
         const rows = snap.docs
+          .filter((d) => String(d.data()["entry_id"] ?? "") === entryId)
           .map((d) => ({ id: d.id, ...d.data() }) as unknown as ExpenseAttachment)
           .sort((a, b) => String(b.created_at ?? "").localeCompare(String(a.created_at ?? "")));
         setItems(rows);
       })
       .catch(() => { if (active) setItems([]); });
     return () => { active = false; };
-  }, [entryId, refreshKey]);
+  }, [entryId, refreshKey, societyId]);
   if (!items.length) return <p className="text-sm text-muted-foreground">No documents attached yet.</p>;
   return (
     <>
@@ -260,8 +263,11 @@ function PaymentForm({
       return;
     }
     if (schedule.requires_receipt && !file) {
-      const snap = await getDocs(query(collection(getFirebaseFirestore(), "expense_attachments"), where("entry_id", "==", entry.id)));
-      if (snap.empty) {
+      const snap = societyId
+        ? await getDocs(query(collection(getFirebaseFirestore(), "expense_attachments"), where("society_id", "==", societyId)))
+        : null;
+      const hasAttachment = (snap?.docs ?? []).some((d) => String(d.data()["entry_id"] ?? "") === entry.id);
+      if (!hasAttachment) {
         setBusy(false);
         setError("Attach the required bill or receipt before submitting this payment.");
         return;
@@ -374,23 +380,24 @@ export function RecurringExpensesSection({ month, role, onChanged }: { month: st
   const allowed = canAct(role);
 
   const load = useCallback(async () => {
+    if (!societyId) { setSchedules([]); setEntries([]); setPendingKeys(new Set()); return; }
     try {
       const db = getFirebaseFirestore();
       const [sSnap, eSnap, pSnap] = await Promise.all([
-        getDocs(collection(db, "recurring_expenses")),
-        getDocs(query(collection(db, "recurring_entries"), where("period", "==", month))),
-        getDocs(query(collection(db, "change_proposals"), where("status", "==", "pending"))).catch(() => null),
+        getDocs(query(collection(db, "recurring_expenses"), where("society_id", "==", societyId))),
+        getDocs(query(collection(db, "recurring_entries"), where("society_id", "==", societyId))),
+        getDocs(query(collection(db, "change_proposals"), where("society_id", "==", societyId))).catch(() => null),
       ]);
       const sRows = sSnap.docs
         .filter((d) => belongsToSociety(d.data()["society_id"], societyId))
         .map((d) => ({ id: d.id, ...d.data() }) as unknown as RecurringSchedule)
         .sort((a, b) => String(a.name ?? "").localeCompare(String(b.name ?? "")));
       const eRows = eSnap.docs
-        .filter((d) => belongsToSociety(d.data()["society_id"], societyId))
+        .filter((d) => String(d.data()["period"] ?? "") === month && belongsToSociety(d.data()["society_id"], societyId))
         .map((d) => ({ id: d.id, ...d.data() }) as unknown as RecurringEntry);
       const pendingSet = new Set<string>(
         (pSnap?.docs ?? [])
-          .filter((d) => d.data()["module"] === "recurring_entries" && belongsToSociety(d.data()["society_id"], societyId))
+          .filter((d) => d.data()["status"] === "pending" && d.data()["module"] === "recurring_entries" && belongsToSociety(d.data()["society_id"], societyId))
           .map((d) => String(d.data()["target_key"] ?? d.data()["record_key"] ?? "")),
       );
       setSchedules(sRows);
@@ -598,8 +605,9 @@ export function RecurringSchedulesSettings({ role, writable }: { role: Role; wri
   const allowed = canAct(role) && (writable || role === "treasurer");
 
   const load = useCallback(async () => {
+    if (!societyId) { setSchedules([]); return; }
     try {
-      const snap = await getDocs(collection(getFirebaseFirestore(), "recurring_expenses"));
+      const snap = await getDocs(query(collection(getFirebaseFirestore(), "recurring_expenses"), where("society_id", "==", societyId)));
       const rows = snap.docs
         .filter((d) => belongsToSociety(d.data()["society_id"], societyId))
         .map((d) => ({ id: d.id, ...d.data() }) as unknown as RecurringSchedule)

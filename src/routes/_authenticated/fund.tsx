@@ -78,15 +78,17 @@ function FundPage() {
     const selectedYear = Math.max(floorFy, Math.min(currentYear, rawSelectedYear));
     const f = await loadFund(selectedYear, startMonth, today, societyId);
     const { from, to } = fyRange(selectedYear, startMonth);
+    if (!societyId) { setTransactions([]); return; }
     const [paySnap, expSnap] = await Promise.all([
-      getDocs(query(collection(db, "payments"), where("status", "==", "confirmed"))),
-      getDocs(collection(db, "expenses")),
+      getDocs(query(collection(db, "payments"), where("society_id", "==", societyId))),
+      getDocs(query(collection(db, "expenses"), where("society_id", "==", societyId))),
     ]);
     if (version !== loadVersion.current) return;
     setFy(selectedYear); setMinFy(floorFy); setCurrentFy(currentYear); setFyMonth(startMonth); setFund(f); setOpening(String(f.opening));
     const pays = paySnap.docs
       .map((d) => ({ id: d.id, ...d.data() }))
       .filter((p) => {
+        if ((p as Record<string, unknown>)["status"] !== "confirmed") return false;
         if (!belongsToSociety((p as Record<string, unknown>)["society_id"], societyId)) return false;
         const paidOn = String((p as Record<string, unknown>)["paid_on"] ?? "");
         return paidOn >= from && paidOn < to && paidOn <= today;

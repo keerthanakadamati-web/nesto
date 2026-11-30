@@ -54,11 +54,12 @@ async function loadItems(
   }
 
   const scopeSoc = societyId;
+  if (!scopeSoc) return items;
 
   const [annDocs, pollDocs, cmpDocs, msgDocs, elected] = await Promise.all([
     loadSocietyDocs("announcements", scopeSoc).catch(() => []),
     loadSocietyDocs("society_polls", scopeSoc).catch(() => []),
-    safeDocs(query(collection(db, "complaints"), orderBy("updated_at", "desc"), limit(20))),
+    safeDocs(query(collection(db, "complaints"), where("society_id", "==", scopeSoc))),
     userId ? safeDocs(query(collection(db, "resident_messages"), where("recipient_user_id", "==", userId), limit(15))) : Promise.resolve([]),
     !isCommittee(role) ? isElectedMember(userId, scopeSoc) : Promise.resolve(false),
   ]);
@@ -136,11 +137,11 @@ async function loadItems(
       });
     });
 
-    const regDocs = await safeDocs(query(collection(db, "flat_registrations"), where("status", "==", "pending"), limit(20)));
+    const regDocs = await safeDocs(query(collection(db, "flat_registrations"), where("society_id", "==", scopeSoc)));
     regDocs.forEach((d) => {
       const r = d.data();
-      const regSoc = typeof r["society_id"] === "string" ? r["society_id"] : null;
-      if (societyId && regSoc && regSoc !== societyId) return;
+      if (r["status"] !== "pending") return;
+      if (!belongsToSociety(r["society_id"], scopeSoc)) return;
       items.push({
         id: `reg-${d.id}`,
         title: "New self-onboarding submission",
@@ -152,15 +153,15 @@ async function loadItems(
   }
 
   if (isCommittee(role)) {
-    const [propDocs, myPropDocs, pendDocs] = await Promise.all([
-      role === "treasurer"
-        ? Promise.resolve([])
-        : safeDocs(query(collection(db, "change_proposals"), where("status", "==", "pending"), limit(20))),
-      role === "secretary" || role === "treasurer"
-        ? safeDocs(query(collection(db, "change_proposals"), where("submitted_by", "==", userId), limit(15)))
-        : Promise.resolve([]),
-      safeDocs(query(collection(db, "payments"), where("status", "==", "pending"), limit(20))),
+    const [allPropDocs, allPayDocs] = await Promise.all([
+      safeDocs(query(collection(db, "change_proposals"), where("society_id", "==", scopeSoc))),
+      safeDocs(query(collection(db, "payments"), where("society_id", "==", scopeSoc))),
     ]);
+    const propDocs = role === "treasurer" ? [] : allPropDocs.filter((d) => d.data()["status"] === "pending");
+    const myPropDocs = role === "secretary" || role === "treasurer"
+      ? allPropDocs.filter((d) => String(d.data()["submitted_by"] ?? "") === userId)
+      : [];
+    const pendDocs = allPayDocs.filter((d) => d.data()["status"] === "pending");
     propDocs.forEach((d) => {
       const p = d.data();
       if (!belongsToSociety(p["society_id"], scopeSoc)) return;
@@ -208,7 +209,7 @@ async function loadItems(
   if (userId) {
     const [myFlatDocs, payDocs, loadedSettings, config] = await Promise.all([
       safeDocs(query(collection(db, "flats"), where("resident_user_id", "==", userId))),
-      safeDocs(query(collection(db, "payments"), limit(100))),
+      safeDocs(query(collection(db, "payments"), where("society_id", "==", scopeSoc))),
       loadSocietySettings(scopeSoc).catch(() => null),
       loadBillingConfiguration(scopeSoc).catch(() => ({ rates: [], bills: [] })),
     ]);

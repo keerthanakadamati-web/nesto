@@ -31,12 +31,27 @@ async function fetchComplaintsData() {
   }
   const { role, societyId } = await fetchUserRole(user.uid);
   const committee = isCommittee(role);
+  if (!societyId) {
+    return {
+      role,
+      userId: user.uid,
+      committee,
+      complaints: [] as ComplaintRow[],
+      events: [] as EventRow[],
+      proposals: [] as ProposalRow[],
+      flats: [] as { id: string; flat_number: string }[],
+      flatNames: {} as Record<string, string>,
+      people: {} as Record<string, string>,
+      notifications: [] as NotifRow[],
+      photos: [] as PhotoItem[],
+    };
+  }
   const db = getFirebaseFirestore();
   const [cSnap, eSnap, fSnap, pSnap, nSnap, profSnap] = await Promise.all([
-    getDocs(collection(db, "complaints")),
-    getDocs(collection(db, "complaint_events")).catch(() => null),
-    getDocs(collection(db, "flats")),
-    committee ? getDocs(query(collection(db, "change_proposals"), where("module", "==", "complaints"))).catch(() => null) : Promise.resolve(null),
+    getDocs(query(collection(db, "complaints"), where("society_id", "==", societyId))),
+    getDocs(query(collection(db, "complaint_events"), where("society_id", "==", societyId))).catch(() => null),
+    getDocs(query(collection(db, "flats"), where("society_id", "==", societyId))),
+    committee ? getDocs(query(collection(db, "change_proposals"), where("society_id", "==", societyId))).catch(() => null) : Promise.resolve(null),
     getDocs(query(collection(db, "complaint_notifications"), where("user_id", "==", user.uid))).catch(() => null),
     getDocs(collection(db, "profiles")).catch(() => null),
   ]);
@@ -62,7 +77,7 @@ async function fetchComplaintsData() {
     .sort((a, b) => a.flat_number.localeCompare(b.flat_number));
   const flats = committee ? societyFlats : societyFlats.filter((f) => f.resident_user_id === user.uid);
   const proposals = (pSnap?.docs ?? [])
-    .filter((d) => belongsToSociety(d.data()["society_id"], societyId))
+    .filter((d) => d.data()["module"] === "complaints" && belongsToSociety(d.data()["society_id"], societyId))
     .map((d) => ({ id: d.id, ...d.data() }) as unknown as ProposalRow)
     .sort((a, b) => String(b.submitted_at ?? "").localeCompare(String(a.submitted_at ?? "")));
   const notifications = (nSnap?.docs ?? [])
