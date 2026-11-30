@@ -4,7 +4,7 @@ import { z } from "zod";
 import { requireFirebaseAuth } from "@/integrations/firebase/auth-middleware";
 import { lookupFirebaseAuthUser, manageFirebaseAuthUser } from "@/integrations/firebase/auth-admin.server";
 import { adminAuthSetCustomClaims } from "@/integrations/firebase/admin-rest.server";
-import { fsAddDoc, fsGetDoc, fsListCollection, fsPatchDoc } from "@/integrations/firebase/firestore-rest.server";
+import { fsAddDoc, fsGetDoc, fsPatchDoc, fsQueryEqual } from "@/integrations/firebase/firestore-rest.server";
 import { belongsToSociety, extractRole } from "@/lib/society-scope";
 
 const schema = z.object({
@@ -50,7 +50,7 @@ export const createResidentLogin = createServerFn({ method: "POST" })
     if (!flat["resident_user_id"]) {
       const limit = await getSocietyFlatLimit(context.firebaseToken, flatSocietyId);
       if (limit !== null) {
-        const allFlats = await fsListCollection(context.firebaseToken, "flats").catch(() => []);
+        const allFlats = await fsQueryEqual(context.firebaseToken, "flats", "society_id", flatSocietyId).catch(() => []);
         const activeLogins = allFlats.filter(
           (f) =>
             belongsToSociety(f["society_id"], flatSocietyId) &&
@@ -103,7 +103,7 @@ export const createResidentLogin = createServerFn({ method: "POST" })
         return { ok: false as const, error: "This email is already registered under another society." };
       }
       if (!createdNewAuth && (!existingRole || extractRole(existingRole) === "resident")) {
-        const allFlats = await fsListCollection(context.firebaseToken, "flats").catch(() => []);
+        const allFlats = await fsQueryEqual(context.firebaseToken, "flats", "society_id", flatSocietyId).catch(() => []);
         const hasOtherFlat = allFlats.some((f) => f["resident_user_id"] === residentId && f["id"] !== data.flatId);
         if (!hasOtherFlat) {
           await manageFirebaseAuthUser(context.firebaseToken, {
@@ -116,7 +116,7 @@ export const createResidentLogin = createServerFn({ method: "POST" })
       }
       if (!existingRole) {
         await fsPatchDoc(context.firebaseToken, `user_roles/${residentId}`, { role: "resident", society_id: flatSocietyId, must_change_password: true });
-        await adminAuthSetCustomClaims(residentId, { role: "resident", society_id: flatSocietyId });
+        await adminAuthSetCustomClaims(residentId, { role: "resident", society_id: flatSocietyId }).catch(() => {});
       }
       await fsPatchDoc(context.firebaseToken, `flats/${data.flatId}`, {
         resident_user_id: residentId,
@@ -146,7 +146,7 @@ export const getResidentLogin = createServerFn({ method: "POST" })
     const residentUserId = typeof flat?.["resident_user_id"] === "string" ? flat["resident_user_id"] : null;
     if (!residentUserId) return { email: null, otherFlats: [] as string[] };
     const firebaseUser = await lookupFirebaseAuthUser(context.firebaseToken, { uid: residentUserId });
-    const allFlats = await fsListCollection(context.firebaseToken, "flats");
+    const allFlats = await fsQueryEqual(context.firebaseToken, "flats", "society_id", flatSocietyId);
     const otherFlats = allFlats
       .filter((f) => f["resident_user_id"] === residentUserId && f["id"] !== data.flatId && belongsToSociety(f["society_id"], flatSocietyId))
       .map((f) => String(f["flat_number"] ?? ""));
@@ -224,7 +224,7 @@ export const approveFlatRegistration = createServerFn({ method: "POST" })
     if (caller.role === "president" && !belongsToSociety(societyId, caller.societyId)) {
       throw new Error("This submission belongs to another society.");
     }
-    const allFlats = await fsListCollection(context.firebaseToken, "flats");
+    const allFlats = await fsQueryEqual(context.firebaseToken, "flats", "society_id", societyId);
     let flat = allFlats.find(
       (f) =>
         String(f["society_id"] ?? "s1") === societyId &&
