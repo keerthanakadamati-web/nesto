@@ -13,7 +13,7 @@ import {
   QuietButton,
   Tile,
 } from "@/components/app-ui";
-import { addDoc, collection, doc, getDocs, query, updateDoc, where } from "firebase/firestore";
+import { addDoc, collection, doc, getDoc, getDocs, query, updateDoc, where } from "firebase/firestore";
 import { getFirebaseFirestore, getFirebaseUser } from "@/integrations/firebase/client";
 import { fyLabel, fyMonths, fyStartOf, monthName, rupees, shortDate } from "@/lib/format";
 import { fetchUserRole, useSessionRole } from "@/lib/session";
@@ -61,7 +61,7 @@ export function monthRange(month: string) {
 
 function ExpensesPage() {
   const navigate = useNavigate();
-  const { role } = useSessionRole();
+  const { role, societyId } = useSessionRole();
   const writable = canAddExpenses(role);
   const [message, setMessage] = useState("");
   const [ready, setReady] = useState(false);
@@ -69,6 +69,22 @@ function ExpensesPage() {
   const [month, setMonth] = useState(new Date().toISOString().slice(0, 7));
   const rates = useBillingRates();
   const fyMonth = rateForMonth(rates, month).fy_start_month;
+  const currentFy = fyStartOf(new Date(), fyMonth);
+  const [minFy, setMinFy] = useState(currentFy);
+  useEffect(() => {
+    let active = true;
+    if (!societyId) { setMinFy(currentFy); return; }
+    getDoc(doc(getFirebaseFirestore(), "societies", societyId))
+      .then((snap) => {
+        if (!active) return;
+        const createdAt = snap.exists() && typeof snap.data()["created_at"] === "string" ? snap.data()["created_at"] : null;
+        const parsed = createdAt ? new Date(createdAt) : null;
+        const onboardFy = parsed && !Number.isNaN(parsed.getTime()) ? fyStartOf(parsed, fyMonth) : currentFy;
+        setMinFy(Math.min(onboardFy, currentFy));
+      })
+      .catch(() => { if (active) setMinFy(currentFy); });
+    return () => { active = false; };
+  }, [societyId, fyMonth, currentFy]);
   useEffect(() => { setFy(fyStartOf(new Date(`${month}-01T12:00:00`), fyMonth)); }, [fyMonth, month]);
   const [categoryFilter, setCategoryFilter] = useState("all");
   const [all, setAll] = useState<Expense[]>([]);
@@ -188,11 +204,24 @@ function ExpensesPage() {
         ) : null}
 
         <div className="mt-6 flex flex-wrap items-center gap-3">
-          <Field label="Month and year" type="month" value={month} onChange={(e) => { if (!e.target.value) return; setMonth(e.target.value); }} />
+          <Field
+            label="Month and year"
+            type="month"
+            min={fyMonths(minFy, fyMonth)[0]}
+            max={fyMonths(currentFy, fyMonth).at(-1)}
+            value={month}
+            onChange={(e) => {
+              const v = e.target.value;
+              if (!v) return;
+              const targetFy = fyStartOf(new Date(`${v}-01T12:00:00`), fyMonth);
+              if (targetFy < minFy || targetFy > currentFy) return;
+              setMonth(v);
+            }}
+          />
           <label className="text-sm font-medium text-muted-foreground">Category<select className="ml-2 rounded-xl border border-input bg-muted px-3 py-2 text-foreground" value={categoryFilter} onChange={(e) => setCategoryFilter(e.target.value)}><option value="all">All categories</option>{[...new Set(all.map((e) => e.category))].sort().map((c) => <option key={c} value={c}>{c}</option>)}</select></label>
-          <QuietButton onClick={() => { setFy(fy - 1); setMonth(fyMonths(fy - 1, rateForMonth(rates, `${fy - 1}-12`).fy_start_month)[0] ?? ""); }}>‹ Previous year</QuietButton>
+          <QuietButton disabled={fy <= minFy} onClick={() => { const next = Math.max(minFy, fy - 1); setFy(next); setMonth(fyMonths(next, rateForMonth(rates, `${next}-12`).fy_start_month)[0] ?? ""); }}>‹ Previous year</QuietButton>
           <p className="font-display text-xl font-semibold">{fyLabel(fy)}</p>
-          <QuietButton onClick={() => { setFy(fy + 1); setMonth(fyMonths(fy + 1, rateForMonth(rates, `${fy + 1}-12`).fy_start_month)[0] ?? ""); }}>Next year ›</QuietButton>
+          <QuietButton disabled={fy >= currentFy} onClick={() => { const next = Math.min(currentFy, fy + 1); setFy(next); setMonth(fyMonths(next, rateForMonth(rates, `${next}-12`).fy_start_month)[0] ?? ""); }}>Next year ›</QuietButton>
         </div>
 
         <div className="mt-4 grid grid-cols-2 gap-4 md:grid-cols-3">
