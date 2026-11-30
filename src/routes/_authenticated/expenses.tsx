@@ -142,7 +142,7 @@ function ExpensesPage() {
       <div className="mx-auto max-w-5xl">
         <header className="flex flex-wrap items-end justify-between gap-4">
           <div>
-            <Eyebrow>Committee only</Eyebrow>
+            <Eyebrow>Committee</Eyebrow>
             <h1 className="font-display text-4xl font-bold tracking-tight">Monthly expenses</h1>
           </div>
           <div className="flex gap-2">

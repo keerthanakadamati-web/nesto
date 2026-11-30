@@ -45,6 +45,8 @@ function FundPage() {
   const [ready, setReady] = useState(false);
   const [yearOffset, setYearOffset] = useState(0);
   const [fy, setFy] = useState(fyStartOf());
+  const [minFy, setMinFy] = useState(fyStartOf());
+  const [currentFy, setCurrentFy] = useState(fyStartOf());
   const [fyMonth, setFyMonth] = useState(4);
   const [loadError, setLoadError] = useState("");
   const loadVersion = useRef(0);
@@ -62,18 +64,26 @@ function FundPage() {
     const { societyId } = user ? await fetchUserRole(user.uid) : { societyId: null };
     const config = await loadBillingConfiguration(societyId);
     const today = societyDate();
-    const reference = `${Number(today.slice(0, 4)) + yearOffset}${today.slice(4)}`;
+    const clampedOffset = Math.min(0, yearOffset);
+    const reference = `${Number(today.slice(0, 4)) + clampedOffset}${today.slice(4)}`;
     const startMonth = rateForMonth(config.rates, reference).fy_start_month;
-    const selectedYear = fyStartOf(new Date(`${reference}T12:00:00`), startMonth);
+    const currentYear = fyStartOf(new Date(`${today}T12:00:00`), startMonth);
+    const db = getFirebaseFirestore();
+    const socSnap = societyId ? await getDoc(doc(db, "societies", societyId)).catch(() => null) : null;
+    const createdAt = socSnap?.exists() && typeof socSnap.data()["created_at"] === "string" ? socSnap.data()["created_at"] : null;
+    const parsedCreated = createdAt ? new Date(createdAt) : null;
+    const onboardFy = parsedCreated && !Number.isNaN(parsedCreated.getTime()) ? fyStartOf(parsedCreated, startMonth) : currentYear;
+    const floorFy = Math.min(onboardFy, currentYear);
+    const rawSelectedYear = fyStartOf(new Date(`${reference}T12:00:00`), startMonth);
+    const selectedYear = Math.max(floorFy, Math.min(currentYear, rawSelectedYear));
     const f = await loadFund(selectedYear, startMonth, today, societyId);
     const { from, to } = fyRange(selectedYear, startMonth);
-    const db = getFirebaseFirestore();
     const [paySnap, expSnap] = await Promise.all([
       getDocs(query(collection(db, "payments"), where("status", "==", "confirmed"))),
       getDocs(collection(db, "expenses")),
     ]);
     if (version !== loadVersion.current) return;
-    setFy(selectedYear); setFyMonth(startMonth); setFund(f); setOpening(String(f.opening));
+    setFy(selectedYear); setMinFy(floorFy); setCurrentFy(currentYear); setFyMonth(startMonth); setFund(f); setOpening(String(f.opening));
     const pays = paySnap.docs
       .map((d) => ({ id: d.id, ...d.data() }))
       .filter((p) => {
@@ -178,7 +188,7 @@ function FundPage() {
       <div className="mx-auto max-w-4xl">
         <header className="flex flex-wrap items-end justify-between gap-4">
           <div>
-            <Eyebrow>Committee only</Eyebrow>
+            <Eyebrow>Committee</Eyebrow>
             <h1 className="font-display text-4xl font-bold tracking-tight">Corpus Fund</h1>
           </div>
           <Link to="/dashboard">
@@ -187,9 +197,9 @@ function FundPage() {
         </header>
 
         <div className="mt-6 flex flex-wrap items-center gap-3">
-          <QuietButton onClick={() => setYearOffset(yearOffset - 1)}>‹ Previous year</QuietButton>
+          <QuietButton disabled={fy <= minFy} onClick={() => setYearOffset((y) => y - 1)}>‹ Previous year</QuietButton>
           <p className="font-display text-xl font-semibold">{fyLabel(fy)}</p>
-          <QuietButton onClick={() => setYearOffset(yearOffset + 1)}>Next year ›</QuietButton>
+          <QuietButton disabled={fy >= currentFy} onClick={() => setYearOffset((y) => Math.min(0, y + 1))}>Next year ›</QuietButton>
         </div>
         <p className="mt-1 text-sm text-muted-foreground">
           {shortDate(fyRange(fy, fyMonth).from)} to {shortDate(new Date(new Date(`${fyRange(fy, fyMonth).to}T12:00:00Z`).getTime() - 86400000).toISOString().slice(0, 10))}
