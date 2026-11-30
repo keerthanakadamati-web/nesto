@@ -10,8 +10,10 @@ import {
   type AssistantLang,
   type AssistantReply,
 } from "@/lib/assistant.functions";
+import { resolveAssistantDestination } from "@/lib/assistant-logic";
 import { fetchUserRole, useSessionRole } from "@/lib/session";
-import { societyPath, useActiveSocietySlug } from "@/lib/society-url";
+import { usePortalMode } from "@/lib/portal-mode";
+import { useActiveSocietySlug } from "@/lib/society-url";
 
 type Msg = { from: "you" | "helper"; text: string; reply?: AssistantReply | undefined };
 type Recognition = {
@@ -48,7 +50,12 @@ const UI_COPY: Record<
     submitComplaint: string;
     complaintSubmitted: string;
     genericError: string;
-    chips: readonly string[];
+    chips: {
+      admin: readonly string[];
+      committee: readonly string[];
+      resident: readonly string[];
+      tenant: readonly string[];
+    };
   }
 > = {
   "en-IN": {
@@ -61,7 +68,12 @@ const UI_COPY: Record<
     submitComplaint: "Submit complaint",
     complaintSubmitted: "Your complaint has been submitted! The committee has been notified.",
     genericError: "Sorry, I couldn't answer just now. Please try again.",
-    chips: ["Open Dashboard", "My maintenance dues", "My complaints", "Emergency numbers"],
+    chips: {
+      admin: ["Open Societies", "Admin Dashboard", "Technical Support", "Website Renewal"],
+      committee: ["Open Dashboard", "Open Maintenance", "Open Payments", "Pending approvals"],
+      resident: ["Open Dashboard", "My maintenance dues", "My complaints", "Emergency numbers"],
+      tenant: ["My maintenance dues", "Announcements"],
+    },
   },
   "te-IN": {
     greeting: (name) =>
@@ -73,7 +85,12 @@ const UI_COPY: Record<
     submitComplaint: "ఫిర్యాదు సబ్మిట్ చేయండి",
     complaintSubmitted: "మీ ఫిర్యాదు నమోదైంది! కమిటీకి తెలియజేశాము.",
     genericError: "క్షమించండి, ఇప్పుడే సమాధానం ఇవ్వలేకపోయాను. మళ్ళీ ప్రయత్నించండి.",
-    chips: ["డాష్‌బోర్డ్ ఓపెన్ చేయి", "నా మెయింటెనెన్స్", "నా ఫిర్యాదులు", "ఎమర్జెన్సీ నంబర్లు"],
+    chips: {
+      admin: ["సొసైటీలు ఓపెన్ చేయి", "డాష్‌బోర్డ్ ఓపెన్ చేయి", "టెక్నికల్ సపోర్ట్", "లైసెన్స్ రెన్యూవల్"],
+      committee: ["డాష్‌బోర్డ్ ఓపెన్ చేయి", "మెయింటెనెన్స్ ఓపెన్ చేయి", "చెల్లింపులు చూపించు", "పెండింగ్ అప్రూవల్స్"],
+      resident: ["డాష్‌బోర్డ్ ఓపెన్ చేయి", "నా మెయింటెనెన్స్", "నా ఫిర్యాదులు", "ఎమర్జెన్సీ నంబర్లు"],
+      tenant: ["నా మెయింటెనెన్స్", "ప్రకటనలు చూపించు"],
+    },
   },
   "hi-IN": {
     greeting: (name) =>
@@ -85,7 +102,12 @@ const UI_COPY: Record<
     submitComplaint: "शिकायत सबमिट करें",
     complaintSubmitted: "आपकी शिकायत दर्ज हो गई है! कमेटी को सूचित कर दिया गया है।",
     genericError: "माफ़ कीजिए, अभी जवाब नहीं दे सकी। कृपया फिर से कोशिश करें।",
-    chips: ["डैशबोर्ड खोलो", "मेरा मेंटेनेंस", "मेरी शिकायतें", "इमरजेंसी नंबर"],
+    chips: {
+      admin: ["सोसायटीज़ खोलो", "डैशबोर्ड खोलो", "टेक्निकल सपोर्ट", "लाइसेंस नवीनीकरण"],
+      committee: ["डैशबोर्ड खोलो", "मेंटेनेंस खोलो", "भुगतान दिखाओ", "पेंडिंग अप्रूवल"],
+      resident: ["डैशबोर्ड खोलो", "मेरा मेंटेनेंस", "मेरी शिकायतें", "इमरजेंसी नंबर"],
+      tenant: ["मेरा मेंटेनेंस", "घोषणाएँ दिखाओ"],
+    },
   },
 };
 
@@ -98,7 +120,9 @@ function readInitialLang(): AssistantLang {
 export function VoiceAssistant() {
   const navigate = useNavigate();
   const slug = useActiveSocietySlug();
-  const { name } = useSessionRole();
+  const { name, role } = useSessionRole();
+  const portal = usePortalMode();
+  const isTenantView = role === "resident" && portal.mode === "tenant";
   const firstName = (name ?? "").trim().split(/\s+/)[0] ?? "";
 
   const [open, setOpen] = useState(false);
@@ -379,6 +403,8 @@ export function VoiceAssistant() {
         data: {
           question: trimmed,
           lang,
+          portalMode: isTenantView ? "tenant" : "owner",
+          inSocietyContext: Boolean(slug),
           history,
           pendingLink,
           pendingLinkLabel,
@@ -387,7 +413,7 @@ export function VoiceAssistant() {
       setMsgs((m) => [...m, { from: "helper", text: reply.answer, reply }]);
       void speak(reply.answer, lang);
       if (reply.autoNavigate && reply.link) {
-        const dest = societyPath(slug, reply.link);
+        const dest = resolveAssistantDestination(reply.link, slug);
         setTimeout(() => {
           void navigate({ to: dest as never });
           setOpen(false);
@@ -531,7 +557,7 @@ export function VoiceAssistant() {
             {m.text && <p className="whitespace-pre-wrap break-words">{m.text}</p>}
             {m.reply?.link && (
               <Button asChild size="sm" className="mt-2">
-                <Link to={societyPath(slug, m.reply.link) as never} onClick={() => setOpen(false)}>
+                <Link to={resolveAssistantDestination(m.reply.link, slug) as never} onClick={() => setOpen(false)}>
                   {copy.openLabel(m.reply.linkLabel ?? "page")}
                 </Link>
               </Button>
@@ -551,7 +577,14 @@ export function VoiceAssistant() {
 
         {msgs.length === 1 && !busy && (
           <div className="flex flex-wrap gap-1.5 pt-1">
-            {copy.chips.map((chip) => (
+            {(isTenantView
+              ? copy.chips.tenant
+              : role === "admin"
+                ? copy.chips.admin
+                : role === "resident"
+                  ? copy.chips.resident
+                  : copy.chips.committee
+            ).map((chip) => (
               <button
                 key={chip}
                 type="button"
