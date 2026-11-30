@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { Check, Copy, Download, ExternalLink, MessageCircle, X } from "lucide-react";
 import * as XLSX from "xlsx";
-import { collection, doc, getDoc, getDocs, limit, query, updateDoc } from "firebase/firestore";
+import { collection, doc, getDoc, getDocs, getDocsFromServer, limit, query, updateDoc } from "firebase/firestore";
 import { Notice, Panel } from "@/components/app-ui";
 import { Button } from "@/components/ui/button";
 import { getFirebaseFirestore, getFirebaseUser } from "@/integrations/firebase/client";
@@ -43,7 +43,9 @@ export function FlatRegistrations() {
           setSociety({ slug: String(sd["slug"] ?? ""), name: String(sd["name"] ?? "") });
         }
       }
-      const regSnap = await getDocs(collection(db, "flat_registrations"));
+      const regSnap = await getDocsFromServer(collection(db, "flat_registrations")).catch(() =>
+        getDocs(collection(db, "flat_registrations")),
+      );
       const list = regSnap.docs
         .map((d) => ({ id: d.id, ...d.data() }) as unknown as Row)
         .filter((r) => belongsToSociety(r.society_id, resolvedSocietyId))

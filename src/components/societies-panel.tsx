@@ -3,7 +3,7 @@ import { useServerFn } from "@tanstack/react-start";
 import { useEffect, useState, type FormEvent } from "react";
 import { Building2, Lock, Plus, RotateCcw, Trash2 } from "lucide-react";
 import { EmailAuthProvider, reauthenticateWithCredential } from "firebase/auth";
-import { collection, deleteDoc, doc, getDocs, query, setDoc, updateDoc, where } from "firebase/firestore";
+import { collection, deleteDoc, doc, getDocs, getDocsFromServer, query, setDoc, updateDoc, where } from "firebase/firestore";
 import { Button } from "@/components/ui/button";
 import { Field, Modal, Notice } from "@/components/app-ui";
 import { getFirebaseFirestore, getFirebaseUser } from "@/integrations/firebase/client";
@@ -413,33 +413,44 @@ function ResetTestDataModal({ society, onClose, onDone }: { society: Society; on
       await reauthenticateWithCredential(user, EmailAuthProvider.credential(user.email, password));
       const db = getFirebaseFirestore();
       let deleted = 0;
+      const failedCols: string[] = [];
+      const targetId = society.id.trim().toLowerCase();
+      const targetCode = society.code.trim().toLowerCase();
 
       for (const colName of RESET_TOP_COLLECTIONS) {
         try {
-          const snap = await getDocs(query(collection(db, colName), where("society_id", "==", society.id)));
+          const snap = await getDocsFromServer(collection(db, colName)).catch(() => getDocs(collection(db, colName)));
           for (const d of snap.docs) {
+            const rawSid = typeof d.data()["society_id"] === "string" ? d.data()["society_id"].trim().toLowerCase() : "";
+            const matches = rawSid ? (rawSid === targetId || rawSid === targetCode) : (targetId === "s1");
+            if (!matches) continue;
             await deleteDoc(doc(db, colName, d.id));
             deleted++;
           }
-        } catch {
-          // Skip collections without delete permission or empty.
+        } catch (colErr) {
+          failedCols.push(`${colName}: ${colErr instanceof Error ? colErr.message : "failed"}`);
         }
       }
 
       for (const subName of RESET_SUBCOLLECTIONS) {
         try {
-          const snap = await getDocs(collection(db, "societies", society.id, subName));
+          const snap = await getDocsFromServer(collection(db, "societies", society.id, subName)).catch(() =>
+            getDocs(collection(db, "societies", society.id, subName)),
+          );
           for (const d of snap.docs) {
             await deleteDoc(doc(db, "societies", society.id, subName, d.id));
             deleted++;
           }
-        } catch {
-          // Skip empty or restricted subcollections.
+        } catch (subErr) {
+          failedCols.push(`societies/${society.id}/${subName}: ${subErr instanceof Error ? subErr.message : "failed"}`);
         }
       }
 
       setPassword("");
-      setDoneMsg(`Reset complete — removed ${deleted} test record${deleted === 1 ? "" : "s"} from ${society.name}. Committee logins and maintenance settings were preserved.`);
+      setDoneMsg(
+        `Reset complete — removed ${deleted} test record${deleted === 1 ? "" : "s"} from ${society.name}. Committee logins and maintenance settings were preserved.` +
+        (failedCols.length ? ` (Skipped: ${failedCols.join("; ")})` : ""),
+      );
       onDone();
     } catch (err) {
       const code = (err as { code?: string })?.code ?? "";
