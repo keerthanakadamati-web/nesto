@@ -13,6 +13,8 @@ import { provisionSociety } from "@/lib/society-provisioning.functions";
 import { FlatExcelImport } from "@/components/flat-excel-import";
 import { CommitteeManager } from "@/components/society-committee";
 import { loadDeletedRecords, restoreDeletedRecord, type DeletedRecord } from "@/lib/recycle-bin";
+import { createResidentLogin } from "@/lib/residents.functions";
+import { S0_DEMO_OWNER_PIN, S0_DEMO_PASSWORD, seedS0DemoSociety } from "@/lib/seed-s0-demo";
 
 type Society = { id: string; code: string; slug: string; name: string; city: string | null; total_flats: number; president_name: string | null; president_email: string | null; status: string; created_at: string };
 
@@ -39,61 +41,30 @@ export function SocietiesPage({ embedded = false }: { embedded?: boolean } = {})
     }
   }
   const [error, setError] = useState("");
+  const [seedNotice, setSeedNotice] = useState("");
+  const [seedProgress, setSeedProgress] = useState("");
   const [creatingDemo, setCreatingDemo] = useState(false);
   const [importing, setImporting] = useState<Society | null>(null);
   const [committee, setCommittee] = useState<Society | null>(null);
-  async function createDemoS0() {
+  const runCreateLogin = useServerFn(createResidentLogin);
+
+  async function runSeedS0() {
+    if (!userId) return;
     setCreatingDemo(true);
     setError("");
+    setSeedNotice("");
+    setSeedProgress("Starting S0 demo setup…");
     try {
-      const db = getFirebaseFirestore();
-      const now = new Date().toISOString();
-      await Promise.all([
-        setDoc(doc(db, "societies", "s0"), {
-          code: "s0",
-          name: "SadanCloud Demo",
-          slug: "sadan-demo",
-          city: "Demo & Testcase",
-          total_flats: 30,
-          president_name: null,
-          president_email: null,
-          status: "active",
-          created_at: now,
-          updated_at: now,
-        }),
-        setDoc(doc(db, "society_slugs", "sadan-demo"), {
-          society_id: "s0",
-          code: "s0",
-          name: "SadanCloud Demo",
-          updated_at: now,
-        }),
-        setDoc(doc(db, "societies", "s0", "settings", "current"), {
-          society_id: "s0",
-          society_name: "SadanCloud Demo",
-          monthly_amount: 1500,
-          due_day: 1,
-          fy_start_month: 4,
-          reminders_enabled: false,
-          reminder_start_day: 10,
-          reminder_time: "09:00:00",
-          reminder_timezone: "Asia/Kolkata",
-          payment_notifications: true,
-          updated_at: now,
-        }),
-        setDoc(doc(db, "societies", "s0", "maintenance_rates", "1900-01"), {
-          society_id: "s0",
-          effective_month: "1900-01-01",
-          monthly_amount: 1500,
-          due_day: 1,
-          fy_start_month: 4,
-          updated_at: now,
-        }),
-      ]);
+      const res = await seedS0DemoSociety(userId, runCreateLogin, setSeedProgress);
       await load();
+      setSeedNotice(
+        `S0 Demo ready! ${res.flatsReady} flats (${res.loginsReady} logins) · Password: ${S0_DEMO_PASSWORD} · Flat 101 (President), 102 (Secretary), 103 (Treasurer), 105/202/204 (Tenant Mode, Owner PIN: ${S0_DEMO_OWNER_PIN}).${res.errors.length ? ` Warnings: ${res.errors.join("; ")}` : ""}`,
+      );
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Could not create S0 Demo society.");
+      setError(err instanceof Error ? err.message : "Could not seed S0 Demo society.");
     } finally {
       setCreatingDemo(false);
+      setSeedProgress("");
     }
   }
   async function load() {
@@ -143,14 +114,16 @@ export function SocietiesPage({ embedded = false }: { embedded?: boolean } = {})
       <div><h1 className="flex items-center gap-2 text-2xl font-bold"><Building2 className="h-6 w-6 text-primary" />Societies</h1><p className="mt-1 text-sm text-muted-foreground">All apartments using SadanCloud. Each one gets its own code (s1, s2…).</p></div>
       <div className="flex flex-wrap gap-2">
         {rows && !rows.some((s) => s.id === "s0") && (
-          <Button variant="outline" disabled={creatingDemo} onClick={() => void createDemoS0()}>
+          <Button variant="outline" disabled={creatingDemo} onClick={() => void runSeedS0()}>
             <Plus className="h-4 w-4" />
-            {creatingDemo ? "Creating S0…" : "Create S0 Demo"}
+            {creatingDemo ? "Seeding S0…" : "Create & Seed S0 Demo"}
           </Button>
         )}
         <Button onClick={() => setEditing("new")}><Plus className="h-4 w-4" />Add society</Button>
       </div>
     </div>
+    {seedProgress && <div className="mt-4"><Notice tone="ok">{seedProgress}</Notice></div>}
+    {seedNotice && <div className="mt-4"><Notice tone="ok">{seedNotice}</Notice></div>}
     {error && <div className="mt-4"><Notice tone="error">{error}</Notice></div>}
     {!rows ? <p className="mt-8 text-muted-foreground">Loading…</p> : <div className="mt-6 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
       {rows.map((s) => <article key={s.id} className="rounded-2xl border border-border bg-card p-5 shadow-sm">
@@ -160,7 +133,7 @@ export function SocietiesPage({ embedded = false }: { embedded?: boolean } = {})
         <a href={`https://sadan.cloud/${s.slug}`} target="_blank" rel="noreferrer" className="mt-2 inline-block break-all text-sm text-primary underline underline-offset-2 hover:opacity-80">https://sadan.cloud/<span className="font-medium">{s.slug}</span></a>
         <p className="mt-2 text-sm">Flats added: <b>{counts[s.id] ?? 0}</b> of {s.total_flats}</p>
         <p className="text-sm text-muted-foreground">President: {s.president_name || "—"}{s.president_email ? ` · ${s.president_email}` : ""}</p>
-        <div className="mt-4 grid grid-cols-2 gap-2"><Button variant="outline" onClick={() => setEditing(s)}>Edit</Button><Button onClick={() => setImporting(s)}>Upload Excel</Button><Button className="col-span-2" variant="secondary" onClick={() => setCommittee(s)}>Manage Committee</Button><Button variant="outline" onClick={() => setRecycleFor(s)}><Trash2 className="h-4 w-4" />Recycle Bin</Button><Button variant="outline" onClick={() => setResetFor(s)}><RotateCcw className="h-4 w-4" />Reset Test Data</Button><Button className="col-span-2" variant="outline" onClick={() => openSociety(s.id)}>Open this apartment</Button></div>
+        <div className="mt-4 grid grid-cols-2 gap-2"><Button variant="outline" onClick={() => setEditing(s)}>Edit</Button><Button onClick={() => setImporting(s)}>Upload Excel</Button><Button className="col-span-2" variant="secondary" onClick={() => setCommittee(s)}>Manage Committee</Button><Button variant="outline" onClick={() => setRecycleFor(s)}><Trash2 className="h-4 w-4" />Recycle Bin</Button><Button variant="outline" onClick={() => setResetFor(s)}><RotateCcw className="h-4 w-4" />Reset Test Data</Button>{s.id === "s0" && <Button className="col-span-2" variant="secondary" disabled={creatingDemo} onClick={() => void runSeedS0()}>{creatingDemo ? "Seeding S0 Demo…" : "Seed S0 Demo Data (10 Flats)"}</Button>}<Button className="col-span-2" variant="outline" onClick={() => openSociety(s.id)}>Open this apartment</Button></div>
       </article>)}
     </div>}
     {importing && <FlatExcelImport societyId={importing.id} societyName={importing.name} onClose={() => setImporting(null)} onDone={() => void load()} />}
