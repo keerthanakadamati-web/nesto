@@ -22,7 +22,7 @@ import { canConfirmPayments, isCommittee } from "@/lib/permissions";
 import { saveAdministrativeChange } from "@/lib/approval";
 import { rateForMonth } from "@/lib/billing-config";
 import { loadBillingConfiguration } from "@/lib/configuration";
-import { expenseAccountingMonth, societyDate } from "@/lib/accounting-date";
+import { clampAccountingFy, expenseAccountingMonth, MIN_ACCOUNTING_FY, societyDate } from "@/lib/accounting-date";
 
 export const Route = createFileRoute("/_authenticated/fund")({
   head: () => ({
@@ -73,9 +73,9 @@ function FundPage() {
     const createdAt = socSnap?.exists() && typeof socSnap.data()["created_at"] === "string" ? socSnap.data()["created_at"] : null;
     const parsedCreated = createdAt ? new Date(createdAt) : null;
     const onboardFy = parsedCreated && !Number.isNaN(parsedCreated.getTime()) ? fyStartOf(parsedCreated, startMonth) : currentYear;
-    const floorFy = Math.min(onboardFy, currentYear);
+    const floorFy = Math.max(MIN_ACCOUNTING_FY, Math.min(onboardFy, currentYear));
     const rawSelectedYear = fyStartOf(new Date(`${reference}T12:00:00`), startMonth);
-    const selectedYear = Math.max(floorFy, Math.min(currentYear, rawSelectedYear));
+    const selectedYear = Math.max(floorFy, clampAccountingFy(rawSelectedYear, currentYear));
     const f = await loadFund(selectedYear, startMonth, today, societyId);
     const { from, to } = fyRange(selectedYear, startMonth);
     if (!societyId) { setTransactions([]); return; }

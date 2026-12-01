@@ -49,7 +49,7 @@ import { loadBillingConfiguration, loadSocietySettings, saveSocietySettings } fr
 import { loadSocietyDocs } from "@/lib/society-db";
 import { maintenanceStatement } from "@/lib/maintenance";
 import { rateForMonth, type MaintenanceRate, type MaintenanceBill } from "@/lib/billing-config";
-import { expenseAccountingMonth, periodCutoff, societyDate } from "@/lib/accounting-date";
+import { clampAccountingMonth, expenseAccountingMonth, MIN_ACCOUNTING_MONTH, periodCutoff, societyDate } from "@/lib/accounting-date";
 import { submitPayment } from "@/lib/payment-submission";
 import { triggerPush } from "@/lib/push-client";
 import { PaymentProofModal, type PaymentProofTarget } from "@/components/payment-proof-modal";
@@ -121,7 +121,7 @@ export function CommitteeConsole({ view }: { view: "overview" | "flats" | "owner
     [],
   );
   const [ym, setYm] = useState(() => {
-    return societyDate().slice(0, 7);
+    return clampAccountingMonth(societyDate().slice(0, 7));
   });
 
   const load = useCallback(async (month: string) => {
@@ -211,6 +211,7 @@ export function CommitteeConsole({ view }: { view: "overview" | "flats" | "owner
     for (let i = 11; i >= 0; i--) {
       const d = new Date(y ?? 2026, (m ?? 1) - 1 - i, 1);
       const key = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`;
+      if (key < MIN_ACCOUNTING_MONTH) continue;
       const bStart = `${key}-01`;
       const bNextD = new Date(d.getFullYear(), d.getMonth() + 1, 1);
       const bEnd = `${bNextD.getFullYear()}-${String(bNextD.getMonth() + 1).padStart(2, "0")}-01`;
@@ -293,12 +294,11 @@ export function CommitteeConsole({ view }: { view: "overview" | "flats" | "owner
   );
   const totalOutstanding = monthAccounts.reduce((sum, a) => sum + Number(a.outstanding), 0);
 
-  const nowD = new Date();
-  const maxYm = `${nowD.getFullYear()}-${String(nowD.getMonth() + 1).padStart(2, "0")}`;
+  const maxYm = clampAccountingMonth(societyDate().slice(0, 7));
   function shiftMonth(delta: number) {
     const d = new Date(selY ?? 2026, (selM ?? 1) - 1 + delta, 1);
     const next = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`;
-    setYm(next > maxYm ? maxYm : next);
+    setYm(clampAccountingMonth(next, maxYm));
   }
 
   const displaySocietyName = formatSocietyName(societyName);
@@ -437,16 +437,17 @@ export function CommitteeConsole({ view }: { view: "overview" | "flats" | "owner
               {monthName(ym)} · {fyLabel(fyStartOf(new Date(selY ?? 2026, (selM ?? 1) - 1, 1), fyMonth))}
             </Eyebrow>
             <div className="flex items-center gap-2">
-              <QuietButton aria-label="Previous month" onClick={() => shiftMonth(-1)}>
+              <QuietButton aria-label="Previous month" disabled={ym <= MIN_ACCOUNTING_MONTH} onClick={() => shiftMonth(-1)}>
                 <ChevronLeft className="h-4 w-4" />
               </QuietButton>
               <input
                 type="month"
                 aria-label="Select month and year"
                 value={ym}
+                min={MIN_ACCOUNTING_MONTH}
                 max={maxYm}
                 onChange={(e) => {
-                  if (e.target.value) setYm(e.target.value > maxYm ? maxYm : e.target.value);
+                  if (e.target.value) setYm(clampAccountingMonth(e.target.value, maxYm));
                 }}
                 className="rounded-xl border border-border bg-card px-3 py-2 text-sm shadow-sm"
               />

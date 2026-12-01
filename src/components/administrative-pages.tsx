@@ -23,7 +23,7 @@ import { loadBillingConfiguration, loadSocietySettings, saveSocietySettings, typ
 import type { MaintenanceRate, MaintenanceBill } from "@/lib/billing-config";
 import { useServerFn } from "@tanstack/react-start";
 import { assignRoleByEmail } from "@/lib/role-assignment.functions";
-import { societyDate } from "@/lib/accounting-date";
+import { clampAccountingMonth, MIN_ACCOUNTING_MONTH, societyDate } from "@/lib/accounting-date";
 import { suspectedPaymentGroups } from "@/lib/payment-review";
 import { ManageLoginForm } from "@/components/manage-login";
 import { PresidentFlatTools } from "@/components/president-flat-register";
@@ -70,7 +70,8 @@ export function AdministrativePage({ page }: { page: Page }) {
   const [settings, setSettings] = useState<SocietyConfiguration | null>(null);
   const [rates, setRates] = useState<MaintenanceRate[]>([]);
   const [bills, setBills] = useState<MaintenanceBill[]>([]);
-  const [month, setMonth] = useState(societyDate().slice(0, 7));
+  const maxMonth = clampAccountingMonth(societyDate().slice(0, 7));
+  const [month, setMonth] = useState(maxMonth);
   const [search, setSearch] = useState("");
   const [status, setStatus] = useState("all");
   const [flatId, setFlatId] = useState("all");
@@ -190,7 +191,7 @@ export function AdministrativePage({ page }: { page: Page }) {
       {sections.apartment && settings && <GeneralSettings settings={settings} rates={rates} onSaved={load} writable={writable} role={role} />}
     </> : <>
       <div className="mt-6 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-        {finance && <Field label="Month and year" type="month" value={month} onChange={(e) => { if (e.target.value) setMonth(e.target.value); }} />}
+        {finance && <Field label="Month and year" type="month" min={MIN_ACCOUNTING_MONTH} max={maxMonth} value={month} onChange={(e) => { if (e.target.value) setMonth(clampAccountingMonth(e.target.value, maxMonth)); }} />}
         {page !== "payments" && <Field label="Search flat or owner" value={search} onChange={(e) => setSearch(e.target.value)} />}
         {page === "payments" && <Selector label="Flat" value={flatId} onChange={setFlatId} options={[{ value: "all", label: "All flats" }, ...flats.map((f) => ({ value: f.id, label: f.flat_number }))]} />}
         {finance && <Selector label="Payment status" value={status} onChange={setStatus} options={[{ value: "all", label: "All statuses" }, ...(page === "payments" ? [{ value: "confirmed", label: "Confirmed" }, { value: "pending", label: "Pending confirmation" }, { value: "rejected", label: "Not received" }] : [{ value: "paid", label: "Paid" }, { value: "partial", label: "Partially Paid" }, { value: "outstanding", label: "Unpaid" }])]} />}

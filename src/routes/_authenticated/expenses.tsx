@@ -16,6 +16,7 @@ import {
 import { addDoc, collection, doc, getDoc, getDocs, query, updateDoc, where } from "firebase/firestore";
 import { getFirebaseFirestore, getFirebaseUser } from "@/integrations/firebase/client";
 import { fyLabel, fyMonths, fyStartOf, monthName, rupees, shortDate } from "@/lib/format";
+import { clampAccountingMonth, MIN_ACCOUNTING_FY, MIN_ACCOUNTING_MONTH, societyDate } from "@/lib/accounting-date";
 import { fetchUserRole, useSessionRole } from "@/lib/session";
 import { belongsToSociety } from "@/lib/society-scope";
 import { backupAndDelete } from "@/lib/recycle-bin";
@@ -65,11 +66,12 @@ function ExpensesPage() {
   const writable = canAddExpenses(role);
   const [message, setMessage] = useState("");
   const [ready, setReady] = useState(false);
-  const [fy, setFy] = useState(fyStartOf());
-  const [month, setMonth] = useState(new Date().toISOString().slice(0, 7));
+  const currentMonth = clampAccountingMonth(societyDate().slice(0, 7));
+  const [fy, setFy] = useState(Math.max(MIN_ACCOUNTING_FY, fyStartOf()));
+  const [month, setMonth] = useState(currentMonth);
   const rates = useBillingRates();
   const fyMonth = rateForMonth(rates, month).fy_start_month;
-  const currentFy = fyStartOf(new Date(), fyMonth);
+  const currentFy = Math.max(MIN_ACCOUNTING_FY, fyStartOf(new Date(), fyMonth));
   const [minFy, setMinFy] = useState(currentFy);
   useEffect(() => {
     let active = true;
@@ -80,7 +82,7 @@ function ExpensesPage() {
         const createdAt = snap.exists() && typeof snap.data()["created_at"] === "string" ? snap.data()["created_at"] : null;
         const parsed = createdAt ? new Date(createdAt) : null;
         const onboardFy = parsed && !Number.isNaN(parsed.getTime()) ? fyStartOf(parsed, fyMonth) : currentFy;
-        setMinFy(Math.min(onboardFy, currentFy));
+        setMinFy(Math.max(MIN_ACCOUNTING_FY, Math.min(onboardFy, currentFy)));
       })
       .catch(() => { if (active) setMinFy(currentFy); });
     return () => { active = false; };
@@ -208,15 +210,13 @@ function ExpensesPage() {
           <Field
             label="Month and year"
             type="month"
-            min={fyMonths(minFy, fyMonth)[0]}
-            max={fyMonths(currentFy, fyMonth).at(-1)}
+            min={MIN_ACCOUNTING_MONTH}
+            max={currentMonth}
             value={month}
             onChange={(e) => {
               const v = e.target.value;
               if (!v) return;
-              const targetFy = fyStartOf(new Date(`${v}-01T12:00:00`), fyMonth);
-              if (targetFy < minFy || targetFy > currentFy) return;
-              setMonth(v);
+              setMonth(clampAccountingMonth(v, currentMonth));
             }}
           />
           <label className="text-sm font-medium text-muted-foreground">Category<select className="ml-2 rounded-xl border border-input bg-muted px-3 py-2 text-foreground" value={categoryFilter} onChange={(e) => setCategoryFilter(e.target.value)}><option value="all">All categories</option>{[...new Set(all.map((e) => e.category))].sort().map((c) => <option key={c} value={c}>{c}</option>)}</select></label>

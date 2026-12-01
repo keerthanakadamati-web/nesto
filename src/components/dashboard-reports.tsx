@@ -11,6 +11,7 @@ import { isCommittee } from "@/lib/permissions";
 import { maintenanceStatement, type BillingFlat, type BillingPayment } from "@/lib/maintenance";
 import { buildAuditLedger, buildPeriodLedger, buildSummaryStatement, reportDuesRows, reportFormat, reportPeriod, reportPeriodLabel, reportPdf, reportCsv, downloadReport, reportFileName, type FinancialReport, type ReportSnapshot } from "@/lib/report-downloads";
 import { fyStartOf, rupees, shortDate } from "@/lib/format";
+import { clampAccountingMonth, MIN_ACCOUNTING_FY, MIN_ACCOUNTING_MONTH, societyDate } from "@/lib/accounting-date";
 import { rateForMonth } from "@/lib/billing-config";
 import { fetchUserRole, useSessionRole } from "@/lib/session";
 import { belongsToSociety } from "@/lib/society-scope";
@@ -74,8 +75,10 @@ export function DashboardReports({ mode }: { mode: "monthly" | "yearly" }) {
   const reports = (data.reports as unknown as FinancialReport[]).filter(
     (r) => r.period_type === type && r.status !== "rejected" && r.status !== "withdrawn" && Array.isArray(r.snapshot?.transactions),
   );
-  const [month, setMonth] = useState(new Date().toISOString().slice(0, 7));
-  const [year, setYear] = useState(String(fyStartOf(new Date(), rateForMonth(data.rates, new Date().toISOString().slice(0, 7)).fy_start_month)));
+  const maxReportMonth = clampAccountingMonth(societyDate().slice(0, 7));
+  const [month, setMonth] = useState(maxReportMonth);
+  const currentReportFy = Math.max(MIN_ACCOUNTING_FY, fyStartOf(new Date(), rateForMonth(data.rates, maxReportMonth).fy_start_month));
+  const [year, setYear] = useState(String(currentReportFy));
   const [quarter, setQuarter] = useState("0");
   const fyMonth = rateForMonth(data.rates, `${year}-12`).fy_start_month;
   const [selectedId, setSelectedId] = useState<string | null>(null);
@@ -322,10 +325,10 @@ export function DashboardReports({ mode }: { mode: "monthly" | "yearly" }) {
     </div>
     {treasurer && <form onSubmit={prepare} className="mt-6 flex flex-wrap items-end gap-4 border-b border-border pb-6">
       {type === "monthly" ? (
-        <div className="w-56"><Field label="Month" type="month" required value={month} onChange={(e) => setMonth(e.target.value)} /></div>
+        <div className="w-56"><Field label="Month" type="month" min={MIN_ACCOUNTING_MONTH} max={maxReportMonth} required value={month} onChange={(e) => { if (e.target.value) setMonth(clampAccountingMonth(e.target.value, maxReportMonth)); }} /></div>
       ) : type === "quarterly" ? (
         <>
-          <div className="w-40"><Field label="Financial year" type="number" min="1900" max="9998" required value={year} onChange={(e) => setYear(e.target.value)} /></div>
+          <div className="w-40"><Field label="Financial year" type="number" min={String(MIN_ACCOUNTING_FY)} max={String(currentReportFy)} required value={year} onChange={(e) => setYear(e.target.value)} /></div>
           <label className="block w-48 text-sm">
             <span className="font-medium text-foreground">Quarter</span>
             <select className="mt-1.5 h-11 w-full rounded-xl border border-input bg-card px-3 text-sm" value={quarter} onChange={(e) => setQuarter(e.target.value)}>
@@ -334,7 +337,7 @@ export function DashboardReports({ mode }: { mode: "monthly" | "yearly" }) {
           </label>
         </>
       ) : (
-        <div className="w-56"><Field label={`Financial year starting in ${new Date(2026, fyMonth - 1, 1).toLocaleString("en-IN", { month: "long" })}`} type="number" min="1900" max="9998" required value={year} onChange={(e) => setYear(e.target.value)} /></div>
+        <div className="w-56"><Field label={`Financial year starting in ${new Date(2026, fyMonth - 1, 1).toLocaleString("en-IN", { month: "long" })}`} type="number" min={String(MIN_ACCOUNTING_FY)} max={String(currentReportFy)} required value={year} onChange={(e) => setYear(e.target.value)} /></div>
       )}
       <Button disabled={busy} type="submit"><FileText />{busy ? "Please wait…" : "Prepare report"}</Button>
     </form>}
