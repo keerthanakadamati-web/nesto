@@ -427,7 +427,7 @@ export function CommitteeConsole({ view }: { view: "overview" | "flats" | "owner
               </p>
             )}
           </div>
-          {view === "flats" ? <ClayButton disabled={!writable || totalFlats >= maxFlats} onClick={() => setAddOpen(true)}>Add flat</ClayButton> : null}
+          {view === "flats" ? null : null}
         </header>
         {changeMessage ? <Notice tone="ok">{changeMessage}</Notice> : null}
 

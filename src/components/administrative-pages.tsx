@@ -2,6 +2,7 @@ import { PaymentProofModal, type PaymentProofTarget } from "@/components/payment
 import { PageLoader } from "@/components/page-loader";
 import { useCallback, useEffect, useState } from "react";
 import { Link, useNavigate } from "@tanstack/react-router";
+import { ExternalLink } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Field, Modal, Notice, QuietButton, StatusPill, Tile } from "@/components/app-ui";
 import { Account, Payment, CashForm, FlatForm, LoginForm, SettingsForm } from "@/components/committee-console";
@@ -64,6 +65,7 @@ export function AdministrativePage({ page }: { page: Page }) {
   const [message, setMessage] = useState("");
   const [flats, setFlats] = useState<Flat[]>([]);
   const [maxFlats, setMaxFlats] = useState<number | null>(null);
+  const [societySlug, setSocietySlug] = useState<string | null>(null);
   const [payments, setPayments] = useState<Payment[]>([]);
   const [settings, setSettings] = useState<SocietyConfiguration | null>(null);
   const [rates, setRates] = useState<MaintenanceRate[]>([]);
@@ -92,10 +94,13 @@ export function AdministrativePage({ page }: { page: Page }) {
         page === "flats" && societyId ? getDoc(doc(db, "societies", societyId)).catch(() => null) : Promise.resolve(null),
       ]);
       if (socSnap?.exists()) {
-        const rawLimit = Number(socSnap.data()["total_flats"] ?? 0);
+        const sd = socSnap.data();
+        const rawLimit = Number(sd["total_flats"] ?? 0);
         setMaxFlats(Number.isFinite(rawLimit) && rawLimit > 0 ? rawLimit : null);
+        setSocietySlug(typeof sd["slug"] === "string" && sd["slug"].trim() ? sd["slug"].trim() : null);
       } else if (page === "flats") {
         setMaxFlats(null);
+        setSocietySlug(null);
       }
       setRates(configuration.rates);
       setBills(configuration.bills);
@@ -170,7 +175,7 @@ export function AdministrativePage({ page }: { page: Page }) {
   const sections = settingsSections(role, settings !== null);
 
   return <main className="min-h-screen px-4 py-8 md:px-10"><div className="mx-auto max-w-6xl">
-    <header className="flex flex-wrap items-end justify-between gap-4"><div><p className="text-sm uppercase text-muted-foreground">{societyName ?? "Your apartment"}</p><h1 className="mt-1 font-display text-4xl font-bold capitalize">{page === "flats" ? "Flats & Residents" : page}</h1>{page === "flats" && <p className="mt-1 text-sm text-muted-foreground">Flat, owner, login and tenant details in one place.</p>}</div>{page === "flats" && role === "president" && <PresidentFlatTools onReveal={setFullAadhaar} />}{page === "flats" && <Button disabled={!writable || (maxFlats !== null && flats.length >= maxFlats)} onClick={() => setEditing("new")}>Add flat</Button>}{page === "payments" && canConfirmPayments(role) && <Selector label="Force confirm receipt for flat" value="" onChange={(id) => setCash(flats.find((f) => f.id === id) ?? null)} options={[{ value: "", label: "Select flat" }, ...flats.map((f) => ({ value: f.id, label: f.flat_number }))]} />}</header>
+    <header className="flex flex-wrap items-end justify-between gap-4"><div><p className="text-sm uppercase text-muted-foreground">{societyName ?? "Your apartment"}</p><h1 className="mt-1 font-display text-4xl font-bold capitalize">{page === "flats" ? "Flats & Residents" : page}</h1>{page === "flats" && <p className="mt-1 text-sm text-muted-foreground">Flat, owner, login and tenant details in one place.</p>}</div>{page === "flats" && role === "president" && <PresidentFlatTools onReveal={setFullAadhaar} />}{page === "flats" && societySlug && (maxFlats === null || flats.length < maxFlats) && <Button asChild><a href={`/onboard/${societySlug}`} target="_blank" rel="noreferrer"><ExternalLink className="h-4 w-4" />Open onboarding form</a></Button>}{page === "payments" && canConfirmPayments(role) && <Selector label="Force confirm receipt for flat" value="" onChange={(id) => setCash(flats.find((f) => f.id === id) ?? null)} options={[{ value: "", label: "Select flat" }, ...flats.map((f) => ({ value: f.id, label: f.flat_number }))]} />}</header>
     {error && <div className="mt-4"><Notice tone="error">{error}</Notice><Button variant="outline" onClick={load}>Retry</Button></div>}{message && <div className="mt-4"><Notice tone="ok">{message}</Notice></div>}
     {page === "settings" ? <>
       <section className="mt-6 rounded-3xl border border-border bg-card p-6">
