@@ -446,7 +446,7 @@ export function DashboardReports({ mode }: { mode: "monthly" | "yearly" }) {
             <div className="rounded-lg border border-border p-4 text-sm">
               <p className="border-b border-border pb-2 font-semibold">Payments</p>
               <div className="mt-2 space-y-1.5">
-                {selected.snapshot.expenseCategories.length ? selected.snapshot.expenseCategories.map((e) => <p key={e.category} className="flex justify-between"><span>By {e.category}</span><span>{rupees(e.amount)}</span></p>) : <p className="text-muted-foreground">No expenses in this period.</p>}
+                {(selected.snapshot.expenseCategories ?? []).length ? (selected.snapshot.expenseCategories ?? []).map((e) => <p key={e.category} className="flex justify-between"><span>By {e.category}</span><span>{rupees(e.amount)}</span></p>) : <p className="text-muted-foreground">No expenses in this period.</p>}
                 <p className="flex justify-between pt-1 font-medium"><span>Closing Balance (Corpus Fund)</span><span>{rupees(selected.snapshot.closingBalance)}</span></p>
               </div>
               <p className="mt-3 flex justify-between border-t border-border pt-2 font-semibold"><span>Total Payments</span><span>{rupees(ledger.paymentsTotal)}</span></p>

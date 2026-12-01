@@ -32,14 +32,17 @@ export type AuditLedger = {
 };
 
 export function buildAuditLedger(s: ReportSnapshot): AuditLedger {
-  const cashMaintenance = s.transactions
-    .filter((t) => t.kind === "Maintenance" && (t.method || "").toLowerCase() === "cash")
+  const transactions = Array.isArray(s.transactions) ? s.transactions : [];
+  const totalExpenses = Number(s.totalExpenses ?? (s as unknown as Record<string, unknown>)["expensesTotal"] ?? 0);
+  const cashMaintenance = transactions
+    .filter((t) => (t.kind === "Maintenance" || String(t.kind ?? "").toLowerCase() === "receipt") && (t.method || "").toLowerCase() === "cash")
     .reduce((sum, t) => sum + Number(t.amount || 0), 0);
   const bankMaintenance = Math.max(0, Number(s.maintenanceCollected || 0) - cashMaintenance);
   const receiptsTotal = Number(s.openingBalance || 0) + Number(s.maintenanceCollected || 0) + Number(s.otherReceipts || 0);
-  const paymentsTotal = Number(s.totalExpenses || 0) + Number(s.closingBalance || 0);
-  const surplus = Number(s.totalIncome || 0) - Number(s.totalExpenses || 0);
-  const ieTotal = Math.max(Number(s.totalIncome || 0), Number(s.totalExpenses || 0));
+  const paymentsTotal = totalExpenses + Number(s.closingBalance || 0);
+  const totalIncome = Number(s.totalIncome ?? (Number(s.maintenanceCollected || 0) + Number(s.otherReceipts || 0)));
+  const surplus = totalIncome - totalExpenses;
+  const ieTotal = Math.max(totalIncome, totalExpenses);
   const bsTotal = Number(s.closingBalance || 0);
   return { cashMaintenance, bankMaintenance, receiptsTotal, paymentsTotal, surplus, ieTotal, bsTotal };
 }
@@ -72,7 +75,8 @@ export function buildPeriodLedger(s: ReportSnapshot): {
   totalExpenses: number;
   closingBalance: number;
 } {
-  const sorted = [...s.transactions].sort((a, b) => {
+  const transactions = Array.isArray(s.transactions) ? s.transactions : [];
+  const sorted = [...transactions].sort((a, b) => {
     const byDate = String(a.date ?? "").localeCompare(String(b.date ?? ""));
     if (byDate !== 0) return byDate;
     return String(a.kind ?? "").localeCompare(String(b.kind ?? ""));
@@ -80,9 +84,9 @@ export function buildPeriodLedger(s: ReportSnapshot): {
   let running = Number(s.openingBalance ?? 0);
   let totalCashIn = 0;
   let totalExpenses = 0;
-  const rows: PeriodLedgerRow[] = sorted.map((t) => {
+  const rows: PeriodLedgerRow[] = sorted.map((t, idx) => {
     const amount = Number(t.amount ?? 0);
-    const isExpense = t.kind === "Expense";
+    const isExpense = String(t.kind ?? "").toLowerCase() === "expense";
     if (isExpense) {
       running -= amount;
       totalExpenses += amount;
@@ -91,8 +95,8 @@ export function buildPeriodLedger(s: ReportSnapshot): {
       totalCashIn += amount;
     }
     return {
-      id: t.id,
-      date: t.date,
+      id: t.id || `tx-${idx}`,
+      date: String(t.date ?? ""),
       particulars: t.description || (isExpense ? "Expense" : "Maintenance"),
       flat: t.flat ?? null,
       mode: (t.method || "").toUpperCase(),
@@ -113,34 +117,44 @@ export function buildPeriodLedger(s: ReportSnapshot): {
 
 // Presentation only: totals always come from the immutable report snapshot.
 export function buildSummaryStatement(s: ReportSnapshot): SummaryRow[] {
-  const expenses = s.transactions.filter((t) => t.kind === "Expense").sort((a, b) => a.date.localeCompare(b.date));
+  const transactions = Array.isArray(s.transactions) ? s.transactions : [];
+  const expenseCategories = Array.isArray(s.expenseCategories) ? s.expenseCategories : [];
+  const openingBalance = Number(s.openingBalance ?? 0);
+  const maintenanceCollected = Number(s.maintenanceCollected ?? 0);
+  const otherReceipts = Number(s.otherReceipts ?? 0);
+  const totalExpenses = Number(s.totalExpenses ?? (s as unknown as Record<string, unknown>)["expensesTotal"] ?? 0);
+  const closingBalance = Number(s.closingBalance ?? 0);
+  const expenses = transactions
+    .filter((t) => String(t.kind ?? "").toLowerCase() === "expense")
+    .sort((a, b) => String(a.date ?? "").localeCompare(String(b.date ?? "")));
   return [
-    { label: "Opening balance (Cash & Bank / Corpus Fund)", amount: s.openingBalance, emphasis: true },
+    { label: "Opening balance (Cash & Bank / Corpus Fund)", amount: openingBalance, emphasis: true },
     { label: "Receipts", emphasis: true },
-    { label: "Maintenance collection — all flats", amount: s.maintenanceCollected },
-    ...(s.otherReceipts > 0 ? [{ label: "Other receipts", amount: s.otherReceipts }] : []),
-    { label: "Total receipts", amount: s.maintenanceCollected + s.otherReceipts, emphasis: true },
-    { label: "Total available (Opening + Receipts)", amount: s.openingBalance + s.maintenanceCollected + s.otherReceipts, emphasis: true },
+    { label: "Maintenance collection — all flats", amount: maintenanceCollected },
+    ...(otherReceipts > 0 ? [{ label: "Other receipts", amount: otherReceipts }] : []),
+    { label: "Total receipts", amount: maintenanceCollected + otherReceipts, emphasis: true },
+    { label: "Total available (Opening + Receipts)", amount: openingBalance + maintenanceCollected + otherReceipts, emphasis: true },
     { label: "Expenses / payments", emphasis: true },
     ...(expenses.length ? expenses.map((t) => ({
       label: t.description || "Expense",
-      detail: `${dmy(t.date)}${t.reference ? ` · ${t.reference}` : ""}`,
-      amount: t.amount,
-    })) : s.expenseCategories.length ? s.expenseCategories.map((e) => ({ label: e.category, amount: e.amount })) : [{ label: "No expenses recorded", amount: 0 }]),
-    { label: "Total expenses", amount: s.totalExpenses, emphasis: true },
-    { label: "Closing balance (Cash & Bank / Corpus Fund)", amount: s.closingBalance, emphasis: true },
+      detail: `${dmy(String(t.date ?? ""))}${t.reference ? ` · ${t.reference}` : ""}`,
+      amount: Number(t.amount ?? 0),
+    })) : expenseCategories.length ? expenseCategories.map((e) => ({ label: e.category, amount: Number(e.amount ?? 0) })) : [{ label: "No expenses recorded", amount: 0 }]),
+    { label: "Total expenses", amount: totalExpenses, emphasis: true },
+    { label: "Closing balance (Cash & Bank / Corpus Fund)", amount: closingBalance, emphasis: true },
   ];
 }
 
 export function reportDuesRows(s: ReportSnapshot): SummaryRow[] {
+  const raw = s as unknown as Record<string, unknown>;
   return [
-    { label: "Opening outstanding dues", amount: s.openingOutstanding },
-    { label: "Maintenance billed", amount: s.maintenanceBilled },
-    { label: "Maintenance collected", amount: s.maintenanceCollected },
-    { label: "Closing outstanding dues", amount: s.outstandingDues },
+    { label: "Opening outstanding dues", amount: Number(s.openingOutstanding ?? 0) },
+    { label: "Maintenance billed", amount: Number(s.maintenanceBilled ?? raw["totalBilled"] ?? 0) },
+    { label: "Maintenance collected", amount: Number(s.maintenanceCollected ?? 0) },
+    { label: "Closing outstanding dues", amount: Number(s.outstandingDues ?? raw["totalOutstanding"] ?? 0) },
     ...(s.closingAdvanceCredit !== undefined ? [
-      { label: "Opening advance credit", amount: s.openingAdvanceCredit ?? 0 },
-      { label: "Closing advance credit", amount: s.closingAdvanceCredit },
+      { label: "Opening advance credit", amount: Number(s.openingAdvanceCredit ?? 0) },
+      { label: "Closing advance credit", amount: Number(s.closingAdvanceCredit ?? 0) },
     ] : []),
   ];
 }
@@ -347,7 +361,7 @@ export async function reportPdf(report: FinancialReport, societyName?: string | 
     });
     pdf.setFont("times", "normal");
     pdf.setFontSize(8);
-    const basis = pdf.splitTextToSize(s.basis, CW) as string[];
+    const basis = pdf.splitTextToSize(s.basis || "Cash receipts and approved expenses; maintenance dues tracked separately per flat.", CW) as string[];
     pdf.text(basis, M, y + 5);
     const signatureY = Math.max(258, y + 8 + basis.length * 3.5);
     if (signatureY > 270) throw new Error("The report notes are too long for a readable single page. Please download the complete spreadsheet.");
