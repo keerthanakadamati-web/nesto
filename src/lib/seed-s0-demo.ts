@@ -336,14 +336,20 @@ export async function seedS0DemoSociety(
         submitted_at: now,
         updated_at: now,
       }, { merge: true }),
-      setDoc(doc(db, "complaint_events", `${c.id}_ev`), {
-        society_id: "s0",
-        complaint_id: c.id,
-        event: "submitted",
-        actor_id: ownerId,
-        occurred_at: now,
-        comment: null,
-      }, { merge: true }),
+      (async () => {
+        const evRef = doc(db, "complaint_events", `${c.id}_ev`);
+        const existingEv = await getDoc(evRef).catch(() => null);
+        if (!existingEv?.exists()) {
+          await setDoc(evRef, {
+            society_id: "s0",
+            complaint_id: c.id,
+            event: "submitted",
+            actor_id: ownerId,
+            occurred_at: now,
+            comment: null,
+          });
+        }
+      })(),
     );
   }
 
