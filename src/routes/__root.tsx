@@ -37,11 +37,15 @@ function NotFoundComponent() {
 function ErrorComponent({ error, reset }: { error: unknown; reset: () => void }) {
   console.error(error);
   const router = useRouter();
+  const [previewDetail, setPreviewDetail] = useState("");
+  const message = error instanceof Error ? error.message : String(error);
   useEffect(() => {
-    const message = error instanceof Error ? error.message : String(error);
     if (isStaleChunkError(message)) { reloadOnceForStaleChunk(); return; }
+    if (window.location.hostname.includes("sadan-preview") && message) {
+      setPreviewDetail(message);
+    }
     reportLovableError(error, { boundary: "tanstack_root_error_component" });
-  }, [error]);
+  }, [error, message]);
 
   return (
     <div className="flex min-h-screen items-center justify-center bg-background px-4">
@@ -52,6 +56,11 @@ function ErrorComponent({ error, reset }: { error: unknown; reset: () => void })
         <p className="mt-2 text-sm text-muted-foreground">
           Something went wrong on our end. You can try refreshing or head back home.
         </p>
+        {previewDetail ? (
+          <p className="mt-3 rounded-md border border-border bg-muted/50 px-3 py-2 text-left font-mono text-xs text-destructive break-words">
+            Preview diagnostic: {previewDetail}
+          </p>
+        ) : null}
         <div className="mt-6 flex flex-wrap justify-center gap-2">
           <button
             onClick={() => {

@@ -159,30 +159,56 @@ export function reportDuesRows(s: ReportSnapshot): SummaryRow[] {
   ];
 }
 
+function isoDateStr(value: unknown): string {
+  if (typeof value === "string") return value;
+  if (value instanceof Date && !Number.isNaN(value.getTime())) return value.toISOString();
+  if (value && typeof value === "object") {
+    const obj = value as { toDate?: () => Date; seconds?: number };
+    if (typeof obj.toDate === "function") {
+      const d = obj.toDate();
+      if (d instanceof Date && !Number.isNaN(d.getTime())) return d.toISOString();
+    }
+    if (typeof obj.seconds === "number") {
+      return new Date(obj.seconds * 1000).toISOString();
+    }
+  }
+  return "";
+}
+
 export function reportPeriodLabel(report: FinancialReport, fyStartMonth = 4) {
-  const [y = 0, m = 1] = report.period_start.split("-").map(Number);
+  const startStr = isoDateStr(report.period_start);
+  const [y = 0, m = 1] = startStr.split("-").map(Number);
   if (report.period_type === "yearly") return `FY ${y}-${String((y + 1) % 100).padStart(2, "0")}`;
   if (report.period_type === "quarterly") {
     const offset = (((m - fyStartMonth) % 12) + 12) % 12;
     const q = Math.floor(offset / 3) + 1;
     const endM = ((m + 1) % 12) + 1;
-    return `Q${q} (${SHORT_MONTHS[m - 1]}–${SHORT_MONTHS[endM - 1]} ${y})`;
+    return `Q${q} (${SHORT_MONTHS[m - 1] ?? ""}–${SHORT_MONTHS[endM - 1] ?? ""} ${y})`;
   }
   return `${MONTHS[m - 1] ?? ""} ${y}`.trim();
 }
 
 export function reportPeriod(report: FinancialReport) {
-  const end = new Date(`${report.period_end}T00:00:00Z`); end.setUTCDate(end.getUTCDate() - 1);
-  return `${report.period_start} to ${end.toISOString().slice(0, 10)}`;
+  const start = isoDateStr(report.period_start).slice(0, 10);
+  const endRaw = isoDateStr(report.period_end).slice(0, 10);
+  if (!endRaw) return start;
+  const end = new Date(`${endRaw}T00:00:00Z`);
+  if (Number.isNaN(end.getTime())) return `${start} to ${endRaw}`;
+  end.setUTCDate(end.getUTCDate() - 1);
+  return `${start} to ${end.toISOString().slice(0, 10)}`;
 }
 
-function dmy(iso: string) {
-  const [y, m, d] = iso.slice(0, 10).split("-");
-  return d && m && y ? `${d}-${m}-${y}` : iso;
+function dmy(iso: unknown) {
+  const str = isoDateStr(iso);
+  const [y, m, d] = str.slice(0, 10).split("-");
+  return d && m && y ? `${d}-${m}-${y}` : str;
 }
 
 function periodEndIso(report: FinancialReport) {
-  const end = new Date(`${report.period_end}T00:00:00Z`);
+  const endRaw = isoDateStr(report.period_end).slice(0, 10);
+  if (!endRaw) return isoDateStr(report.period_start).slice(0, 10);
+  const end = new Date(`${endRaw}T00:00:00Z`);
+  if (Number.isNaN(end.getTime())) return endRaw;
   end.setUTCDate(end.getUTCDate() - 1);
   return end.toISOString().slice(0, 10);
 }
@@ -226,6 +252,8 @@ export function reportCsv(report: FinancialReport, societyName?: string | null) 
     ];
     return "\uFEFF" + rows.map((row) => row.map(csvCell).join(",")).join("\r\n");
   }
+  const expenseCategories = Array.isArray(s.expenseCategories) ? s.expenseCategories : [];
+  const transactions = Array.isArray(s.transactions) ? s.transactions : [];
   const rows: unknown[][] = [
     [soc],
     ["Audited Ledger Report", reportPeriodLabel(report), `${dmy(report.period_start)} to ${dmy(periodEndIso(report))}`],
@@ -233,16 +261,16 @@ export function reportCsv(report: FinancialReport, societyName?: string | null) 
     [],
     ["RECEIPTS & PAYMENTS ACCOUNT"],
     ["Receipts", "Amount (INR)", "Payments", "Amount (INR)"],
-    ["Opening Balance (Cash & Bank)", s.openingBalance, ...(s.expenseCategories[0] ? [`By ${s.expenseCategories[0].category}`, s.expenseCategories[0].amount] : ["Closing Balance (Cash & Bank)", s.closingBalance])],
+    ["Opening Balance (Cash & Bank)", s.openingBalance, ...(expenseCategories[0] ? [`By ${expenseCategories[0].category}`, expenseCategories[0].amount] : ["Closing Balance (Cash & Bank)", s.closingBalance])],
   ];
   const leftR: [string, number][] = [
     ["To Monthly Maintenance - Cash", L.cashMaintenance],
     ["To Monthly Maintenance - Bank / UPI", L.bankMaintenance],
-    ...(s.otherReceipts > 0 ? [["To Other Receipts", s.otherReceipts] as [string, number]] : []),
+    ...(Number(s.otherReceipts ?? 0) > 0 ? [["To Other Receipts", s.otherReceipts] as [string, number]] : []),
   ];
   const rightP: [string, number][] = [
-    ...s.expenseCategories.slice(1).map((e) => [`By ${e.category}`, e.amount] as [string, number]),
-    ...(s.expenseCategories.length > 0 ? [["Closing Balance (Cash & Bank)", s.closingBalance] as [string, number]] : []),
+    ...expenseCategories.slice(1).map((e) => [`By ${e.category}`, e.amount] as [string, number]),
+    ...(expenseCategories.length > 0 ? [["Closing Balance (Cash & Bank)", s.closingBalance] as [string, number]] : []),
   ];
   for (let i = 0; i < Math.max(leftR.length, rightP.length); i++) {
     rows.push([leftR[i]?.[0] ?? "", leftR[i]?.[1] ?? "", rightP[i]?.[0] ?? "", rightP[i]?.[1] ?? ""]);
@@ -250,12 +278,12 @@ export function reportCsv(report: FinancialReport, societyName?: string | null) 
   rows.push(["Total Receipts", L.receiptsTotal, "Total Payments", L.paymentsTotal], []);
   rows.push(["INCOME & EXPENDITURE ACCOUNT"], ["Expenditure", "Amount (INR)", "Income", "Amount (INR)"]);
   const expRows: [string, number][] = [
-    ...s.expenseCategories.map((e) => [`To ${e.category}`, e.amount] as [string, number]),
+    ...expenseCategories.map((e) => [`To ${e.category}`, e.amount] as [string, number]),
     ...(L.surplus >= 0 ? [["To Excess of Income Over Expenditure", L.surplus] as [string, number]] : []),
   ];
   const incRows: [string, number][] = [
     ["By Monthly Maintenance", s.maintenanceCollected],
-    ...(s.otherReceipts > 0 ? [["By Other Receipts", s.otherReceipts] as [string, number]] : []),
+    ...(Number(s.otherReceipts ?? 0) > 0 ? [["By Other Receipts", s.otherReceipts] as [string, number]] : []),
     ...(L.surplus < 0 ? [["By Excess of Expenditure Over Income", Math.abs(L.surplus)] as [string, number]] : []),
   ];
   for (let i = 0; i < Math.max(expRows.length, incRows.length); i++) {
@@ -274,12 +302,12 @@ export function reportCsv(report: FinancialReport, societyName?: string | null) 
   summaryFields.forEach(([label, key]) => rows.push([label, s[key]]));
   if (s.openingAdvanceCredit !== undefined) rows.push(["Opening advance credit", s.openingAdvanceCredit], ["Closing advance credit", s.closingAdvanceCredit ?? 0]);
   rows.push([], ["Accounting basis", s.basis], [], ["TRANSACTION LEDGER"], ["Transaction ID", "Date", "Type", "Flat", "Amount (INR)", "Method", "Reference", "Particulars", "Accounting month"]);
-  s.transactions.forEach((t) => rows.push([t.id, t.date, t.kind, t.flat, t.amount, t.method, t.reference, t.description, t.accounting_month]));
+  transactions.forEach((t) => rows.push([t.id, t.date, t.kind, t.flat, t.amount, t.method, t.reference, t.description, t.accounting_month]));
   return "\uFEFF" + rows.map((row) => row.map(csvCell).join(",")).join("\r\n");
 }
 
 export function reportFileName(report: FinancialReport, ext: "pdf" | "csv", societyName?: string | null) {
-  const [y = 0, m = 1] = report.period_start.split("-").map(Number);
+  const [y = 0, m = 1] = isoDateStr(report.period_start).split("-").map(Number);
   const label =
     report.period_type === "yearly"
       ? `FY${y}-${String((y + 1) % 100).padStart(2, "0")}`
@@ -582,9 +610,11 @@ export async function reportPdf(report: FinancialReport, societyName?: string | 
     { label: "Collected in Bank / UPI", inner: amt(L.bankMaintenance), outer: amt(s.maintenanceCollected), indent: true, underlineInner: true },
     ...(s.otherReceipts > 0 ? [{ label: "" }, { label: "To Other Receipts", outer: amt(s.otherReceipts) }] : []),
   ];
+  const annualCategories = Array.isArray(s.expenseCategories) ? s.expenseCategories : [];
+  const annualTransactions = Array.isArray(s.transactions) ? s.transactions : [];
   const rpRight: TRow[] = [
-    ...s.expenseCategories.map((e) => ({ label: `By ${e.category}`, outer: amt(e.amount) })),
-    ...(s.expenseCategories.length === 0 ? [{ label: "No expenses recorded in period" }] : []),
+    ...annualCategories.map((e) => ({ label: `By ${e.category}`, outer: amt(e.amount) })),
+    ...(annualCategories.length === 0 ? [{ label: "No expenses recorded in period" }] : []),
     { label: "" },
     { label: "Closing Balance:", bold: true },
     { label: "Cash & Bank (Corpus Fund)", outer: amt(s.closingBalance), indent: true },
@@ -595,7 +625,7 @@ export async function reportPdf(report: FinancialReport, societyName?: string | 
   // Page 2: Income & Expenditure Account
   pdf.addPage();
   const ieLeft: TRow[] = [
-    ...s.expenseCategories.map((e) => ({ label: `To ${e.category}`, outer: amt(e.amount) })),
+    ...annualCategories.map((e) => ({ label: `To ${e.category}`, outer: amt(e.amount) })),
     ...(L.surplus >= 0 ? [{ label: "" }, { label: "To Excess of Income Over Expenditure", outer: amt(L.surplus), bold: true }] : []),
   ];
   const ieRight: TRow[] = [
@@ -672,11 +702,11 @@ export async function reportPdf(report: FinancialReport, societyName?: string | 
     y += h;
   };
   drawLedgerRow(tHead, true);
-  if (!s.transactions.length) {
+  if (!annualTransactions.length) {
     drawLedgerRow(["-", "-", "No transactions recorded in this period.", "-", "-", "0"], false);
   } else {
-    [...s.transactions]
-      .sort((a, b) => a.date.localeCompare(b.date))
+    [...annualTransactions]
+      .sort((a, b) => isoDateStr(a.date).localeCompare(isoDateStr(b.date)))
       .forEach((t) => {
         drawLedgerRow([dmy(t.date), t.flat ? `${t.kind === "Maintenance" ? "Maint." : t.kind} / ${t.flat}` : t.kind, t.description, (t.method || "-").toUpperCase(), t.reference ?? "-", amt(t.amount)], false);
       });

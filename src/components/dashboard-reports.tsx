@@ -1,5 +1,5 @@
 import { queryOptions, useQuery } from "@tanstack/react-query";
-import { useEffect, useState } from "react";
+import { Component, useEffect, useState, type ReactNode } from "react";
 import { addDoc, doc, getDoc, getDocs, collection, query, updateDoc, where } from "firebase/firestore";
 import { Download, FileSpreadsheet, Send, Check, FileText, Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -16,6 +16,39 @@ import { rateForMonth } from "@/lib/billing-config";
 import { fetchUserRole, useSessionRole } from "@/lib/session";
 import { belongsToSociety } from "@/lib/society-scope";
 import { loadSocietyDocs, societyCol, societyDocRef } from "@/lib/society-db";
+
+class ReportViewErrorBoundary extends Component<
+  { reportId: string; onClose: () => void; children: ReactNode },
+  { error: Error | null }
+> {
+  state: { error: Error | null } = { error: null };
+
+  static getDerivedStateFromError(error: Error) {
+    return { error };
+  }
+
+  componentDidUpdate(prevProps: { reportId: string }) {
+    if (prevProps.reportId !== this.props.reportId && this.state.error) {
+      this.setState({ error: null });
+    }
+  }
+
+  render() {
+    if (this.state.error) {
+      return (
+        <section className="mt-8 border-t border-border pt-6">
+          <Notice tone="error">
+            Could not display this report: {this.state.error.message || "Unexpected report format."}
+          </Notice>
+          <div className="mt-3">
+            <Button variant="outline" onClick={this.props.onClose}>Close report</Button>
+          </div>
+        </section>
+      );
+    }
+    return this.props.children;
+  }
+}
 
 async function fetchFinancialReportsData() {
   const user = await getFirebaseUser();
@@ -349,7 +382,7 @@ export function DashboardReports({ mode }: { mode: "monthly" | "yearly" }) {
       {!reports.length && <p className="py-8 text-muted-foreground">No reports yet.</p>}
       {reports.length > 0 && <div className="mt-3 overflow-x-auto"><table className="w-full text-left text-sm"><thead className="border-b border-border text-muted-foreground"><tr><th className="p-3">Period</th><th className="p-3">Prepared by</th><th className="p-3">Submitted</th><th className="p-3">Status</th><th className="p-3">Report</th></tr></thead><tbody>{reports.map((r) => <tr key={r.id} className="border-b border-border"><td className="p-3 whitespace-nowrap font-medium">{reportPeriodLabel(r, fyMonth)}<span className="block text-xs font-normal text-muted-foreground">{reportPeriod(r)}</span></td><td className="p-3 break-all">{r.prepared_email}</td><td className="p-3 whitespace-nowrap">{r.submitted_at ? shortDate(r.submitted_at) : "Not submitted"}</td><td className="p-3 capitalize">{r.status}</td><td className="p-3"><Button variant="outline" onClick={() => { setSelectedId(r.id); setPdf(null); }}>View</Button></td></tr>)}</tbody></table></div>}
     </section>
-    {selected && ledger && <section className="mt-8 border-t border-border pt-6">
+    {selected && ledger && <ReportViewErrorBoundary reportId={selected.id} onClose={() => setSelectedId(null)}><section className="mt-8 border-t border-border pt-6">
       <div className="flex flex-wrap items-start justify-between gap-4"><div><h2 className="text-xl font-bold">{reportPeriodLabel(selected, fyMonth)} ({reportPeriod(selected)})</h2><p className="mt-1 text-sm text-muted-foreground">Generated {shortDate(selected.generated_at)} · Prepared by {selected.prepared_email}</p><p className="mt-1 text-sm capitalize">{selected.status} · As of {selected.snapshot.asOf}</p></div>
         <div className="flex flex-wrap gap-2">
           {pdf?.id === selected.id ? <Button onClick={() => downloadReport(new Blob([pdf.blob], { type: "application/pdf" }), reportFileName(selected, "pdf", reportOrgName))}><Download />{selected.period_type === "yearly" ? "Download Audit PDF" : "Download Summary PDF"}</Button> : <Button variant="outline" disabled={busy} onClick={() => makePdf(selected)}><Download />{busy ? "Preparing…" : selected.period_type === "yearly" ? "Download Audit PDF" : "Download Summary PDF"}</Button>}
@@ -475,7 +508,7 @@ export function DashboardReports({ mode }: { mode: "monthly" | "yearly" }) {
       <p className="mt-4 text-sm text-muted-foreground">Outstanding dues: {rupees(selected.snapshot.outstandingDues)} (Opening {rupees(selected.snapshot.openingOutstanding)} · Billed {rupees(selected.snapshot.maintenanceBilled)} · Collected {rupees(selected.snapshot.maintenanceCollected)}).</p>
       </>}
       <div className="mt-5 space-y-1 text-sm"><p>Secretary review: {selected.secretary_reviewed_at ? shortDate(selected.secretary_reviewed_at) : "Not reviewed"}</p><p>President review: {selected.president_reviewed_at ? shortDate(selected.president_reviewed_at) : "Not reviewed"}</p><p>Approval: {selected.approved_at ? shortDate(selected.approved_at) : "Not approved"}</p></div>
-      {selected.period_type === "yearly" && <><h3 className="mt-6 text-base font-semibold">4. Simple Transaction Ledger</h3><div className="mt-3 overflow-x-auto"><table className="w-full text-left text-sm"><thead className="border-b border-border text-muted-foreground"><tr>{["Date", "Type / flat", "Particulars", "Mode", "Reference", "Amount"].map((label) => <th key={label} className="p-3">{label}</th>)}</tr></thead><tbody>{selected.snapshot.transactions.map((t) => <tr key={t.id} className="border-b border-border"><td className="p-3 whitespace-nowrap">{t.date}</td><td className="p-3">{t.kind}{t.flat ? ` / ${t.flat}` : ""}</td><td className="p-3">{t.description}</td><td className="p-3 uppercase">{t.method}</td><td className="p-3 break-all">{t.reference ?? "—"}</td><td className="p-3 whitespace-nowrap">{rupees(t.amount)}</td></tr>)}</tbody></table></div></>}
-    </section>}
+      {selected.period_type === "yearly" && <><h3 className="mt-6 text-base font-semibold">4. Simple Transaction Ledger</h3><div className="mt-3 overflow-x-auto"><table className="w-full text-left text-sm"><thead className="border-b border-border text-muted-foreground"><tr>{["Date", "Type / flat", "Particulars", "Mode", "Reference", "Amount"].map((label) => <th key={label} className="p-3">{label}</th>)}</tr></thead><tbody>{(selected.snapshot.transactions ?? []).map((t, idx) => <tr key={t.id || `tx-${idx}`} className="border-b border-border"><td className="p-3 whitespace-nowrap">{t.date}</td><td className="p-3">{t.kind}{t.flat ? ` / ${t.flat}` : ""}</td><td className="p-3">{t.description}</td><td className="p-3 uppercase">{t.method}</td><td className="p-3 break-all">{t.reference ?? "—"}</td><td className="p-3 whitespace-nowrap">{rupees(t.amount)}</td></tr>)}</tbody></table></div></>}
+    </section></ReportViewErrorBoundary>}
   </section>;
 }

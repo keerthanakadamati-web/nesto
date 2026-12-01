@@ -126,4 +126,43 @@ describe("CA audit ledger helpers", () => {
     expect(csv).toContain("Cash In (INR)");
     expect(csv).toContain("Expenses (INR)");
   });
+
+  it("handles legacy partial S0 demo snapshots and Firestore Timestamp dates without crashing", () => {
+    const partialSnapshot = {
+      asOf: "2026-11-30",
+      openingBalance: 100000,
+      maintenanceCollected: 9000,
+      expensesTotal: 22500,
+      closingBalance: 86500,
+      totalBilled: 15000,
+      totalOutstanding: 6000,
+      transactions: [
+        { date: "2026-11-05", kind: "receipt", description: "Flat 101", amount: 1500, method: "cash", reference: "RCP-1" },
+        { date: "2026-11-06", kind: "expense", description: "Security", amount: 22500, method: "online", reference: null },
+      ],
+    } as unknown as FinancialReport["snapshot"];
+
+    const legacyReport = {
+      ...baseReport,
+      period_type: "monthly",
+      period_start: { toDate: () => new Date("2026-11-01T00:00:00Z") },
+      period_end: { seconds: Math.floor(new Date("2026-12-01T00:00:00Z").getTime() / 1000) },
+      snapshot: partialSnapshot,
+    } as unknown as FinancialReport;
+
+    const audit = buildAuditLedger(partialSnapshot);
+    expect(audit.cashMaintenance).toBe(1500);
+    expect(audit.bankMaintenance).toBe(7500);
+    expect(audit.paymentsTotal).toBe(109000);
+
+    const period = buildPeriodLedger(partialSnapshot);
+    expect(period.totalCashIn).toBe(1500);
+    expect(period.totalExpenses).toBe(22500);
+
+    const summary = buildSummaryStatement(partialSnapshot);
+    expect(summary.find((r) => r.label === "Total expenses")?.amount).toBe(22500);
+
+    expect(reportPeriodLabel(legacyReport)).toBe("November 2026");
+    expect(reportCsv(legacyReport, "SadanCloud Demo")).toContain("Security");
+  });
 });
