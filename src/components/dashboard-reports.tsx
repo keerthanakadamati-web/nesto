@@ -64,7 +64,10 @@ function quarterOptions(fyMonth: number) {
 
 export function DashboardReports({ mode }: { mode: "monthly" | "yearly" }) {
   const { societyId, societyName } = useSessionRole();
-  const { data: raw, refetch, isError } = useQuery(reportsQuery);
+  const { data: raw, refetch, isError } = useQuery({
+    ...reportsQuery,
+    queryKey: ["financial-reports", societyId ?? "none"],
+  });
   const data = raw ?? { roles: [] as string[], reports: [] as unknown[], rates: [] as never[], associationName: null as string | null, societyCity: null as string | null };
   const reportOrgName = data.associationName || societyName;
   const treasurer = data.roles.includes("treasurer");

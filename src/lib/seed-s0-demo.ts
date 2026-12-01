@@ -390,24 +390,74 @@ export async function seedS0DemoSociety(
     );
   }
 
-  // Sample committee board
-  const demoBoard = [
-    { id: "s0_demo_board_1", role: "President", name: "Santhosh Sharma", flat_number: "101", mobile: "9848010101" },
-    { id: "s0_demo_board_2", role: "Secretary", name: "Priya Nair", flat_number: "102", mobile: "9848010102" },
-    { id: "s0_demo_board_3", role: "Treasurer", name: "Suresh Reddy", flat_number: "103", mobile: "9848010103" },
-  ];
-  for (const b of demoBoard) {
-    writes.push(
-      setDoc(doc(db, "societies", "s0", "board", b.id), {
-        society_id: "s0",
-        role: b.role,
-        name: b.name,
-        flat_number: b.flat_number,
-        mobile: b.mobile,
-        updated_at: now,
-      }, { merge: true }),
-    );
-  }
+  // Sample committee board (written to society_board/s0 which CommitteeBoard reads)
+  writes.push(
+    setDoc(doc(db, "society_board", "s0"), {
+      society_id: "s0",
+      association_name: "SadanCloud Demo Residents Welfare Association",
+      registration_details: "Reg. No. S0-DEMO/2026",
+      office_address: "Community Hall, Ground Floor, SadanCloud Demo",
+      meeting_date: "2026-04-05",
+      term: "2026–2028",
+      members: [
+        { name: "Santhosh Sharma", designation: "President", flat_id: flatIdByNumber.get("101") ?? "" },
+        { name: "Priya Nair", designation: "Secretary", flat_id: flatIdByNumber.get("102") ?? "" },
+        { name: "Suresh Reddy", designation: "Treasurer", flat_id: flatIdByNumber.get("103") ?? "" },
+      ],
+      updated_at: now,
+    }, { merge: true }),
+  );
+
+  // Sample monthly financial report so View / PDF / CSV works immediately in S0
+  const periodStart = `${currentMonth}-01`;
+  const [ry = 2026, rm = 4] = currentMonth.split("-").map(Number);
+  const nextMonthDate = new Date(Date.UTC(ry, rm, 1));
+  const periodEnd = nextMonthDate.toISOString().slice(0, 10);
+  const asOf = new Date(nextMonthDate.getTime() - 86_400_000).toISOString().slice(0, 10);
+  writes.push(
+    setDoc(doc(db, "societies", "s0", "financial_reports", "s0_demo_rep_monthly"), {
+      society_id: "s0",
+      period_type: "monthly",
+      period_start: periodStart,
+      period_end: periodEnd,
+      status: "approved",
+      prepared_by: uidByNumber.get("103") ?? adminUid,
+      prepared_email: "flat103@s0demo.sadan.cloud",
+      generated_at: now,
+      submitted_at: now,
+      approved_at: now,
+      approved_by: uidByNumber.get("101") ?? adminUid,
+      approved_email: "flat101@s0demo.sadan.cloud",
+      snapshot: {
+        asOf,
+        societyName: "SadanCloud Demo",
+        openingBalance: 100000,
+        maintenanceCollected: 9000,
+        expensesTotal: 22500,
+        closingBalance: 86500,
+        totalBilled: 15000,
+        totalOutstanding: 6000,
+        transactions: [
+          { date: paidDate, kind: "receipt", description: "Maintenance · Flat 101 (Santhosh Sharma)", amount: 1500, method: "upi", reference: "UPI-S0-101" },
+          { date: paidDate, kind: "receipt", description: "Maintenance · Flat 102 (Priya Nair)", amount: 1500, method: "upi", reference: "UPI-S0-102" },
+          { date: paidDate, kind: "receipt", description: "Maintenance · Flat 103 (Suresh Reddy)", amount: 1500, method: "upi", reference: "UPI-S0-103" },
+          { date: paidDate, kind: "receipt", description: "Maintenance · Flat 104 (Anita Deshmukh)", amount: 1500, method: "cash", reference: "UPI-S0-104" },
+          { date: paidDate, kind: "receipt", description: "Maintenance · Flat 105 (Vikram Rao)", amount: 1500, method: "upi", reference: "UPI-S0-105" },
+          { date: paidDate, kind: "receipt", description: "Maintenance · Flat 201 (Lakshmi Prasad)", amount: 1500, method: "upi", reference: "UPI-S0-201" },
+          { date: `${currentMonth}-03`, kind: "expense", description: "Security · Monthly Security & Watchman Services", amount: 18000, method: "online", reference: null },
+          { date: `${currentMonth}-06`, kind: "expense", description: "Lift & Maintenance · Lift Monthly AMC Service", amount: 4500, method: "online", reference: null },
+        ],
+        dues: S0_DEMO_FLATS.map((f) => ({
+          flat_number: f.flat_number,
+          resident_name: f.resident_name,
+          billed: 1500,
+          paid: f.paymentState === "confirmed" ? 1500 : 0,
+          outstanding: f.paymentState === "confirmed" ? 0 : 1500,
+          status: f.paymentState === "confirmed" ? "paid" : "outstanding",
+        })),
+      },
+    }, { merge: true }),
+  );
 
   await Promise.all(writes);
 
