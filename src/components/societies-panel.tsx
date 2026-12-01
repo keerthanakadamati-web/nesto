@@ -39,8 +39,63 @@ export function SocietiesPage({ embedded = false }: { embedded?: boolean } = {})
     }
   }
   const [error, setError] = useState("");
+  const [creatingDemo, setCreatingDemo] = useState(false);
   const [importing, setImporting] = useState<Society | null>(null);
   const [committee, setCommittee] = useState<Society | null>(null);
+  async function createDemoS0() {
+    setCreatingDemo(true);
+    setError("");
+    try {
+      const db = getFirebaseFirestore();
+      const now = new Date().toISOString();
+      await Promise.all([
+        setDoc(doc(db, "societies", "s0"), {
+          code: "s0",
+          name: "SadanCloud Demo",
+          slug: "sadan-demo",
+          city: "Demo & Testcase",
+          total_flats: 30,
+          president_name: null,
+          president_email: null,
+          status: "active",
+          created_at: now,
+          updated_at: now,
+        }),
+        setDoc(doc(db, "society_slugs", "sadan-demo"), {
+          society_id: "s0",
+          code: "s0",
+          name: "SadanCloud Demo",
+          updated_at: now,
+        }),
+        setDoc(doc(db, "societies", "s0", "settings", "current"), {
+          society_id: "s0",
+          society_name: "SadanCloud Demo",
+          monthly_amount: 1500,
+          due_day: 1,
+          fy_start_month: 4,
+          reminders_enabled: false,
+          reminder_start_day: 10,
+          reminder_time: "09:00:00",
+          reminder_timezone: "Asia/Kolkata",
+          payment_notifications: true,
+          updated_at: now,
+        }),
+        setDoc(doc(db, "societies", "s0", "maintenance_rates", "1900-01"), {
+          society_id: "s0",
+          effective_month: "1900-01-01",
+          monthly_amount: 1500,
+          due_day: 1,
+          fy_start_month: 4,
+          updated_at: now,
+        }),
+      ]);
+      await load();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Could not create S0 Demo society.");
+    } finally {
+      setCreatingDemo(false);
+    }
+  }
   async function load() {
     try {
       const db = getFirebaseFirestore();
@@ -64,7 +119,11 @@ export function SocietiesPage({ embedded = false }: { embedded?: boolean } = {})
             created_at: String(data["created_at"] ?? ""),
           };
         })
-        .sort((a, b) => a.created_at.localeCompare(b.created_at));
+        .sort((a, b) => {
+          if (a.id === "s0") return -1;
+          if (b.id === "s0") return 1;
+          return a.created_at.localeCompare(b.created_at);
+        });
       const flatCounts: Record<string, number> = {};
       flatSnap?.docs.forEach((d) => {
         const sid = d.data()["society_id"];
@@ -82,7 +141,15 @@ export function SocietiesPage({ embedded = false }: { embedded?: boolean } = {})
   return <section className={embedded ? "mt-8" : "mx-auto max-w-6xl p-4 md:p-8"}>
     <div className="flex flex-wrap items-center justify-between gap-4">
       <div><h1 className="flex items-center gap-2 text-2xl font-bold"><Building2 className="h-6 w-6 text-primary" />Societies</h1><p className="mt-1 text-sm text-muted-foreground">All apartments using SadanCloud. Each one gets its own code (s1, s2…).</p></div>
-      <Button onClick={() => setEditing("new")}><Plus className="h-4 w-4" />Add society</Button>
+      <div className="flex flex-wrap gap-2">
+        {rows && !rows.some((s) => s.id === "s0") && (
+          <Button variant="outline" disabled={creatingDemo} onClick={() => void createDemoS0()}>
+            <Plus className="h-4 w-4" />
+            {creatingDemo ? "Creating S0…" : "Create S0 Demo"}
+          </Button>
+        )}
+        <Button onClick={() => setEditing("new")}><Plus className="h-4 w-4" />Add society</Button>
+      </div>
     </div>
     {error && <div className="mt-4"><Notice tone="error">{error}</Notice></div>}
     {!rows ? <p className="mt-8 text-muted-foreground">Loading…</p> : <div className="mt-6 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">

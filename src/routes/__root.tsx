@@ -7,7 +7,7 @@ import {
   HeadContent,
   Scripts,
 } from "@tanstack/react-router";
-import { useEffect, type ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 
 import appCss from "../styles.css?url";
 import { reportLovableError } from "../lib/lovable-error-reporting";
@@ -148,8 +148,10 @@ function reloadOnceForStaleChunk() {
 
 function RootComponent() {
   const { queryClient } = Route.useRouteContext();
+  const [isPreview, setIsPreview] = useState(false);
 
   useEffect(() => {
+    setIsPreview(window.location.hostname.includes("sadan-preview"));
     const onPreload = (event: Event) => { event.preventDefault(); reloadOnceForStaleChunk(); };
     const onRejection = (event: PromiseRejectionEvent) => {
       const message = event.reason instanceof Error ? event.reason.message : String(event.reason);
@@ -165,6 +167,11 @@ function RootComponent() {
 
   return (
     <QueryClientProvider client={queryClient}>
+      {isPreview && (
+        <div className="bg-amber-500 px-3 py-1 text-center text-xs font-semibold text-amber-950">
+          STAGING PREVIEW (sadan-preview) · Test on S0 Demo before promoting to live sadan.cloud
+        </div>
+      )}
       {/* Required: nested routes render here. Removing <Outlet /> breaks all child routes. */}
       <Outlet />
     </QueryClientProvider>
