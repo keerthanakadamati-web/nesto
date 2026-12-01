@@ -25,7 +25,7 @@ type DemoFlatSeed = {
 };
 
 export const S0_DEMO_FLATS: DemoFlatSeed[] = [
-  { flat_number: "101", floor: "1st Floor", resident_name: "Ramesh Sharma", mobile: "9848010101", owner_email: "flat101@s0demo.sadan.cloud", role: "president", occupancy: "owner", parking_slot: "P-101", vehicle_type: "4-wheeler", vehicle_numbers: "TS09EA1001", aadhaar_number: "412345678901", paymentState: "confirmed" },
+  { flat_number: "101", floor: "1st Floor", resident_name: "Santhosh Sharma", mobile: "9848010101", owner_email: "flat101@s0demo.sadan.cloud", role: "president", occupancy: "owner", parking_slot: "P-101", vehicle_type: "4-wheeler", vehicle_numbers: "TS09EA1001", aadhaar_number: "412345678901", paymentState: "confirmed" },
   { flat_number: "102", floor: "1st Floor", resident_name: "Priya Nair", mobile: "9848010102", owner_email: "flat102@s0demo.sadan.cloud", role: "secretary", occupancy: "owner", parking_slot: "P-102", vehicle_type: "both", vehicle_numbers: "TS09EA1002, TS09EB2002", aadhaar_number: "412345678902", paymentState: "confirmed" },
   { flat_number: "103", floor: "1st Floor", resident_name: "Suresh Reddy", mobile: "9848010103", owner_email: "flat103@s0demo.sadan.cloud", role: "treasurer", occupancy: "owner", parking_slot: "P-103", vehicle_type: "4-wheeler", vehicle_numbers: "TS09EA1003", aadhaar_number: "412345678903", paymentState: "confirmed" },
   { flat_number: "104", floor: "1st Floor", resident_name: "Anita Deshmukh", mobile: "9848010104", owner_email: "flat104@s0demo.sadan.cloud", role: "resident", occupancy: "owner", parking_slot: "P-104", vehicle_type: "2-wheeler", vehicle_numbers: "TS09EB1004", aadhaar_number: "412345678904", paymentState: "confirmed" },
@@ -60,7 +60,7 @@ export async function seedS0DemoSociety(
       slug: "sadan-demo",
       city: "Demo & Testcase",
       total_flats: 30,
-      president_name: "Ramesh Sharma",
+      president_name: "Santhosh Sharma",
       president_email: "flat101@s0demo.sadan.cloud",
       status: "active",
       created_at: now,
@@ -392,7 +392,7 @@ export async function seedS0DemoSociety(
 
   // Sample committee board
   const demoBoard = [
-    { id: "s0_demo_board_1", role: "President", name: "Ramesh Sharma", flat_number: "101", mobile: "9848010101" },
+    { id: "s0_demo_board_1", role: "President", name: "Santhosh Sharma", flat_number: "101", mobile: "9848010101" },
     { id: "s0_demo_board_2", role: "Secretary", name: "Priya Nair", flat_number: "102", mobile: "9848010102" },
     { id: "s0_demo_board_3", role: "Treasurer", name: "Suresh Reddy", flat_number: "103", mobile: "9848010103" },
   ];
