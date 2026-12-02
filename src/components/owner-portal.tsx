@@ -1,4 +1,5 @@
 import { MyFlatDetails } from "@/components/my-flat-details";
+import { HouseTaxCard } from "@/components/house-tax-card";
 import { CommitteeBoard } from "@/components/committee-board";
 import { CommitteeMessagesCard } from "@/components/committee-messages";
 import { PageLoader } from "@/components/page-loader";
@@ -26,7 +27,8 @@ import { societyDate } from "@/lib/accounting-date";
 import { isCommittee, roleLabel } from "@/lib/permissions";
 import { downloadReceipt } from "@/lib/receipt";
 import { useSessionRole } from "@/lib/session";
-import { isValidOwnerPin, setStoredPortalMode } from "@/lib/portal-mode";
+import { isValidOwnerPin, setStoredPortalMode, usePortalMode } from "@/lib/portal-mode";
+import { societyPath, useActiveSocietySlug } from "@/lib/society-url";
 import { ProfileNameForm } from "@/components/profile-name-form";
 import { PushSettings } from "@/components/push-settings";
 import { disableThisDevice } from "@/lib/push-client";
@@ -95,6 +97,9 @@ export type OwnerView = "dashboard" | "maintenance" | "payments" | "tenants" | "
 
 export function OwnerPortal({ view }: { view: OwnerView }) {
   const { email, name, role, userId, societyName, loading: authLoading } = useSessionRole();
+  const portal = usePortalMode();
+  const isTenantView = role === "resident" && portal.mode === "tenant";
+  const activeSlug = useActiveSocietySlug();
   const navigate = useNavigate();
   const [accounts, setAccounts] = useState<Account[]>([]);
   const [occupancyById, setOccupancyById] = useState<Record<string, string>>({});
@@ -294,12 +299,26 @@ export function OwnerPortal({ view }: { view: OwnerView }) {
             )}
             {userId && <PushSettings userId={userId} />}
           </Panel>
+          {userId && !isTenantView && <HouseTaxCard userId={userId} />}
           {userId && <MyFlatDetails userId={userId} />}
           </>
         ) : (<>
         {view === "dashboard" ? (
           <>
             <AccountOverview accounts={accounts} occupancyById={occupancyById} ownerName={name ?? account.resident_name} />
+            {userId && !isTenantView ? <HouseTaxCard userId={userId} /> : null}
+            {!isTenantView ? (
+              <Panel className="mt-6 flex flex-wrap items-center justify-between gap-4">
+                <div>
+                  <p className="font-mono text-[11px] uppercase tracking-[0.2em] text-muted-foreground">Personal tracker</p>
+                  <p className="mt-1 font-display text-xl font-semibold tracking-tight">My Daily Expenses</p>
+                  <p className="mt-1 text-sm text-muted-foreground">Private monthly household spend, budget &amp; daily log (visible only to you).</p>
+                </div>
+                <Link to={societyPath("/daily-expenses", activeSlug) as never} className={quickLink}>
+                  Open daily tracker
+                </Link>
+              </Panel>
+            ) : null}
             {userId ? <CommitteeMessagesCard userId={userId} /> : null}
             <LatestAnnouncement />
             <CommitteeBoard />
@@ -456,6 +475,7 @@ export function OwnerPortal({ view }: { view: OwnerView }) {
             </div>
           )}
         </section>
+        {view === "maintenance" && userId && !isTenantView ? <HouseTaxCard userId={userId} /> : null}
         </>)}
         </>)}
       </div>

@@ -1,7 +1,7 @@
 import { Link, useLocation, useNavigate } from "@tanstack/react-router";
 import { VoiceAssistant } from "@/components/voice-assistant";
 import { useEffect, useState, type ReactNode } from "react";
-import { LayoutDashboard, Users, DoorOpen, UserRound, Megaphone, HandCoins, CreditCard, Receipt, MessageSquare, Files, LogOut, Menu, X, Landmark, History, Settings, PanelLeftClose, PanelLeftOpen, Images, HardDrive, PhoneCall, Vote, BadgeCheck, LifeBuoy, KeyRound, type LucideIcon } from "lucide-react";
+import { LayoutDashboard, Users, DoorOpen, UserRound, Megaphone, HandCoins, CreditCard, Receipt, MessageSquare, Files, LogOut, Menu, X, Landmark, History, Settings, PanelLeftClose, PanelLeftOpen, Images, HardDrive, PhoneCall, Vote, BadgeCheck, LifeBuoy, KeyRound, Wallet, type LucideIcon } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
 import { Field, Modal, Notice, PrimaryButton } from "@/components/app-ui";
@@ -20,7 +20,7 @@ import { formatSocietyName } from "@/lib/format";
 import { settingsDestination } from "@/lib/settings-access";
 import { societyPath, stripSocietySlug, useActiveSocietySlug } from "@/lib/society-url";
 
-type Destination = "/societies" | "/license" | "/polls" | "/equipment" | "/directory" | "/gallery" | "/storage" | "/complaints" | "/documents" | "/owners" | "/tenants" | "/maintenance" | "/payments" | "/settings" | "/reports" | "/approvals" | "/dashboard" | "/my-flat" | "/expenses" | "/flats" | "/fund" | "/my-maintenance" | "/my-payments" | "/my-tenants" | "/announcements" | "/profile" | "/support" | "/demo";
+type Destination = "/societies" | "/license" | "/polls" | "/equipment" | "/directory" | "/gallery" | "/storage" | "/complaints" | "/documents" | "/owners" | "/tenants" | "/maintenance" | "/payments" | "/settings" | "/reports" | "/approvals" | "/dashboard" | "/my-flat" | "/expenses" | "/daily-expenses" | "/flats" | "/fund" | "/my-maintenance" | "/my-payments" | "/my-tenants" | "/announcements" | "/profile" | "/support" | "/demo";
 type MenuItem = { label: string; icon: LucideIcon; to?: Destination | undefined };
 
 function Navigation() {
@@ -47,6 +47,7 @@ function Navigation() {
   ] : role === "treasurer" ? [
     { label: "Dashboard", icon: LayoutDashboard, to: home },
     { label: "My Flat & Maintenance", icon: UserRound, to: "/my-maintenance" },
+    { label: "My Daily Expenses", icon: Wallet, to: "/daily-expenses" },
     { label: "Flats & Residents", icon: DoorOpen, to: "/flats" },
     { label: "Announcements", icon: Megaphone, to: "/announcements" },
     { label: "Maintenance", icon: HandCoins, to: "/maintenance" },
@@ -59,6 +60,7 @@ function Navigation() {
   ] : isCommittee(role) ? [
     { label: "Dashboard", icon: LayoutDashboard, to: home },
     { label: "My Flat & Maintenance", icon: UserRound, to: "/my-maintenance" },
+    { label: "My Daily Expenses", icon: Wallet, to: "/daily-expenses" },
     { label: "Flats & Residents", icon: DoorOpen, to: "/flats" },
     { label: "Announcements", icon: Megaphone, to: "/announcements" },
     { label: "Maintenance", icon: HandCoins, to: "/maintenance" },
@@ -72,6 +74,7 @@ function Navigation() {
   ] : [
     { label: "Dashboard", icon: LayoutDashboard, to: home },
     { label: "Maintenance", icon: HandCoins, to: "/my-maintenance" },
+    { label: "My Daily Expenses", icon: Wallet, to: "/daily-expenses" },
     { label: "Announcements", icon: Megaphone, to: "/announcements" },
     { label: "Tenants", icon: Users, to: "/my-tenants" },
     { label: "Complaints", icon: MessageSquare, to: "/complaints" },

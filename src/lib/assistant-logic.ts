@@ -94,9 +94,10 @@ export function sectionsForRole(opts: {
       { path: "/dashboard", label: "Dashboard", about: "overview of dues, collections, fund balance, and reports" },
       ...(hasOwnFlat
         ? [
-            { path: "/my-flat", label: "My Flat", about: "your own flat details" },
+            { path: "/my-flat", label: "My Flat", about: "your own flat details and house tax reminders" },
             { path: "/my-maintenance", label: "My Maintenance", about: "your own flat monthly dues" },
             { path: "/my-payments", label: "My Payments", about: "your own payments and receipts" },
+            { path: "/daily-expenses", label: "My Daily Expenses", about: "your private monthly household expense tracker" },
           ]
         : []),
       { path: "/flats", label: "Flats & Residents", about: "society flats list" },
@@ -120,9 +121,10 @@ export function sectionsForRole(opts: {
       { path: "/dashboard", label: "Dashboard", about: "overview of dues, collections, financial reports, and flat onboarding" },
       ...(hasOwnFlat
         ? [
-            { path: "/my-flat", label: "My Flat", about: "your own flat details" },
+            { path: "/my-flat", label: "My Flat", about: "your own flat details and house tax reminders" },
             { path: "/my-maintenance", label: "My Maintenance", about: "your own flat monthly dues" },
             { path: "/my-payments", label: "My Payments", about: "your own payments and receipts" },
+            { path: "/daily-expenses", label: "My Daily Expenses", about: "your private monthly household expense tracker" },
             { path: "/my-tenants", label: "My Tenants", about: "your own tenant details" },
           ]
         : []),
@@ -146,9 +148,10 @@ export function sectionsForRole(opts: {
 
   // Resident (Owner Mode)
   return [
-    { path: "/my-flat", label: "Dashboard & My Flat", about: "your flat overview, announcements, and committee board" },
+    { path: "/my-flat", label: "Dashboard & My Flat", about: "your flat overview, house tax reminders, announcements, and committee board" },
     { path: "/my-maintenance", label: "My Maintenance", about: "your monthly dues and statement" },
     { path: "/my-payments", label: "My Payments", about: "pay maintenance via UPI and download receipts" },
+    { path: "/daily-expenses", label: "My Daily Expenses", about: "your private monthly household daily expense tracker and budget" },
     { path: "/my-tenants", label: "My Tenants", about: "your tenant details" },
     { path: "/complaints", label: "Complaints", about: "raise and track complaints" },
     { path: "/announcements", label: "Announcements", about: "notices, events and meetings" },
@@ -424,6 +427,28 @@ export function localAssistantReply(
         ? `आपके फ्लैट (${flatList}) के लिए ₹${paid.toLocaleString("en-IN")} का भुगतान दर्ज है${pend ? ` और ${pend} पुष्टि के लिए पेंडिंग हैं` : ""}।`
         : `आप यहाँ अपने मेंटेनेंस और भुगतान का विवरण देख सकते हैं।`,
       target,
+    );
+  }
+
+  // House tax reminders & Personal daily expenses (Owner / Committee personal tools)
+  if (/(house tax|property tax|ptin|మున్సిపల్|హౌస్ ట్యాక్స్|हाउस टैक्स|प्रॉपर्टी टैक्स)/.test(q)) {
+    const htTarget = pick("/my-flat") ? "/my-flat" : pick("/my-maintenance") ? "/my-maintenance" : null;
+    if (htTarget) {
+      return reply(
+        "You can view your PTIN number, set due-date reminders, and mark house tax paid on your flat card.",
+        "మీ ఫ్లాట్ కార్డులో హౌస్ ట్యాక్స్ / PTIN నంబర్, గడువు రిమైండర్ మరియు చెల్లింపు వివరాలను చూడవచ్చు.",
+        "आप अपने फ्लैट कार्ड पर हाउस टैक्स / PTIN नंबर, रिमाइंडर और भुगतान स्थिति देख सकते हैं।",
+        htTarget,
+      );
+    }
+  }
+
+  if (/(daily expense|personal expense|household|budget|groceries|రోజువారీ ఖర్చు|दैनिक खर्च|घरेलू खर्च)/.test(q) && pick("/daily-expenses")) {
+    return reply(
+      "You can log daily household expenses, track your monthly budget, and export CSV in My Daily Expenses (private to you).",
+      "My Daily Expenses లో మీ రోజువారీ ఇంటి ఖర్చులు మరియు నెలవారీ బడ్జెట్‌ను ట్రాక్ చేయవచ్చు.",
+      "आप My Daily Expenses में अपने दैनिक घरेलू खर्च और मासिक बजट ट्रैक कर सकते हैं।",
+      "/daily-expenses",
     );
   }
 

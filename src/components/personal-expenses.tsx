@@ -1,0 +1,612 @@
+import { useCallback, useEffect, useMemo, useState } from "react";
+import { ChevronLeft, ChevronRight, Download, LockKeyhole, Pencil, Plus, Repeat, Sparkles, Trash2 } from "lucide-react";
+import { addDoc, collection, deleteDoc, doc, getDoc, getDocs, query, setDoc, updateDoc, where } from "firebase/firestore";
+import { Eyebrow, Field, Modal, Notice, Panel, PrimaryButton, Tile } from "@/components/app-ui";
+import { Button } from "@/components/ui/button";
+import { useConfirm } from "@/components/confirm-dialog";
+import { PageLoader } from "@/components/page-loader";
+import { getFirebaseFirestore } from "@/integrations/firebase/client";
+import { clampAccountingMonth, MIN_ACCOUNTING_MONTH, societyDate } from "@/lib/accounting-date";
+import { monthName, rupees, shortDate } from "@/lib/format";
+import { downloadReport } from "@/lib/report-downloads";
+import { useSessionRole } from "@/lib/session";
+import {
+  PERSONAL_EXPENSE_CATEGORIES,
+  personalExpensesCsv,
+  recurringCarryOverCandidates,
+  shiftMonth,
+  summarizePersonalMonth,
+  type PersonalExpense,
+  type PersonalExpenseMode,
+} from "@/lib/personal-expenses";
+
+export function PersonalExpensesPage() {
+  const { userId, societyId, loading, societyName } = useSessionRole();
+  const today = societyDate();
+  const maxMonth = clampAccountingMonth(today.slice(0, 7));
+  const [month, setMonth] = useState(maxMonth);
+  const [items, setItems] = useState<PersonalExpense[]>([]);
+  const [budget, setBudget] = useState<number | null>(null);
+  const [budgetInput, setBudgetInput] = useState("");
+  const [budgetOpen, setBudgetOpen] = useState(false);
+  const [ready, setReady] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const [notice, setNotice] = useState("");
+  const [editing, setEditing] = useState<PersonalExpense | null>(null);
+  const [confirmDialog, ask] = useConfirm();
+
+  // Quick-add state
+  const [amount, setAmount] = useState("");
+  const [category, setCategory] = useState<string>(PERSONAL_EXPENSE_CATEGORIES[0]);
+  const [date, setDate] = useState(today);
+  const [method, setMethod] = useState<PersonalExpenseMode>("upi");
+  const [note, setNote] = useState("");
+  const [isRecurring, setIsRecurring] = useState(false);
+
+  useEffect(() => {
+    // Keep default date inside the viewed month when month switches
+    if (date.slice(0, 7) !== month) {
+      setDate(month === maxMonth ? today : `${month}-01`);
+    }
+  }, [month, maxMonth, today, date]);
+
+  const load = useCallback(async () => {
+    if (!userId) return;
+    setError("");
+    try {
+      const db = getFirebaseFirestore();
+      const budgetDocId = `${userId}_${month}`;
+      const [expSnap, budgetSnap] = await Promise.all([
+        getDocs(query(collection(db, "personal_expenses"), where("user_id", "==", userId))),
+        getDoc(doc(db, "personal_expense_budgets", budgetDocId)).catch(() => null),
+      ]);
+      const rows: PersonalExpense[] = expSnap.docs
+        .map((d) => {
+          const data = d.data();
+          const m = data["method"];
+          return {
+            id: d.id,
+            user_id: String(data["user_id"] ?? ""),
+            society_id: String(data["society_id"] ?? ""),
+            expense_date: String(data["expense_date"] ?? ""),
+            expense_month: String(data["expense_month"] ?? String(data["expense_date"] ?? "").slice(0, 7)),
+            category: String(data["category"] ?? "Other"),
+            amount: Number(data["amount"] ?? 0),
+            method: m === "cash" || m === "card" ? m : "upi",
+            note: typeof data["note"] === "string" ? data["note"] : null,
+            is_recurring: Boolean(data["is_recurring"]),
+            created_at: String(data["created_at"] ?? ""),
+          };
+        })
+        .filter((r) => !societyId || !r.society_id || r.society_id === societyId);
+      setItems(rows);
+      const rawBudget = budgetSnap?.exists() ? Number(budgetSnap.data()["amount"] ?? 0) : 0;
+      const resolvedBudget = Number.isFinite(rawBudget) && rawBudget > 0 ? rawBudget : null;
+      setBudget(resolvedBudget);
+      setBudgetInput(resolvedBudget ? String(resolvedBudget) : "");
+    } catch {
+      setError("Could not load your daily expenses. Please refresh and try again.");
+    } finally {
+      setReady(true);
+    }
+  }, [userId, societyId, month]);
+
+  useEffect(() => {
+    if (!loading && userId) void load();
+  }, [loading, userId, load]);
+
+  const summary = useMemo(
+    () => summarizePersonalMonth(items, month, budget, today),
+    [items, month, budget, today],
+  );
+  const carryOver = useMemo(
+    () => recurringCarryOverCandidates(items, month),
+    [items, month],
+  );
+
+  async function addEntry(e: React.FormEvent) {
+    e.preventDefault();
+    if (!userId || !societyId) return;
+    setError("");
+    setNotice("");
+    const parsedAmount = Number(amount);
+    if (!Number.isFinite(parsedAmount) || parsedAmount <= 0) {
+      setError("Please enter an amount greater than 0.");
+      return;
+    }
+    const cleanDate = date || today;
+    const entryMonth = cleanDate.slice(0, 7);
+    if (entryMonth < MIN_ACCOUNTING_MONTH || entryMonth > maxMonth) {
+      setError(`Date must be between ${MIN_ACCOUNTING_MONTH}-01 and ${today}.`);
+      return;
+    }
+    setBusy(true);
+    try {
+      const now = new Date().toISOString();
+      await addDoc(collection(getFirebaseFirestore(), "personal_expenses"), {
+        user_id: userId,
+        society_id: societyId,
+        expense_date: cleanDate,
+        expense_month: entryMonth,
+        category,
+        amount: parsedAmount,
+        method,
+        note: note.trim() || null,
+        is_recurring: isRecurring,
+        created_at: now,
+      });
+      setAmount("");
+      setNote("");
+      setIsRecurring(false);
+      setMonth(entryMonth);
+      setNotice("Expense added to your personal tracker.");
+      await load();
+    } catch {
+      setError("Could not save expense. Please try again.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function saveBudget(e: React.FormEvent) {
+    e.preventDefault();
+    if (!userId || !societyId) return;
+    const parsed = budgetInput.trim() ? Number(budgetInput) : 0;
+    if (!Number.isFinite(parsed) || parsed < 0) {
+      setError("Enter a valid monthly budget.");
+      return;
+    }
+    setBusy(true);
+    setError("");
+    try {
+      await setDoc(doc(getFirebaseFirestore(), "personal_expense_budgets", `${userId}_${month}`), {
+        user_id: userId,
+        society_id: societyId,
+        month,
+        amount: parsed,
+        updated_at: new Date().toISOString(),
+      });
+      setBudgetOpen(false);
+      setNotice(parsed > 0 ? `Budget for ${monthName(month)} set to ${rupees(parsed)}.` : `Budget cleared for ${monthName(month)}.`);
+      await load();
+    } catch {
+      setError("Could not save budget.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function repeatLastMonth() {
+    if (!carryOver.length) return;
+    setBusy(true);
+    setError("");
+    try {
+      const db = getFirebaseFirestore();
+      const now = new Date().toISOString();
+      await Promise.all(
+        carryOver.map((c) =>
+          addDoc(collection(db, "personal_expenses"), {
+            ...c,
+            created_at: now,
+          }),
+        ),
+      );
+      setNotice(`Added ${carryOver.length} recurring household item${carryOver.length === 1 ? "" : "s"} for ${monthName(month)}.`);
+      await load();
+    } catch {
+      setError("Could not copy recurring expenses.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function loadDemoSamples() {
+    if (!userId || !societyId) return;
+    setBusy(true);
+    setError("");
+    try {
+      const db = getFirebaseFirestore();
+      const now = new Date().toISOString();
+      const day01 = `${month}-01`;
+      const day02 = `${month}-02` <= today ? `${month}-02` : today;
+      const samples = [
+        { expense_date: day01, category: "Maid & Cook", amount: 3500, method: "upi", note: "Monthly domestic help", is_recurring: true },
+        { expense_date: day01, category: "Milk & Veg", amount: 180, method: "cash", note: "Milk + greens", is_recurring: false },
+        { expense_date: day02, category: "Groceries", amount: 1450, method: "upi", note: "Weekly provisions", is_recurring: false },
+        { expense_date: day02, category: "Internet & Mobile", amount: 799, method: "card", note: "Fiber broadband bill", is_recurring: true },
+      ];
+      await Promise.all(
+        samples.map((s) =>
+          addDoc(collection(db, "personal_expenses"), {
+            user_id: userId,
+            society_id: societyId,
+            expense_month: month,
+            ...s,
+            created_at: now,
+          }),
+        ),
+      );
+      setNotice(`Loaded ${samples.length} sample personal expenses for ${monthName(month)}.`);
+      await load();
+    } catch {
+      setError("Could not load sample expenses.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function removeEntry(item: PersonalExpense) {
+    const ok = await ask({
+      title: "Delete personal expense?",
+      description: `${item.category} · ${rupees(item.amount)} on ${shortDate(item.expense_date)}`,
+      confirmLabel: "Delete",
+      destructive: true,
+    });
+    if (!ok) return;
+    setBusy(true);
+    try {
+      await deleteDoc(doc(getFirebaseFirestore(), "personal_expenses", item.id));
+      setNotice("Expense deleted.");
+      await load();
+    } catch {
+      setError("Could not delete expense.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  if (loading || !ready) {
+    return <PageLoader title="Loading your daily expenses…" subtitle="Preparing your private monthly household tracker" />;
+  }
+
+  const prevMonth = shiftMonth(month, -1);
+  const nextMonth = shiftMonth(month, 1);
+
+  return (
+    <main className="min-h-screen px-4 py-8 md:px-10">
+      <div className="mx-auto max-w-6xl space-y-6">
+        <header className="flex flex-wrap items-end justify-between gap-4">
+          <div>
+            <Eyebrow>{societyName || "Your apartment"} · Personal</Eyebrow>
+            <h1 className="font-display text-2xl font-semibold sm:text-3xl">My Daily Expenses</h1>
+            <p className="mt-1 flex items-center gap-1.5 text-sm text-muted-foreground">
+              <LockKeyhole className="size-3.5 text-primary" aria-hidden="true" />
+              Private household tracker — only visible to you (separate from society funds).
+            </p>
+          </div>
+          <div className="flex flex-wrap items-center gap-2">
+            <Button
+              type="button"
+              variant="outline"
+              size="icon"
+              disabled={month <= MIN_ACCOUNTING_MONTH}
+              onClick={() => setMonth(clampAccountingMonth(prevMonth, maxMonth))}
+              aria-label="Previous month"
+            >
+              <ChevronLeft className="size-4" />
+            </Button>
+            <input
+              type="month"
+              min={MIN_ACCOUNTING_MONTH}
+              max={maxMonth}
+              value={month}
+              onChange={(e) => {
+                if (e.target.value) setMonth(clampAccountingMonth(e.target.value, maxMonth));
+              }}
+              aria-label="Select month"
+              className="h-9 rounded-lg border border-input bg-card px-3 text-sm font-medium"
+            />
+            <Button
+              type="button"
+              variant="outline"
+              size="icon"
+              disabled={month >= maxMonth}
+              onClick={() => setMonth(clampAccountingMonth(nextMonth, maxMonth))}
+              aria-label="Next month"
+            >
+              <ChevronRight className="size-4" />
+            </Button>
+            <Button
+              type="button"
+              variant="outline"
+              onClick={() =>
+                downloadReport(
+                  new Blob([personalExpensesCsv(items, month)], { type: "text/csv;charset=utf-8" }),
+                  `My-Daily-Expenses-${month}.csv`,
+                )
+              }
+            >
+              <Download className="size-4" />
+              Export CSV
+            </Button>
+          </div>
+        </header>
+
+        {error ? <Notice tone="error">{error}</Notice> : null}
+        {notice ? <Notice tone="ok">{notice}</Notice> : null}
+
+        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+          <Tile label={`Spent in ${monthName(month)}`} value={rupees(summary.monthTotal)} note={`${summary.entryCount} ${summary.entryCount === 1 ? "entry" : "entries"}`} />
+          <Tile label="Spent today" value={rupees(summary.todayTotal)} note={shortDate(today)} />
+          <Tile label="Daily average" value={rupees(summary.dailyAverage)} note="Per day this month" />
+          <Panel className="flex flex-col justify-between p-5">
+            <div>
+              <p className="text-xs text-muted-foreground">Monthly budget</p>
+              <p className="mt-1 font-display text-2xl font-bold tabular-nums">
+                {summary.budget !== null ? rupees(summary.budget) : "Not set"}
+              </p>
+              {summary.budgetRemaining !== null ? (
+                <p className={`mt-1 text-xs font-medium ${summary.budgetRemaining < 0 ? "text-destructive" : "text-sage-deep"}`}>
+                  {summary.budgetRemaining >= 0
+                    ? `${rupees(summary.budgetRemaining)} left (${summary.budgetPercent}% used)`
+                    : `Over by ${rupees(Math.abs(summary.budgetRemaining))} (${summary.budgetPercent}%)`}
+                </p>
+              ) : (
+                <p className="mt-1 text-xs text-muted-foreground">Set a target to track monthly spend</p>
+              )}
+            </div>
+            <Button type="button" size="sm" variant="outline" className="mt-3 w-fit" onClick={() => setBudgetOpen(true)}>
+              {summary.budget !== null ? "Change budget" : "Set budget"}
+            </Button>
+          </Panel>
+        </div>
+
+        {summary.budgetPercent !== null ? (
+          <div className="h-2.5 w-full overflow-hidden rounded-full bg-muted">
+            <div
+              className={`h-full transition-all ${summary.budgetPercent > 100 ? "bg-destructive" : summary.budgetPercent > 80 ? "bg-amber-500" : "bg-primary"}`}
+              style={{ width: `${Math.min(100, summary.budgetPercent)}%` }}
+            />
+          </div>
+        ) : null}
+
+        <Panel>
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <h2 className="font-display text-xl font-semibold tracking-tight">Quick add daily expense</h2>
+            <div className="flex flex-wrap gap-2">
+              {carryOver.length > 0 ? (
+                <Button type="button" size="sm" variant="secondary" disabled={busy} onClick={() => void repeatLastMonth()}>
+                  <Repeat className="size-3.5" />
+                  Repeat {carryOver.length} from last month
+                </Button>
+              ) : null}
+              {societyId === "s0" && summary.entryCount === 0 ? (
+                <Button type="button" size="sm" variant="outline" disabled={busy} onClick={() => void loadDemoSamples()}>
+                  <Sparkles className="size-3.5" />
+                  Load sample month items
+                </Button>
+              ) : null}
+            </div>
+          </div>
+
+          <form onSubmit={addEntry} className="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-6">
+            <Field label="Amount (₹)" type="number" min={1} step="1" required placeholder="e.g. 350" value={amount} onChange={(e) => setAmount(e.target.value)} />
+            <label className="block text-sm">
+              <span className="font-medium text-foreground">Category</span>
+              <select className="mt-1.5 h-11 w-full rounded-xl border border-input bg-card px-3 text-sm" value={category} onChange={(e) => setCategory(e.target.value)}>
+                {PERSONAL_EXPENSE_CATEGORIES.map((c) => <option key={c} value={c}>{c}</option>)}
+              </select>
+            </label>
+            <Field label="Date" type="date" min={`${MIN_ACCOUNTING_MONTH}-01`} max={today} required value={date} onChange={(e) => setDate(e.target.value)} />
+            <label className="block text-sm">
+              <span className="font-medium text-foreground">Paid via</span>
+              <select className="mt-1.5 h-11 w-full rounded-xl border border-input bg-card px-3 text-sm" value={method} onChange={(e) => setMethod(e.target.value as PersonalExpenseMode)}>
+                <option value="upi">UPI</option>
+                <option value="cash">Cash</option>
+                <option value="card">Card</option>
+              </select>
+            </label>
+            <Field label="Note (optional)" maxLength={80} placeholder="e.g. Milk & fruits" value={note} onChange={(e) => setNote(e.target.value)} />
+            <div className="flex flex-col justify-end gap-2">
+              <label className="flex items-center gap-2 text-xs text-muted-foreground">
+                <input type="checkbox" checked={isRecurring} onChange={(e) => setIsRecurring(e.target.checked)} />
+                Repeat monthly
+              </label>
+              <PrimaryButton type="submit" disabled={busy} className="h-11 w-full">
+                <Plus className="size-4" />
+                {busy ? "Saving…" : "Add"}
+              </PrimaryButton>
+            </div>
+          </form>
+        </Panel>
+
+        <div className="grid gap-6 lg:grid-cols-[1.5fr_1fr]">
+          <Panel>
+            <h2 className="font-display text-xl font-semibold tracking-tight">
+              Day-by-day log · {monthName(month)}
+            </h2>
+            {!summary.groups.length ? (
+              <p className="py-8 text-center text-sm text-muted-foreground">
+                No personal expenses logged for {monthName(month)} yet.
+              </p>
+            ) : (
+              <div className="mt-4 space-y-5">
+                {summary.groups.map((g) => (
+                  <section key={g.date} className="rounded-2xl border border-border overflow-hidden">
+                    <div className="flex items-center justify-between bg-muted/50 px-4 py-2.5 text-sm font-semibold">
+                      <span>{shortDate(g.date)}</span>
+                      <span className="font-mono tabular-nums">{rupees(g.total)}</span>
+                    </div>
+                    <ul className="divide-y divide-border">
+                      {g.items.map((it) => (
+                        <li key={it.id} className="flex flex-wrap items-center justify-between gap-3 px-4 py-3 text-sm">
+                          <div className="min-w-0">
+                            <p className="font-medium">
+                              {it.category}
+                              {it.is_recurring ? (
+                                <span className="ml-2 rounded-full bg-primary/10 px-2 py-0.5 text-[11px] font-medium text-primary">
+                                  Monthly
+                                </span>
+                              ) : null}
+                            </p>
+                            <p className="text-xs text-muted-foreground">
+                              {it.method.toUpperCase()}
+                              {it.note ? ` · ${it.note}` : ""}
+                            </p>
+                          </div>
+                          <div className="flex items-center gap-2">
+                            <span className="font-mono font-semibold tabular-nums">{rupees(it.amount)}</span>
+                            <Button type="button" size="icon" variant="ghost" aria-label="Edit expense" onClick={() => setEditing(it)}>
+                              <Pencil className="size-3.5" />
+                            </Button>
+                            <Button type="button" size="icon" variant="ghost" aria-label="Delete expense" onClick={() => void removeEntry(it)}>
+                              <Trash2 className="size-3.5 text-destructive" />
+                            </Button>
+                          </div>
+                        </li>
+                      ))}
+                    </ul>
+                  </section>
+                ))}
+              </div>
+            )}
+          </Panel>
+
+          <Panel>
+            <h2 className="font-display text-xl font-semibold tracking-tight">Category breakdown</h2>
+            {!summary.categoryTotals.length ? (
+              <p className="py-8 text-center text-sm text-muted-foreground">
+                Add expenses to see where your monthly spend goes.
+              </p>
+            ) : (
+              <ul className="mt-4 space-y-3">
+                {summary.categoryTotals.map((c) => (
+                  <li key={c.category}>
+                    <div className="flex items-center justify-between text-sm">
+                      <span className="font-medium">{c.category}</span>
+                      <span className="font-mono tabular-nums">
+                        {rupees(c.amount)} <span className="text-xs text-muted-foreground">({c.pct}%)</span>
+                      </span>
+                    </div>
+                    <div className="mt-1.5 h-2 w-full overflow-hidden rounded-full bg-muted">
+                      <div className="h-full bg-primary" style={{ width: `${Math.min(100, c.pct)}%` }} />
+                    </div>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </Panel>
+        </div>
+      </div>
+
+      {budgetOpen ? (
+        <Modal title={`Monthly budget · ${monthName(month)}`} onClose={() => setBudgetOpen(false)}>
+          <form onSubmit={saveBudget} className="space-y-4">
+            <Field
+              label="Target budget (₹) — set 0 to clear"
+              type="number"
+              min={0}
+              step="100"
+              value={budgetInput}
+              onChange={(e) => setBudgetInput(e.target.value)}
+            />
+            <div className="flex justify-end gap-2">
+              <Button type="button" variant="outline" onClick={() => setBudgetOpen(false)}>Cancel</Button>
+              <Button type="submit" disabled={busy}>{busy ? "Saving…" : "Save budget"}</Button>
+            </div>
+          </form>
+        </Modal>
+      ) : null}
+
+      {editing ? (
+        <EditExpenseModal
+          item={editing}
+          maxDate={today}
+          onClose={() => setEditing(null)}
+          onSaved={async () => {
+            setEditing(null);
+            setNotice("Expense updated.");
+            await load();
+          }}
+        />
+      ) : null}
+
+      {confirmDialog}
+    </main>
+  );
+}
+
+function EditExpenseModal({
+  item,
+  maxDate,
+  onClose,
+  onSaved,
+}: {
+  item: PersonalExpense;
+  maxDate: string;
+  onClose: () => void;
+  onSaved: () => Promise<void>;
+}) {
+  const [amount, setAmount] = useState(String(item.amount));
+  const [category, setCategory] = useState(item.category);
+  const [date, setDate] = useState(item.expense_date);
+  const [method, setMethod] = useState<PersonalExpenseMode>(item.method);
+  const [note, setNote] = useState(item.note ?? "");
+  const [isRecurring, setIsRecurring] = useState(item.is_recurring);
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState("");
+
+  async function submit(e: React.FormEvent) {
+    e.preventDefault();
+    const parsed = Number(amount);
+    if (!Number.isFinite(parsed) || parsed <= 0) {
+      setErr("Amount must be greater than 0.");
+      return;
+    }
+    setBusy(true);
+    setErr("");
+    try {
+      await updateDoc(doc(getFirebaseFirestore(), "personal_expenses", item.id), {
+        amount: parsed,
+        category,
+        expense_date: date,
+        expense_month: date.slice(0, 7),
+        method,
+        note: note.trim() || null,
+        is_recurring: isRecurring,
+        updated_at: new Date().toISOString(),
+      });
+      await onSaved();
+    } catch {
+      setErr("Could not update expense.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <Modal title="Edit personal expense" onClose={onClose}>
+      <form onSubmit={submit} className="space-y-3">
+        <Field label="Amount (₹)" type="number" min={1} step="1" required value={amount} onChange={(e) => setAmount(e.target.value)} />
+        <label className="block text-sm">
+          <span className="font-medium text-foreground">Category</span>
+          <select className="mt-1.5 h-11 w-full rounded-xl border border-input bg-card px-3 text-sm" value={category} onChange={(e) => setCategory(e.target.value)}>
+            {PERSONAL_EXPENSE_CATEGORIES.map((c) => <option key={c} value={c}>{c}</option>)}
+          </select>
+        </label>
+        <div className="grid gap-3 sm:grid-cols-2">
+          <Field label="Date" type="date" min={`${MIN_ACCOUNTING_MONTH}-01`} max={maxDate} required value={date} onChange={(e) => setDate(e.target.value)} />
+          <label className="block text-sm">
+            <span className="font-medium text-foreground">Paid via</span>
+            <select className="mt-1.5 h-11 w-full rounded-xl border border-input bg-card px-3 text-sm" value={method} onChange={(e) => setMethod(e.target.value as PersonalExpenseMode)}>
+              <option value="upi">UPI</option>
+              <option value="cash">Cash</option>
+              <option value="card">Card</option>
+            </select>
+          </label>
+        </div>
+        <Field label="Note (optional)" maxLength={80} value={note} onChange={(e) => setNote(e.target.value)} />
+        <label className="flex items-center gap-2 text-sm">
+          <input type="checkbox" checked={isRecurring} onChange={(e) => setIsRecurring(e.target.checked)} />
+          Repeat monthly
+        </label>
+        {err ? <Notice tone="error">{err}</Notice> : null}
+        <div className="flex justify-end gap-2 pt-2">
+          <Button type="button" variant="outline" onClick={onClose}>Cancel</Button>
+          <Button type="submit" disabled={busy}>{busy ? "Saving…" : "Save changes"}</Button>
+        </div>
+      </form>
+    </Modal>
+  );
+}

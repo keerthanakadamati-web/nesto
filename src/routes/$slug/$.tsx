@@ -12,6 +12,7 @@ import { societyPath } from "@/lib/society-url";
 import { Route as AnnouncementsRoute } from "@/routes/_authenticated/announcements";
 import { Route as ApprovalsRoute } from "@/routes/_authenticated/approvals";
 import { Route as ComplaintsRoute } from "@/routes/_authenticated/complaints";
+import { Route as DailyExpensesRoute } from "@/routes/_authenticated/daily-expenses";
 import { Route as DashboardRoute } from "@/routes/_authenticated/dashboard";
 import { Route as DemoRoute } from "@/routes/demo";
 import { Route as DirectoryRoute } from "@/routes/_authenticated/directory";
@@ -37,6 +38,7 @@ const PAGES: Record<string, ComponentType> = {
   announcements: AnnouncementsRoute.options.component as ComponentType,
   approvals: ApprovalsRoute.options.component as ComponentType,
   complaints: ComplaintsRoute.options.component as ComponentType,
+  "daily-expenses": DailyExpensesRoute.options.component as ComponentType,
   dashboard: DashboardRoute.options.component as ComponentType,
   demo: DemoRoute.options.component as ComponentType,
   directory: DirectoryRoute.options.component as ComponentType,

@@ -340,6 +340,28 @@ service cloud.firestore {
         (request.resource == null || request.resource.data.user_id == request.auth.uid);
     }
 
+    match /personal_expenses/{docId} {
+      allow read, delete: if isAuthenticated() && resource.data.user_id == request.auth.uid;
+      allow create: if isAuthenticated() &&
+        request.resource.data.user_id == request.auth.uid &&
+        docMatchesCallerSociety(request.resource.data);
+      allow update: if isAuthenticated() &&
+        resource.data.user_id == request.auth.uid &&
+        request.resource.data.user_id == resource.data.user_id &&
+        docMatchesCallerSociety(request.resource.data);
+    }
+
+    match /personal_expense_budgets/{docId} {
+      allow read, delete: if isAuthenticated() && resource.data.user_id == request.auth.uid;
+      allow create: if isAuthenticated() &&
+        request.resource.data.user_id == request.auth.uid &&
+        docMatchesCallerSociety(request.resource.data);
+      allow update: if isAuthenticated() &&
+        resource.data.user_id == request.auth.uid &&
+        request.resource.data.user_id == resource.data.user_id &&
+        docMatchesCallerSociety(request.resource.data);
+    }
+
     match /reminder_runs/{docId} {
       allow read: if isCommittee();
       allow write: if isAdmin();

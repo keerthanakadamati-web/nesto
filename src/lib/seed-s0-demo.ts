@@ -50,6 +50,10 @@ export async function seedS0DemoSociety(
   const now = new Date().toISOString();
   const today = societyDate();
   const currentMonth = today.slice(0, 7);
+  const soonDue = new Date(new Date(`${today}T00:00:00Z`).getTime() + 5 * 86_400_000).toISOString().slice(0, 10);
+  const fyStart = Number(today.slice(5, 7)) >= 4 ? Number(today.slice(0, 4)) : Number(today.slice(0, 4)) - 1;
+  const fyShort = `${fyStart}-${String((fyStart + 1) % 100).padStart(2, "0")}`;
+  const currentTaxKey = `FY${fyShort}-${Number(today.slice(5, 7)) >= 4 && Number(today.slice(5, 7)) <= 9 ? "H1" : "H2"}`;
   const errors: string[] = [];
 
   onProgress?.("Creating S0 society, ₹1,500 maintenance rate, and ₹1,00,000 opening balance…");
@@ -140,6 +144,19 @@ export async function seedS0DemoSociety(
       vehicle_type: f.vehicle_type,
       vehicle_numbers: f.vehicle_numbers || null,
       aadhaar_number: f.aadhaar_number,
+      house_tax_number: `PTIN-S0-${f.flat_number}`,
+      house_tax_cycle: "half-yearly",
+      house_tax_amount: 3200,
+      house_tax_due_date: soonDue,
+      house_tax_remind_days: 15,
+      house_tax_portal_url: "https://www.ghmc.gov.in",
+      ...(f.flat_number === "103"
+        ? {
+            house_tax_paid_cycles: {
+              [currentTaxKey]: { paid_on: today, amount: 3200, reference: `GHMC-S0-${f.flat_number}` },
+            },
+          }
+        : {}),
       billing_start: currentMonth,
       updated_at: now,
     };

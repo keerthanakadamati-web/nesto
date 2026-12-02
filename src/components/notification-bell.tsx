@@ -12,6 +12,7 @@ import { loadBillingConfiguration, loadSocietySettings } from "@/lib/configurati
 import { getStoredPortalMode, isValidOwnerPin } from "@/lib/portal-mode";
 import { canViewerSeeAnnouncement, isElectedMember } from "@/components/announcements-ui";
 import { maintenanceStatement } from "@/lib/maintenance";
+import { evaluateHouseTaxReminder, normalizePaidCycles } from "@/lib/house-tax";
 import { societyDate } from "@/lib/accounting-date";
 import { monthName } from "@/lib/format";
 import { triggerPush } from "@/lib/push-client";
@@ -282,6 +283,48 @@ async function loadItems(
             eventType: "maintenance_reminder",
             eventId: `${f.id}-${today}`,
             title: "Maintenance reminder",
+            body: detail,
+          });
+        }
+      }
+    }
+
+    if (!tenantOnly) {
+      for (const f of myFlatDocs) {
+        const fd = f.data();
+        const flatNumber = String(fd["flat_number"] ?? "");
+        const ht = evaluateHouseTaxReminder(
+          {
+            id: f.id,
+            flat_number: flatNumber,
+            house_tax_number: typeof fd["house_tax_number"] === "string" ? fd["house_tax_number"] : null,
+            house_tax_cycle: typeof fd["house_tax_cycle"] === "string" ? fd["house_tax_cycle"] : null,
+            house_tax_amount: typeof fd["house_tax_amount"] === "number" ? fd["house_tax_amount"] : null,
+            house_tax_due_date: typeof fd["house_tax_due_date"] === "string" ? fd["house_tax_due_date"] : null,
+            house_tax_remind_days: typeof fd["house_tax_remind_days"] === "number" ? fd["house_tax_remind_days"] : null,
+            house_tax_paid_cycles: normalizePaidCycles(fd["house_tax_paid_cycles"]),
+          },
+          today,
+        );
+        if (ht.shouldRemind) {
+          const when =
+            ht.state === "overdue"
+              ? `overdue by ${Math.abs(ht.daysLeft)} day${Math.abs(ht.daysLeft) === 1 ? "" : "s"}`
+              : ht.daysLeft === 0
+                ? "due today"
+                : `due in ${ht.daysLeft} day${ht.daysLeft === 1 ? "" : "s"}`;
+          const detail = `Flat ${flatNumber || "—"} · ${ht.periodLabel} (${when})`;
+          items.push({
+            id: `ht-${f.id}-${ht.periodKey}-${today}`,
+            title: "House tax reminder",
+            detail,
+            at: new Date().toISOString(),
+            to: isCommittee(role) ? "/my-maintenance" : "/my-flat",
+          });
+          triggerPush({
+            eventType: "house_tax_reminder",
+            eventId: `${f.id}-${ht.periodKey}-${today}`,
+            title: "House tax reminder",
             body: detail,
           });
         }

@@ -19,6 +19,7 @@ import { Route as SlugSplatRouteImport } from './routes/$slug/$'
 import { Route as AuthenticatedAnnouncementsRouteImport } from './routes/_authenticated/announcements'
 import { Route as AuthenticatedApprovalsRouteImport } from './routes/_authenticated/approvals'
 import { Route as AuthenticatedComplaintsRouteImport } from './routes/_authenticated/complaints'
+import { Route as AuthenticatedDailyExpensesRouteImport } from './routes/_authenticated/daily-expenses'
 import { Route as AuthenticatedDashboardRouteImport } from './routes/_authenticated/dashboard'
 import { Route as AuthenticatedDirectoryRouteImport } from './routes/_authenticated/directory'
 import { Route as AuthenticatedDocumentsRouteImport } from './routes/_authenticated/documents'
@@ -102,6 +103,12 @@ const AuthenticatedComplaintsRoute = AuthenticatedComplaintsRouteImport.update({
   path: '/complaints',
   getParentRoute: () => AuthenticatedRouteRoute,
 } as any)
+const AuthenticatedDailyExpensesRoute =
+  AuthenticatedDailyExpensesRouteImport.update({
+    id: '/daily-expenses',
+    path: '/daily-expenses',
+    getParentRoute: () => AuthenticatedRouteRoute,
+  } as any)
 const AuthenticatedDashboardRoute = AuthenticatedDashboardRouteImport.update({
   id: '/dashboard',
   path: '/dashboard',
@@ -278,6 +285,7 @@ export interface FileRoutesByFullPath {
   '/announcements': typeof AuthenticatedAnnouncementsRoute
   '/approvals': typeof AuthenticatedApprovalsRoute
   '/complaints': typeof AuthenticatedComplaintsRoute
+  '/daily-expenses': typeof AuthenticatedDailyExpensesRoute
   '/dashboard': typeof AuthenticatedDashboardRoute
   '/directory': typeof AuthenticatedDirectoryRoute
   '/documents': typeof AuthenticatedDocumentsRoute
@@ -321,6 +329,7 @@ export interface FileRoutesByTo {
   '/announcements': typeof AuthenticatedAnnouncementsRoute
   '/approvals': typeof AuthenticatedApprovalsRoute
   '/complaints': typeof AuthenticatedComplaintsRoute
+  '/daily-expenses': typeof AuthenticatedDailyExpensesRoute
   '/dashboard': typeof AuthenticatedDashboardRoute
   '/directory': typeof AuthenticatedDirectoryRoute
   '/documents': typeof AuthenticatedDocumentsRoute
@@ -366,6 +375,7 @@ export interface FileRoutesById {
   '/_authenticated/announcements': typeof AuthenticatedAnnouncementsRoute
   '/_authenticated/approvals': typeof AuthenticatedApprovalsRoute
   '/_authenticated/complaints': typeof AuthenticatedComplaintsRoute
+  '/_authenticated/daily-expenses': typeof AuthenticatedDailyExpensesRoute
   '/_authenticated/dashboard': typeof AuthenticatedDashboardRoute
   '/_authenticated/directory': typeof AuthenticatedDirectoryRoute
   '/_authenticated/documents': typeof AuthenticatedDocumentsRoute
@@ -411,6 +421,7 @@ export interface FileRouteTypes {
     | '/announcements'
     | '/approvals'
     | '/complaints'
+    | '/daily-expenses'
     | '/dashboard'
     | '/directory'
     | '/documents'
@@ -454,6 +465,7 @@ export interface FileRouteTypes {
     | '/announcements'
     | '/approvals'
     | '/complaints'
+    | '/daily-expenses'
     | '/dashboard'
     | '/directory'
     | '/documents'
@@ -498,6 +510,7 @@ export interface FileRouteTypes {
     | '/_authenticated/announcements'
     | '/_authenticated/approvals'
     | '/_authenticated/complaints'
+    | '/_authenticated/daily-expenses'
     | '/_authenticated/dashboard'
     | '/_authenticated/directory'
     | '/_authenticated/documents'
@@ -620,6 +633,13 @@ declare module '@tanstack/react-router' {
       path: '/complaints'
       fullPath: '/complaints'
       preLoaderRoute: typeof AuthenticatedComplaintsRouteImport
+      parentRoute: typeof AuthenticatedRouteRoute
+    }
+    '/_authenticated/daily-expenses': {
+      id: '/_authenticated/daily-expenses'
+      path: '/daily-expenses'
+      fullPath: '/daily-expenses'
+      preLoaderRoute: typeof AuthenticatedDailyExpensesRouteImport
       parentRoute: typeof AuthenticatedRouteRoute
     }
     '/_authenticated/dashboard': {
@@ -853,6 +873,7 @@ interface AuthenticatedRouteRouteChildren {
   AuthenticatedAnnouncementsRoute: typeof AuthenticatedAnnouncementsRoute
   AuthenticatedApprovalsRoute: typeof AuthenticatedApprovalsRoute
   AuthenticatedComplaintsRoute: typeof AuthenticatedComplaintsRoute
+  AuthenticatedDailyExpensesRoute: typeof AuthenticatedDailyExpensesRoute
   AuthenticatedDashboardRoute: typeof AuthenticatedDashboardRoute
   AuthenticatedDirectoryRoute: typeof AuthenticatedDirectoryRoute
   AuthenticatedDocumentsRoute: typeof AuthenticatedDocumentsRoute
@@ -884,6 +905,7 @@ const AuthenticatedRouteRouteChildren: AuthenticatedRouteRouteChildren = {
   AuthenticatedAnnouncementsRoute: AuthenticatedAnnouncementsRoute,
   AuthenticatedApprovalsRoute: AuthenticatedApprovalsRoute,
   AuthenticatedComplaintsRoute: AuthenticatedComplaintsRoute,
+  AuthenticatedDailyExpensesRoute: AuthenticatedDailyExpensesRoute,
   AuthenticatedDashboardRoute: AuthenticatedDashboardRoute,
   AuthenticatedDirectoryRoute: AuthenticatedDirectoryRoute,
   AuthenticatedDocumentsRoute: AuthenticatedDocumentsRoute,

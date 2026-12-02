@@ -41,6 +41,7 @@ const pushEventSchema = z.object({
     "announcement_published",
     "complaint_updated",
     "maintenance_reminder",
+    "house_tax_reminder",
   ]),
   eventId: z.string().min(1),
   societyId: z.string().nullable().optional(),
@@ -86,19 +87,20 @@ export const notifyPushEvent = createServerFn({ method: "POST" })
         return targetRole ? belongsToSociety(targetRole["society_id"], effectiveSoc) : false;
       };
 
-      if (data.eventType === "maintenance_reminder") {
+      if (data.eventType === "maintenance_reminder" || data.eventType === "house_tax_reminder") {
         let targets = [context.userId];
         if (data.recipientId && data.recipientId !== context.userId) {
           if (["admin", "president", "secretary", "treasurer"].includes(callerRole) && (await inSameSociety(data.recipientId))) {
             targets = [data.recipientId];
           }
         }
+        const isHouseTax = data.eventType === "house_tax_reminder";
         return await sendPushToUsers(
           targets,
           {
-            title: data.title || "Maintenance reminder",
-            body: data.body || "Your society maintenance payment is due.",
-            url: "/my-maintenance",
+            title: data.title || (isHouseTax ? "House tax reminder" : "Maintenance reminder"),
+            body: data.body || (isHouseTax ? "Your municipal house tax payment is due soon." : "Your society maintenance payment is due."),
+            url: isHouseTax ? "/my-flat" : "/my-maintenance",
           },
           { eventType: data.eventType, eventId: data.eventId },
         );
