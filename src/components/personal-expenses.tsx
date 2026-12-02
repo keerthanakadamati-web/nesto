@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { ChevronLeft, ChevronRight, Download, LockKeyhole, Pencil, Plus, Repeat, Sparkles, Trash2 } from "lucide-react";
+import { Cell, Pie, PieChart, ResponsiveContainer, Tooltip } from "recharts";
 import { addDoc, collection, deleteDoc, doc, getDoc, getDocs, query, setDoc, updateDoc, where } from "firebase/firestore";
 import { Eyebrow, Field, Modal, Notice, Panel, PrimaryButton, Tile } from "@/components/app-ui";
 import { Button } from "@/components/ui/button";
@@ -22,6 +23,24 @@ import {
   type PersonalExpenseMode,
 } from "@/lib/personal-expenses";
 
+const CATEGORY_COLORS: Record<string, string> = {
+  "Maid & Cook": "#1e3a5f",
+  "Groceries": "#2a9d8f",
+  "Utilities & Bills": "#e76f51",
+  "Internet & Mobile": "#457b9d",
+  "Transport": "#e9c46a",
+  "Milk & Veg": "#52b788",
+  "Medical": "#d62828",
+  "Flat Repairs": "#8338ec",
+  "Other": "#6c757d",
+};
+
+const FALLBACK_COLORS = ["#1e3a5f", "#2a9d8f", "#e76f51", "#457b9d", "#e9c46a", "#52b788", "#d62828", "#8338ec", "#6c757d"];
+
+function categoryColor(category: string, idx: number): string {
+  return CATEGORY_COLORS[category] ?? FALLBACK_COLORS[idx % FALLBACK_COLORS.length]!;
+}
+
 export function PersonalExpensesPage() {
   const { userId, societyId, loading, societyName } = useSessionRole();
   const today = societyDate();
@@ -36,6 +55,7 @@ export function PersonalExpensesPage() {
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
   const [editing, setEditing] = useState<PersonalExpense | null>(null);
+  const [activeCategory, setActiveCategory] = useState<string | null>(null);
   const [confirmDialog, ask] = useConfirm();
 
   // Quick-add state
@@ -510,21 +530,108 @@ export function PersonalExpensesPage() {
                 Add expenses to see where your monthly spend goes.
               </p>
             ) : (
-              <ul className="mt-4 space-y-3">
-                {summary.categoryTotals.map((c) => (
-                  <li key={c.category}>
-                    <div className="flex items-center justify-between text-sm">
-                      <span className="font-medium">{c.category}</span>
-                      <span className="font-mono tabular-nums">
-                        {rupees(c.amount)} <span className="text-xs text-muted-foreground">({c.pct}%)</span>
-                      </span>
+              (() => {
+                const activeItem = summary.categoryTotals.find((c) => c.category === activeCategory) ?? null;
+                return (
+                  <div className="mt-4 space-y-5">
+                    <div className="relative mx-auto h-60 w-full max-w-[260px]">
+                      <ResponsiveContainer width="100%" height="100%">
+                        <PieChart>
+                          <Pie
+                            data={summary.categoryTotals}
+                            dataKey="amount"
+                            nameKey="category"
+                            cx="50%"
+                            cy="50%"
+                            innerRadius={56}
+                            outerRadius={92}
+                            paddingAngle={2}
+                            stroke="none"
+                            onMouseEnter={(_, idx) => {
+                              const picked = summary.categoryTotals[idx];
+                              if (picked) setActiveCategory(picked.category);
+                            }}
+                            onMouseLeave={() => setActiveCategory(null)}
+                            onClick={(entry) => {
+                              const cat = String((entry as { category?: string })?.category ?? "");
+                              if (!cat) return;
+                              setActiveCategory((prev) => (prev === cat ? null : cat));
+                            }}
+                          >
+                            {summary.categoryTotals.map((c, idx) => {
+                              const isFocused = !activeCategory || activeCategory === c.category;
+                              return (
+                                <Cell
+                                  key={c.category}
+                                  fill={categoryColor(c.category, idx)}
+                                  fillOpacity={isFocused ? 1 : 0.35}
+                                  className="cursor-pointer transition-opacity outline-none"
+                                />
+                              );
+                            })}
+                          </Pie>
+                          <Tooltip
+                            formatter={(val: unknown, _name: unknown, item: { payload?: { category?: string; pct?: number } }) => {
+                              const pct = item?.payload?.pct ?? 0;
+                              return [`${rupees(Number(val ?? 0))} (${pct}%)`, item?.payload?.category ?? "Spent"];
+                            }}
+                            contentStyle={{
+                              borderRadius: "0.75rem",
+                              border: "1px solid hsl(var(--border))",
+                              background: "hsl(var(--popover))",
+                              color: "hsl(var(--popover-foreground))",
+                              fontSize: "0.75rem",
+                            }}
+                          />
+                        </PieChart>
+                      </ResponsiveContainer>
+                      <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center px-6 text-center">
+                        <p className="max-w-[100px] truncate text-[11px] font-medium text-muted-foreground">
+                          {activeItem ? activeItem.category : "Total spent"}
+                        </p>
+                        <p className="font-display text-lg font-bold tabular-nums">
+                          {rupees(activeItem ? activeItem.amount : summary.monthTotal)}
+                        </p>
+                        {activeItem ? (
+                          <p className="text-[11px] font-semibold text-primary">{activeItem.pct}%</p>
+                        ) : null}
+                      </div>
                     </div>
-                    <div className="mt-1.5 h-2 w-full overflow-hidden rounded-full bg-muted">
-                      <div className="h-full bg-primary" style={{ width: `${Math.min(100, c.pct)}%` }} />
-                    </div>
-                  </li>
-                ))}
-              </ul>
+
+                    <ul className="divide-y divide-border border-t border-border pt-2">
+                      {summary.categoryTotals.map((c, idx) => {
+                        const color = categoryColor(c.category, idx);
+                        const isSelected = activeCategory === c.category;
+                        return (
+                          <li key={c.category}>
+                            <button
+                              type="button"
+                              onMouseEnter={() => setActiveCategory(c.category)}
+                              onMouseLeave={() => setActiveCategory(null)}
+                              onClick={() => setActiveCategory((prev) => (prev === c.category ? null : c.category))}
+                              className={`flex w-full items-center justify-between gap-3 rounded-lg px-2 py-2 text-left text-sm transition-colors ${
+                                isSelected ? "bg-muted" : "hover:bg-muted/50"
+                              }`}
+                            >
+                              <span className="flex min-w-0 items-center gap-2.5">
+                                <span
+                                  className="size-3 shrink-0 rounded-full"
+                                  style={{ backgroundColor: color }}
+                                  aria-hidden="true"
+                                />
+                                <span className="truncate font-medium">{c.category}</span>
+                              </span>
+                              <span className="shrink-0 font-mono tabular-nums">
+                                {rupees(c.amount)} <span className="text-xs text-muted-foreground">({c.pct}%)</span>
+                              </span>
+                            </button>
+                          </li>
+                        );
+                      })}
+                    </ul>
+                  </div>
+                );
+              })()
             )}
           </Panel>
         </div>
