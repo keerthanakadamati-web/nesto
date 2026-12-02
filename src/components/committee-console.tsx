@@ -432,6 +432,7 @@ export function CommitteeConsole({ view }: { view: "overview" | "flats" | "owner
         {changeMessage ? <Notice tone="ok">{changeMessage}</Notice> : null}
 
         {view === "overview" ? <section className="mt-8 space-y-6">
+          <FlatRegistrations mode="approvals" onApproved={() => load(ym)} />
           <div className="flex flex-wrap items-center gap-3">
             <Eyebrow>
               {monthName(ym)} · {fyLabel(fyStartOf(new Date(selY ?? 2026, (selM ?? 1) - 1, 1), fyMonth))}
@@ -704,7 +705,6 @@ export function CommitteeConsole({ view }: { view: "overview" | "flats" | "owner
           </Panel>
 
           <CommitteeBoard />
-          <FlatRegistrations />
         </section> : null}
 
         {view === "payments" && pending.length > 0 ? (

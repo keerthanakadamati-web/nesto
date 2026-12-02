@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
-import { Check, Copy, Download, ExternalLink, MessageCircle, X } from "lucide-react";
+import { Link } from "@tanstack/react-router";
+import { Bell, Check, Copy, Download, ExternalLink, MessageCircle, X } from "lucide-react";
 import * as XLSX from "xlsx";
 import { collection, doc, getDoc, getDocs, getDocsFromServer, query, updateDoc, where } from "firebase/firestore";
 import { Notice, Panel } from "@/components/app-ui";
@@ -7,18 +8,28 @@ import { Button } from "@/components/ui/button";
 import { getFirebaseFirestore, getFirebaseUser } from "@/integrations/firebase/client";
 import { fetchUserRole, useSessionRole } from "@/lib/session";
 import { belongsToSociety } from "@/lib/society-scope";
+import { canDecideModule } from "@/lib/permissions";
 import { maskAadhaar, whatsappInvite } from "@/lib/flat-registration";
+import { societyPath, useActiveSocietySlug } from "@/lib/society-url";
 import { useServerFn } from "@tanstack/react-start";
 import { approveFlatRegistration } from "@/lib/residents.functions";
 import type { FlatRegistrationRow } from "@/lib/db-types";
 
 type Row = FlatRegistrationRow;
 
-export function FlatRegistrations() {
-  const { role } = useSessionRole();
+export function FlatRegistrations({
+  mode = "all",
+  onApproved,
+}: {
+  mode?: "all" | "approvals";
+  onApproved?: () => void | Promise<void>;
+} = {}) {
+  const { role, userId } = useSessionRole();
+  const activeSlug = useActiveSocietySlug();
   const visible = role === "president" || role === "secretary" || role === "admin";
   const canImport = role === "president" || role === "admin";
   const [rows, setRows] = useState<Row[]>([]);
+  const [proposalCount, setProposalCount] = useState(0);
   const [society, setSociety] = useState<{ slug: string; name: string } | null>(null);
   const approve = useServerFn(approveFlatRegistration);
   const [msg, setMsg] = useState<{ tone: "ok" | "error"; text: string } | null>(null);
@@ -30,6 +41,7 @@ export function FlatRegistrations() {
       if (!societyId) {
         setSociety(null);
         setRows([]);
+        setProposalCount(0);
         return;
       }
       const socSnap = await getDoc(doc(db, "societies", societyId));
@@ -40,19 +52,51 @@ export function FlatRegistrations() {
         setSociety(null);
       }
       const regQuery = query(collection(db, "flat_registrations"), where("society_id", "==", societyId));
-      const regSnap = await getDocsFromServer(regQuery).catch(() => getDocs(regQuery));
+      const [regSnap, propSnap] = await Promise.all([
+        getDocsFromServer(regQuery).catch(() => getDocs(regQuery)),
+        mode === "approvals"
+          ? getDocs(query(collection(db, "change_proposals"), where("society_id", "==", societyId))).catch(() => null)
+          : Promise.resolve(null),
+      ]);
       const list = regSnap.docs
         .map((d) => ({ id: d.id, ...d.data() }) as unknown as Row)
         .filter((r) => belongsToSociety(r.society_id, societyId))
         .sort((a, b) => String(b.created_at ?? "").localeCompare(String(a.created_at ?? "")))
         .slice(0, 500);
       setRows(list);
+      if (propSnap && role) {
+        const pendingProposals = propSnap.docs.filter((d) => {
+          const data = d.data();
+          if (data["status"] !== "pending") return false;
+          if (!belongsToSociety(data["society_id"], societyId)) return false;
+          if (role === "president") {
+            return canDecideModule("president", String(data["module"] ?? "")) && String(data["submitted_by"] ?? "") !== userId;
+          }
+          if (role === "secretary") {
+            return canDecideModule("secretary", String(data["module"] ?? "")) && String(data["submitted_by"] ?? "") !== userId;
+          }
+          return false;
+        }).length;
+        setProposalCount(pendingProposals);
+      } else {
+        setProposalCount(0);
+      }
     } catch (e) {
       setRows([]);
       setMsg({ tone: "error", text: e instanceof Error ? e.message : "Could not load flat details submissions." });
     }
-  }, [role]);
-  useEffect(() => { if (visible) void load(); }, [visible, load]);
+  }, [role, mode, userId]);
+  useEffect(() => {
+    if (!visible) return;
+    void load();
+    const onChanged = () => void load();
+    window.addEventListener("registrations-changed", onChanged);
+    window.addEventListener("approvals-changed", onChanged);
+    return () => {
+      window.removeEventListener("registrations-changed", onChanged);
+      window.removeEventListener("approvals-changed", onChanged);
+    };
+  }, [visible, load]);
   if (!visible) return null;
   const configuredOrigin = import.meta.env["VITE_PUBLIC_APP_URL"]?.replace(/\/+$/, "");
   const origin = configuredOrigin || (typeof window !== "undefined" ? window.location.origin : "https://sadan.cloud");
@@ -66,12 +110,16 @@ export function FlatRegistrations() {
         const r = await approve({ data: { id } });
         setMsg(r.login === "created" ? { tone: "ok", text: `Flat added. Login created: ${r.email} — password is their mobile number.` } : r.login === "linked-existing" ? { tone: "ok", text: `Flat added and linked to ${r.email} (existing password kept).` } : r.login === "exists" ? { tone: "ok", text: "Flat added. This flat already had a login." } : r.login === "no-email" ? { tone: "ok", text: "Flat added. No email given, so use Create login on Flats & Residents." } : { tone: "error", text: r.error ?? "Flat added, but login failed." });
       } catch (e) { setMsg({ tone: "error", text: e instanceof Error && /15|limit|capacity|flats/i.test(e.message) ? e.message : "Could not add. Please try again." }); }
-      await load(); window.dispatchEvent(new Event("registrations-changed")); return;
+      await load();
+      await onApproved?.();
+      window.dispatchEvent(new Event("registrations-changed"));
+      return;
     }
     try {
       await updateDoc(doc(getFirebaseFirestore(), "flat_registrations", id), { status: "rejected", updated_at: new Date().toISOString() });
       setMsg({ tone: "ok", text: "Removed from list." });
       await load();
+      await onApproved?.();
       window.dispatchEvent(new Event("registrations-changed"));
     } catch {
       setMsg({ tone: "error", text: "Could not update. Please try again." });
@@ -81,6 +129,55 @@ export function FlatRegistrations() {
     const sheet = XLSX.utils.json_to_sheet(rows.map((r) => ({ "Flat": r.flat_number, "Floor": r.floor ?? "", "Owner": r.owner_name, "Mobile": r.mobile, "Email": r.owner_email ?? "", "Lives here": r.occupancy === "owner" ? "Owner" : "Tenant", "Tenant": r.tenant_name ?? "", "Tenant mobile": r.tenant_phone ?? "", "Parking": r.parking_slot ?? "", "Vehicle": r.vehicle_type ?? "", "Vehicle numbers": r.vehicle_numbers ?? "", "House tax no.": r.house_tax_number ?? "", "Aadhaar": maskAadhaar(r.aadhaar_number), "Status": r.status, "Sent on": String(r.created_at ?? "").slice(0, 10) })));
     const book = XLSX.utils.book_new(); XLSX.utils.book_append_sheet(book, sheet, "Flat details");
     XLSX.writeFile(book, `${(society?.name ?? "Apartment-Society").replace(/\s+/g, "-")}-flat-details.xlsx`);
+  }
+
+  if (mode === "approvals") {
+    if (!pending.length && !proposalCount && !msg) return null;
+    return (
+      <Panel className="border-primary/25 bg-card">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <p className="font-mono text-[11px] uppercase tracking-[0.2em] text-muted-foreground">
+              Approval requests
+            </p>
+            <p className="mt-1 font-display text-xl font-semibold tracking-tight">
+              Waiting for approval
+            </p>
+          </div>
+          {proposalCount > 0 && (
+            <Button asChild size="sm" variant="outline">
+              <Link to={societyPath("/approvals", activeSlug) as never}>
+                <Bell className="size-3.5" />
+                {proposalCount} change {proposalCount === 1 ? "request" : "requests"} in Proposals
+              </Link>
+            </Button>
+          )}
+        </div>
+        {msg && <div className="mt-3"><Notice tone={msg.tone}>{msg.text}</Notice></div>}
+        {pending.length > 0 && (
+          <ul className="mt-3 divide-y divide-border">
+            {pending.map((r) => (
+              <li key={r.id} className="flex flex-wrap items-center justify-between gap-3 py-3">
+                <div className="min-w-0 text-sm">
+                  <p className="font-semibold">
+                    Flat {r.flat_number}{r.floor ? ` · Floor ${r.floor}` : ""} · {r.owner_name}
+                  </p>
+                  <p className="text-muted-foreground">
+                    {r.mobile}{r.owner_email ? ` · ${r.owner_email}` : ""} · {r.occupancy === "owner" ? "Owner lives here" : `Tenant: ${r.tenant_name}`} · Aadhaar {maskAadhaar(r.aadhaar_number)}{r.vehicle_numbers ? ` · ${r.vehicle_numbers}` : ""}
+                  </p>
+                </div>
+                {canImport && (
+                  <div className="flex gap-2">
+                    <Button size="sm" onClick={() => decide(r.id, true)}><Check />Add flat</Button>
+                    <Button size="sm" variant="outline" onClick={() => decide(r.id, false)}><X />Reject</Button>
+                  </div>
+                )}
+              </li>
+            ))}
+          </ul>
+        )}
+      </Panel>
+    );
   }
 
   return (
