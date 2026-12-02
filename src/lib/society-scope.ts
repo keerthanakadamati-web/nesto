@@ -36,10 +36,12 @@ export function validateSocietyLogin(opts: {
   userSocietyName?: string | null;
   userSocietySlug?: string | null;
   userSocietyCode?: string | null;
+  origin?: string | null;
 }): { allowed: true } | { allowed: false; message: string; redirectUrl: string | null } {
   if (opts.role === "admin") return { allowed: true };
+  const baseOrigin = (opts.origin?.trim() || "https://sadan.cloud").replace(/\/+$/, "");
   const ownSlug = opts.userSocietySlug?.trim() || null;
-  const ownUrl = ownSlug ? `https://sadan.cloud/${ownSlug}` : null;
+  const ownUrl = ownSlug ? `${baseOrigin}/${ownSlug}` : null;
   const ownCode = opts.userSocietyCode?.trim().toUpperCase() || opts.userSocietyId?.toUpperCase() || null;
   const ownLabel = opts.userSocietyName?.trim()
     ? `${opts.userSocietyName.trim()}${ownCode ? ` (${ownCode})` : ""}`
@@ -49,7 +51,7 @@ export function validateSocietyLogin(opts: {
     return {
       allowed: false,
       redirectUrl: ownUrl,
-      message: `https://sadan.cloud is for SadanCloud administrators only.${ownLabel ? ` Your account belongs to ${ownLabel}.` : ""} Please sign in using your society URL only${ownUrl ? `: ${ownUrl}` : "."}`,
+      message: `${baseOrigin} is for SadanCloud administrators only.${ownLabel ? ` Your account belongs to ${ownLabel}.` : ""} Please sign in using your society URL only${ownUrl ? `: ${ownUrl}` : "."}`,
     };
   }
 

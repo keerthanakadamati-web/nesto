@@ -135,7 +135,7 @@ function AuthPage() {
     return () => { active = false; };
   }, [societySlug]);
 
-  async function routeByRole(userId: string) {
+  async function routeByRole(userId: string, overrideSlug?: string | null) {
     const { role } = await fetchUserRole(userId);
     const isAdmin = isCommittee(role);
     const target = isAdmin ? "/dashboard" : "/my-flat";
@@ -144,7 +144,7 @@ function AuthPage() {
       return;
     }
     const info = await loadSessionInfo().catch(() => null);
-    const slug = targetSociety?.slug ?? info?.societySlug ?? null;
+    const slug = overrideSlug ?? targetSociety?.slug ?? info?.societySlug ?? null;
     navigate({ to: societyPath(target, slug) as never, replace: true });
   }
 
@@ -196,8 +196,24 @@ function AuthPage() {
       const result = await signInWithEmailAndPassword(getFirebaseAuth(), email.trim(), password);
       clearSessionCache();
       clearPilotTermsCache();
+      let resolvedTargetSociety = targetSociety;
+      if (!resolvedTargetSociety && societySlug) {
+        const socSnap = await getDocs(
+          query(collection(getFirebaseFirestore(), "societies"), where("slug", "==", societySlug)),
+        ).catch(() => null);
+        const first = socSnap?.docs[0];
+        if (first) {
+          const data = first.data();
+          resolvedTargetSociety = {
+            id: first.id,
+            slug: String(data["slug"] ?? societySlug),
+            name: String(data["name"] ?? societySlug),
+          };
+          setTargetSociety(resolvedTargetSociety);
+        }
+      }
       const { role, societyId } = await fetchUserRole(result.user.uid);
-      if (role !== "admin" && (!targetSociety || societyId !== targetSociety.id)) {
+      if (role !== "admin" && (!resolvedTargetSociety || societyId !== resolvedTargetSociety.id)) {
         let userSocietyName: string | null = null;
         let userSocietySlug: string | null = null;
         let userSocietyCode: string | null = null;
@@ -213,11 +229,12 @@ function AuthPage() {
         const check = validateSocietyLogin({
           role,
           userSocietyId: societyId,
-          targetSocietyId: targetSociety?.id ?? null,
-          targetSocietyName: targetSociety?.name ?? null,
+          targetSocietyId: resolvedTargetSociety?.id ?? null,
+          targetSocietyName: resolvedTargetSociety?.name ?? null,
           userSocietyName,
           userSocietySlug,
           userSocietyCode,
+          origin: typeof window !== "undefined" ? window.location.origin : null,
         });
         if (!check.allowed) {
           await signOut(getFirebaseAuth());
@@ -238,7 +255,7 @@ function AuthPage() {
         navigate({ to: "/pilot-terms", replace: true });
         return;
       }
-      await routeByRole(result.user.uid);
+      await routeByRole(result.user.uid, resolvedTargetSociety?.slug);
     } catch (err) {
       const msg = err instanceof Error ? err.message : "";
       if (/invalid-credential|wrong-password|user-not-found|invalid-email/i.test(msg)) {

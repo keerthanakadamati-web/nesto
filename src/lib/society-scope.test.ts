@@ -78,5 +78,21 @@ describe("society-scope helpers", () => {
       message:
         "https://sadan.cloud is for SadanCloud administrators only. Your account belongs to Hill View Residency Block A (S2). Please sign in using your society URL only: https://sadan.cloud/hill-view-residency-block-a",
     });
+    expect(
+      validateSocietyLogin({
+        role: "president",
+        userSocietyId: "s0",
+        targetSocietyId: null,
+        userSocietyName: "SadanCloud Demo",
+        userSocietySlug: "sadan-demo",
+        userSocietyCode: "s0",
+        origin: "https://sadan-preview.keerthana-kadamati.workers.dev",
+      }),
+    ).toEqual({
+      allowed: false,
+      redirectUrl: "https://sadan-preview.keerthana-kadamati.workers.dev/sadan-demo",
+      message:
+        "https://sadan-preview.keerthana-kadamati.workers.dev is for SadanCloud administrators only. Your account belongs to SadanCloud Demo (S0). Please sign in using your society URL only: https://sadan-preview.keerthana-kadamati.workers.dev/sadan-demo",
+    });
   });
 });

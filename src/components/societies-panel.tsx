@@ -26,6 +26,10 @@ export function SocietiesPage({ embedded = false }: { embedded?: boolean } = {})
   const [editing, setEditing] = useState<Society | "new" | null>(null);
   const [recycleFor, setRecycleFor] = useState<Society | null>(null);
   const [resetFor, setResetFor] = useState<Society | null>(null);
+  const [origin, setOrigin] = useState("https://sadan.cloud");
+  useEffect(() => {
+    setOrigin(window.location.origin);
+  }, []);
   const navigate = useNavigate();
   async function openSociety(id: string) {
     if (!userId) return;
@@ -130,7 +134,7 @@ export function SocietiesPage({ embedded = false }: { embedded?: boolean } = {})
         <div className="flex items-start justify-between gap-2"><span className="rounded-lg border border-sidebar-border bg-sidebar-accent px-2.5 py-1 text-sm font-bold uppercase text-sidebar-accent-foreground">{s.code}</span><span className={`rounded-full px-2.5 py-0.5 text-xs font-medium ${s.status === "active" ? "bg-accent text-accent-foreground" : "bg-muted text-muted-foreground"}`}>{s.status === "active" ? "Active" : "Paused"}</span></div>
         <h2 className="mt-3 text-lg font-semibold">{s.name}</h2>
         <p className="text-sm text-muted-foreground">{s.city || "City not set"}</p>
-        <a href={`https://sadan.cloud/${s.slug}`} target="_blank" rel="noreferrer" className="mt-2 inline-block break-all text-sm text-primary underline underline-offset-2 hover:opacity-80">https://sadan.cloud/<span className="font-medium">{s.slug}</span></a>
+        <a href={`${origin}/${s.slug}`} target="_blank" rel="noreferrer" className="mt-2 inline-block break-all text-sm text-primary underline underline-offset-2 hover:opacity-80">{origin}/<span className="font-medium">{s.slug}</span></a>
         <p className="mt-2 text-sm">Flats added: <b>{counts[s.id] ?? 0}</b> of {s.total_flats}</p>
         <p className="text-sm text-muted-foreground">President: {s.president_name || "—"}{s.president_email ? ` · ${s.president_email}` : ""}</p>
         <div className="mt-4 grid grid-cols-2 gap-2"><Button variant="outline" onClick={() => setEditing(s)}>Edit</Button><Button onClick={() => setImporting(s)}>Upload Excel</Button><Button className="col-span-2" variant="secondary" onClick={() => setCommittee(s)}>Manage Committee</Button><Button variant="outline" onClick={() => setRecycleFor(s)}><Trash2 className="h-4 w-4" />Recycle Bin</Button><Button variant="outline" onClick={() => setResetFor(s)}><RotateCcw className="h-4 w-4" />Reset Test Data</Button>{s.id === "s0" && <Button className="col-span-2" variant="secondary" disabled={creatingDemo} onClick={() => void runSeedS0()}>{creatingDemo ? "Seeding S0 Demo…" : "Seed S0 Demo Data (10 Flats)"}</Button>}<Button className="col-span-2" variant="outline" onClick={() => openSociety(s.id)}>Open this apartment</Button></div>

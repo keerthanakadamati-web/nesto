@@ -90,7 +90,11 @@ function Navigation() {
     try {
       await signOutEverything();
       setOpenMobile(false);
-      await navigate({ to: "/auth", replace: true });
+      await navigate(
+        activeSlug
+          ? { to: "/auth", search: { society: activeSlug }, replace: true }
+          : { to: "/auth", replace: true },
+      );
     } finally { setLoggingOut(false); }
   }
 
