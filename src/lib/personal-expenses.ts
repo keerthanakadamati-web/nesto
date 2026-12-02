@@ -173,6 +173,35 @@ export function recurringCarryOverCandidates(
   return candidates;
 }
 
+export const DEMO_MONTHLY_BUDGET = 20000;
+
+export function buildDemoPersonalExpenses(month: string, today = societyDate()): {
+  key: string;
+  expense_date: string;
+  category: PersonalExpenseCategory;
+  amount: number;
+  method: PersonalExpenseMode;
+  note: string;
+  is_recurring: boolean;
+}[] {
+  const clampDay = (day: number) => {
+    const [y = 2026, m = 4] = month.split("-").map(Number);
+    const maxDay = new Date(Date.UTC(y, m, 0)).getUTCDate();
+    const candidate = `${month}-${String(Math.min(day, maxDay)).padStart(2, "0")}`;
+    return candidate > today ? today : candidate;
+  };
+  return [
+    { key: "maid", expense_date: clampDay(1), category: "Maid & Cook", amount: 4000, method: "upi", note: "Monthly maid & cook", is_recurring: true },
+    { key: "net", expense_date: clampDay(1), category: "Internet & Mobile", amount: 999, method: "card", note: "Fiber broadband & mobile", is_recurring: true },
+    { key: "milk1", expense_date: clampDay(1), category: "Milk & Veg", amount: 240, method: "cash", note: "Morning milk & vegetables", is_recurring: false },
+    { key: "groc", expense_date: clampDay(2), category: "Groceries", amount: 3450, method: "upi", note: "Monthly provisions & staples", is_recurring: false },
+    { key: "util", expense_date: clampDay(2), category: "Utilities & Bills", amount: 1850, method: "upi", note: "Electricity & cooking gas", is_recurring: false },
+    { key: "trans", expense_date: clampDay(3), category: "Transport", amount: 650, method: "upi", note: "Fuel & cab rides", is_recurring: false },
+    { key: "med", expense_date: clampDay(4), category: "Medical", amount: 480, method: "card", note: "Pharmacy & essentials", is_recurring: false },
+    { key: "milk2", expense_date: today.slice(0, 7) === month ? today : clampDay(5), category: "Milk & Veg", amount: 320, method: "cash", note: "Fresh fruits & dairy", is_recurring: false },
+  ];
+}
+
 export function personalExpensesCsv(items: PersonalExpense[], month: string): string {
   const monthItems = items
     .filter((it) => (it.expense_month || it.expense_date.slice(0, 7)) === month)

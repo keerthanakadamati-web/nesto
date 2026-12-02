@@ -11,6 +11,8 @@ import { monthName, rupees, shortDate } from "@/lib/format";
 import { downloadReport } from "@/lib/report-downloads";
 import { useSessionRole } from "@/lib/session";
 import {
+  buildDemoPersonalExpenses,
+  DEMO_MONTHLY_BUDGET,
   PERSONAL_EXPENSE_CATEGORIES,
   personalExpensesCsv,
   recurringCarryOverCandidates,
@@ -92,9 +94,68 @@ export function PersonalExpensesPage() {
     }
   }, [userId, societyId, month]);
 
+  const seedDemoMonth = useCallback(
+    async (targetUserId: string, targetSocietyId: string, targetMonth: string, showFeedback = true) => {
+      const db = getFirebaseFirestore();
+      const now = new Date().toISOString();
+      const samples = buildDemoPersonalExpenses(targetMonth, today);
+      await Promise.all([
+        setDoc(doc(db, "personal_expense_budgets", `${targetUserId}_${targetMonth}`), {
+          user_id: targetUserId,
+          society_id: targetSocietyId,
+          month: targetMonth,
+          amount: DEMO_MONTHLY_BUDGET,
+          updated_at: now,
+        }),
+        ...samples.map((s) =>
+          setDoc(doc(db, "personal_expenses", `s0_demo_${targetUserId}_${targetMonth}_${s.key}`), {
+            user_id: targetUserId,
+            society_id: targetSocietyId,
+            expense_month: targetMonth,
+            expense_date: s.expense_date,
+            category: s.category,
+            amount: s.amount,
+            method: s.method,
+            note: s.note,
+            is_recurring: s.is_recurring,
+            created_at: now,
+          }),
+        ),
+      ]);
+      if (typeof window !== "undefined") {
+        localStorage.setItem(`s0-daily-seeded-${targetUserId}-${targetMonth}`, "1");
+      }
+      if (showFeedback) {
+        setNotice(`Loaded ${rupees(DEMO_MONTHLY_BUDGET)} budget and ${samples.length} monthly sample expenses for ${monthName(targetMonth)}.`);
+      }
+    },
+    [today],
+  );
+
   useEffect(() => {
     if (!loading && userId) void load();
   }, [loading, userId, load]);
+
+  useEffect(() => {
+    if (!ready || !userId || societyId !== "s0" || month !== maxMonth) return;
+    if (budget !== null) return;
+    const hasMonthItems = items.some((it) => (it.expense_month || it.expense_date.slice(0, 7)) === month);
+    if (hasMonthItems) return;
+    const marker = `s0-daily-seeded-${userId}-${month}`;
+    if (typeof window !== "undefined" && localStorage.getItem(marker)) return;
+    let active = true;
+    (async () => {
+      try {
+        await seedDemoMonth(userId, societyId, month, false);
+        if (active) await load();
+      } catch {
+        // Ignore auto-seed failures; user can still use the manual button.
+      }
+    })();
+    return () => {
+      active = false;
+    };
+  }, [ready, userId, societyId, month, maxMonth, budget, items, seedDemoMonth, load]);
 
   const summary = useMemo(
     () => summarizePersonalMonth(items, month, budget, today),
@@ -206,28 +267,7 @@ export function PersonalExpensesPage() {
     setBusy(true);
     setError("");
     try {
-      const db = getFirebaseFirestore();
-      const now = new Date().toISOString();
-      const day01 = `${month}-01`;
-      const day02 = `${month}-02` <= today ? `${month}-02` : today;
-      const samples = [
-        { expense_date: day01, category: "Maid & Cook", amount: 3500, method: "upi", note: "Monthly domestic help", is_recurring: true },
-        { expense_date: day01, category: "Milk & Veg", amount: 180, method: "cash", note: "Milk + greens", is_recurring: false },
-        { expense_date: day02, category: "Groceries", amount: 1450, method: "upi", note: "Weekly provisions", is_recurring: false },
-        { expense_date: day02, category: "Internet & Mobile", amount: 799, method: "card", note: "Fiber broadband bill", is_recurring: true },
-      ];
-      await Promise.all(
-        samples.map((s) =>
-          addDoc(collection(db, "personal_expenses"), {
-            user_id: userId,
-            society_id: societyId,
-            expense_month: month,
-            ...s,
-            created_at: now,
-          }),
-        ),
-      );
-      setNotice(`Loaded ${samples.length} sample personal expenses for ${monthName(month)}.`);
+      await seedDemoMonth(userId, societyId, month, true);
       await load();
     } catch {
       setError("Could not load sample expenses.");
@@ -371,10 +411,10 @@ export function PersonalExpensesPage() {
                   Repeat {carryOver.length} from last month
                 </Button>
               ) : null}
-              {societyId === "s0" && summary.entryCount === 0 ? (
+              {societyId === "s0" && (summary.entryCount === 0 || summary.budget === null) ? (
                 <Button type="button" size="sm" variant="outline" disabled={busy} onClick={() => void loadDemoSamples()}>
                   <Sparkles className="size-3.5" />
-                  Load sample month items
+                  Load ₹20,000 sample month
                 </Button>
               ) : null}
             </div>

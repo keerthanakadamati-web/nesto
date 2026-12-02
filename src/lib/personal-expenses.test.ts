@@ -1,5 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
+  buildDemoPersonalExpenses,
+  DEMO_MONTHLY_BUDGET,
   personalExpensesCsv,
   recurringCarryOverCandidates,
   shiftMonth,
@@ -83,5 +85,15 @@ describe("personal monthly expense tracker helpers", () => {
     );
     expect(csv).toContain(`"'=cmd|' /C calc'!A0"`);
     expect(csv).toContain("Total Spent");
+  });
+
+  it("builds a ₹20,000 budget monthly demo dataset clamped to today", () => {
+    const demoRows = buildDemoPersonalExpenses("2026-12", "2026-12-02");
+    expect(DEMO_MONTHLY_BUDGET).toBe(20000);
+    expect(demoRows.length).toBeGreaterThanOrEqual(6);
+    expect(demoRows.every((r) => r.expense_date <= "2026-12-02")).toBe(true);
+    const total = demoRows.reduce((s, r) => s + r.amount, 0);
+    expect(total).toBeGreaterThan(0);
+    expect(total).toBeLessThan(DEMO_MONTHLY_BUDGET);
   });
 });
