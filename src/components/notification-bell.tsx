@@ -210,21 +210,29 @@ async function loadItems(
 
   let tenantOnly = false;
   if (userId) {
-    const [myFlatDocs, payDocs, loadedSettings, config] = await Promise.all([
+    const [ownerDocs, tenantDocs, payDocs, loadedSettings, config] = await Promise.all([
       safeDocs(query(collection(db, "flats"), where("resident_user_id", "==", userId))),
+      safeDocs(query(collection(db, "flats"), where("tenant_user_id", "==", userId))),
       safeDocs(query(collection(db, "payments"), where("society_id", "==", scopeSoc))),
       loadSocietySettings(scopeSoc).catch(() => null),
       loadBillingConfiguration(scopeSoc).catch(() => ({ rates: [], bills: [] })),
     ]);
+    const isTenantAccount = ownerDocs.length === 0 && tenantDocs.length > 0;
+    const myFlatDocs = isTenantAccount ? tenantDocs : ownerDocs;
     const hasRented = myFlatDocs.some((d) => d.data()["occupancy"] === "rented");
     const hasPin = myFlatDocs.some((d) => typeof d.data()["owner_pin"] === "string" && isValidOwnerPin(String(d.data()["owner_pin"])));
-    if (role === "resident" && hasRented && hasPin) {
-      tenantOnly = (getStoredPortalMode(userId) ?? "tenant") === "tenant";
+    if (isTenantAccount || (role === "resident" && hasRented && hasPin && (getStoredPortalMode(userId) ?? "tenant") === "tenant")) {
+      tenantOnly = true;
     }
     if (tenantOnly) {
       for (let idx = items.length - 1; idx >= 0; idx--) {
         const it = items[idx]! as Item & { audience?: string };
-        if (it.id.startsWith("poll-") || it.id.startsWith("cmp-") || (it.id.startsWith("ann-") && it.audience && it.audience !== "all")) {
+        if (
+          it.id.startsWith("poll-")
+          || it.id.startsWith("cmp-")
+          || (it.id.startsWith("ann-") && it.audience && it.audience !== "all")
+          || (it.id.startsWith("msg-") && /house tax/i.test(it.title))
+        ) {
           items.splice(idx, 1);
         }
       }

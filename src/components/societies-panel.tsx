@@ -13,7 +13,7 @@ import { provisionSociety } from "@/lib/society-provisioning.functions";
 import { FlatExcelImport } from "@/components/flat-excel-import";
 import { CommitteeManager } from "@/components/society-committee";
 import { loadDeletedRecords, restoreDeletedRecord, type DeletedRecord } from "@/lib/recycle-bin";
-import { createResidentLogin } from "@/lib/residents.functions";
+import { createResidentLogin, manageTenantLogin } from "@/lib/residents.functions";
 import { S0_DEMO_OWNER_PIN, S0_DEMO_PASSWORD, seedS0DemoSociety } from "@/lib/seed-s0-demo";
 
 type Society = { id: string; code: string; slug: string; name: string; city: string | null; total_flats: number; president_name: string | null; president_email: string | null; status: string; created_at: string };
@@ -51,6 +51,7 @@ export function SocietiesPage({ embedded = false }: { embedded?: boolean } = {})
   const [importing, setImporting] = useState<Society | null>(null);
   const [committee, setCommittee] = useState<Society | null>(null);
   const runCreateLogin = useServerFn(createResidentLogin);
+  const runManageTenant = useServerFn(manageTenantLogin);
 
   async function runSeedS0() {
     if (!userId) return;
@@ -59,10 +60,10 @@ export function SocietiesPage({ embedded = false }: { embedded?: boolean } = {})
     setSeedNotice("");
     setSeedProgress("Starting S0 demo setup…");
     try {
-      const res = await seedS0DemoSociety(userId, runCreateLogin, setSeedProgress);
+      const res = await seedS0DemoSociety(userId, runCreateLogin, setSeedProgress, runManageTenant);
       await load();
       setSeedNotice(
-        `S0 Demo ready! ${res.flatsReady} flats (${res.loginsReady} logins) · Password: ${S0_DEMO_PASSWORD} · Flat 101 (President), 102 (Secretary), 103 (Treasurer), 105/202/204 (Tenant Mode, Owner PIN: ${S0_DEMO_OWNER_PIN}).${res.errors.length ? ` Warnings: ${res.errors.join("; ")}` : ""}`,
+        `S0 Demo ready! ${res.flatsReady} flats (${res.loginsReady} logins) · Password: ${S0_DEMO_PASSWORD} · Flat 101 (President), 102 (Secretary), 103 (Treasurer), Vikram Rao (flat105) owns 105 & 202 with isolated tenant logins tenant105 & tenant202, Flat 204 uses Tenant Mode PIN (${S0_DEMO_OWNER_PIN}).${res.errors.length ? ` Warnings: ${res.errors.join("; ")}` : ""}`,
       );
     } catch (err) {
       setError(err instanceof Error ? err.message : "Could not seed S0 Demo society.");

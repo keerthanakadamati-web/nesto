@@ -417,7 +417,8 @@ service cloud.firestore {
     match /flats/{docId} {
       allow read: if isAuthenticated() && (
         docMatchesCallerSociety(resource.data) ||
-        resource.data.resident_user_id == request.auth.uid
+        resource.data.resident_user_id == request.auth.uid ||
+        resource.data.tenant_user_id == request.auth.uid
       );
       allow create: if isCommittee() && docMatchesCallerSociety(request.resource.data);
       allow delete: if isCommittee() && docMatchesCallerSociety(resource.data);

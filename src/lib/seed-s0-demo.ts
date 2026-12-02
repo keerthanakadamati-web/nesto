@@ -16,6 +16,7 @@ type DemoFlatSeed = {
   tenant_name?: string;
   tenant_phone?: string;
   tenant_email?: string;
+  tenant_login_email?: string;
   owner_pin?: string;
   parking_slot: string;
   vehicle_type: string;
@@ -29,9 +30,9 @@ export const S0_DEMO_FLATS: DemoFlatSeed[] = [
   { flat_number: "102", floor: "1st Floor", resident_name: "Priya Nair", mobile: "9848010102", owner_email: "flat102@s0demo.sadan.cloud", role: "secretary", occupancy: "owner", parking_slot: "P-102", vehicle_type: "both", vehicle_numbers: "TS09EA1002, TS09EB2002", aadhaar_number: "412345678902", paymentState: "confirmed" },
   { flat_number: "103", floor: "1st Floor", resident_name: "Suresh Reddy", mobile: "9848010103", owner_email: "flat103@s0demo.sadan.cloud", role: "treasurer", occupancy: "owner", parking_slot: "P-103", vehicle_type: "4-wheeler", vehicle_numbers: "TS09EA1003", aadhaar_number: "412345678903", paymentState: "confirmed" },
   { flat_number: "104", floor: "1st Floor", resident_name: "Anita Deshmukh", mobile: "9848010104", owner_email: "flat104@s0demo.sadan.cloud", role: "resident", occupancy: "owner", parking_slot: "P-104", vehicle_type: "2-wheeler", vehicle_numbers: "TS09EB1004", aadhaar_number: "412345678904", paymentState: "confirmed" },
-  { flat_number: "105", floor: "1st Floor", resident_name: "Vikram Rao", mobile: "9848010105", owner_email: "flat105@s0demo.sadan.cloud", role: "resident", occupancy: "rented", tenant_name: "Karthik Verma", tenant_phone: "9848099105", tenant_email: "karthik.tenant@s0demo.sadan.cloud", owner_pin: S0_DEMO_OWNER_PIN, parking_slot: "P-105", vehicle_type: "2-wheeler", vehicle_numbers: "TS09EB1005", aadhaar_number: "412345678905", paymentState: "confirmed" },
+  { flat_number: "105", floor: "1st Floor", resident_name: "Vikram Rao", mobile: "9848010105", owner_email: "flat105@s0demo.sadan.cloud", role: "resident", occupancy: "rented", tenant_name: "Karthik Verma", tenant_phone: "9848099105", tenant_email: "tenant105@s0demo.sadan.cloud", tenant_login_email: "tenant105@s0demo.sadan.cloud", parking_slot: "P-105", vehicle_type: "2-wheeler", vehicle_numbers: "TS09EB1005", aadhaar_number: "412345678905", paymentState: "confirmed" },
   { flat_number: "201", floor: "2nd Floor", resident_name: "Lakshmi Prasad", mobile: "9848010201", owner_email: "flat201@s0demo.sadan.cloud", role: "resident", occupancy: "owner", parking_slot: "P-201", vehicle_type: "4-wheeler", vehicle_numbers: "TS09EA2001", aadhaar_number: "412345678906", paymentState: "confirmed" },
-  { flat_number: "202", floor: "2nd Floor", resident_name: "Deepak Verma", mobile: "9848010202", owner_email: "flat202@s0demo.sadan.cloud", role: "resident", occupancy: "rented", tenant_name: "Sneha Gupta", tenant_phone: "9848099202", tenant_email: "sneha.tenant@s0demo.sadan.cloud", owner_pin: S0_DEMO_OWNER_PIN, parking_slot: "P-202", vehicle_type: "4-wheeler", vehicle_numbers: "TS09EA2002", aadhaar_number: "412345678907", paymentState: "pending" },
+  { flat_number: "202", floor: "2nd Floor", resident_name: "Vikram Rao", mobile: "9848010105", owner_email: "flat105@s0demo.sadan.cloud", role: "resident", occupancy: "rented", tenant_name: "Sneha Gupta", tenant_phone: "9848099202", tenant_email: "tenant202@s0demo.sadan.cloud", tenant_login_email: "tenant202@s0demo.sadan.cloud", parking_slot: "P-202", vehicle_type: "4-wheeler", vehicle_numbers: "TS09EA2002", aadhaar_number: "412345678905", paymentState: "pending" },
   { flat_number: "203", floor: "2nd Floor", resident_name: "Meena Iyer", mobile: "9848010203", owner_email: "flat203@s0demo.sadan.cloud", role: "resident", occupancy: "owner", parking_slot: "P-203", vehicle_type: "2-wheeler", vehicle_numbers: "TS09EB2003", aadhaar_number: "412345678908", paymentState: "pending" },
   { flat_number: "204", floor: "2nd Floor", resident_name: "Rajeshwari Devi", mobile: "9848010204", owner_email: "flat204@s0demo.sadan.cloud", role: "resident", occupancy: "rented", tenant_name: "Arjun Mehta", tenant_phone: "9848099204", tenant_email: "arjun.tenant@s0demo.sadan.cloud", owner_pin: S0_DEMO_OWNER_PIN, parking_slot: "P-204", vehicle_type: "both", vehicle_numbers: "TS09EA2004, TS09EB2004", aadhaar_number: "412345678909", paymentState: "unpaid" },
   { flat_number: "205", floor: "2nd Floor", resident_name: "Kiran Kumar", mobile: "9848010205", owner_email: "flat205@s0demo.sadan.cloud", role: "resident", occupancy: "owner", parking_slot: "P-205", vehicle_type: "none", vehicle_numbers: "", aadhaar_number: "412345678910", paymentState: "unpaid" },
@@ -41,10 +42,15 @@ type CreateLoginFn = (opts: {
   data: { flatId: string; email: string; password: string };
 }) => Promise<{ ok: boolean; error?: string; linkedExisting?: boolean }>;
 
+type ManageTenantFn = (opts: {
+  data: { flatId: string; action: "link" | "unlink"; email?: string; password?: string; mustChangePassword?: boolean };
+}) => Promise<{ ok: boolean; error?: string; email?: string | null; linkedExisting?: boolean }>;
+
 export async function seedS0DemoSociety(
   adminUid: string,
   createLogin: CreateLoginFn,
   onProgress?: (step: string) => void,
+  manageTenant?: ManageTenantFn,
 ): Promise<{ flatsReady: number; loginsReady: number; errors: string[] }> {
   const db = getFirebaseFirestore();
   const now = new Date().toISOString();
@@ -109,7 +115,7 @@ export async function seedS0DemoSociety(
 
   onProgress?.("Creating 10 demo flats and owner/committee logins…");
   const existingSnap = await getDocs(query(collection(db, "flats"), where("society_id", "==", "s0")));
-  const existingByNumber = new Map<string, { id: string; resident_user_id: string | null }>();
+  const existingByNumber = new Map<string, { id: string; resident_user_id: string | null; owner_email: string | null }>();
   existingSnap.docs.forEach((d) => {
     const data = d.data();
     const key = String(data["flat_number"] ?? "").trim().toLowerCase();
@@ -117,6 +123,7 @@ export async function seedS0DemoSociety(
       existingByNumber.set(key, {
         id: d.id,
         resident_user_id: typeof data["resident_user_id"] === "string" ? data["resident_user_id"] : null,
+        owner_email: typeof data["owner_email"] === "string" ? data["owner_email"] : null,
       });
     }
   });
@@ -139,7 +146,8 @@ export async function seedS0DemoSociety(
       tenant_name: f.tenant_name ?? null,
       tenant_phone: f.tenant_phone ?? null,
       tenant_email: f.tenant_email ?? null,
-      ...(f.owner_pin ? { owner_pin: f.owner_pin } : {}),
+      owner_pin: f.owner_pin ?? null,
+      ...(!f.tenant_login_email ? { tenant_user_id: null } : {}),
       parking_slot: f.parking_slot,
       vehicle_type: f.vehicle_type,
       vehicle_numbers: f.vehicle_numbers || null,
@@ -177,7 +185,10 @@ export async function seedS0DemoSociety(
     }
     flatIdByNumber.set(f.flat_number, flatId);
 
-    if (!residentUid) {
+    const ownerChanged = Boolean(
+      existing && (existing.owner_email ?? "").trim().toLowerCase() !== f.owner_email.toLowerCase(),
+    );
+    if (!residentUid || ownerChanged) {
       try {
         const res = await createLogin({
           data: { flatId, email: f.owner_email, password: S0_DEMO_PASSWORD },
@@ -215,6 +226,25 @@ export async function seedS0DemoSociety(
           updated_at: now,
         }, { merge: true }),
       ]);
+    }
+
+    if (f.tenant_login_email && manageTenant) {
+      try {
+        const tres = await manageTenant({
+          data: {
+            flatId,
+            action: "link",
+            email: f.tenant_login_email,
+            password: S0_DEMO_PASSWORD,
+            mustChangePassword: false,
+          },
+        });
+        if (!tres.ok) {
+          errors.push(`Flat ${f.flat_number} tenant: ${tres.error ?? "login failed"}`);
+        }
+      } catch (err) {
+        errors.push(`Flat ${f.flat_number} tenant: ${err instanceof Error ? err.message : "login failed"}`);
+      }
     }
   }
 

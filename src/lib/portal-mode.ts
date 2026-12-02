@@ -39,6 +39,7 @@ export function isValidOwnerPin(pin: string): boolean {
 export function usePortalMode() {
   const { role, userId, loading: sessionLoading } = useSessionRole();
   const [hasRentedFlat, setHasRentedFlat] = useState(false);
+  const [isTenantAccount, setIsTenantAccount] = useState(false);
   const [ownerPin, setOwnerPin] = useState<string | null>(null);
   const [flatIds, setFlatIds] = useState<string[]>([]);
   const [loaded, setLoaded] = useState(false);
@@ -48,6 +49,7 @@ export function usePortalMode() {
     if (sessionLoading) return;
     if (!userId || role !== "resident") {
       setHasRentedFlat(false);
+      setIsTenantAccount(false);
       setOwnerPin(null);
       setFlatIds([]);
       setLoaded(true);
@@ -55,22 +57,31 @@ export function usePortalMode() {
     }
     try {
       const db = getFirebaseFirestore();
-      const snap = await getDocs(query(collection(db, "flats"), where("resident_user_id", "==", userId)));
+      const [ownerSnap, tenantSnap] = await Promise.all([
+        getDocs(query(collection(db, "flats"), where("resident_user_id", "==", userId))),
+        getDocs(query(collection(db, "flats"), where("tenant_user_id", "==", userId))).catch(() => null),
+      ]);
+      const tenantOnlyAccount = ownerSnap.empty && Boolean(tenantSnap && !tenantSnap.empty);
       let rented = false;
       let pin: string | null = null;
       const ids: string[] = [];
-      snap.docs.forEach((d) => {
+      ownerSnap.docs.forEach((d) => {
         ids.push(d.id);
         const data = d.data();
         if (data["occupancy"] === "rented") rented = true;
         const p = typeof data["owner_pin"] === "string" ? data["owner_pin"].trim() : "";
         if (!pin && isValidOwnerPin(p)) pin = p;
       });
+      if (tenantOnlyAccount && tenantSnap) {
+        tenantSnap.docs.forEach((d) => ids.push(d.id));
+      }
       setHasRentedFlat(rented);
+      setIsTenantAccount(tenantOnlyAccount);
       setOwnerPin(pin);
       setFlatIds(ids);
     } catch {
       setHasRentedFlat(false);
+      setIsTenantAccount(false);
       setOwnerPin(null);
       setFlatIds([]);
     } finally {
@@ -94,9 +105,9 @@ export function usePortalMode() {
   }, [load]);
 
   const hasPin = Boolean(ownerPin);
-  const isTenantEligible = role === "resident" && hasRentedFlat && hasPin;
+  const isTenantEligible = role === "resident" && hasRentedFlat && hasPin && !isTenantAccount;
   const stored = getStoredPortalMode(userId);
-  const mode: PortalMode = isTenantEligible ? (stored ?? "tenant") : "owner";
+  const mode: PortalMode = isTenantAccount ? "tenant" : isTenantEligible ? (stored ?? "tenant") : "owner";
 
   const switchToTenant = useCallback(() => {
     if (!userId || !isTenantEligible) return;
@@ -116,6 +127,7 @@ export function usePortalMode() {
   return {
     loading: sessionLoading || !loaded,
     hasRentedFlat,
+    isTenantAccount,
     hasPin,
     flatIds,
     mode,

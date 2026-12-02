@@ -266,13 +266,23 @@ export const askAssistant = createServerFn({ method: "POST" })
     const files = rawFiles.filter((f) => belongsToSociety(f["society_id"], societyId));
     const reports = rawReports.filter((r) => belongsToSociety(r["society_id"], societyId));
 
+    const isDedicatedTenant =
+      role === "resident" &&
+      !allFlats.some((f) => f["resident_user_id"] === context.userId) &&
+      allFlats.some((f) => f["tenant_user_id"] === context.userId);
+    const effectivePortalMode = isDedicatedTenant ? "tenant" : portalMode;
+
     const myFlats = allFlats
-      .filter((f) => f["resident_user_id"] === context.userId)
+      .filter((f) =>
+        isDedicatedTenant
+          ? f["tenant_user_id"] === context.userId
+          : f["resident_user_id"] === context.userId,
+      )
       .map((f) => ({ id: String(f["id"]), flat_number: String(f["flat_number"] ?? "") }));
 
     const sections = sectionsForRole({
       role,
-      portalMode,
+      portalMode: effectivePortalMode,
       hasOwnFlat: myFlats.length > 0,
       inSocietyContext,
     });

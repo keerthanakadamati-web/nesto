@@ -72,6 +72,7 @@ type Account = {
   id: string;
   flat_number: string;
   resident_name: string;
+  tenant_name: string | null;
   mobile: string;
   outstanding: number;
   previous_outstanding: number;
@@ -122,8 +123,12 @@ export function OwnerPortal({ view }: { view: OwnerView }) {
     try {
       const db = getFirebaseFirestore();
       const { societyId: roleSocId } = await fetchUserRole(userId);
-      const flatsSnap = await getDocs(query(collection(db, "flats"), where("resident_user_id", "==", userId)));
-      const flatSocId = flatsSnap.docs[0]?.data()?.["society_id"];
+      const [ownerSnap, tenantSnap] = await Promise.all([
+        getDocs(query(collection(db, "flats"), where("resident_user_id", "==", userId))),
+        getDocs(query(collection(db, "flats"), where("tenant_user_id", "==", userId))),
+      ]);
+      const flatsDocs = !ownerSnap.empty ? ownerSnap.docs : tenantSnap.docs;
+      const flatSocId = flatsDocs[0]?.data()?.["society_id"];
       const effectiveSocId = (typeof flatSocId === "string" && flatSocId.trim() ? flatSocId.trim() : roleSocId) ?? null;
       const [paymentsSnap, loadedSettings, config] = await Promise.all([
         effectiveSocId
@@ -133,7 +138,7 @@ export function OwnerPortal({ view }: { view: OwnerView }) {
         loadBillingConfiguration(effectiveSocId),
       ]);
       const month = societyDate().slice(0, 7);
-      const myFlatIds = new Set(flatsSnap.docs.map((f) => f.id));
+      const myFlatIds = new Set(flatsDocs.map((f) => f.id));
       const allPayments: Payment[] = (paymentsSnap?.docs ?? [])
         .filter((d) => myFlatIds.has(String(d.data()["flat_id"] ?? "")))
         .map((d) => {
@@ -151,7 +156,7 @@ export function OwnerPortal({ view }: { view: OwnerView }) {
         };
       });
       const occ: Record<string, string> = {};
-      const list: Account[] = flatsSnap.docs
+      const list: Account[] = flatsDocs
         .map((d) => {
           const data = d.data();
           occ[d.id] = String(data["occupancy"] ?? "owner");
@@ -167,6 +172,7 @@ export function OwnerPortal({ view }: { view: OwnerView }) {
             id: d.id,
             flat_number: flatBase.flat_number,
             resident_name: flatBase.resident_name,
+            tenant_name: typeof data["tenant_name"] === "string" && data["tenant_name"].trim() ? data["tenant_name"].trim() : null,
             mobile: flatBase.mobile,
             outstanding: st.outstanding,
             previous_outstanding: st.previous,
@@ -294,18 +300,22 @@ export function OwnerPortal({ view }: { view: OwnerView }) {
               <div className="flex flex-wrap justify-between gap-3"><span className="text-muted-foreground">Flats</span><span className="min-w-0 break-words font-medium">{accounts.map((a) => a.flat_number).join(", ")}</span></div>
             </div>
             {userId && <ProfileNameForm userId={userId} initialName={name ?? account.resident_name} />}
-            {userId && accounts.some((a) => occupancyById[a.id] === "rented") && (
+            {userId && !portal.isTenantAccount && accounts.some((a) => occupancyById[a.id] === "rented") && (
               <OwnerPinSettings userId={userId} flatIds={accounts.map((a) => a.id)} />
             )}
             {userId && <PushSettings userId={userId} />}
           </Panel>
           {userId && !isTenantView && <HouseTaxCard userId={userId} />}
-          {userId && <MyFlatDetails userId={userId} />}
+          {userId && !portal.isTenantAccount && <MyFlatDetails userId={userId} />}
           </>
         ) : (<>
         {view === "dashboard" ? (
           <>
-            <AccountOverview accounts={accounts} occupancyById={occupancyById} ownerName={name ?? account.resident_name} />
+            <AccountOverview
+              accounts={accounts}
+              occupancyById={occupancyById}
+              ownerName={portal.isTenantAccount ? (name ?? account.tenant_name ?? "Tenant") : (name ?? account.resident_name)}
+            />
             {userId && !isTenantView ? <HouseTaxCard userId={userId} /> : null}
             {!isTenantView ? (
               <Panel className="mt-6 flex flex-wrap items-center justify-between gap-4">
@@ -325,30 +335,34 @@ export function OwnerPortal({ view }: { view: OwnerView }) {
           </>
         ) : null}
         {view !== "dashboard" && (<>
-        <Panel className="mt-8">
-          <p className="font-display text-xl font-semibold tracking-tight">My flats</p>
-          <p className="mt-1 text-sm text-muted-foreground">Tap a flat to see its details.</p>
-          <ul className="mt-4 divide-y divide-border">
-            {accounts.map((a) => (
-              <li key={a.id}>
-                <button
-                  onClick={() => setSelectedId(a.id)}
-                  className={`flex w-full items-center justify-between gap-3 rounded-xl px-3 py-3 text-left ${
-                    a.id === account.id ? "bg-muted" : ""
-                  }`}
-                >
-                  <div>
-                    <p className="font-semibold">Flat {a.flat_number}</p>
-                    <p className="text-xs text-muted-foreground">
-                      {occupancyById[a.id] === "rented" ? "Rented" : "Owner Occupied"}
-                    </p>
-                  </div>
-                  <StatusPill status={a.status} />
-                </button>
-              </li>
-            ))}
-          </ul>
-        </Panel>
+        {(!portal.isTenantAccount || accounts.length > 1) ? (
+          <Panel className="mt-8">
+            <p className="font-display text-xl font-semibold tracking-tight">My flats</p>
+            <p className="mt-1 text-sm text-muted-foreground">Tap a flat to see its details.</p>
+            <ul className="mt-4 divide-y divide-border">
+              {accounts.map((a) => (
+                <li key={a.id}>
+                  <button
+                    onClick={() => setSelectedId(a.id)}
+                    className={`flex w-full items-center justify-between gap-3 rounded-xl px-3 py-3 text-left ${
+                      a.id === account.id ? "bg-muted" : ""
+                    }`}
+                  >
+                    <div>
+                      <p className="font-semibold">Flat {a.flat_number}</p>
+                      <p className="text-xs text-muted-foreground">
+                        {occupancyById[a.id] === "rented"
+                          ? (a.tenant_name ? `Rented · Tenant: ${a.tenant_name}` : "Rented")
+                          : "Owner Occupied"}
+                      </p>
+                    </div>
+                    <StatusPill status={a.status} />
+                  </button>
+                </li>
+              ))}
+            </ul>
+          </Panel>
+        ) : null}
 
         <section className="mt-6 grid gap-6 lg:grid-cols-[1fr_0.95fr]">
           {(view === "maintenance" || view === "payments") && <Panel>
@@ -464,7 +478,7 @@ export function OwnerPortal({ view }: { view: OwnerView }) {
             )}
           </Panel>}
 
-          {view === "tenants" && (
+          {view === "tenants" && !portal.isTenantAccount && (
             <div className="space-y-6">
               <TenantPanel key={account.id} flatId={account.id} onSaved={load} />
               {userId && occupancyById[account.id] === "rented" && (
@@ -860,6 +874,7 @@ function TenantPanel({ flatId, onSaved }: { flatId: string; onSaved: () => void 
   const [name, setName] = useState("");
   const [phone, setPhone] = useState("");
   const [email, setEmail] = useState("");
+  const [tenantUserId, setTenantUserId] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [ok, setOk] = useState("");
@@ -872,6 +887,7 @@ function TenantPanel({ flatId, onSaved }: { flatId: string; onSaved: () => void 
       setName(typeof data["tenant_name"] === "string" ? data["tenant_name"] : "");
       setPhone(typeof data["tenant_phone"] === "string" ? data["tenant_phone"] : "");
       setEmail(typeof data["tenant_email"] === "string" ? data["tenant_email"] : "");
+      setTenantUserId(typeof data["tenant_user_id"] === "string" && data["tenant_user_id"].trim() ? data["tenant_user_id"].trim() : null);
     });
   }, [flatId]);
 
@@ -902,8 +918,15 @@ function TenantPanel({ flatId, onSaved }: { flatId: string; onSaved: () => void 
     <Panel>
       <p className="font-display text-xl font-semibold tracking-tight">Tenant Details</p>
       <p className="mt-1 text-sm text-muted-foreground">
-        Tell the committee if your flat is rented. Tenants do not get a login.
+        Tell the committee if your flat is rented. Tenants only get an isolated flat login if the committee links one under Flats &amp; Residents.
       </p>
+      {tenantUserId ? (
+        <div className="mt-3">
+          <Notice tone="ok">
+            Isolated tenant login linked{email ? ` (${email})` : ""}. They can see only this flat&apos;s maintenance and society notices.
+          </Notice>
+        </div>
+      ) : null}
       <form onSubmit={save} className="mt-4 space-y-4">
         <div className="flex flex-wrap gap-4 text-sm">
           <label className="flex items-center gap-2">
