@@ -69,12 +69,14 @@ async function loadItems(
     const m = d.data();
     const at = String(m["sent_at"] ?? "");
     if (at >= since) {
+      const title = String(m["title"] ?? "Committee reminder");
+      const isHouseTaxMsg = /house tax/i.test(title);
       items.push({
         id: `msg-${d.id}`,
-        title: String(m["title"] ?? "Committee reminder"),
+        title,
         detail: String(m["body"] ?? ""),
         at,
-        to: "/my-maintenance",
+        to: isHouseTaxMsg ? (isCommittee(role) ? "/my-maintenance" : "/my-flat") : "/my-maintenance",
       });
     }
   });

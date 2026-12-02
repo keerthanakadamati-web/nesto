@@ -20,12 +20,14 @@ import { MaintenanceSettings } from "@/components/maintenance-settings";
 import { RecurringSchedulesSettings } from "@/components/recurring-expenses";
 import { loadBillingConfiguration, loadSocietySettings, saveSocietySettings, type SocietyConfiguration } from "@/lib/configuration";
 import type { MaintenanceRate, MaintenanceBill } from "@/lib/billing-config";
+import type { HouseTaxPaidRecord } from "@/lib/house-tax";
 import { useServerFn } from "@tanstack/react-start";
 import { assignRoleByEmail } from "@/lib/role-assignment.functions";
 import { clampAccountingMonth, MIN_ACCOUNTING_MONTH, societyDate } from "@/lib/accounting-date";
 import { suspectedPaymentGroups } from "@/lib/payment-review";
 import { ManageLoginForm } from "@/components/manage-login";
 import { FlatRegistrations } from "@/components/flat-registrations";
+import { PresidentHouseTax } from "@/components/president-house-tax";
 import { PresidentFlatTools } from "@/components/president-flat-register";
 import { PilotAcknowledgments } from "@/components/pilot-acknowledgments";
 import { settingsSections } from "@/lib/settings-access";
@@ -33,7 +35,23 @@ import { triggerPush } from "@/lib/push-client";
 import { backupAndDelete } from "@/lib/recycle-bin";
 
 type Page = "owners" | "flats" | "tenants" | "maintenance" | "payments" | "settings";
-type Flat = Account & { occupancy: string; floor?: string | null; parking_slot?: string | null; vehicle_type?: string | null; vehicle_numbers?: string | null; house_tax_number?: string | null; aadhaar_number?: string | null; tenant_start?: string | null; tenant_end?: string | null };
+type Flat = Account & {
+  occupancy: string;
+  floor?: string | null;
+  parking_slot?: string | null;
+  vehicle_type?: string | null;
+  vehicle_numbers?: string | null;
+  house_tax_number?: string | null;
+  house_tax_cycle?: string | null;
+  house_tax_amount?: number | null;
+  house_tax_due_date?: string | null;
+  house_tax_remind_days?: number | null;
+  house_tax_portal_url?: string | null;
+  house_tax_paid_cycles?: Record<string, HouseTaxPaidRecord> | null;
+  aadhaar_number?: string | null;
+  tenant_start?: string | null;
+  tenant_end?: string | null;
+};
 const selectClass = "mt-1.5 w-full rounded-xl border border-input bg-muted px-4 py-3 text-foreground";
 function Selector({ label, value, onChange, options }: { label: string; value: string; onChange: (v: string) => void; options: { value: string; label: string }[] }) {
   return <label className="block text-sm font-medium text-muted-foreground">{label}<select aria-label={label} className={selectClass} value={value} onChange={(e) => onChange(e.target.value)}>{options.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}</select></label>;
@@ -167,6 +185,7 @@ export function AdministrativePage({ page }: { page: Page }) {
     <header className="flex flex-wrap items-end justify-between gap-4"><div><p className="text-sm uppercase text-muted-foreground">{societyName ?? "Your apartment"}</p><h1 className="mt-1 font-display text-4xl font-bold capitalize">{page === "flats" ? "Flats & Residents" : page}</h1>{page === "flats" && <p className="mt-1 text-sm text-muted-foreground">Flat, owner, login and tenant details in one place.</p>}</div>{page === "flats" && role === "president" && <PresidentFlatTools onReveal={setFullAadhaar} />}{page === "payments" && canConfirmPayments(role) && <Selector label="Force confirm receipt for flat" value="" onChange={(id) => setCash(flats.find((f) => f.id === id) ?? null)} options={[{ value: "", label: "Select flat" }, ...flats.map((f) => ({ value: f.id, label: f.flat_number }))]} />}</header>
     {error && <div className="mt-4"><Notice tone="error">{error}</Notice><Button variant="outline" onClick={load}>Retry</Button></div>}{message && <div className="mt-4"><Notice tone="ok">{message}</Notice></div>}
     {page === "flats" && <FlatRegistrations mode="all" onApproved={load} />}
+    {page === "flats" && <PresidentHouseTax flats={flats} societyId={societyId} societyName={societyName} />}
     {page === "settings" ? <>
       <section className="mt-6 rounded-3xl border border-border bg-card p-6">
         <h2 className="text-xl font-semibold">My profile</h2>

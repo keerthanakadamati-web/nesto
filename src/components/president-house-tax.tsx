@@ -1,0 +1,275 @@
+import { useMemo, useState } from "react";
+import { BellRing, Building2, CheckCircle2, ChevronDown, ChevronUp, Download, MessageCircle } from "lucide-react";
+import { Notice, Panel } from "@/components/app-ui";
+import { Button } from "@/components/ui/button";
+import { societyDate } from "@/lib/accounting-date";
+import { rupees, shortDate } from "@/lib/format";
+import {
+  houseTaxStatusCsv,
+  summarizeSocietyHouseTax,
+  whatsappHouseTaxReminderUrl,
+  type SocietyHouseTaxFlat,
+  type SocietyHouseTaxRow,
+} from "@/lib/house-tax";
+import { downloadReport } from "@/lib/report-downloads";
+import { sendHouseTaxReminderMessage } from "@/lib/resident-messages";
+import { useSessionRole } from "@/lib/session";
+
+export function PresidentHouseTax({
+  flats,
+  societyId,
+  societyName,
+}: {
+  flats: SocietyHouseTaxFlat[];
+  societyId: string | null;
+  societyName: string | null;
+}) {
+  const { role, name } = useSessionRole();
+  const visible = role === "president" || role === "secretary" || role === "admin";
+  const [expanded, setExpanded] = useState(true);
+  const [filter, setFilter] = useState<"all" | "unpaid" | "paid">("all");
+  const [notifyingId, setNotifyingId] = useState<string | null>(null);
+  const [sentIds, setSentIds] = useState<Record<string, boolean>>({});
+  const [feedback, setFeedback] = useState<{ tone: "ok" | "error"; text: string } | null>(null);
+
+  const today = societyDate();
+  const summary = useMemo(() => summarizeSocietyHouseTax(flats, today), [flats, today]);
+  const shownRows = useMemo(
+    () =>
+      summary.rows.filter((r) => {
+        if (filter === "paid") return r.status.state === "paid";
+        if (filter === "unpaid") return r.status.state !== "paid";
+        return true;
+      }),
+    [summary.rows, filter],
+  );
+
+  if (!visible || !flats.length) return null;
+
+  async function notifyOwner(row: SocietyHouseTaxRow) {
+    if (!row.residentUserId) return;
+    setNotifyingId(row.flatId);
+    setFeedback(null);
+    try {
+      await sendHouseTaxReminderMessage({
+        societyId,
+        flatId: row.flatId,
+        flatNumber: row.flatNumber,
+        recipientUserId: row.residentUserId,
+        periodLabel: row.status.periodLabel,
+        dueDate: row.status.dueDate,
+        taxNumber: row.status.taxNumber,
+        senderName: name,
+        senderRole: role,
+      });
+      setSentIds((prev) => ({ ...prev, [row.flatId]: true }));
+      setFeedback({ tone: "ok", text: `House tax reminder sent to Flat ${row.flatNumber} (${row.residentName}).` });
+    } catch {
+      setFeedback({ tone: "error", text: `Could not send reminder to Flat ${row.flatNumber}.` });
+    } finally {
+      setNotifyingId(null);
+    }
+  }
+
+  return (
+    <Panel className="mt-6">
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div>
+          <p className="font-mono text-[11px] uppercase tracking-[0.2em] text-muted-foreground">
+            President tracking
+          </p>
+          <h2 className="mt-1 flex items-center gap-2 font-display text-xl font-semibold tracking-tight">
+            <Building2 className="size-5 text-primary" aria-hidden="true" />
+            House Tax Status
+          </h2>
+          <p className="mt-1 text-sm text-muted-foreground">
+            Track which flat owners have marked municipal house tax paid vs not paid yet.
+          </p>
+        </div>
+
+        <div className="flex flex-wrap items-center gap-2">
+          <Button
+            type="button"
+            size="sm"
+            variant="outline"
+            onClick={() =>
+              downloadReport(
+                new Blob([houseTaxStatusCsv(summary.rows, societyName)], { type: "text/csv;charset=utf-8" }),
+                `House-Tax-Status-${today}.csv`,
+              )
+            }
+          >
+            <Download className="size-3.5" />
+            Export CSV
+          </Button>
+          <Button type="button" size="sm" variant="outline" onClick={() => setExpanded((v) => !v)}>
+            {expanded ? <ChevronUp className="size-3.5" /> : <ChevronDown className="size-3.5" />}
+            {expanded ? "Hide list" : "Show list"}
+          </Button>
+        </div>
+      </div>
+
+      <div className="mt-4 flex flex-wrap items-center justify-between gap-3">
+        <div className="flex flex-wrap items-center gap-2 text-xs font-semibold">
+          <span className="rounded-full bg-sage px-3 py-1 text-sage-deep">
+            Paid: {summary.counts.paid} / {summary.counts.total}
+          </span>
+          <span className={`rounded-full px-3 py-1 ${summary.counts.unpaid > 0 ? "bg-clay/25 text-clay-deep" : "bg-muted text-muted-foreground"}`}>
+            Not paid yet: {summary.counts.unpaid}
+          </span>
+          {summary.counts.overdue > 0 ? (
+            <span className="rounded-full bg-destructive/15 px-3 py-1 text-destructive">
+              Overdue: {summary.counts.overdue}
+            </span>
+          ) : null}
+        </div>
+
+        {expanded ? (
+          <div className="flex flex-wrap gap-1 rounded-full bg-muted p-1" role="group" aria-label="Filter house tax status">
+            {(
+              [
+                ["all", `All (${summary.counts.total})`],
+                ["unpaid", `Not Paid (${summary.counts.unpaid})`],
+                ["paid", `Paid (${summary.counts.paid})`],
+              ] as const
+            ).map(([key, label]) => (
+              <Button
+                key={key}
+                type="button"
+                size="sm"
+                variant={filter === key ? "default" : "ghost"}
+                className="h-7 rounded-full px-3 text-xs"
+                onClick={() => setFilter(key)}
+              >
+                {label}
+              </Button>
+            ))}
+          </div>
+        ) : null}
+      </div>
+
+      {feedback ? (
+        <div className="mt-3">
+          <Notice tone={feedback.tone}>{feedback.text}</Notice>
+        </div>
+      ) : null}
+
+      {expanded ? (
+        !shownRows.length ? (
+          <p className="py-6 text-center text-sm text-muted-foreground">
+            {filter === "paid" ? "No flats have marked house tax paid for this cycle yet." : "All flats have marked house tax paid!"}
+          </p>
+        ) : (
+          <div className="mt-4 overflow-x-auto border-t border-border">
+            <table className="w-full text-left text-sm">
+              <thead className="border-b border-border text-xs uppercase text-muted-foreground">
+                <tr>
+                  <th className="py-3 pr-3">Flat / Owner</th>
+                  <th className="p-3">PTIN / Assessment</th>
+                  <th className="p-3">Cycle &amp; Due</th>
+                  <th className="p-3">Status</th>
+                  <th className="py-3 pl-3 text-right">Action</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-border">
+                {shownRows.map((r) => {
+                  const st = r.status;
+                  const wa =
+                    st.state !== "paid"
+                      ? whatsappHouseTaxReminderUrl({
+                          phone: r.mobile,
+                          flatNumber: r.flatNumber,
+                          residentName: r.residentName,
+                          periodLabel: st.periodLabel,
+                          taxNumber: st.taxNumber,
+                          dueDate: st.dueDate,
+                          societyName,
+                        })
+                      : null;
+                  const statusClass =
+                    st.state === "paid"
+                      ? "bg-sage text-sage-deep"
+                      : st.state === "overdue"
+                        ? "bg-destructive/15 text-destructive"
+                        : st.state === "due-soon"
+                          ? "bg-clay/25 text-clay-deep"
+                          : "bg-muted text-muted-foreground";
+                  const statusLabel =
+                    st.state === "paid"
+                      ? `Paid · ${shortDate(st.paidRecord?.paid_on)}`
+                      : st.state === "overdue"
+                        ? `Overdue (${Math.abs(st.daysLeft)}d)`
+                        : st.daysLeft === 0
+                          ? "Due today"
+                          : st.state === "due-soon"
+                            ? `Due in ${st.daysLeft}d`
+                            : "Not paid";
+
+                  return (
+                    <tr key={r.flatId}>
+                      <td className="py-3 pr-3">
+                        <p className="font-semibold">Flat {r.flatNumber}</p>
+                        <p className="text-xs text-muted-foreground">{r.residentName}</p>
+                      </td>
+                      <td className="p-3 font-mono text-xs">{st.taxNumber || "Not set"}</td>
+                      <td className="p-3 text-xs">
+                        <p className="font-medium">{st.periodLabel}</p>
+                        <p className="text-muted-foreground">Due {shortDate(st.dueDate)}</p>
+                      </td>
+                      <td className="p-3">
+                        <span className={`inline-block rounded-full px-2.5 py-0.5 text-xs font-semibold ${statusClass}`}>
+                          {statusLabel}
+                        </span>
+                        {st.paidRecord ? (
+                          <p className="mt-1 text-xs text-muted-foreground">
+                            {st.paidRecord.amount ? rupees(st.paidRecord.amount) : ""}
+                            {st.paidRecord.amount && st.paidRecord.reference ? " · " : ""}
+                            {st.paidRecord.reference ?? ""}
+                          </p>
+                        ) : null}
+                      </td>
+                      <td className="py-3 pl-3 text-right">
+                        {st.state === "paid" ? (
+                          <span className="inline-flex items-center gap-1 text-xs font-medium text-sage-deep">
+                            <CheckCircle2 className="size-3.5" />
+                            Done
+                          </span>
+                        ) : (
+                          <div className="flex flex-wrap justify-end gap-1.5">
+                            {r.residentUserId ? (
+                              <Button
+                                type="button"
+                                size="sm"
+                                variant="outline"
+                                disabled={notifyingId === r.flatId}
+                                onClick={() => void notifyOwner(r)}
+                              >
+                                <BellRing className="size-3.5" />
+                                {notifyingId === r.flatId ? "Sending…" : sentIds[r.flatId] ? "Sent" : "Remind"}
+                              </Button>
+                            ) : null}
+                            {wa ? (
+                              <a
+                                href={wa}
+                                target="_blank"
+                                rel="noreferrer"
+                                className="inline-flex items-center gap-1 rounded-md border border-input bg-background px-2.5 py-1.5 text-xs font-medium hover:bg-accent"
+                              >
+                                <MessageCircle className="size-3.5" />
+                                WhatsApp
+                              </a>
+                            ) : null}
+                          </div>
+                        )}
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+        )
+      ) : null}
+    </Panel>
+  );
+}

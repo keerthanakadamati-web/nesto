@@ -85,6 +85,52 @@ export async function sendMaintenanceReminderMessage(input: {
   return { id: ref.id };
 }
 
+export async function sendHouseTaxReminderMessage(input: {
+  societyId: string | null;
+  flatId: string;
+  flatNumber: string;
+  recipientUserId: string;
+  periodLabel: string;
+  dueDate: string;
+  taxNumber: string | null;
+  senderName: string | null;
+  senderRole: Role | null;
+}): Promise<{ id: string }> {
+  const user = await getFirebaseUser();
+  if (!user) throw new Error("Please sign in again.");
+  const title = `House tax reminder · Flat ${input.flatNumber}`;
+  const ptin = input.taxNumber ? ` (PTIN ${input.taxNumber})` : "";
+  const body = `House tax for ${input.periodLabel}${ptin} is pending for Flat ${input.flatNumber} (due ${input.dueDate}). Please pay and mark it paid on SadanCloud.`;
+  const sentAt = new Date().toISOString();
+  const db = getFirebaseFirestore();
+  const ref = await addDoc(collection(db, "resident_messages"), {
+    society_id: input.societyId,
+    flat_id: input.flatId,
+    flat_number: input.flatNumber,
+    recipient_user_id: input.recipientUserId,
+    month: input.dueDate.slice(0, 7),
+    amount: 0,
+    title,
+    body,
+    sent_by_uid: user.uid,
+    sent_by_name: input.senderName || roleLabel(input.senderRole),
+    sent_by_role: input.senderRole,
+    sent_at: sentAt,
+    read_at: null,
+  });
+
+  triggerPush({
+    eventType: "house_tax_reminder",
+    eventId: `ht-rem-${ref.id}`,
+    societyId: input.societyId,
+    recipientId: input.recipientUserId,
+    title,
+    body,
+  });
+
+  return { id: ref.id };
+}
+
 export async function fetchMyCommitteeMessages(userId: string): Promise<ResidentMessage[]> {
   const db = getFirebaseFirestore();
   const snap = await getDocs(
