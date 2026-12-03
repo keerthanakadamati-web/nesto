@@ -70,6 +70,7 @@ function LatestAnnouncement() {
 
 type Account = {
   id: string;
+  society_id: string | null;
   flat_number: string;
   resident_name: string;
   tenant_name: string | null;
@@ -170,6 +171,7 @@ export function OwnerPortal({ view }: { view: OwnerView }) {
           const st = maintenanceStatement(flatBase, allPayments, month, config.rates, config.bills);
           return {
             id: d.id,
+            society_id: typeof data["society_id"] === "string" && data["society_id"].trim() ? data["society_id"].trim() : effectiveSocId,
             flat_number: flatBase.flat_number,
             resident_name: flatBase.resident_name,
             tenant_name: typeof data["tenant_name"] === "string" && data["tenant_name"].trim() ? data["tenant_name"].trim() : null,
@@ -660,15 +662,22 @@ function PayModal({
 
   async function submit(e: React.FormEvent) {
     e.preventDefault();
-    if (method === "upi" && (scan.state === "block" || scan.state === "warn")) { setError(scan.text); return; }
+    const numericAmount = Number(amount);
+    if (!Number.isFinite(numericAmount) || numericAmount <= 0) {
+      setError("Please enter a valid payment amount.");
+      return;
+    }
+    if (method === "upi" && scan.state === "block") { setError(scan.text); return; }
     if (method === "upi" && scan.state === "scanning") { setError("Please wait, the screenshot is still being scanned."); return; }
-    if (method === "upi" && (!proof || scan.state !== "ok")) { setError("Please upload a valid payment screenshot that passes scanning."); return; }
+    if (method === "upi" && (!proof || (scan.state !== "ok" && scan.state !== "warn"))) { setError("Please upload a valid payment screenshot that passes scanning."); return; }
+    if (method === "upi" && !reference.trim()) { setError("Please enter the UPI Transaction ID."); return; }
     if (proof && proof.size > 5 * 1024 * 1024) { setError("Screenshot must be under 5 MB."); return; }
     setBusy(true);
     setError("");
     const { error: insertError, paymentId } = await submitPayment({
       flat_id: account.id,
-      amount: Number(amount),
+      ...(account.society_id ? { society_id: account.society_id } : {}),
+      amount: numericAmount,
       method,
       status: "pending",
       paid_on: paidOn,
@@ -695,7 +704,7 @@ function PayModal({
           <button
             key={m}
             type="button"
-            onClick={() => setMethod(m)}
+            onClick={() => { setMethod(m); setError(""); }}
             className={`rounded-2xl px-4 py-2.5 text-sm font-semibold ring-1 ring-border ${method === m ? "bg-sidebar-accent text-sidebar-accent-foreground ring-sidebar-border" : "bg-card text-foreground"}`}
           >
             {m === "upi" ? "UPI / PhonePe" : "Cash"}
@@ -785,7 +794,16 @@ function PayModal({
           </div>
         ) : null}
         {error ? <Notice tone="error">{error}</Notice> : null}
-        <PrimaryButton type="submit" className="w-full" disabled={busy || (method === "upi" && (!proof || scan.state !== "ok"))}>
+        <PrimaryButton
+          type="submit"
+          className="w-full"
+          disabled={
+            busy ||
+            (method === "upi" &&
+              (!proof ||
+                (scan.state !== "ok" && !(scan.state === "warn" && reference.trim().length > 0))))
+          }
+        >
           {busy ? "Saving…" : "I have paid — send for confirmation"}
         </PrimaryButton>
         <p className="text-xs text-muted-foreground">

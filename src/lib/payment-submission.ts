@@ -21,8 +21,8 @@ export async function submitPayment(values: Record<string, Json | undefined>, ca
 
     const db = getFirebaseFirestore();
     const payRef = doc(db, "payments", requestId);
-    const existing = await getDoc(payRef);
-    if (existing.exists()) {
+    const existing = await getDoc(payRef).catch(() => null);
+    if (existing?.exists()) {
       const existingStatus = existing.data()["status"];
       return { error: null, pending: existingStatus === "pending", paymentId: requestId };
     }
@@ -64,7 +64,15 @@ export async function submitPayment(values: Record<string, Json | undefined>, ca
       });
     }
     return { error: null, pending, paymentId: requestId };
-  } catch {
+  } catch (err) {
+    console.error("submitPayment failed:", err);
+    const msg = err instanceof Error ? err.message : "";
+    if (/permission|insufficient/i.test(msg)) {
+      return {
+        error: { message: "Permission denied while saving the payment. Please refresh or sign in again." },
+        pending: false,
+      };
+    }
     return { error: { message: "Could not confirm the submission. Retry the same details safely." }, pending: false };
   }
 }

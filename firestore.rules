@@ -42,8 +42,9 @@ service cloud.firestore {
     function belongsToCallerSociety(societyId) {
       return isAdmin() || (
         isAuthenticated() && (
-          request.auth.token.society_id == societyId ||
+          ('society_id' in request.auth.token && request.auth.token.society_id == societyId) ||
           (exists(/databases/$(database)/documents/user_roles/$(request.auth.uid)) &&
+           'society_id' in userRoleDoc() &&
            userRoleDoc().society_id == societyId)
         )
       );
@@ -51,11 +52,27 @@ service cloud.firestore {
 
     function docMatchesCallerSociety(data) {
       return isAdmin() || (
+        data != null &&
         'society_id' in data &&
         data.society_id is string &&
         data.society_id != '' &&
         belongsToCallerSociety(data.society_id)
       );
+    }
+
+    function isFlatMember(flatId, societyId) {
+      return isAuthenticated() &&
+        flatId is string &&
+        flatId != '' &&
+        exists(/databases/$(database)/documents/flats/$(flatId)) &&
+        (
+          ('resident_user_id' in get(/databases/$(database)/documents/flats/$(flatId)).data &&
+           get(/databases/$(database)/documents/flats/$(flatId)).data.resident_user_id == request.auth.uid) ||
+          ('tenant_user_id' in get(/databases/$(database)/documents/flats/$(flatId)).data &&
+           get(/databases/$(database)/documents/flats/$(flatId)).data.tenant_user_id == request.auth.uid)
+        ) &&
+        (!('society_id' in get(/databases/$(database)/documents/flats/$(flatId)).data) ||
+         get(/databases/$(database)/documents/flats/$(flatId)).data.society_id == societyId);
     }
 
     match /pilot_terms_config/{docId} {
@@ -162,7 +179,8 @@ service cloud.firestore {
     }
 
     match /society_settings/{docId} {
-      allow read: if isAuthenticated() && docMatchesCallerSociety(resource.data);
+      allow get: if isAuthenticated() && (resource == null || docMatchesCallerSociety(resource.data));
+      allow list: if isAuthenticated() && docMatchesCallerSociety(resource.data);
       allow create: if isCommittee() && docMatchesCallerSociety(request.resource.data);
       allow update: if isCommittee() && docMatchesCallerSociety(resource.data) && docMatchesCallerSociety(request.resource.data);
       allow delete: if isCommittee() && docMatchesCallerSociety(resource.data);
@@ -408,8 +426,19 @@ service cloud.firestore {
     }
 
     match /payments/{docId} {
-      allow read: if isAuthenticated() && docMatchesCallerSociety(resource.data);
-      allow create: if isAuthenticated() && docMatchesCallerSociety(request.resource.data);
+      allow get: if isAuthenticated() && (
+        resource == null ||
+        docMatchesCallerSociety(resource.data) ||
+        ('recorded_by' in resource.data && resource.data.recorded_by == request.auth.uid)
+      );
+      allow list: if isAuthenticated() && docMatchesCallerSociety(resource.data);
+      allow create: if isAuthenticated() && (
+        docMatchesCallerSociety(request.resource.data) ||
+        ('flat_id' in request.resource.data &&
+         'society_id' in request.resource.data &&
+         request.resource.data.status == 'pending' &&
+         isFlatMember(request.resource.data.flat_id, request.resource.data.society_id))
+      );
       allow update: if isCommittee() && docMatchesCallerSociety(resource.data) && docMatchesCallerSociety(request.resource.data);
       allow delete: if isCommittee() && docMatchesCallerSociety(resource.data);
     }
