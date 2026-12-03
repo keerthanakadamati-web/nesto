@@ -367,6 +367,16 @@ export function localAssistantReply(
     );
   }
 
+  // 2b. Polite decline ("no", "no thanks", "nope", "cancel")
+  if (/^(no+|nope|nah|no thanks|no thank you|cancel|not now|never mind|leave it|don't open|dont open|వద్దు|కాదు|అక్కర్లేదు|नहीं|मत खोलो|रहने दो)[!.\s]*$/.test(q)) {
+    return reply(
+      "Okay, no problem! Let me know what else you'd like to check.",
+      "సరే, పర్వాలేదు! ఇంకా ఏమైనా తెలుసుకోవాలా?",
+      "ठीक है, कोई बात नहीं! बताइए, और क्या जानना चाहती हैं?",
+      null,
+    );
+  }
+
   // 3. Help / What can you do / Who are you / App overview
   if (/(what can you do|how can you help|who are you|about sadancloud|about this app|what is sadancloud|features|help me|మీరు ఏం చేయగలరు|సహాయం|तुम क्या कर सकती हो|ऐप के बारे में)/.test(q)) {
     if (isTenant) {
@@ -611,7 +621,11 @@ export function localAssistantReply(
   }
 
   // 10. Emergency directory
-  if (/(phone|number|contact|watchman|security|plumber|electrician|hospital|police|carpenter|directory|emergency|ఫోన్|నంబర్|వాచ్‌మన్|ప్లంబర్|ఎలక్ట్రీషియన్|फोन|नंबर|वॉचमैन|प्लंबर|इलेक्ट्रीशियन|इमरजेंसी)/.test(q) && pick("/directory")) {
+  if (
+    /(\bphone\b|phone number|contact number|mobile number|emergency number|\bnumbers\b|\bcontact|\bwatchman|\bsecurity\b|\bplumber|\belectrician|\bhospital|\bpolice|\bcarpenter|\bdirectory|\bemergency|ఫోన్|నంబర్|వాచ్‌మన్|ప్లంబర్|ఎలక్ట్రీషియన్|फोन|नंबर|वॉचमैन|प्लंबर|इलेक्ट्रीशियन|इमरजेंसी)/.test(q) &&
+    !/(flat number|number of flat|number of owner|number of resident|number of tenant|house tax number|vehicle number|receipt number|reference number|upi number)/.test(q) &&
+    pick("/directory")
+  ) {
     const match = facts.emergency_directory.find((d) => {
       const hay = `${String(d["role"] ?? "")} ${String(d["name"] ?? "")} ${String(d["notes"] ?? "")}`.toLowerCase();
       return q.split(/\s+/).some((w) => w.length > 2 && hay.includes(w));
@@ -904,7 +918,7 @@ export function localAssistantReply(
 
   // 20. Flats / Tenants / Owners / Parking / Vehicles / Floor
   if (/(flat|resident|tenant|owner|parking|vehicle|car|bike|floor|ఫ్లాట్|అద్దె|టెనెంట్|పార్కింగ్|వాహనం|ओनर|फ्लैट|किराएदार|पार्किंग|गाड़ी)/.test(q)) {
-    const wantsTenants = /(tenant|rent|అద్దె|టెనెంట్|किराएदार)/.test(q);
+    const wantsTenants = /(tenant|rented|\brent\b|అద్దె|టెనెంట్|किराएदार|किराया)/.test(q);
     const wantsPersonal = /(^|\s)(my|నా|मेरा|मेरी|मेरे)\b/.test(q) && myFlats.length > 0;
     const target =
       wantsTenants && pick("/my-tenants")
@@ -931,6 +945,46 @@ export function localAssistantReply(
         target,
       );
     }
+
+    const allSummaries = facts.flat_accounts.map(normalizeFlatRow);
+    const wantsListOrNames = /(list|all|name|who|how many|count|number of|rented|occupied|చూపించు|పేర్లు|ఎన్ని|लिस्ट|नाम|कितने)/.test(q);
+
+    if (isCommitteeRole && wantsTenants) {
+      const rented = allSummaries.filter((f) => f.occupancy === "rented");
+      if (facts.role !== "treasurer") {
+        const rentedDetails = rented
+          .slice(0, 15)
+          .map((f) => `Flat ${f.flat_number} (${f.tenant_name ? `Tenant: ${f.tenant_name}` : "Rented"}${f.resident_name ? `, Owner: ${f.resident_name}` : ""})`)
+          .join(", ");
+        return reply(
+          rented.length
+            ? `There ${rented.length === 1 ? "is 1 rented flat" : `are ${rented.length} rented flats`} in ${facts.society_name}: ${rentedDetails}.`
+            : `All ${allSummaries.length} flats in ${facts.society_name} are currently owner-occupied.`,
+          rented.length
+            ? `${facts.society_name} లో ${rented.length} అద్దె ఫ్లాట్లు ఉన్నాయి: ${rentedDetails}.`
+            : `${facts.society_name} లోని ఫ్లాట్లన్నీ ఓనర్లే ఉంటున్నారు.`,
+          rented.length
+            ? `${facts.society_name} में ${rented.length} किराए के फ्लैट हैं: ${rentedDetails}।`
+            : `${facts.society_name} के सभी फ्लैट ओनर-ऑक्यूपाइड हैं।`,
+          pick("/tenants") ? "/tenants" : target,
+        );
+      }
+    }
+
+    if (isCommitteeRole && wantsListOrNames && facts.role !== "treasurer" && allSummaries.length > 0) {
+      const flatNames = allSummaries
+        .slice(0, 25)
+        .map((f) => `${f.flat_number}${f.resident_name ? ` (${f.resident_name})` : ""}`)
+        .join(", ");
+      const extra = allSummaries.length > 25 ? `, and ${allSummaries.length - 25} more` : "";
+      return reply(
+        `${facts.society_name} has ${allSummaries.length} flats: ${flatNames}${extra}.`,
+        `${facts.society_name} లో ${allSummaries.length} ఫ్లాట్లు ఉన్నాయి: ${flatNames}${extra}.`,
+        `${facts.society_name} में कुल ${allSummaries.length} फ्लैट हैं: ${flatNames}${extra}।`,
+        target,
+      );
+    }
+
     return reply(
       `${facts.society_name} has ${facts.flat_accounts.length} flats registered.`,
       `${facts.society_name} లో ${facts.flat_accounts.length} ఫ్లాట్లు నమోదై ఉన్నాయి.`,
@@ -965,6 +1019,34 @@ export function localAssistantReply(
     .filter((w) => w.length >= 3 && !/^(the|and|for|with|from|what|how|can|you|are|this|that|does|tell|about|show|give|check|please|have|has|had|want|need)$/.test(w));
 
   if (words.length > 0) {
+    // Search committee flat owners / tenants by name
+    if (isCommitteeRole && facts.role !== "treasurer") {
+      const matchedFlats = facts.flat_accounts
+        .map(normalizeFlatRow)
+        .filter((f) =>
+          words.some((w) =>
+            `${f.flat_number} ${f.resident_name ?? ""} ${f.tenant_name ?? ""}`.toLowerCase().includes(w),
+          ),
+        );
+      if (matchedFlats.length > 0) {
+        const list = matchedFlats
+          .slice(0, 6)
+          .map(
+            (f) =>
+              `Flat ${f.flat_number}${f.resident_name ? ` (Owner: ${f.resident_name}` : ""}${f.tenant_name ? `, Tenant: ${f.tenant_name}` : ""}${f.resident_name ? ")" : ""}${
+                f.outstanding !== undefined ? (f.outstanding > 0 ? ` — ${fmtRupees(f.outstanding)} due` : " — Paid") : ""
+              }`,
+          )
+          .join("; ");
+        return reply(
+          `Matching flat records: ${list}.`,
+          `సరిపోలిన ఫ్లాట్ వివరాలు: ${list}.`,
+          `मिलते-जुलते फ्लैट विवरण: ${list}।`,
+          pick("/flats") ? "/flats" : null,
+        );
+      }
+    }
+
     // Search announcements/complaints/directory/documents first
     const matchedAnn = facts.announcements.find((a) =>
       words.some((w) => `${String(a["title"] ?? "")} ${String(a["body"] ?? "")} ${String(a["description"] ?? "")}`.toLowerCase().includes(w)),

@@ -272,11 +272,30 @@ describe("Naina flat-specific, committee-specific, and full app Q&A", () => {
     expect(howPay.answer).toContain("sadan@upi");
   });
 
-  it("never repeats the introduction greeting when given unrecognized questions", () => {
+  it("never repeats the introduction greeting when given unrecognized questions or polite declines", () => {
     const facts = richFacts("resident", "owner");
     const s = facts.app_sections;
     const unknown = localAssistantReply("blabla random xyz", "en-IN", facts, s, facts.own_flats);
     expect(unknown.answer).not.toMatch(/Hi Ramesh! I'm Naina/i);
     expect(unknown.answer).toContain("blabla random xyz");
+
+    const declined = localAssistantReply("No.", "en-IN", facts, s, facts.own_flats);
+    expect(declined.answer).toMatch(/no problem/i);
+    expect(declined.link).toBeNull();
+  });
+
+  it("lists all flat numbers and owner names cleanly instead of misrouting to emergency directory", () => {
+    const facts = richFacts("president");
+    const s = facts.app_sections;
+    const listFlats = localAssistantReply("List the number of flats and the owner names.", "en-IN", facts, s, facts.own_flats);
+    expect(listFlats.link).toBe("/flats");
+    expect(listFlats.answer).toContain("3 flats");
+    expect(listFlats.answer).toContain("105 (Vikram Rao)");
+    expect(listFlats.answer).toContain("203 (Meena Iyer)");
+
+    const rentedList = localAssistantReply("Which flats are rented?", "en-IN", facts, s, facts.own_flats);
+    expect(rentedList.answer).toContain("2 rented flats");
+    expect(rentedList.answer).toContain("Karthik Verma");
+    expect(rentedList.answer).toContain("Sneha Gupta");
   });
 });

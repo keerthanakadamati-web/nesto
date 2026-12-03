@@ -312,11 +312,19 @@ export function VoiceAssistant() {
     const finish = () => {
       if (sent) return;
       sent = true;
+      r.onresult = null;
       clearTimeout(timer);
-      r.stop();
-      if (said.trim()) void send(said.trim());
+      try {
+        r.stop();
+      } catch {
+        /* ignore */
+      }
+      const finalSaid = said.trim();
+      said = "";
+      if (finalSaid) void send(finalSaid);
     };
     r.onresult = (e) => {
+      if (sent) return;
       const parts: string[] = [];
       for (const x of Array.from(e.results)) {
         const t = (x[0]?.transcript ?? "").trim();
