@@ -21,7 +21,47 @@ export function setStoredPortalMode(userId: string | null | undefined, mode: Por
   window.dispatchEvent(new Event(MODE_EVENT));
 }
 
+export type PortalFlatsInfo = {
+  hasRentedFlat: boolean;
+  isTenantAccount: boolean;
+  ownerPin: string | null;
+  flatIds: string[];
+};
+
+const portalFlatsCache = new Map<string, Promise<PortalFlatsInfo>>();
+
+function loadPortalFlatsInfo(userId: string): Promise<PortalFlatsInfo> {
+  const existing = portalFlatsCache.get(userId);
+  if (existing) return existing;
+  const promise = (async () => {
+    const db = getFirebaseFirestore();
+    const [ownerSnap, tenantSnap] = await Promise.all([
+      getDocs(query(collection(db, "flats"), where("resident_user_id", "==", userId))),
+      getDocs(query(collection(db, "flats"), where("tenant_user_id", "==", userId))).catch(() => null),
+    ]);
+    const tenantOnlyAccount = ownerSnap.empty && Boolean(tenantSnap && !tenantSnap.empty);
+    let rented = false;
+    let pin: string | null = null;
+    const ids: string[] = [];
+    ownerSnap.docs.forEach((d) => {
+      ids.push(d.id);
+      const data = d.data();
+      if (data["occupancy"] === "rented") rented = true;
+      const p = typeof data["owner_pin"] === "string" ? data["owner_pin"].trim() : "";
+      if (!pin && isValidOwnerPin(p)) pin = p;
+    });
+    if (tenantOnlyAccount && tenantSnap) {
+      tenantSnap.docs.forEach((d) => ids.push(d.id));
+    }
+    return { hasRentedFlat: rented, isTenantAccount: tenantOnlyAccount, ownerPin: pin, flatIds: ids };
+  })();
+  portalFlatsCache.set(userId, promise);
+  promise.catch(() => { portalFlatsCache.delete(userId); });
+  return promise;
+}
+
 export function clearPortalModeStorage() {
+  portalFlatsCache.clear();
   if (typeof window === "undefined") return;
   const keys: string[] = [];
   for (let i = 0; i < window.sessionStorage.length; i++) {
@@ -45,7 +85,7 @@ export function usePortalMode() {
   const [loaded, setLoaded] = useState(false);
   const [, setTick] = useState(0);
 
-  const load = useCallback(async () => {
+  const load = useCallback(async (forceRefresh = false) => {
     if (sessionLoading) return;
     if (!userId || role !== "resident") {
       setHasRentedFlat(false);
@@ -56,29 +96,12 @@ export function usePortalMode() {
       return;
     }
     try {
-      const db = getFirebaseFirestore();
-      const [ownerSnap, tenantSnap] = await Promise.all([
-        getDocs(query(collection(db, "flats"), where("resident_user_id", "==", userId))),
-        getDocs(query(collection(db, "flats"), where("tenant_user_id", "==", userId))).catch(() => null),
-      ]);
-      const tenantOnlyAccount = ownerSnap.empty && Boolean(tenantSnap && !tenantSnap.empty);
-      let rented = false;
-      let pin: string | null = null;
-      const ids: string[] = [];
-      ownerSnap.docs.forEach((d) => {
-        ids.push(d.id);
-        const data = d.data();
-        if (data["occupancy"] === "rented") rented = true;
-        const p = typeof data["owner_pin"] === "string" ? data["owner_pin"].trim() : "";
-        if (!pin && isValidOwnerPin(p)) pin = p;
-      });
-      if (tenantOnlyAccount && tenantSnap) {
-        tenantSnap.docs.forEach((d) => ids.push(d.id));
-      }
-      setHasRentedFlat(rented);
-      setIsTenantAccount(tenantOnlyAccount);
-      setOwnerPin(pin);
-      setFlatIds(ids);
+      if (forceRefresh) portalFlatsCache.delete(userId);
+      const res = await loadPortalFlatsInfo(userId);
+      setHasRentedFlat(res.hasRentedFlat);
+      setIsTenantAccount(res.isTenantAccount);
+      setOwnerPin(res.ownerPin);
+      setFlatIds(res.flatIds);
     } catch {
       setHasRentedFlat(false);
       setIsTenantAccount(false);
@@ -90,12 +113,12 @@ export function usePortalMode() {
   }, [sessionLoading, userId, role]);
 
   useEffect(() => {
-    void load();
+    void load(false);
   }, [load]);
 
   useEffect(() => {
     const onMode = () => setTick((t) => t + 1);
-    const onReload = () => void load();
+    const onReload = () => void load(true);
     window.addEventListener(MODE_EVENT, onMode);
     window.addEventListener("portal-pin-updated", onReload);
     return () => {

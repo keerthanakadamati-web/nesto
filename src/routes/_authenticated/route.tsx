@@ -13,17 +13,21 @@ export const Route = createFileRoute("/_authenticated")({
     if (!user) {
       throw redirect({ to: "/auth" });
     }
-    const pilotTerms = await fetchUserPilotTermsStatus(user.uid);
+    const needSession =
+      location.pathname !== "/pilot-terms" &&
+      location.pathname !== "/societies" &&
+      location.pathname !== "/license";
+    const [pilotTerms, info] = await Promise.all([
+      fetchUserPilotTermsStatus(user.uid),
+      needSession ? loadSessionInfo().catch(() => null) : Promise.resolve(null),
+    ]);
     if (requiresPilotAcceptance(pilotTerms) && location.pathname !== "/pilot-terms") {
       throw redirect({ to: "/pilot-terms", replace: true });
     }
-    if (location.pathname !== "/pilot-terms" && location.pathname !== "/societies" && location.pathname !== "/license") {
-      const info = await loadSessionInfo().catch(() => null);
-      if (info && info.role !== "admin" && info.societySlug) {
-        const target = societyPath(location.pathname, info.societySlug);
-        if (target !== location.pathname) {
-          throw redirect({ to: target as never, replace: true });
-        }
+    if (info && info.role !== "admin" && info.societySlug) {
+      const target = societyPath(location.pathname, info.societySlug);
+      if (target !== location.pathname) {
+        throw redirect({ to: target as never, replace: true });
       }
     }
     return { pilotTerms };

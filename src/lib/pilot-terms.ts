@@ -65,9 +65,11 @@ export async function fetchUserPilotTermsStatus(userId: string): Promise<PilotTe
   const existing = cachedUserTerms.get(userId);
   if (existing) return existing;
   const promise = (async () => {
-    const terms = await fetchPublicPilotTerms();
     const db = getFirebaseFirestore();
-    const ackSnap = await getDoc(doc(db, "pilot_acknowledgments", userId));
+    const [terms, ackSnap] = await Promise.all([
+      fetchPublicPilotTerms(),
+      getDoc(doc(db, "pilot_acknowledgments", userId)),
+    ]);
     const ack = ackSnap.exists() ? ackSnap.data() : null;
     const acceptedAt =
       ack && ack["terms_version"] === terms.version && typeof ack["accepted_at"] === "string"

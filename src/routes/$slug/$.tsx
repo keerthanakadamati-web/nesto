@@ -1,68 +1,69 @@
 import { createFileRoute, redirect } from "@tanstack/react-router";
-import type { ComponentType } from "react";
+import { Suspense, lazy, type ComponentType, type LazyExoticComponent } from "react";
 import { collection, doc, getDoc, getDocs, query, setDoc, where } from "firebase/firestore";
 
 import { AppSidebarLayout } from "@/components/app-sidebar";
+import { PageLoader } from "@/components/page-loader";
 import { getFirebaseFirestore, getFirebaseUser } from "@/integrations/firebase/client";
 import { isCommittee } from "@/lib/permissions";
 import { fetchUserPilotTermsStatus, requiresPilotAcceptance } from "@/lib/pilot-terms";
 import { clearSessionCache, fetchUserRole } from "@/lib/session";
 import { societyPath } from "@/lib/society-url";
 
-import { Route as AnnouncementsRoute } from "@/routes/_authenticated/announcements";
-import { Route as ApprovalsRoute } from "@/routes/_authenticated/approvals";
-import { Route as ComplaintsRoute } from "@/routes/_authenticated/complaints";
-import { Route as DailyExpensesRoute } from "@/routes/_authenticated/daily-expenses";
-import { Route as DashboardRoute } from "@/routes/_authenticated/dashboard";
-import { Route as DemoRoute } from "@/routes/demo";
-import { Route as DirectoryRoute } from "@/routes/_authenticated/directory";
-import { Route as DocumentsRoute } from "@/routes/_authenticated/documents";
-import { Route as EquipmentRoute } from "@/routes/_authenticated/equipment";
-import { Route as ExpensesRoute } from "@/routes/_authenticated/expenses";
-import { Route as FlatsRoute } from "@/routes/_authenticated/flats";
-import { Route as FundRoute } from "@/routes/_authenticated/fund";
-import { Route as MaintenanceRoute } from "@/routes/_authenticated/maintenance";
-import { Route as MyFlatRoute } from "@/routes/_authenticated/my-flat";
-import { Route as MyMaintenanceRoute } from "@/routes/_authenticated/my-maintenance";
-import { Route as MyPaymentsRoute } from "@/routes/_authenticated/my-payments";
-import { Route as MyTenantsRoute } from "@/routes/_authenticated/my-tenants";
-import { Route as OwnersRoute } from "@/routes/_authenticated/owners";
-import { Route as PaymentsRoute } from "@/routes/_authenticated/payments";
-import { Route as PollsRoute } from "@/routes/_authenticated/polls";
-import { Route as ProfileRoute } from "@/routes/_authenticated/profile";
-import { Route as SettingsRoute } from "@/routes/_authenticated/settings";
-import { Route as SupportRoute } from "@/routes/_authenticated/support";
-import { Route as TenantsRoute } from "@/routes/_authenticated/tenants";
+const lazyRoute = (load: () => Promise<{ Route: { options: { component?: unknown } } }>) =>
+  lazy(() => load().then((m) => ({ default: m.Route.options.component as ComponentType })));
 
-const PAGES: Record<string, ComponentType> = {
-  announcements: AnnouncementsRoute.options.component as ComponentType,
-  approvals: ApprovalsRoute.options.component as ComponentType,
-  complaints: ComplaintsRoute.options.component as ComponentType,
-  "daily-expenses": DailyExpensesRoute.options.component as ComponentType,
-  dashboard: DashboardRoute.options.component as ComponentType,
-  demo: DemoRoute.options.component as ComponentType,
-  directory: DirectoryRoute.options.component as ComponentType,
-  documents: DocumentsRoute.options.component as ComponentType,
-  equipment: EquipmentRoute.options.component as ComponentType,
-  expenses: ExpensesRoute.options.component as ComponentType,
-  flats: FlatsRoute.options.component as ComponentType,
-  fund: FundRoute.options.component as ComponentType,
-  gallery: DashboardRoute.options.component as ComponentType,
-  maintenance: MaintenanceRoute.options.component as ComponentType,
-  "my-flat": MyFlatRoute.options.component as ComponentType,
-  "my-maintenance": MyMaintenanceRoute.options.component as ComponentType,
-  "my-payments": MyPaymentsRoute.options.component as ComponentType,
-  "my-tenants": MyTenantsRoute.options.component as ComponentType,
-  owners: OwnersRoute.options.component as ComponentType,
-  payments: PaymentsRoute.options.component as ComponentType,
-  polls: PollsRoute.options.component as ComponentType,
-  profile: ProfileRoute.options.component as ComponentType,
-  reports: DashboardRoute.options.component as ComponentType,
-  settings: SettingsRoute.options.component as ComponentType,
-  storage: DashboardRoute.options.component as ComponentType,
-  support: SupportRoute.options.component as ComponentType,
-  tenants: TenantsRoute.options.component as ComponentType,
+const LazyDashboard = lazyRoute(() => import("@/routes/_authenticated/dashboard"));
+
+const PAGES: Record<string, LazyExoticComponent<ComponentType>> = {
+  announcements: lazyRoute(() => import("@/routes/_authenticated/announcements")),
+  approvals: lazyRoute(() => import("@/routes/_authenticated/approvals")),
+  complaints: lazyRoute(() => import("@/routes/_authenticated/complaints")),
+  "daily-expenses": lazyRoute(() => import("@/routes/_authenticated/daily-expenses")),
+  dashboard: LazyDashboard,
+  demo: lazyRoute(() => import("@/routes/demo")),
+  directory: lazyRoute(() => import("@/routes/_authenticated/directory")),
+  documents: lazyRoute(() => import("@/routes/_authenticated/documents")),
+  equipment: lazyRoute(() => import("@/routes/_authenticated/equipment")),
+  expenses: lazyRoute(() => import("@/routes/_authenticated/expenses")),
+  flats: lazyRoute(() => import("@/routes/_authenticated/flats")),
+  fund: lazyRoute(() => import("@/routes/_authenticated/fund")),
+  gallery: LazyDashboard,
+  maintenance: lazyRoute(() => import("@/routes/_authenticated/maintenance")),
+  "my-flat": lazyRoute(() => import("@/routes/_authenticated/my-flat")),
+  "my-maintenance": lazyRoute(() => import("@/routes/_authenticated/my-maintenance")),
+  "my-payments": lazyRoute(() => import("@/routes/_authenticated/my-payments")),
+  "my-tenants": lazyRoute(() => import("@/routes/_authenticated/my-tenants")),
+  owners: lazyRoute(() => import("@/routes/_authenticated/owners")),
+  payments: lazyRoute(() => import("@/routes/_authenticated/payments")),
+  polls: lazyRoute(() => import("@/routes/_authenticated/polls")),
+  profile: lazyRoute(() => import("@/routes/_authenticated/profile")),
+  reports: LazyDashboard,
+  settings: lazyRoute(() => import("@/routes/_authenticated/settings")),
+  storage: LazyDashboard,
+  support: lazyRoute(() => import("@/routes/_authenticated/support")),
+  tenants: lazyRoute(() => import("@/routes/_authenticated/tenants")),
 };
+
+const slugLookupCache = new Map<string, Promise<{ id: string } | null>>();
+
+function lookupSocietyBySlug(slug: string): Promise<{ id: string } | null> {
+  const key = slug.trim().toLowerCase();
+  const cached = slugLookupCache.get(key);
+  if (cached) return cached;
+  const db = getFirebaseFirestore();
+  const promise = getDocs(query(collection(db, "societies"), where("slug", "==", slug))).then((snap) => {
+    const first = snap.docs[0];
+    if (!first) {
+      slugLookupCache.delete(key);
+      return null;
+    }
+    return { id: first.id };
+  });
+  slugLookupCache.set(key, promise);
+  promise.catch(() => { slugLookupCache.delete(key); });
+  return promise;
+}
 
 export const Route = createFileRoute("/$slug/$")({
   ssr: false,
@@ -71,16 +72,15 @@ export const Route = createFileRoute("/$slug/$")({
     if (!user) {
       throw redirect({ to: "/auth", search: { society: params.slug }, replace: true });
     }
-    const pilotTerms = await fetchUserPilotTermsStatus(user.uid);
+    const db = getFirebaseFirestore();
+    const [pilotTerms, { role, societyId }, target] = await Promise.all([
+      fetchUserPilotTermsStatus(user.uid),
+      fetchUserRole(user.uid),
+      lookupSocietyBySlug(params.slug),
+    ]);
     if (requiresPilotAcceptance(pilotTerms)) {
       throw redirect({ to: "/pilot-terms", replace: true });
     }
-    const db = getFirebaseFirestore();
-    const [{ role, societyId }, socSnap] = await Promise.all([
-      fetchUserRole(user.uid),
-      getDocs(query(collection(db, "societies"), where("slug", "==", params.slug))),
-    ]);
-    const target = socSnap.docs[0];
     if (!target) {
       if (role === "admin") throw redirect({ to: "/societies", replace: true });
       if (societyId) {
@@ -127,9 +127,16 @@ export const Route = createFileRoute("/$slug/$")({
   loader: async (args) => {
     const sub = (args.params._splat ?? "").replace(/^\/+|\/+$/g, "");
     const invoke = (fn: unknown) => (typeof fn === "function" ? fn(args) : undefined);
-    if (sub === "approvals") await invoke(ApprovalsRoute.options.loader);
-    if (sub === "complaints") await invoke(ComplaintsRoute.options.loader);
-    if (sub === "documents") await invoke(DocumentsRoute.options.loader);
+    if (sub === "approvals") {
+      const { Route: R } = await import("@/routes/_authenticated/approvals");
+      await invoke(R.options.loader);
+    } else if (sub === "complaints") {
+      const { Route: R } = await import("@/routes/_authenticated/complaints");
+      await invoke(R.options.loader);
+    } else if (sub === "documents") {
+      const { Route: R } = await import("@/routes/_authenticated/documents");
+      await invoke(R.options.loader);
+    }
   },
   component: SocietyScopedShell,
 });
@@ -137,10 +144,12 @@ export const Route = createFileRoute("/$slug/$")({
 function SocietyScopedShell() {
   const { _splat } = Route.useParams();
   const sub = (_splat ?? "").replace(/^\/+|\/+$/g, "");
-  const Page = PAGES[sub] ?? (DashboardRoute.options.component as ComponentType);
+  const Page = PAGES[sub] ?? LazyDashboard;
   return (
     <AppSidebarLayout>
-      <Page />
+      <Suspense fallback={<PageLoader title="Loading page…" />}>
+        <Page />
+      </Suspense>
     </AppSidebarLayout>
   );
 }

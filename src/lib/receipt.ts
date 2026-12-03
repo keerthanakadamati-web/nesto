@@ -1,4 +1,4 @@
-import { jsPDF } from "jspdf";
+import type { jsPDF } from "jspdf";
 
 import { shortDate } from "./format";
 import { loadPdfLogoDataUrl } from "./pdf-logo";
@@ -91,7 +91,7 @@ function footer(doc: jsPDF, note: string) {
 }
 
 export async function downloadReceipt(input: ReceiptInput) {
-  const logoDataUrl = await loadPdfLogoDataUrl();
+  const [{ jsPDF }, logoDataUrl] = await Promise.all([import("jspdf"), loadPdfLogoDataUrl()]);
   const doc = new jsPDF({ unit: "pt", format: "a4" });
   header(doc, input.societyName || "Apartment Society", "Maintenance Payment Receipt", `Receipt No: ${input.receiptNo}`, logoDataUrl);
   let y = statusBadge(doc, 130, "PAYMENT RECEIVED", true);
@@ -128,7 +128,7 @@ export type StatementInput = {
 };
 
 export async function downloadStatement(s: StatementInput) {
-  const logoDataUrl = await loadPdfLogoDataUrl();
+  const [{ jsPDF }, logoDataUrl] = await Promise.all([import("jspdf"), loadPdfLogoDataUrl()]);
   const doc = new jsPDF({ unit: "pt", format: "a4" });
   header(doc, s.societyName || "Apartment Society", "Maintenance Statement", `${s.monthLabel} | Flat ${s.flatNumber}`, logoDataUrl);
   const due = Number(s.outstanding) > 0;

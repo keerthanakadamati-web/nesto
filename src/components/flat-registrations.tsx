@@ -1,7 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 import { Link } from "@tanstack/react-router";
 import { Bell, Check, Copy, Download, ExternalLink, MessageCircle, X } from "lucide-react";
-import * as XLSX from "xlsx";
 import { collection, doc, getDoc, getDocs, getDocsFromServer, query, updateDoc, where } from "firebase/firestore";
 import { Notice, Panel } from "@/components/app-ui";
 import { Button } from "@/components/ui/button";
@@ -125,7 +124,8 @@ export function FlatRegistrations({
       setMsg({ tone: "error", text: "Could not update. Please try again." });
     }
   }
-  function exportExcel() {
+  async function exportExcel() {
+    const XLSX = await import("xlsx");
     const sheet = XLSX.utils.json_to_sheet(rows.map((r) => ({ "Flat": r.flat_number, "Floor": r.floor ?? "", "Owner": r.owner_name, "Mobile": r.mobile, "Email": r.owner_email ?? "", "Lives here": r.occupancy === "owner" ? "Owner" : "Tenant", "Tenant": r.tenant_name ?? "", "Tenant mobile": r.tenant_phone ?? "", "Parking": r.parking_slot ?? "", "Vehicle": r.vehicle_type ?? "", "Vehicle numbers": r.vehicle_numbers ?? "", "House tax no.": r.house_tax_number ?? "", "Aadhaar": maskAadhaar(r.aadhaar_number), "Status": r.status, "Sent on": String(r.created_at ?? "").slice(0, 10) })));
     const book = XLSX.utils.book_new(); XLSX.utils.book_append_sheet(book, sheet, "Flat details");
     XLSX.writeFile(book, `${(society?.name ?? "Apartment-Society").replace(/\s+/g, "-")}-flat-details.xlsx`);

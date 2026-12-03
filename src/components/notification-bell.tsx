@@ -345,6 +345,18 @@ async function loadItems(
   return items.sort((a, b) => b.at.localeCompare(a.at)).slice(0, 25);
 }
 
+const sharedNotifCache = new Map<string, { at: number; promise: Promise<Item[]> }>();
+
+function loadItemsCached(role: Role, userId: string, scopeSoc: string, force = false): Promise<Item[]> {
+  const k = `${userId}:${role ?? ""}:${scopeSoc}`;
+  const hit = sharedNotifCache.get(k);
+  if (!force && hit && Date.now() - hit.at < 30_000) return hit.promise;
+  const promise = loadItems(role, userId, scopeSoc);
+  sharedNotifCache.set(k, { at: Date.now(), promise });
+  promise.catch(() => { sharedNotifCache.delete(k); });
+  return promise;
+}
+
 export function NotificationBell({ className }: { className?: string }) {
   const { role, userId, loading } = useSessionRole();
   const activeSlug = useActiveSocietySlug();
@@ -365,20 +377,22 @@ export function NotificationBell({ className }: { className?: string }) {
     if (loading || !userId) return;
     try { setRead(JSON.parse(localStorage.getItem(key) ?? "[]")); } catch { setRead([]); }
     let active = true;
-    const refresh = async () => {
+    const refresh = async (force = false) => {
       const { societyId } = await fetchUserRole(userId);
-      const list = await loadItems(role, userId, societyId);
+      const list = await loadItemsCached(role, userId, societyId ?? "s1", force);
       if (active) setItems(list);
     };
-    void refresh();
-    const timer = window.setInterval(refresh, 60000);
-    window.addEventListener("registrations-changed", refresh);
-    window.addEventListener("approvals-changed", refresh);
+    const onChanged = () => { void refresh(true); };
+    const initialTimer = window.setTimeout(() => { void refresh(false); }, 350);
+    const timer = window.setInterval(() => { void refresh(true); }, 60000);
+    window.addEventListener("registrations-changed", onChanged);
+    window.addEventListener("approvals-changed", onChanged);
     return () => {
       active = false;
+      window.clearTimeout(initialTimer);
       window.clearInterval(timer);
-      window.removeEventListener("registrations-changed", refresh);
-      window.removeEventListener("approvals-changed", refresh);
+      window.removeEventListener("registrations-changed", onChanged);
+      window.removeEventListener("approvals-changed", onChanged);
     };
   }, [loading, userId, role, key]);
 

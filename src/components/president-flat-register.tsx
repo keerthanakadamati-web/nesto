@@ -1,5 +1,4 @@
 import { useState } from "react";
-import * as XLSX from "xlsx";
 import { Eye, EyeOff, Download } from "lucide-react";
 import { collection, getDocs, query, where } from "firebase/firestore";
 import { getFirebaseFirestore } from "@/integrations/firebase/client";
@@ -34,7 +33,7 @@ export function PresidentFlatTools({ onReveal }: { onReveal: (map: Record<string
   async function download() {
     setBusy(true); setError("");
     try {
-      const rows = await fetchRegister(societyId);
+      const [rows, XLSX] = await Promise.all([fetchRegister(societyId), import("xlsx")]);
       const sheet = XLSX.utils.json_to_sheet(rows.map((r) => ({ "Flat": r.flat_number, "Floor": r.floor ?? "", "Owner": r.resident_name, "Mobile": r.mobile, "Email": r.owner_email ?? "", "Lives here": r.occupancy === "rented" ? "Tenant" : "Owner", "Tenant": r.tenant_name ?? "", "Tenant mobile": r.tenant_phone ?? "", "Tenant email": r.tenant_email ?? "", "Parking": r.parking_slot ?? "", "Vehicle": r.vehicle_type ?? "", "Vehicle numbers": r.vehicle_numbers ?? "", "House tax no.": r.house_tax_number ?? "", "Aadhaar": r.aadhaar_number ?? "" })));
       const book = XLSX.utils.book_new(); XLSX.utils.book_append_sheet(book, sheet, "Flat Register");
       XLSX.writeFile(book, `Flat_Register_${new Date().toISOString().slice(0, 10)}.xlsx`);

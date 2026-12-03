@@ -13,7 +13,9 @@ type SessionInfo = { userId: string | null; email: string | null; role: Role; na
 // One shared lookup per signed-in user, reused across page switches.
 let cached: { key: string | null; promise: Promise<SessionInfo> } | null = null;
 let last: SessionInfo | null = null;
+let lastAuthUid: string | null | undefined = undefined;
 const cachedRoles = new Map<string, Promise<{ role: Role; societyId: string | null }>>();
+const cachedSocieties = new Map<string, Promise<{ name: string | null; slug: string | null }>>();
 
 function extractRoles(data: Record<string, unknown> | undefined): { role: string }[] {
   if (!data) return [];
@@ -55,11 +57,22 @@ async function fetchInfo(): Promise<SessionInfo> {
   let societyName: string | null = null;
   let societySlug: string | null = null;
   if (societyId) {
-    const societySnap = await getDoc(doc(db, "societies", societyId));
-    const rawName = societySnap.exists() ? societySnap.data()["name"] : null;
-    const rawSlug = societySnap.exists() ? societySnap.data()["slug"] : null;
-    societyName = typeof rawName === "string" && rawName.trim() ? rawName.trim() : null;
-    societySlug = typeof rawSlug === "string" && rawSlug.trim() ? rawSlug.trim() : null;
+    let socPromise = cachedSocieties.get(societyId);
+    if (!socPromise) {
+      socPromise = getDoc(doc(db, "societies", societyId)).then((societySnap) => {
+        const rawName = societySnap.exists() ? societySnap.data()["name"] : null;
+        const rawSlug = societySnap.exists() ? societySnap.data()["slug"] : null;
+        return {
+          name: typeof rawName === "string" && rawName.trim() ? rawName.trim() : null,
+          slug: typeof rawSlug === "string" && rawSlug.trim() ? rawSlug.trim() : null,
+        };
+      });
+      cachedSocieties.set(societyId, socPromise);
+      socPromise.catch(() => { cachedSocieties.delete(societyId); });
+    }
+    const soc = await socPromise;
+    societyName = soc.name;
+    societySlug = soc.slug;
   }
   const fullName = profileSnap.exists() ? profileSnap.data()["full_name"] : null;
   return {
@@ -82,7 +95,7 @@ export function loadSessionInfo(): Promise<SessionInfo> {
   return cached.promise;
 }
 
-export function clearSessionCache() { cached = null; last = null; cachedRoles.clear(); clearPilotTermsCache(); clearPortalModeStorage(); }
+export function clearSessionCache() { cached = null; last = null; cachedRoles.clear(); cachedSocieties.clear(); clearPilotTermsCache(); clearPortalModeStorage(); }
 
 export function refreshSessionInfo() {
   clearSessionCache();
@@ -90,7 +103,13 @@ export function refreshSessionInfo() {
 }
 
 if (typeof window !== "undefined") {
-  onAuthStateChanged(getFirebaseAuth(), clearSessionCache);
+  onAuthStateChanged(getFirebaseAuth(), (user) => {
+    const nextUid = user?.uid ?? null;
+    if (lastAuthUid !== undefined && lastAuthUid !== nextUid) {
+      clearSessionCache();
+    }
+    lastAuthUid = nextUid;
+  });
 }
 
 export function useSessionRole() {
