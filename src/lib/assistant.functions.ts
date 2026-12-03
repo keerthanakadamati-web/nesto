@@ -5,6 +5,11 @@ import { requireFirebaseAuth } from "@/integrations/firebase/auth-middleware";
 import { fsGetDoc, fsListCollection, fsQueryEqual } from "@/integrations/firebase/firestore-rest.server";
 import { getCloudPlatformAccessToken } from "@/integrations/firebase/admin-rest.server";
 import { complaintCategories } from "@/lib/complaint-rules";
+import { expenseAccountingMonth, societyDate } from "@/lib/accounting-date";
+import { rateForMonth, type MaintenanceBill, type MaintenanceRate } from "@/lib/billing-config";
+import { fyRange, fyStartOf } from "@/lib/format";
+import { evaluateHouseTaxReminder, normalizePaidCycles, summarizeSocietyHouseTax } from "@/lib/house-tax";
+import { maintenanceStatement, type BillingPayment } from "@/lib/maintenance";
 import {
   isAffirmative,
   isDirectNavigateIntent,
@@ -14,6 +19,7 @@ import {
   type AssistantFacts,
   type AssistantLang,
   type AssistantReply,
+  type FlatStatementSummary,
 } from "@/lib/assistant-logic";
 
 export type { AssistantLang, AssistantReply };
@@ -228,57 +234,197 @@ export const askAssistant = createServerFn({ method: "POST" })
     const societyId = typeof roleDoc?.["society_id"] === "string" ? roleDoc["society_id"].trim() : null;
     const inSocietyContext = role === "admin" ? Boolean(data.inSocietyContext && societyId) : true;
 
+    const today = societyDate();
+    const currentMonth = today.slice(0, 7);
+
     const scoped = (col: string) =>
       societyId ? fsQueryEqual(token, col, "society_id", societyId).catch(() => []) : Promise.resolve([]);
+
+    const scopedSubcol = async (col: string): Promise<Array<Record<string, unknown>>> => {
+      if (!societyId) return [];
+      const subDocs = await fsListCollection(token, `societies/${societyId}/${col}`).catch(() => []);
+      if (subDocs.length > 0 || societyId !== "s1") return subDocs;
+      return fsQueryEqual(token, col, "society_id", societyId).catch(() => []);
+    };
 
     const [
       rawFlats,
       rawPayments,
+      rawBills,
       rawComplaints,
       rawAnnouncements,
       rawProposals,
+      rawRegistrations,
       societyDoc,
+      settingsDoc,
+      rawRates,
       rawDirectory,
       rawFiles,
       rawReports,
+      rawPolls,
+      rawEquipment,
+      committeeBoardDoc,
+      rawExpenses,
+      rawRecurring,
       rawSocieties,
       rawSupportTickets,
+      rawPersonalExpenses,
+      personalBudgetDoc,
     ] = await Promise.all([
       scoped("flats"),
       scoped("payments"),
+      scoped("maintenance_bills"),
       scoped("complaints"),
-      scoped("announcements"),
+      scopedSubcol("announcements"),
       committee ? scoped("change_proposals") : Promise.resolve([]),
+      committee ? scoped("flat_registrations") : Promise.resolve([]),
       societyId ? fsGetDoc(token, `societies/${societyId}`).catch(() => null) : Promise.resolve(null),
-      scoped("society_directory"),
-      scoped("society_files"),
-      anyCommittee ? scoped("financial_reports") : Promise.resolve([]),
+      societyId
+        ? fsGetDoc(token, `societies/${societyId}/settings/current`).catch(async () =>
+            societyId === "s1" ? fsGetDoc(token, "society_settings/current").catch(() => null) : null,
+          )
+        : Promise.resolve(null),
+      scopedSubcol("maintenance_rates"),
+      scopedSubcol("society_directory"),
+      scopedSubcol("society_files"),
+      anyCommittee ? scopedSubcol("financial_reports") : Promise.resolve([]),
+      scopedSubcol("society_polls"),
+      scopedSubcol("society_equipment"),
+      societyId
+        ? fsGetDoc(token, `societies/${societyId}/committee_board/current`).catch(() => null)
+        : Promise.resolve(null),
+      anyCommittee ? scoped("expenses") : Promise.resolve([]),
+      anyCommittee ? scoped("recurring_expenses") : Promise.resolve([]),
       role === "admin" ? fsListCollection(token, "societies").catch(() => []) : Promise.resolve([]),
       role === "admin" ? fsListCollection(token, "support_tickets").catch(() => []) : Promise.resolve([]),
+      fsQueryEqual(token, "personal_expenses", "user_id", context.userId).catch(() => []),
+      fsGetDoc(token, `personal_expense_budgets/${context.userId}_${currentMonth}`).catch(() => null),
     ]);
 
     const allFlats = rawFlats.filter((f) => belongsToSociety(f["society_id"], societyId));
     const allPayments = rawPayments.filter((p) => belongsToSociety(p["society_id"], societyId));
+    const allBills: MaintenanceBill[] = rawBills
+      .filter((b) => belongsToSociety(b["society_id"], societyId))
+      .map((b) => ({
+        flat_id: String(b["flat_id"] ?? ""),
+        bill_month: String(b["bill_month"] ?? ""),
+        amount: Number(b["amount"] ?? 0),
+        due_date: String(b["due_date"] ?? ""),
+      }));
     const allComplaints = rawComplaints.filter((c) => belongsToSociety(c["society_id"], societyId));
     const allAnnouncements = rawAnnouncements.filter((a) => belongsToSociety(a["society_id"], societyId));
     const allProposals = rawProposals.filter((p) => belongsToSociety(p["society_id"], societyId));
+    const allRegistrations = rawRegistrations.filter((r) => belongsToSociety(r["society_id"], societyId));
     const directory = rawDirectory.filter((d) => belongsToSociety(d["society_id"], societyId));
     const files = rawFiles.filter((f) => belongsToSociety(f["society_id"], societyId));
     const reports = rawReports.filter((r) => belongsToSociety(r["society_id"], societyId));
+    const polls = rawPolls.filter((p) => belongsToSociety(p["society_id"], societyId));
+    const equipmentList = rawEquipment.filter((e) => belongsToSociety(e["society_id"], societyId));
+    const allExpenses = rawExpenses.filter((e) => belongsToSociety(e["society_id"], societyId));
+    const allRecurring = rawRecurring.filter((r) => belongsToSociety(r["society_id"], societyId));
 
     const isDedicatedTenant =
       role === "resident" &&
       !allFlats.some((f) => f["resident_user_id"] === context.userId) &&
       allFlats.some((f) => f["tenant_user_id"] === context.userId);
-    const effectivePortalMode = isDedicatedTenant ? "tenant" : portalMode;
+    const effectivePortalMode: "owner" | "tenant" = isDedicatedTenant ? "tenant" : portalMode;
+    const isTenantView = role === "resident" && effectivePortalMode === "tenant";
 
-    const myFlats = allFlats
+    const rates: MaintenanceRate[] = rawRates
+      .map((r) => ({
+        effective_month: String(r["effective_month"] ?? ""),
+        monthly_amount: Number(r["monthly_amount"] ?? 0),
+        due_day: Number(r["due_day"] ?? 1),
+        fy_start_month: Number(r["fy_start_month"] ?? 4),
+      }))
+      .filter((r) => r.effective_month.length >= 7 && r.monthly_amount > 0)
+      .sort((a, b) => a.effective_month.localeCompare(b.effective_month));
+    if (rates.length === 0 && settingsDoc && Number(settingsDoc["monthly_amount"] ?? 0) > 0) {
+      rates.push({
+        effective_month: "1900-01-01",
+        monthly_amount: Number(settingsDoc["monthly_amount"]),
+        due_day: Number(settingsDoc["due_day"] ?? 10),
+        fy_start_month: Number(settingsDoc["fy_start_month"] ?? 4),
+      });
+    }
+    const activeRate = rateForMonth(rates, currentMonth);
+    const fyStartMonth = Number(settingsDoc?.["fy_start_month"] ?? activeRate.fy_start_month ?? 4);
+    const fy = fyStartOf(new Date(`${today}T00:00:00Z`), fyStartMonth);
+    const fundYearDoc =
+      anyCommittee && societyId
+        ? await fsGetDoc(token, `societies/${societyId}/fund_years/${fy}`).catch(async () =>
+            societyId === "s1" ? fsGetDoc(token, `fund_years/${fy}`).catch(() => null) : null,
+          )
+        : null;
+
+    const billingPayments: BillingPayment[] = allPayments.map((p) => ({
+      flat_id: String(p["flat_id"] ?? ""),
+      amount: Number(p["amount"] ?? 0),
+      paid_on: String(p["paid_on"] ?? ""),
+      status: String(p["status"] ?? "pending"),
+    }));
+
+    const buildFlatSummary = (f: Record<string, unknown>, includeOwnerPrivate: boolean): FlatStatementSummary => {
+      const id = String(f["id"] ?? "");
+      const flatBase = {
+        id,
+        billing_start: typeof f["billing_start"] === "string" && f["billing_start"] ? f["billing_start"] : "2025-01",
+      };
+      const st = maintenanceStatement(flatBase, billingPayments, currentMonth, rates, allBills);
+      const ht = includeOwnerPrivate
+        ? evaluateHouseTaxReminder(
+            {
+              id,
+              flat_number: String(f["flat_number"] ?? ""),
+              house_tax_number: typeof f["house_tax_number"] === "string" ? f["house_tax_number"] : null,
+              house_tax_cycle: typeof f["house_tax_cycle"] === "string" ? f["house_tax_cycle"] : null,
+              house_tax_amount: typeof f["house_tax_amount"] === "number" ? f["house_tax_amount"] : null,
+              house_tax_due_date: typeof f["house_tax_due_date"] === "string" ? f["house_tax_due_date"] : null,
+              house_tax_remind_days: typeof f["house_tax_remind_days"] === "number" ? f["house_tax_remind_days"] : null,
+              house_tax_paid_cycles: normalizePaidCycles(f["house_tax_paid_cycles"]),
+            },
+            today,
+          )
+        : null;
+
+      return {
+        id,
+        flat_number: String(f["flat_number"] ?? ""),
+        ...(role !== "treasurer" && !isTenantView && typeof f["resident_name"] === "string"
+          ? { resident_name: f["resident_name"] }
+          : {}),
+        ...(typeof f["occupancy"] === "string" ? { occupancy: f["occupancy"] } : {}),
+        ...(role !== "treasurer" && typeof f["tenant_name"] === "string" ? { tenant_name: f["tenant_name"] } : {}),
+        ...(typeof f["floor"] === "string" ? { floor: f["floor"] } : {}),
+        ...(typeof f["parking_slot"] === "string" ? { parking_slot: f["parking_slot"] } : {}),
+        ...(typeof f["vehicle_type"] === "string" ? { vehicle_type: f["vehicle_type"] } : {}),
+        ...(typeof f["vehicle_numbers"] === "string" ? { vehicle_numbers: f["vehicle_numbers"] } : {}),
+        monthly_bill: st.billed,
+        outstanding: st.outstanding,
+        previous_outstanding: st.previous,
+        current_outstanding: st.currentOutstanding,
+        advance_credit: st.credit,
+        due_date: st.dueDate,
+        status: st.status,
+        ...(ht
+          ? {
+              house_tax_number: ht.taxNumber,
+              house_tax_amount: ht.amount,
+              house_tax_due_date: ht.dueDate,
+              house_tax_state: ht.state,
+            }
+          : {}),
+      };
+    };
+
+    const myFlatDocs = allFlats
       .filter((f) =>
         isDedicatedTenant
           ? f["tenant_user_id"] === context.userId
           : f["resident_user_id"] === context.userId,
       )
-      .map((f) => ({ id: String(f["id"]), flat_number: String(f["flat_number"] ?? "") }));
+      .sort((a, b) => String(a["flat_number"] ?? "").localeCompare(String(b["flat_number"] ?? "")));
+    const myFlats: FlatStatementSummary[] = myFlatDocs.map((f) => buildFlatSummary(f, !isTenantView));
 
     const sections = sectionsForRole({
       role,
@@ -313,39 +459,194 @@ export const askAssistant = createServerFn({ method: "POST" })
     const pendingPaymentsCount = allPayments.filter((p) => p["status"] === "pending").length;
     const rawName =
       (typeof profileDoc?.["full_name"] === "string" && profileDoc["full_name"].trim()) ||
-      (allFlats.find((f) => f["resident_user_id"] === context.userId)?.["resident_name"] as string | undefined) ||
+      (isDedicatedTenant
+        ? (myFlatDocs[0]?.["tenant_name"] as string | undefined)
+        : (allFlats.find((f) => f["resident_user_id"] === context.userId)?.["resident_name"] as string | undefined)) ||
       "there";
     const firstName = rawName.trim().split(/\s+/)[0] || "there";
 
-    const financeFlats = allFlats.map((f) => ({ id: String(f["id"]), flat_number: String(f["flat_number"] ?? ""), society_id: f["society_id"] }));
+    const sortedAllFlats = [...allFlats].sort((a, b) =>
+      String(a["flat_number"] ?? "").localeCompare(String(b["flat_number"] ?? "")),
+    );
+    const allFlatSummaries = anyCommittee ? sortedAllFlats.map((f) => buildFlatSummary(f, committee)) : myFlats;
     const openSupportTicketsCount = rawSupportTickets.filter((t) => t["status"] === "open").length;
+
+    let societyFinanceSummary: AssistantFacts["society_finance_summary"];
+    let recentExpenses: AssistantFacts["recent_expenses"];
+    if (anyCommittee) {
+      const paidFlats = allFlatSummaries.filter((f) => (f.outstanding ?? 0) === 0);
+      const unpaidFlats = allFlatSummaries.filter((f) => (f.outstanding ?? 0) > 0);
+      const totalOutstanding = unpaidFlats.reduce((s, f) => s + Number(f.outstanding ?? 0), 0);
+      const monthCollected = allPayments
+        .filter((p) => p["status"] === "confirmed" && String(p["paid_on"] ?? "").slice(0, 7) === currentMonth)
+        .reduce((s, p) => s + Number(p["amount"] ?? 0), 0);
+
+      const { from, to } = fyRange(fy, fyStartMonth);
+      const fyReceipts = allPayments
+        .filter((p) => {
+          if (p["status"] !== "confirmed") return false;
+          const paidOn = String(p["paid_on"] ?? "");
+          return paidOn >= from && paidOn < to && paidOn <= today;
+        })
+        .reduce((s, p) => s + Number(p["amount"] ?? 0), 0);
+      const mappedExps = allExpenses.map((e) => ({
+        date: String(e["expense_date"] ?? ""),
+        month: expenseAccountingMonth({
+          expense_month: typeof e["expense_month"] === "string" ? e["expense_month"] : null,
+          expense_date: String(e["expense_date"] ?? ""),
+        }),
+        category: String(e["category"] ?? "Other"),
+        description: String(e["description"] ?? ""),
+        amount: Number(e["amount"] ?? 0),
+      }));
+      const fySpent = mappedExps
+        .filter((e) => e.month >= from.slice(0, 7) && e.month < to.slice(0, 7) && e.month <= today.slice(0, 7))
+        .reduce((s, e) => s + e.amount, 0);
+      const monthExpensesTotal = mappedExps
+        .filter((e) => e.month === currentMonth)
+        .reduce((s, e) => s + e.amount, 0);
+      const corpusOpening = fundYearDoc ? Number(fundYearDoc["opening_balance"] ?? 0) : 0;
+
+      const houseTaxSummary = committee
+        ? summarizeSocietyHouseTax(
+            sortedAllFlats.map((f) => ({
+              id: String(f["id"] ?? ""),
+              flat_number: String(f["flat_number"] ?? ""),
+              resident_name: typeof f["resident_name"] === "string" ? f["resident_name"] : null,
+              house_tax_number: typeof f["house_tax_number"] === "string" ? f["house_tax_number"] : null,
+              house_tax_cycle: typeof f["house_tax_cycle"] === "string" ? f["house_tax_cycle"] : null,
+              house_tax_amount: typeof f["house_tax_amount"] === "number" ? f["house_tax_amount"] : null,
+              house_tax_due_date: typeof f["house_tax_due_date"] === "string" ? f["house_tax_due_date"] : null,
+              house_tax_remind_days: typeof f["house_tax_remind_days"] === "number" ? f["house_tax_remind_days"] : null,
+              house_tax_paid_cycles: normalizePaidCycles(f["house_tax_paid_cycles"]),
+            })),
+            today,
+          )
+        : null;
+
+      societyFinanceSummary = {
+        paid_flats_count: paidFlats.length,
+        unpaid_flats_count: unpaidFlats.length,
+        unpaid_flat_numbers: unpaidFlats.map((f) => f.flat_number),
+        total_outstanding: totalOutstanding,
+        total_collected_month: monthCollected,
+        month_expenses_total: monthExpensesTotal,
+        corpus_opening: corpusOpening,
+        corpus_fund_balance: corpusOpening + fyReceipts - fySpent,
+        recurring_active_count: allRecurring.filter((r) => r["status"] === "active").length,
+        ...(houseTaxSummary
+          ? {
+              house_tax_paid_count: houseTaxSummary.counts.paid,
+              house_tax_unpaid_flats: houseTaxSummary.rows
+                .filter((r) => r.status.state !== "paid")
+                .map((r) => r.flatNumber),
+            }
+          : {}),
+        ...(committee
+          ? {
+              pending_registrations_count: allRegistrations.filter((r) => r["status"] === "pending").length,
+            }
+          : {}),
+      };
+      recentExpenses = mappedExps
+        .sort((a, b) => b.date.localeCompare(a.date))
+        .slice(0, 10)
+        .map(({ date, category, description, amount }) => ({ date, category, description, amount }));
+    }
+
+    let personalSummary: AssistantFacts["personal_expenses_summary"];
+    if (!isTenantView) {
+      const monthPersonal = rawPersonalExpenses.filter((pe) => {
+        const sid = typeof pe["society_id"] === "string" ? pe["society_id"] : "";
+        if (societyId && sid && sid !== societyId) return false;
+        const m = String(pe["expense_month"] ?? String(pe["expense_date"] ?? "").slice(0, 7));
+        return m === currentMonth;
+      });
+      const monthTotal = monthPersonal.reduce((s, pe) => s + Number(pe["amount"] ?? 0), 0);
+      const rawBudget = personalBudgetDoc ? Number(personalBudgetDoc["amount"] ?? 0) : 0;
+      const budget = Number.isFinite(rawBudget) && rawBudget > 0 ? rawBudget : null;
+      if (monthPersonal.length > 0 || budget !== null) {
+        personalSummary = {
+          month: currentMonth,
+          month_total: monthTotal,
+          budget,
+          budget_remaining: budget !== null ? budget - monthTotal : null,
+        };
+      }
+    }
+
+    const committeeMembersRaw = Array.isArray(committeeBoardDoc?.["members"])
+      ? (committeeBoardDoc["members"] as Array<Record<string, unknown>>)
+      : [];
 
     const facts: AssistantFacts = {
       society_name: societyName,
       user_name: firstName,
       role,
-      portal_mode: portalMode,
+      portal_mode: effectivePortalMode,
+      current_month: currentMonth,
       app_sections: sections,
+      maintenance_rate: {
+        monthly_amount: activeRate.monthly_amount,
+        due_day: activeRate.due_day,
+        upi_id: typeof settingsDoc?.["upi_id"] === "string" ? settingsDoc["upi_id"] : null,
+        payee_name: typeof settingsDoc?.["payee_name"] === "string" ? settingsDoc["payee_name"] : null,
+      },
       ...(role === "admin"
         ? {
             societies_count: rawSocieties.length,
             open_support_tickets_count: openSupportTicketsCount,
           }
         : {}),
-      documents_on_documents_page: files.slice(0, 60),
-      financial_reports_on_reports_page: reports.slice(0, 20),
+      ...(societyFinanceSummary ? { society_finance_summary: societyFinanceSummary } : {}),
+      ...(recentExpenses ? { recent_expenses: recentExpenses } : {}),
+      ...(!isTenantView && polls.length
+        ? {
+            polls: polls.slice(0, 10).map((p) => ({
+              title: String(p["title"] ?? "Poll"),
+              status: String(p["status"] ?? "active"),
+              expires_at: typeof p["expires_at"] === "string" ? p["expires_at"] : null,
+            })),
+          }
+        : {}),
+      ...(!isTenantView && equipmentList.length
+        ? {
+            equipment: equipmentList.slice(0, 20).map((e) => ({
+              name: String(e["name"] ?? ""),
+              category: typeof e["category"] === "string" ? e["category"] : "",
+              next_service: typeof e["next_service"] === "string" ? e["next_service"] : null,
+            })),
+          }
+        : {}),
+      ...(!isTenantView && committeeMembersRaw.length
+        ? {
+            committee_board: {
+              members: committeeMembersRaw.map((m) => ({
+                name: String(m["name"] ?? ""),
+                designation: String(m["designation"] ?? ""),
+              })),
+              office_address: typeof committeeBoardDoc?.["office_address"] === "string" ? committeeBoardDoc["office_address"] : "",
+              term: typeof committeeBoardDoc?.["term"] === "string" ? committeeBoardDoc["term"] : "",
+            },
+          }
+        : {}),
+      ...(personalSummary ? { personal_expenses_summary: personalSummary } : {}),
+      documents_on_documents_page: isTenantView ? [] : files.slice(0, 60),
+      financial_reports_on_reports_page: isTenantView ? [] : reports.slice(0, 20),
       own_flats: myFlats,
-      flat_accounts: committee ? allFlats.slice(0, 80) : role === "treasurer" ? financeFlats.slice(0, 80) : myFlats,
+      flat_accounts: allFlatSummaries.slice(0, 80) as Array<Record<string, unknown>>,
       my_payments_summary: {
         confirmed_total: myConfirmedTotal,
         pending_count: myPendingCount,
         last_paid_on: myPayments[0] ? String(myPayments[0]["paid_on"] ?? "") : null,
       },
       pending_payments_count: anyCommittee ? pendingPaymentsCount : myPendingCount,
-      complaints: (committee ? allComplaints : allComplaints.filter((c) => c["owner_id"] === context.userId)).slice(0, 30),
-      announcements: allAnnouncements.filter((a) => a["published"] === true).slice(0, 5),
-      pending_approvals: allProposals.filter((p) => p["status"] === "pending").slice(0, 30),
-      emergency_directory: directory.slice(0, 100),
+      complaints: isTenantView
+        ? []
+        : (committee ? allComplaints : allComplaints.filter((c) => c["owner_id"] === context.userId)).slice(0, 30),
+      announcements: allAnnouncements.filter((a) => a["published"] === true && (!isTenantView || a["audience"] !== "committee")).slice(0, 10),
+      pending_approvals: committee ? allProposals.filter((p) => p["status"] === "pending").slice(0, 30) : [],
+      emergency_directory: isTenantView ? [] : directory.slice(0, 100),
     };
 
     const langDirective =
@@ -355,17 +656,27 @@ export const askAssistant = createServerFn({ method: "POST" })
           ? "ALWAYS reply in natural, warm, conversational Hindi (हिन्दी Devanagari script) using polite feminine first-person grammar (e.g., 'बता रही हूँ', 'खोल रही हूँ', 'कर सकती हूँ' — NEVER masculine forms like 'बता रहा हूँ'). Even if the user writes in English or Hinglish, reply in Hindi."
           : "ALWAYS reply in warm, friendly, conversational Indian English.";
 
-    const systemPrompt = `You are Naina, the warm, friendly female voice assistant for ${role === "admin" ? "SadanCloud Admin" : societyName} on SadanCloud.
+    const systemPrompt = `You are Naina, the warm, friendly female AI assistant for ${role === "admin" ? "SadanCloud Admin" : societyName} on SadanCloud.
 ${langDirective}
-Keep replies to 1-3 short, spoken-friendly sentences (no markdown bullets or asterisks since your reply is spoken aloud).
-Use ONLY the FACTS JSON; never invent numbers. Amounts are in Indian Rupees (₹).
+Keep replies to 1-3 clear, spoken-friendly sentences (no markdown bullets or asterisks since your reply is spoken aloud). NEVER repeat your introductory greeting unless the user simply said hello/hi.
+Use ONLY the FACTS JSON and SadanCloud feature knowledge below; never invent numbers or leak other flats' private details to residents/tenants. Amounts are in Indian Rupees (₹).
+SadanCloud App Knowledge:
+- Maintenance billing runs on effective monthly rates; confirmed UPI/cash receipts settle oldest dues first and generate PDF receipts.
+- Maker-Checker Governance: Secretary changes create proposals in Approvals; Treasurer confirms payments and Corpus Fund; President gives final approval on expenses, settings, roles, and financial report snapshots.
+- Multi-flat & Tenant modes: Owners with 2+ flats share one login linking all owned flats. Rented flats support either 4-digit Owner PIN Tenant Mode or Isolated Per-Flat Tenant Logins (set in Flats & Residents -> Manage login) restricted strictly to that rented flat.
+- Owner tools (hidden in Tenant Mode): House Tax PTIN reminders (President/Secretary can track Paid vs Unpaid flats on Dashboard), Private My Daily Expenses tracker with monthly budget & interactive Pie Chart, Polls, Complaints, Emergency Directory, Documents, and WhatsApp Flat Onboarding (/onboard/<slug>).
 Return valid JSON matching: {"answer": string, "link": string | null, "autoNavigate": boolean, "complaint": null | {"flatId": string, "title": string, "description": string, "category": string}}.
 Navigation rules:
-- The user's role is "${role}" (portal_mode: "${portalMode}"). ONLY choose "link" from app_sections in FACTS.
+- The user's role is "${role}" (portal_mode: "${effectivePortalMode}"). ONLY choose "link" from app_sections in FACTS.
 - If the user explicitly asks to open / go to / navigate / show a page, set "autoNavigate": true and warmly confirm you are opening it now.
 - Otherwise, FIRST give the concrete facts answering their question, set "autoNavigate": false, and warmly ask if they would like you to open that page.
 - If the user wants to report a new problem and has own_flats and /complaints is in app_sections, fill "complaint" with flatId from own_flats, a short title, description, and category from: ${complaintCategories.join(", ")}. Otherwise complaint is null.
 FACTS: ${JSON.stringify(facts)}`;
+
+    const parseJsonReply = (raw: string): AssistantReply => {
+      const cleaned = raw.trim().replace(/^```(?:json)?\s*/i, "").replace(/\s*```$/i, "");
+      return JSON.parse(cleaned) as AssistantReply;
+    };
 
     const finalize = (parsed: AssistantReply): AssistantReply => {
       if (parsed.complaint && (!myFlats.some((f) => f.id === parsed.complaint?.flatId) || !sections.some((s) => s.path === "/complaints"))) {
@@ -402,7 +713,7 @@ FACTS: ${JSON.stringify(facts)}`;
         if (gRes.ok) {
           const gJson = (await gRes.json()) as { candidates?: Array<{ content?: { parts?: Array<{ text?: string }> } }> };
           const text = gJson.candidates?.[0]?.content?.parts?.[0]?.text ?? "";
-          if (text) return finalize(JSON.parse(text) as AssistantReply);
+          if (text) return finalize(parseJsonReply(text));
         }
       } catch (e) {
         console.error("Gemini assistant error:", e);
@@ -452,7 +763,7 @@ FACTS: ${JSON.stringify(facts)}`;
         });
         let text = "";
         for (const o of res.output ?? []) if (o.type === "message") for (const c of o.content) if (c.type === "output_text") text += c.text;
-        return finalize(JSON.parse(text) as AssistantReply);
+        return finalize(parseJsonReply(text));
       } catch (error) {
         if (error instanceof GatewayError && error.httpStatus === 402) {
           return { answer: "I'm taking a short break because this month's AI allowance is used up. Please try again later.", link: null, autoNavigate: false, complaint: null };

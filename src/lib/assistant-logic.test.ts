@@ -148,3 +148,135 @@ describe("Naina multilingual replies & navigation (EN / TE / HI)", () => {
     }
   });
 });
+
+describe("Naina flat-specific, committee-specific, and full app Q&A", () => {
+  function richFacts(role: Exclude<Role, null>, portalMode: "owner" | "tenant" = "owner"): AssistantFacts {
+    const ownFlats = [
+      {
+        id: "f105",
+        flat_number: "105",
+        resident_name: "Vikram Rao",
+        occupancy: "rented",
+        tenant_name: "Karthik Verma",
+        parking_slot: "P-105",
+        monthly_bill: 1500,
+        outstanding: 0,
+        status: "paid",
+        house_tax_number: "PTIN-105",
+        house_tax_state: "due",
+      },
+      {
+        id: "f202",
+        flat_number: "202",
+        resident_name: "Vikram Rao",
+        occupancy: "rented",
+        tenant_name: "Sneha Gupta",
+        parking_slot: "P-202",
+        monthly_bill: 1500,
+        outstanding: 1500,
+        status: "outstanding",
+        house_tax_number: "PTIN-202",
+        house_tax_state: "overdue",
+      },
+    ];
+    const base = makeFacts(role, { portalMode, hasOwnFlat: true, inSocietyContext: true });
+    return {
+      ...base,
+      maintenance_rate: { monthly_amount: 1500, due_day: 10, upi_id: "sadan@upi", payee_name: "Hill View" },
+      committee_board: {
+        members: [
+          { name: "Santhosh Sharma", designation: "President" },
+          { name: "Priya Nair", designation: "Secretary" },
+          { name: "Suresh Reddy", designation: "Treasurer" },
+        ],
+      },
+      society_finance_summary: {
+        paid_flats_count: 6,
+        unpaid_flats_count: 4,
+        unpaid_flat_numbers: ["202", "203", "204", "205"],
+        total_outstanding: 6000,
+        total_collected_month: 9000,
+        month_expenses_total: 22500,
+        corpus_opening: 100000,
+        corpus_fund_balance: 86500,
+        recurring_active_count: 2,
+        house_tax_paid_count: 1,
+        house_tax_unpaid_flats: ["101", "105", "202"],
+        pending_registrations_count: 1,
+      },
+      recent_expenses: [{ date: "2026-12-03", category: "Security", description: "Guards", amount: 18000 }],
+      personal_expenses_summary: { month: "2026-12", month_total: 12000, budget: 20000, budget_remaining: 8000 },
+      own_flats: role === "resident" && portalMode === "tenant" ? [ownFlats[0]!] : ownFlats,
+      flat_accounts: [
+        ...ownFlats,
+        { id: "f203", flat_number: "203", resident_name: "Meena Iyer", occupancy: "owner", monthly_bill: 1500, outstanding: 1500, status: "outstanding" },
+      ],
+    };
+  }
+
+  it("answers multi-flat owner questions accurately and isolates other flats", () => {
+    const facts = richFacts("resident", "owner");
+    const s = facts.app_sections;
+
+    const dueAns = localAssistantReply("How much is my maintenance due?", "en-IN", facts, s, facts.own_flats);
+    expect(dueAns.answer).toContain("Flat 105: Paid");
+    expect(dueAns.answer).toContain("Flat 202: ₹1,500 due");
+
+    const f202Ans = localAssistantReply("What about flat 202?", "en-IN", facts, s, facts.own_flats);
+    expect(f202Ans.answer).toContain("Flat 202");
+    expect(f202Ans.answer).toContain("Sneha Gupta");
+    expect(f202Ans.answer).toContain("P-202");
+
+    const foreignAns = localAssistantReply("Has flat 203 paid?", "en-IN", facts, s, facts.own_flats);
+    expect(foreignAns.answer).toMatch(/privacy|only view your own/i);
+    expect(foreignAns.answer).not.toContain("Meena Iyer");
+
+    const dailyAns = localAssistantReply("How much did I spend in daily expenses budget?", "en-IN", facts, s, facts.own_flats);
+    expect(dailyAns.answer).toContain("12,000");
+    expect(dailyAns.answer).toContain("20,000");
+  });
+
+  it("enforces tenant isolation for house tax, complaints, and non-rented flats", () => {
+    const facts = richFacts("resident", "tenant");
+    const s = facts.app_sections;
+
+    const htAns = localAssistantReply("What is my house tax status?", "en-IN", facts, s, facts.own_flats);
+    expect(htAns.answer).toMatch(/Tenant Mode/i);
+
+    const otherFlat = localAssistantReply("Show flat 202 details", "en-IN", facts, s, facts.own_flats);
+    expect(otherFlat.answer).not.toContain("Sneha Gupta");
+    expect(otherFlat.answer).toMatch(/only view your own/i);
+  });
+
+  it("answers committee-specific finance, unpaid flats, house tax, onboarding, and board questions", () => {
+    const facts = richFacts("president");
+    const s = facts.app_sections;
+
+    const unpaid = localAssistantReply("Who hasn't paid maintenance?", "en-IN", facts, s, facts.own_flats);
+    expect(unpaid.answer).toContain("6 flats have paid and 4 flats are unpaid");
+    expect(unpaid.answer).toContain("202, 203, 204, 205");
+    expect(unpaid.link).toBe("/maintenance");
+
+    const fund = localAssistantReply("What is our corpus fund balance?", "en-IN", facts, s, facts.own_flats);
+    expect(fund.answer).toContain("86,500");
+    expect(fund.link).toBe("/fund");
+
+    const board = localAssistantReply("Who is the President and Treasurer?", "en-IN", facts, s, facts.own_flats);
+    expect(board.answer).toContain("Santhosh Sharma (President)");
+    expect(board.answer).toContain("Suresh Reddy (Treasurer)");
+
+    const ht = localAssistantReply("Who hasn't paid house tax?", "en-IN", facts, s, facts.own_flats);
+    expect(ht.answer).toContain("1 flat(s) marked paid; 3 unpaid");
+
+    const howPay = localAssistantReply("How do I pay maintenance via UPI?", "en-IN", facts, s, facts.own_flats);
+    expect(howPay.answer).toContain("sadan@upi");
+  });
+
+  it("never repeats the introduction greeting when given unrecognized questions", () => {
+    const facts = richFacts("resident", "owner");
+    const s = facts.app_sections;
+    const unknown = localAssistantReply("blabla random xyz", "en-IN", facts, s, facts.own_flats);
+    expect(unknown.answer).not.toMatch(/Hi Ramesh! I'm Naina/i);
+    expect(unknown.answer).toContain("blabla random xyz");
+  });
+});

@@ -23,17 +23,77 @@ export type AssistantReply = {
   } | null;
 };
 
+export type FlatStatementSummary = {
+  id: string;
+  flat_number: string;
+  resident_name?: string;
+  occupancy?: string;
+  tenant_name?: string | null;
+  floor?: string | null;
+  parking_slot?: string | null;
+  vehicle_type?: string | null;
+  vehicle_numbers?: string | null;
+  monthly_bill?: number;
+  outstanding?: number;
+  previous_outstanding?: number;
+  current_outstanding?: number;
+  advance_credit?: number;
+  due_date?: string;
+  status?: string;
+  house_tax_number?: string | null;
+  house_tax_amount?: number | null;
+  house_tax_due_date?: string | null;
+  house_tax_state?: string;
+};
+
+export type SocietyFinanceSummary = {
+  paid_flats_count: number;
+  unpaid_flats_count: number;
+  unpaid_flat_numbers: string[];
+  total_outstanding: number;
+  total_collected_month: number;
+  month_expenses_total: number;
+  corpus_fund_balance: number;
+  corpus_opening: number;
+  recurring_active_count: number;
+  house_tax_paid_count?: number;
+  house_tax_unpaid_flats?: string[];
+  pending_registrations_count?: number;
+};
+
 export type AssistantFacts = {
   society_name: string;
   user_name: string;
   role: Exclude<Role, null>;
   portal_mode: "owner" | "tenant";
   app_sections: AssistantSection[];
+  current_month?: string;
   societies_count?: number;
   open_support_tickets_count?: number;
+  maintenance_rate?: {
+    monthly_amount: number;
+    due_day: number;
+    upi_id?: string | null;
+    payee_name?: string | null;
+  };
+  society_finance_summary?: SocietyFinanceSummary;
+  recent_expenses?: Array<{ date: string; category: string; description: string; amount: number }>;
+  polls?: Array<{ title: string; status: string; expires_at?: string | null }>;
+  equipment?: Array<{ name: string; category?: string; next_service?: string | null }>;
+  committee_board?: {
+    members: Array<{ name: string; designation: string }>;
+    office_address?: string;
+    term?: string;
+  };
+  personal_expenses_summary?: {
+    month: string;
+    month_total: number;
+    budget: number | null;
+    budget_remaining: number | null;
+  };
   documents_on_documents_page: Array<Record<string, unknown>>;
   financial_reports_on_reports_page: Array<Record<string, unknown>>;
-  own_flats: { id: string; flat_number: string }[];
+  own_flats: FlatStatementSummary[];
   flat_accounts: Array<Record<string, unknown>>;
   my_payments_summary: { confirmed_total: number; pending_count: number; last_paid_on: string | null };
   pending_payments_count: number;
@@ -194,16 +254,62 @@ function askOpenSuffix(lang: AssistantLang, label: string): string {
   return ` Would you like me to open ${label} for you?`;
 }
 
+function fmtRupees(val: unknown): string {
+  const n = Number(val ?? 0);
+  return `₹${(Number.isFinite(n) ? n : 0).toLocaleString("en-IN")}`;
+}
+
+function normalizeFlatRow(raw: Record<string, unknown>): FlatStatementSummary {
+  return {
+    id: String(raw["id"] ?? ""),
+    flat_number: String(raw["flat_number"] ?? ""),
+    ...(typeof raw["resident_name"] === "string" ? { resident_name: raw["resident_name"] } : {}),
+    ...(typeof raw["occupancy"] === "string" ? { occupancy: raw["occupancy"] } : {}),
+    ...(raw["tenant_name"] !== undefined ? { tenant_name: typeof raw["tenant_name"] === "string" ? raw["tenant_name"] : null } : {}),
+    ...(raw["floor"] !== undefined ? { floor: typeof raw["floor"] === "string" ? raw["floor"] : null } : {}),
+    ...(raw["parking_slot"] !== undefined ? { parking_slot: typeof raw["parking_slot"] === "string" ? raw["parking_slot"] : null } : {}),
+    ...(raw["vehicle_type"] !== undefined ? { vehicle_type: typeof raw["vehicle_type"] === "string" ? raw["vehicle_type"] : null } : {}),
+    ...(raw["vehicle_numbers"] !== undefined ? { vehicle_numbers: typeof raw["vehicle_numbers"] === "string" ? raw["vehicle_numbers"] : null } : {}),
+    ...(raw["monthly_bill"] !== undefined ? { monthly_bill: Number(raw["monthly_bill"] ?? 0) } : {}),
+    ...(raw["outstanding"] !== undefined ? { outstanding: Number(raw["outstanding"] ?? 0) } : {}),
+    ...(raw["status"] !== undefined ? { status: String(raw["status"] ?? "") } : {}),
+    ...(raw["due_date"] !== undefined ? { due_date: String(raw["due_date"] ?? "") } : {}),
+    ...(raw["house_tax_number"] !== undefined ? { house_tax_number: typeof raw["house_tax_number"] === "string" ? raw["house_tax_number"] : null } : {}),
+    ...(raw["house_tax_state"] !== undefined ? { house_tax_state: String(raw["house_tax_state"] ?? "") } : {}),
+  };
+}
+
+function findMentionedFlat(question: string, pool: FlatStatementSummary[]): FlatStatementSummary | null {
+  const qLower = question.toLowerCase();
+  const explicitMatch = qLower.match(/\bflat\s*#?\s*([a-z0-9-]{1,10})\b/);
+  if (explicitMatch?.[1]) {
+    const token = explicitMatch[1].trim();
+    const hit = pool.find((f) => f.flat_number.toLowerCase() === token);
+    if (hit) return hit;
+  }
+  for (const f of pool) {
+    const num = f.flat_number.trim().toLowerCase();
+    if (!num) continue;
+    const escaped = num.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+    if (new RegExp(`(^|[^a-z0-9])${escaped}([^a-z0-9]|$)`).test(qLower)) {
+      return f;
+    }
+  }
+  return null;
+}
+
 export function localAssistantReply(
   question: string,
   lang: AssistantLang,
   facts: AssistantFacts,
   sections: AssistantSection[],
-  myFlats: { id: string; flat_number: string }[],
+  myFlats: FlatStatementSummary[],
 ): AssistantReply {
-  const q = question.toLowerCase();
+  const q = question.trim().toLowerCase();
   const autoNav = isDirectNavigateIntent(q);
   const pick = (path: string) => sections.find((s) => s.path === path) ?? null;
+  const isCommitteeRole = facts.role !== "resident";
+  const isTenant = facts.role === "resident" && facts.portal_mode === "tenant";
 
   const reply = (en: string, te: string, hi: string, path: string | null): AssistantReply => {
     const sec = path ? pick(path) : null;
@@ -222,30 +328,144 @@ export function localAssistantReply(
     };
   };
 
-  // Tenant Mode guard: if a tenant asks for owner-only pages, politely inform them.
-  if (facts.role === "resident" && facts.portal_mode === "tenant") {
-    if (/(complaint|poll|vote|tenant|profile|setting|document|equipment|directory|ఫిర్యాదు|పోల్|ప్రొఫైల్|शिकायत|पोल|प्रोफ़ाइल)/.test(q)) {
+  // 1. Tenant Mode strict guard
+  if (isTenant) {
+    if (/(complaint|poll|vote|tenant|profile|setting|document|equipment|directory|house tax|property tax|ptin|daily expense|budget|fund|expense|approval|committee|president|secretary|ఫిర్యాదు|పోల్|ప్రొఫైల్|హౌస్ ట్యాక్స్|शिकायत|पोल|प्रोफ़ाइल|हाउस टैक्स)/.test(q)) {
       return reply(
-        "In Tenant Mode, you can view Maintenance & Receipts and Announcements. Ask your flat owner to unlock Owner Mode with the 4-digit Owner PIN for other sections.",
-        "టెనెంట్ మోడ్‌లో మీరు మెయింటెనెన్స్, రసీదులు మరియు ప్రకటనలు మాత్రమే చూడగలరు. ఇతర విభాగాల కోసం ఓనర్ పిన్ అవసరం.",
-        "टेनेंट मोड में आप केवल मेंटेनेंस, रसीदें और घोषणाएँ देख सकती हैं। अन्य सेक्शन के लिए ओनर पिन की आवश्यकता है।",
+        "In Tenant Mode, you can view Maintenance & Receipts, My Payments, and Announcements for your rented flat. Ask your flat owner for the 4-digit Owner PIN (if enabled) or contact the owner for owner-only details.",
+        "టెనెంట్ మోడ్‌లో మీరు మీ అద్దె ఫ్లాట్ మెయింటెనెన్స్, రసీదులు మరియు ప్రకటనలు మాత్రమే చూడగలరు. ఇతర వివరాల కోసం మీ ఫ్లాట్ ఓనర్‌ను సంప్రదించండి.",
+        "टेनेंट मोड में आप केवल अपने किराए के फ्लैट का मेंटेनेंस, रसीदें और घोषणाएँ देख सकती हैं। अन्य विवरणों के लिए अपने फ्लैट ओनर से संपर्क करें।",
         "/my-maintenance",
       );
     }
   }
 
-  // Admin-specific intents (Societies, License/Renewal, Technical Support, Storage, Pilot Terms)
+  // 2. Pure greeting ("hi", "hello", "namaste", "good morning") — answer warmly without spamming on real questions
+  if (/^(hi+|hello+|hey+|namaste|namaskaram|good morning|good evening|good afternoon|hii+|హాయ్|హలో|నమస్కారం|नमस्ते|हैलो|हेलो)[!.\s]*$/.test(q)) {
+    if (facts.role === "admin") {
+      return reply(
+        `Hi ${facts.user_name}! You're on SadanCloud Admin (${facts.societies_count ?? 0} societies). Ask me about societies, support tickets, licenses, or open any page.`,
+        `నమస్కారం ${facts.user_name}! మీరు SadanCloud అడ్మిన్ పోర్టల్‌లో ఉన్నారు. సొసైటీలు, సపోర్ట్ టికెట్లు లేదా లైసెన్స్ గురించి అడగండి.`,
+        `नमस्ते ${facts.user_name}! मैं नैना हूँ। आप SadanCloud एडमिन पोर्टल पर हैं — सोसायटीज़, सपोर्ट टिकट या लाइसेंस के बारे में पूछें।`,
+        null,
+      );
+    }
+    if (isTenant) {
+      const fLabel = myFlats.map((f) => f.flat_number).join(", ");
+      return reply(
+        `Hi ${facts.user_name}! You're viewing ${facts.society_name}${fLabel ? ` (Flat ${fLabel})` : ""} in Tenant view. Ask me about your maintenance dues, receipts, how to pay via UPI, or latest society announcements.`,
+        `నమస్కారం ${facts.user_name}! మీరు ${facts.society_name}${fLabel ? ` (ఫ్లాట్ ${fLabel})` : ""} టెనెంట్ వ్యూలో ఉన్నారు. మీ మెయింటెనెన్స్, రసీదులు లేదా ప్రకటనల గురించి అడగండి.`,
+        `नमस्ते ${facts.user_name}! आप ${facts.society_name}${fLabel ? ` (फ्लैट ${fLabel})` : ""} के टेनेंट व्यू में हैं। आप अपने मेंटेनेंस, रसीदों या घोषणाओं के बारे में पूछ सकती हैं।`,
+        null,
+      );
+    }
+    return reply(
+      `Hi ${facts.user_name}! How can I help you with ${facts.society_name} today? You can ask about dues, payments, specific flats, expenses, approvals, house tax, complaints, or any app feature.`,
+      `నమస్కారం ${facts.user_name}! ${facts.society_name} గురించి మీకు ఎలా సహాయం చేయగలను? డ్యూస్, చెల్లింపులు, ఫ్లాట్లు, ఖర్చులు, ఫిర్యాదులు లేదా యాప్ ఫీచర్ల గురించి అడగండి.`,
+      `नमस्ते ${facts.user_name}! मैं ${facts.society_name} में आपकी कैसे मदद कर सकती हूँ? आप बकाया, भुगतान, फ्लैट्स, खर्च, शिकायतों या ऐप के किसी भी फ़ीचर के बारे में पूछ सकते हैं।`,
+      null,
+    );
+  }
+
+  // 3. Help / What can you do / Who are you / App overview
+  if (/(what can you do|how can you help|who are you|about sadancloud|about this app|what is sadancloud|features|help me|మీరు ఏం చేయగలరు|సహాయం|तुम क्या कर सकती हो|ऐप के बारे में)/.test(q)) {
+    if (isTenant) {
+      return reply(
+        "I can check your rented flat's monthly maintenance dues, payment receipts, explain how to pay via UPI, and read society announcements or open pages for you.",
+        "మీ అద్దె ఫ్లాట్ మెయింటెనెన్స్ డ్యూస్, రసీదులు, UPI చెల్లింపు విధానం మరియు సొసైటీ ప్రకటనల గురించి చెప్పగలను.",
+        "मैं आपके किराए के फ्लैट का मेंटेनेंस बकाया, रसीदें, UPI से भुगतान करने का तरीका और सोसायटी की घोषणाएँ बता सकती हूँ।",
+        "/my-maintenance",
+      );
+    }
+    if (isCommitteeRole) {
+      return reply(
+        `As your ${facts.role} assistant, I can tell you who has or hasn't paid maintenance, look up any flat or tenant, check Corpus Fund balance and monthly expenses, list pending approvals, track House Tax status, and open any management page.`,
+        `కమిటీ సహాయకురాలిగా నేను ఎవరు మెయింటెనెన్స్ కట్టారు/కట్టలేదు, ఏ ఫ్లాట్ లేదా టెనెంట్ వివరాలైనా, కార్పస్ ఫండ్, నెలవారీ ఖర్చులు, పెండింగ్ అప్రూవల్స్ మరియు హౌస్ ట్యాక్స్ వివరాలు చెప్పగలను.`,
+        `आपकी कमेटी असिस्टेंट के रूप में मैं बता सकती हूँ कि किस फ्लैट ने मेंटेनेंस भरा है या नहीं, किसी भी फ्लैट/किराएदार की जानकारी, कॉर्पस फंड बैलेंस, मासिक खर्च, पेंडिंग अप्रूवल और हाउस टैक्स की स्थिति क्या है।`,
+        "/dashboard",
+      );
+    }
+    return reply(
+      "I can check your flat dues, payment history, parking/vehicle details, House Tax due dates, your Daily Expenses budget, open complaints, announcements, emergency contacts, or guide you on any SadanCloud feature.",
+      "మీ ఫ్లాట్ డ్యూస్, చెల్లింపుల చరిత్ర, పార్కింగ్/వాహన వివరాలు, హౌస్ ట్యాక్స్, డైలీ ఖర్చులు, ఫిర్యాదులు, ప్రకటనలు మరియు ఎమర్జెన్సీ నంబర్ల గురించి చెప్పగలను.",
+      "मैं आपके फ्लैट का बकाया, भुगतान इतिहास, पार्किंग/वाहन विवरण, हाउस टैक्स, दैनिक खर्च बजट, शिकायतें, घोषणाएँ और इमरजेंसी नंबर बता सकती हूँ।",
+      "/my-flat",
+    );
+  }
+
+  // 4. How SadanCloud features work (Application Q&A)
+  if (
+    /(how (to|do i)|how does|steps to|guide|explain).*(pay|upi|receipt|ocr|చెల్లించా|कैसे.*(भुगतान|पे))/.test(q) &&
+    !/(house tax|property tax|ptin|హౌస్ ట్యాక్స్|हाउस टैक्स)/.test(q)
+  ) {
+    const upi = facts.maintenance_rate?.upi_id;
+    const target = isCommitteeRole && !/(my|నా|मेरा)/.test(q) ? "/payments" : "/my-payments";
+    return reply(
+      `To pay maintenance: open Maintenance & Payments, tap Pay Maintenance, send via UPI${upi ? ` to ${upi}` : ""}, enter the UPI transaction reference (or scan your receipt screenshot), and submit. Once the Treasurer confirms it, your PDF receipt is generated automatically.`,
+      `మెయింటెనెన్స్ చెల్లించడానికి: My Maintenance లేదా My Payments లో Pay Maintenance నొక్కి${upi ? ` ${upi} కు` : ""} UPI ద్వారా చెల్లించి రిఫరెన్స్ నంబర్ (లేదా స్క్రీన్‌షాట్) సబ్మిట్ చేయండి. ట్రెజరర్ నిర్ధారించిన వెంటనే PDF రసీదు వస్తుంది.`,
+      `मेंटेनेंस भरने के लिए: My Maintenance या My Payments में Pay Maintenance पर क्लिक करें, ${upi ? `${upi} पर ` : ""}UPI से भुगतान करके रेफरेंस नंबर (या स्क्रीनशॉट) सबमिट करें। ट्रेज़रर के कन्फर्म करते ही PDF रसीद मिल जाएगी।`,
+      target,
+    );
+  }
+
+  if (/(owner pin|tenant login|isolated tenant|rented flat|multiple flat|two flat|2 flat|add tenant|remove tenant|టెనెంట్ లాగిన్|ఓనర్ పిన్|किराएदार लॉगिन|ओनर पिन)/.test(q) && !isTenant) {
+    const target = isCommitteeRole ? "/flats" : pick("/my-tenants") ? "/my-tenants" : "/profile";
+    return reply(
+      isCommitteeRole
+        ? "Owners with multiple flats keep one login linking all their flats. For rented flats, you can either use Owner PIN Tenant Mode or assign an Isolated Tenant Login in Flats & Residents → Manage login (so each tenant sees only their own flat)."
+        : "If your flat is rented, you can update tenant details in Tenants, set a 4-digit Owner PIN under Profile to lock Tenant Mode, or ask the President/Admin to create an Isolated Tenant Login for that flat so tenants only see their flat's maintenance.",
+      isCommitteeRole
+        ? "రెండు ఫ్లాట్లు ఉన్న ఓనర్లకు ఒకే లాగిన్ ఉంటుంది. అద్దె ఫ్లాట్ల కోసం Owner PIN వాడవచ్చు లేదా Flats & Residents → Manage login లో ప్రతి టెనెంట్‌కు ప్రత్యేకమైన Isolated Tenant Login ఇవ్వవచ్చు."
+        : "మీ ఫ్లాట్ అద్దెకు ఇస్తే Tenants లో వివరాలు జోడించవచ్చు, Profile లో 4-అంకెల Owner PIN పెట్టుకోవచ్చు లేదా ప్రెసిడెంట్ ద్వారా ప్రత్యేకమైన Tenant Login ఇప్పించవచ్చు.",
+      isCommitteeRole
+        ? "एक से अधिक फ्लैट वाले ओनर्स एक ही लॉगिन से सभी फ्लैट्स देख सकते हैं। किराए के फ्लैट के लिए आप Owner PIN मोड उपयोग कर सकते हैं या Flats & Residents → Manage login से हर किराएदार को अलग Isolated Tenant Login दे सकते हैं।"
+        : "किराए के फ्लैट के लिए आप Tenants पेज पर जानकारी अपडेट कर सकती हैं, Profile में 4-अंकों का Owner PIN सेट कर सकती हैं, या प्रेसिडेंट से अलग Isolated Tenant Login बनवा सकती हैं।",
+      target,
+    );
+  }
+
+  if (/(whatsapp|onboard|excel|import|upload flat|add flat|registration|వాట్సాప్|ఎక్సెల్|व्हाट्सऐप|एक्सेल|रजिस्ट्रेशन)/.test(q) && isCommitteeRole) {
+    const regCnt = facts.society_finance_summary?.pending_registrations_count ?? 0;
+    return reply(
+      `You can onboard residents by sharing the WhatsApp Onboarding link from Flats & Residents (residents submit flat, vehicle & Aadhaar details from their phone; currently ${regCnt} pending review), or bulk import an Excel/CSV sheet from Societies / Flats.`,
+      `Flats & Residents లోని WhatsApp ఆన్‌బోర్డింగ్ లింక్ షేర్ చేసి ఫ్లాట్ వివరాలను సేకరించవచ్చు (ప్రస్తుతం ${regCnt} పెండింగ్‌లో ఉన్నాయి), లేదా Excel ఫైల్ ద్వారా ఒకేసారి ఫ్లాట్లు అప్‌లోడ్ చేయవచ్చు.`,
+      `आप Flats & Residents से WhatsApp ऑनबोर्डिंग लिंक शेयर करके निवासियों की जानकारी मंगा सकते हैं (अभी ${regCnt} रिव्यू के लिए पेंडिंग हैं), या Excel/CSV से सभी फ्लैट्स एक साथ इम्पोर्ट कर सकते हैं।`,
+      "/flats",
+    );
+  }
+
+  if (/(maker.?checker|how.*approval|audit|why.*pending|సెక్రటరీ.*అప్రూవల్|अप्रूवल कैसे)/.test(q) && isCommitteeRole) {
+    return reply(
+      `SadanCloud uses maker-checker controls: Secretary edits go to Approvals for President review (Treasurer decides payment confirmations and Corpus Fund), and every decision creates an immutable audit trail.`,
+      `SadanCloud లో సేఫ్టీ కోసం Maker-Checker విధానం ఉంది: సెక్రటరీ చేసే మార్పులు ప్రెసిడెంట్ ఆమోదానికి వెళ్తాయి, చెల్లింపులు ట్రెజరర్ నిర్ధారిస్తారు.`,
+      `SadanCloud में मेकर-चेकर नियंत्रण है: सेक्रेटरी के बदलाव प्रेसिडेंट की मंजूरी के लिए Proposals/History में जाते हैं और भुगतान ट्रेज़रर कन्फर्म करते हैं।`,
+      "/approvals",
+    );
+  }
+
+  if (/(pdf|csv|export|download report|financial report|రిపోర్ట్|पीडीएफ|रिपोर्ट)/.test(q) && !isTenant) {
+    const repCnt = facts.financial_reports_on_reports_page.length;
+    const target = isCommitteeRole ? "/dashboard" : "/documents";
+    return reply(
+      `There ${repCnt === 1 ? "is 1 financial report" : `are ${repCnt} financial reports`} available. Treasurers generate monthly/annual report snapshots reviewed and locked by the President, and authorized users can download PDF or CSV reports locally.`,
+      `ప్రస్తుతం ${repCnt} ఆర్థిక నివేదికలు (Financial Reports) అందుబాటులో ఉన్నాయి. ప్రెసిడెంట్ ఆమోదించిన తర్వాత వాటిని PDF లేదా CSV గా డౌన్‌లోడ్ చేసుకోవచ్చు.`,
+      `अभी ${repCnt} वित्तीय रिपोर्ट उपलब्ध हैं। प्रेसिडेंट द्वारा अनुमोदन के बाद आप इन्हें PDF या CSV के रूप में डाउनलोड कर सकते हैं।`,
+      target,
+    );
+  }
+
+  // 5. Admin-specific intents
   if (facts.role === "admin") {
     if (/(societ|apartment|onboard|excel|recycle|reset|సొసైటీ|అపార్ట్|सोसायटी|अपार्टमेंट)/.test(q) && pick("/societies")) {
       const cnt = facts.societies_count ?? 0;
       return reply(
-        `You are managing ${cnt} ${cnt === 1 ? "society" : "societies"} on SadanCloud. You can add societies, upload Excel flats, or open any apartment from Societies.`,
+        `You are managing ${cnt} ${cnt === 1 ? "society" : "societies"} on SadanCloud. You can add societies, upload Excel flats, manage committees, or open any apartment from Societies.`,
         `మీరు SadanCloud లో ${cnt} సొసైటీలను నిర్వహిస్తున్నారు. సొసైటీస్ పేజీలో కొత్త సొసైటీ జోడించవచ్చు లేదా ఏ అపార్ట్‌మెంట్ అయినా ఓపెన్ చేయవచ్చు.`,
         `आप SadanCloud पर ${cnt} सोसायटी प्रबंधित कर रहे हैं। आप सोसायटीज़ पेज से नई सोसायटी जोड़ सकते हैं या किसी भी अपार्टमेंट को खोल सकते हैं।`,
         "/societies",
       );
     }
-    if (/(license|renew|billing|subscription|లైసెన్స్|రెన్యూ|लाइसेंस|रिन्यू|नवीनीकरण)/.test(q) && pick("/license")) {
+    if (/(license|renew|subscription|లైసెన్స్|రెన్యూ|लाइसेंस|रिन्यू|नवीनीकरण)/.test(q) && pick("/license")) {
       return reply(
         "You can track society license renewals and billing on Website Renewal.",
         "సొసైటీ లైసెన్స్ మరియు రెన్యూవల్ వివరాలను Website Renewal లో చూడవచ్చు.",
@@ -253,7 +473,7 @@ export function localAssistantReply(
         "/license",
       );
     }
-    if (/(storage|quota|budget|స్టోరేజ్|स्टोरेज)/.test(q) && pick("/storage")) {
+    if (/(storage|quota|స్టోరేజ్|स्टोरेज)/.test(q) && pick("/storage")) {
       return reply(
         "You can monitor gallery storage usage and limits on Gallery Storage.",
         "గ్యాలరీ స్టోరేజ్ వినియోగాన్ని Gallery Storage లో చూడవచ్చు.",
@@ -271,7 +491,77 @@ export function localAssistantReply(
     }
   }
 
-  // Technical Support (Admin, President, Secretary)
+  // 6. Specific flat lookup (when user mentions a flat number like "105", "202", "Flat 204")
+  const allFlatPool = (isCommitteeRole
+    ? facts.flat_accounts.map(normalizeFlatRow)
+    : myFlats.map((f) => ({ ...f }))
+  );
+  const mentionedFlat = findMentionedFlat(question, allFlatPool);
+  if (mentionedFlat) {
+    const f = mentionedFlat;
+    const ownerPart = !isCommitteeRole || facts.role === "treasurer" || !f.resident_name ? "" : ` · Owner: ${f.resident_name}`;
+    const occPart =
+      !isTenant && f.occupancy === "rented"
+        ? ` (Rented${f.tenant_name ? ` to ${f.tenant_name}` : ""})`
+        : f.occupancy === "owner"
+          ? " (Owner occupied)"
+          : "";
+    const duePart =
+      f.outstanding !== undefined
+        ? f.outstanding > 0
+          ? `Outstanding due: ${fmtRupees(f.outstanding)} (monthly bill ${fmtRupees(f.monthly_bill ?? 0)}).`
+          : `All maintenance dues are paid (${fmtRupees(f.monthly_bill ?? 0)}/month).`
+        : "";
+    const parkingPart = f.parking_slot ? ` Parking: ${f.parking_slot}.` : "";
+    const target = isCommitteeRole ? (pick("/maintenance") ? "/maintenance" : "/flats") : pick("/my-maintenance") ? "/my-maintenance" : "/my-flat";
+    return reply(
+      `Flat ${f.flat_number}${ownerPart}${occPart}. ${duePart}${parkingPart}`.trim(),
+      `ఫ్లాట్ ${f.flat_number}${f.resident_name && facts.role !== "treasurer" && isCommitteeRole ? ` (${f.resident_name})` : ""}: ${
+        f.outstanding !== undefined
+          ? f.outstanding > 0
+            ? `బకాయి ${fmtRupees(f.outstanding)} ఉంది.`
+            : "మెయింటెనెన్స్ పూర్తిగా చెల్లించబడింది."
+          : "వివరాలు సిద్ధంగా ఉన్నాయి."
+      }${f.parking_slot ? ` పార్కింగ్: ${f.parking_slot}.` : ""}`,
+      `फ्लैट ${f.flat_number}${f.resident_name && facts.role !== "treasurer" && isCommitteeRole ? ` (${f.resident_name})` : ""}: ${
+        f.outstanding !== undefined
+          ? f.outstanding > 0
+            ? `${fmtRupees(f.outstanding)} बकाया है।`
+            : "मेंटेनेंस पूरी तरह भरा हुआ है।"
+          : "विवरण उपलब्ध है।"
+      }${f.parking_slot ? ` पार्किंग: ${f.parking_slot}।` : ""}`,
+      target,
+    );
+  }
+
+  // If Resident asks about a flat number they do NOT own (strict privacy isolation)
+  const foreignFlatToken = q.match(/\bflat\s*#?\s*([a-z]?\d{2,4}[a-z]?)\b/)?.[1];
+  if (facts.role === "resident" && foreignFlatToken && !myFlats.some((f) => f.flat_number.toLowerCase() === foreignFlatToken)) {
+    const ownedList = myFlats.map((f) => f.flat_number).join(", ");
+    return reply(
+      `For privacy, you can only view your own linked flat${myFlats.length > 1 ? "s" : ""}${ownedList ? ` (${ownedList})` : ""}. Details of Flat ${foreignFlatToken.toUpperCase()} are private to its owner and committee.`,
+      `గోప్యత కోసం మీరు మీ సొంత ఫ్లాట్${ownedList ? ` (${ownedList})` : ""} వివరాలు మాత్రమే చూడగలరు. ఫ్లాట్ ${foreignFlatToken.toUpperCase()} వివరాలు చూపించలేను.`,
+      `गोपनीयता के लिए आप केवल अपने लिंक किए गए फ्लैट${ownedList ? ` (${ownedList})` : ""} का विवरण देख सकती हैं। फ्लैट ${foreignFlatToken.toUpperCase()} की जानकारी अन्य निवासियों के लिए निजी है।`,
+      myFlats.length ? "/my-maintenance" : null,
+    );
+  }
+
+  // 7. Committee Board / Who is President, Secretary, Treasurer
+  if (/(who is|committee member|president|secretary|treasurer|office bearer|ప్రెసిడెంట్|సెక్రటరీ|ట్రెజరర్|కమిటీ|प्रेसिडेंट|सेक्रेटरी|ट्रेज़रर|कमेटी कौन)/.test(q) && !isTenant) {
+    const members = facts.committee_board?.members ?? [];
+    if (members.length > 0) {
+      const list = members.map((m) => `${m.name} (${m.designation})`).join(", ");
+      const target = pick("/my-flat") ? "/my-flat" : pick("/settings") ? "/settings" : "/dashboard";
+      return reply(
+        `Your ${facts.society_name} committee members are: ${list}.`,
+        `${facts.society_name} కమిటీ సభ్యులు: ${list}.`,
+        `${facts.society_name} की कमेटी के सदस्य हैं: ${list}।`,
+        target,
+      );
+    }
+  }
+
+  // 8. Technical Support (Admin, President, Secretary)
   if (/(support|ticket|help desk|technical|సపోర్ట్|టికెట్|सपोर्ट|टिकट|तकनीकी)/.test(q) && pick("/support")) {
     const openT = facts.open_support_tickets_count;
     return reply(
@@ -288,7 +578,7 @@ export function localAssistantReply(
     );
   }
 
-  // Dashboard / Home
+  // 9. Dashboard / Home
   if (/(dashboard|home|overview|summary|డాష్|హోమ్|डैशबोर्ड|होम)/.test(q)) {
     const dashPath = pick("/dashboard") ? "/dashboard" : pick("/my-flat") ? "/my-flat" : "/my-maintenance";
     if (facts.role === "admin") {
@@ -301,16 +591,26 @@ export function localAssistantReply(
         dashPath,
       );
     }
-    const openCmp = facts.complaints.filter((c) => c["status"] !== "resolved" && c["status"] !== "closed").length;
+    const openCmp = facts.complaints.filter((c) => c["status"] !== "resolved" && c["status"] !== "closed" && c["status"] !== "Resolved").length;
+    const fin = facts.society_finance_summary;
+    if (isCommitteeRole && fin) {
+      return reply(
+        `${facts.society_name} summary: ${fin.paid_flats_count} paid and ${fin.unpaid_flats_count} unpaid flats this month (${fmtRupees(fin.total_outstanding)} outstanding), Corpus Fund balance is ${fmtRupees(fin.corpus_fund_balance)}, and ${openCmp} open complaints.`,
+        `${facts.society_name} సారాంశం: ఈ నెల ${fin.paid_flats_count} ఫ్లాట్లు కట్టాయి, ${fin.unpaid_flats_count} ఫ్లాట్లు ఇంకా కట్టలేదు (${fmtRupees(fin.total_outstanding)} బకాయి), కార్పస్ ఫండ్ ${fmtRupees(fin.corpus_fund_balance)} మరియు ${openCmp} ఓపెన్ ఫిర్యాదులు ఉన్నాయి.`,
+        `${facts.society_name} सारांश: इस महीने ${fin.paid_flats_count} फ्लैट्स ने भुगतान किया और ${fin.unpaid_flats_count} बाकी हैं (कुल बकाया ${fmtRupees(fin.total_outstanding)}), कॉर्पस फंड ${fmtRupees(fin.corpus_fund_balance)} है और ${openCmp} खुली शिकायतें हैं।`,
+        dashPath,
+      );
+    }
+    const myDue = myFlats.reduce((s, f) => s + Number(f.outstanding ?? 0), 0);
     return reply(
-      `Here's a quick summary for ${facts.society_name}: ${facts.announcements.length} active announcements and ${openCmp} open complaints.`,
-      `${facts.society_name} కోసం సారాంశం: ${facts.announcements.length} ప్రకటనలు మరియు ${openCmp} ఓపెన్ ఫిర్యాదులు ఉన్నాయి.`,
-      `${facts.society_name} का सारांश: ${facts.announcements.length} घोषणाएँ और ${openCmp} खुली शिकायतें हैं।`,
+      `Summary for ${facts.society_name}: your total due is ${fmtRupees(myDue)}, ${facts.announcements.length} announcements are posted${!isTenant ? `, and ${openCmp} open complaints` : ""}.`,
+      `${facts.society_name} సారాంశం: మీ మొత్తం బకాయి ${fmtRupees(myDue)}, ${facts.announcements.length} ప్రకటనలు ఉన్నాయి.`,
+      `${facts.society_name} सारांश: आपका कुल बकाया ${fmtRupees(myDue)} है और ${facts.announcements.length} घोषणाएँ प्रकाशित हैं।`,
       dashPath,
     );
   }
 
-  // Emergency directory
+  // 10. Emergency directory
   if (/(phone|number|contact|watchman|security|plumber|electrician|hospital|police|carpenter|directory|emergency|ఫోన్|నంబర్|వాచ్‌మన్|ప్లంబర్|ఎలక్ట్రీషియన్|फोन|नंबर|वॉचमैन|प्लंबर|इलेक्ट्रीशियन|इमरजेंसी)/.test(q) && pick("/directory")) {
     const match = facts.emergency_directory.find((d) => {
       const hay = `${String(d["role"] ?? "")} ${String(d["name"] ?? "")} ${String(d["notes"] ?? "")}`.toLowerCase();
@@ -321,16 +621,17 @@ export function localAssistantReply(
       return reply(`${contact}.`, `${contact}.`, `${contact}।`, "/directory");
     }
     const cnt = facts.emergency_directory.length;
+    const preview = facts.emergency_directory.slice(0, 3).map((d) => `${String(d["role"] ?? d["name"] ?? "")}: ${String(d["phone"] ?? "")}`).join(", ");
     return reply(
-      cnt ? `There are ${cnt} contacts in the Emergency Directory.` : "No emergency contacts have been added yet.",
-      cnt ? `ఎమర్జెన్సీ డైరెక్టరీలో ${cnt} నంబర్లు ఉన్నాయి.` : "ఇంకా ఎమర్జెన్సీ నంబర్లు జోడించబడలేదు.",
-      cnt ? `इमरजेंसी डायरेक्टरी में ${cnt} नंबर उपलब्ध हैं।` : "अभी तक कोई इमरजेंसी नंबर नहीं जोड़ा गया है।",
+      cnt ? `There are ${cnt} emergency contacts${preview ? ` (${preview})` : ""}.` : "No emergency contacts have been added yet.",
+      cnt ? `ఎమర్జెన్సీ డైరెక్టరీలో ${cnt} నంబర్లు ఉన్నాయి${preview ? ` (${preview})` : ""}.` : "ఇంకా ఎమర్జెన్సీ నంబర్లు జోడించబడలేదు.",
+      cnt ? `इमरजेंसी डायरेक्टरी में ${cnt} नंबर हैं${preview ? ` (${preview})` : ""}।` : "अभी तक कोई इमरजेंसी नंबर नहीं जोड़ा गया है।",
       "/directory",
     );
   }
 
-  // Approvals
-  if (/(approval|approve|proposal|pending|ఆమోద|పెండింగ్|अनुमोदन|अप्रूवल|प्रस्ताव)/.test(q) && pick("/approvals")) {
+  // 11. Approvals
+  if (/(approval|approve|proposal|pending.*request|pending.*change|ఆమోద|ప్రతిపాదన|अनुमोदन|अप्रूवल|प्रस्ताव)/.test(q) && pick("/approvals")) {
     const count = facts.pending_approvals.length;
     return reply(
       count ? `There ${count === 1 ? "is 1 pending approval" : `are ${count} pending approvals`} waiting for review.` : "There are no pending approvals right now.",
@@ -340,10 +641,10 @@ export function localAssistantReply(
     );
   }
 
-  // Complaints
-  if (/(complaint|issue|problem|leak|broken|repair|ఫిర్యాదు|సమస్య|లీక్|రిపేర్|शिकायत|समस्या|लीक|मरम्मत)/.test(q) && pick("/complaints")) {
-    const open = facts.complaints.filter((c) => c["status"] !== "resolved" && c["status"] !== "closed").length;
-    if (/(report|raise|new|submit|file|నమోదు|కొత్త|दर्ज|नई)/.test(q) && myFlats[0]) {
+  // 12. Complaints
+  if (/(complaint|issue|problem|leak|broken|repair|water problem|flickering|ఫిర్యాదు|సమస్య|లీక్|రిపేర్|शिकायत|समस्या|लीक|मरम्मत)/.test(q) && pick("/complaints")) {
+    const open = facts.complaints.filter((c) => c["status"] !== "resolved" && c["status"] !== "closed" && c["status"] !== "Resolved").length;
+    if (/(report|raise|new|submit|file|create|lodge|నమోదు|కొత్త|दर्ज|नई)/.test(q) && myFlats[0]) {
       const ans =
         lang === "te-IN"
           ? `ఫ్లాట్ ${myFlats[0].flat_number} కోసం ఫిర్యాదు డ్రాఫ్ట్ సిద్ధం చేశాను. దయచేసి క్రింద తనిఖీ చేసి సబ్మిట్ చేయండి.`
@@ -366,49 +667,109 @@ export function localAssistantReply(
     const latest = facts.complaints[0];
     const latestTitle = latest ? String(latest["title"] ?? "Complaint") : "";
     return reply(
-      `There ${open === 1 ? "is 1 open complaint" : `are ${open} open complaints`}${latestTitle ? `. Latest: "${latestTitle}"` : ""}.`,
+      `There ${open === 1 ? "is 1 open complaint" : `are ${open} open complaints`}${latestTitle ? `. Latest: "${latestTitle}" (${String(latest["status"] ?? "Open")})` : ""}.`,
       `ప్రస్తుతం ${open} ఓపెన్ ఫిర్యాదులు ఉన్నాయి${latestTitle ? `. తాజా ఫిర్యాదు: "${latestTitle}"` : ""}.`,
       `अभी ${open} खुली शिकायतें हैं${latestTitle ? `। नवीनतम: "${latestTitle}"` : ""}।`,
       "/complaints",
     );
   }
 
-  // Announcements
-  if (/(announce|notice|meeting|event|ప్రకటన|నోటీస్|మీటింగ్|घोषणा|नोटिस|मीटिंग)/.test(q) && pick("/announcements")) {
+  // 13. Announcements
+  if (/(announce|notice|meeting|event|circular|ప్రకటన|నోటీస్|మీటింగ్|घोषणा|नोटिस|मीटिंग)/.test(q) && pick("/announcements")) {
     const latest = facts.announcements[0];
     const title = latest ? String(latest["title"] ?? "Notice") : "";
+    const count = facts.announcements.length;
     return reply(
-      title ? `Latest announcement: "${title}".` : "There are no published announcements right now.",
-      title ? `తాజా ప్రకటన: "${title}".` : "ప్రస్తుతం కొత్త ప్రకటనలు ఏవీ లేవు.",
-      title ? `नवीनतम घोषणा: "${title}"।` : "अभी कोई प्रकाशित घोषणा नहीं है।",
+      title ? `There ${count === 1 ? "is 1 announcement" : `are ${count} announcements`}. Latest: "${title}".` : "There are no published announcements right now.",
+      title ? `ప్రస్తుతం ${count} ప్రకటనలు ఉన్నాయి. తాజాది: "${title}".` : "ప్రస్తుతం కొత్త ప్రకటనలు ఏవీ లేవు.",
+      title ? `अभी ${count} घोषणाएँ हैं। नवीनतम: "${title}"।` : "अभी कोई प्रकाशित घोषणा नहीं है।",
       "/announcements",
     );
   }
 
-  // Polls
-  if (/(poll|vote|పోల్|ఓటు|पोल|वोट)/.test(q) && pick("/polls")) {
+  // 14. Polls
+  if (/(poll|vote|election|పోల్|ఓటు|पोल|वोट)/.test(q) && pick("/polls")) {
+    const activePolls = (facts.polls ?? []).filter((p) => p.status === "active");
+    const firstTitle = activePolls[0]?.title;
     return reply(
-      "You can view and vote on society polls in Polls & Voting.",
-      "సొసైటీ పోల్స్‌లో మీరు ఓటు వేయవచ్చు.",
-      "आप पोल्स और वोटिंग में सोसायटी के वोट में भाग ले सकते हैं।",
+      activePolls.length
+        ? `There ${activePolls.length === 1 ? "is 1 active poll" : `are ${activePolls.length} active polls`}${firstTitle ? ` ("${firstTitle}")` : ""}.`
+        : "There are no active polls right now, or you can view past poll results in Polls & Voting.",
+      activePolls.length
+        ? `ప్రస్తుతం ${activePolls.length} యాక్టివ్ పోల్స్ ఉన్నాయి${firstTitle ? ` ("${firstTitle}")` : ""}.`
+        : "ప్రస్తుతం యాక్టివ్ పోల్స్ లేవు. పాత ఫలితాలను Polls & Voting లో చూడవచ్చు.",
+      activePolls.length
+        ? `अभी ${activePolls.length} सक्रिय पोल चल रहे हैं${firstTitle ? ` ("${firstTitle}")` : ""}।`
+        : "अभी कोई सक्रिय पोल नहीं है, आप पुराने परिणाम Polls & Voting में देख सकते हैं।",
       "/polls",
     );
   }
 
-  // Maintenance / Payments / Dues / Receipts
-  if (/(pay|upi|receipt|maintenance|due|bill|బిల్|మెయింటెనెన్స్|చెల్లింపు|రసీదు|డ్యూ|भुगतान|रसीद|मेंटेनेंस|बकाया|बिल)/.test(q)) {
+  // 15. House tax reminders (must run before Maintenance so "Who hasn't paid house tax?" matches House Tax)
+  if (/(house tax|property tax|ptin|municipal tax|మున్సిపల్|హౌస్ ట్యాక్స్|हाउस टैक्स|प्रॉपर्टी टैक्स)/.test(q)) {
     const wantsPersonal = /(^|\s)(my|నా|मेरा|मेरी|मेरे)\b/.test(q) && myFlats.length > 0;
-    const wantsMaint = /(maintenance|due|statement|మెయింటెనెన్స్|డ్యూ|मेंटेनेंस|बकाया)/.test(q);
-    const isCommitteeRole = facts.role !== "resident";
+    const fin = facts.society_finance_summary;
+    if ((facts.role === "president" || facts.role === "secretary" || facts.role === "admin") && !wantsPersonal && fin?.house_tax_unpaid_flats) {
+      const paidCnt = fin.house_tax_paid_count ?? 0;
+      const unpaid = fin.house_tax_unpaid_flats;
+      return reply(
+        `House tax status: ${paidCnt} flat(s) marked paid; ${unpaid.length} unpaid${unpaid.length ? ` (${unpaid.slice(0, 12).join(", ")})` : ""}. You can send reminders or export CSV from Dashboard.`,
+        `హౌస్ ట్యాక్స్: ${paidCnt} ఫ్లాట్లు కట్టాయి, ${unpaid.length} ఫ్లాట్లు ఇంకా కట్టలేదు${unpaid.length ? ` (${unpaid.slice(0, 12).join(", ")})` : ""}. డాష్‌బోర్డ్ నుండి రిమైండర్ పంపవచ్చు.`,
+        `हाउस टैक्स स्थिति: ${paidCnt} फ्लैट्स का टैक्स भरा गया है और ${unpaid.length} बाकी हैं${unpaid.length ? ` (${unpaid.slice(0, 12).join(", ")})` : ""}। आप डैशबोर्ड से रिमाइंडर भेज सकते हैं।`,
+        "/dashboard",
+      );
+    }
+    const htTarget = pick("/my-flat") ? "/my-flat" : pick("/my-maintenance") ? "/my-maintenance" : null;
+    if (htTarget) {
+      const htSummary = myFlats
+        .filter((f) => f.house_tax_number || f.house_tax_state)
+        .map((f) => `Flat ${f.flat_number}${f.house_tax_number ? ` (${f.house_tax_number})` : ""}: ${f.house_tax_state ?? "check card"}`)
+        .join("; ");
+      return reply(
+        htSummary
+          ? `Your House Tax details — ${htSummary}. You can update PTIN or mark paid on your House Tax card.`
+          : "You can view your PTIN number, set due-date reminders, and mark house tax paid on your flat card.",
+        htSummary
+          ? `మీ హౌస్ ట్యాక్స్ వివరాలు — ${htSummary}. మీ ఫ్లాట్ కార్డులో అప్‌డేట్ చేయవచ్చు.`
+          : "మీ ఫ్లాట్ కార్డులో హౌస్ ట్యాక్స్ / PTIN నంబర్, గడువు రిమైండర్ మరియు చెల్లింపు వివరాలను చూడవచ్చు.",
+        htSummary
+          ? `आपका हाउस टैक्स विवरण — ${htSummary}। आप अपने फ्लैट कार्ड पर अपडेट कर सकती हैं।`
+          : "आप अपने फ्लैट कार्ड पर हाउस टैक्स / PTIN नंबर, रिमाइंडर और भुगतान स्थिति देख सकते हैं।",
+        htTarget,
+      );
+    }
+  }
+
+  // 16. Unpaid / Paid Maintenance list, Monthly Rate, Dues, Payments, Receipts
+  if (/(pay|upi|receipt|maintenance|due|bill|unpaid|paid|arrears|collection|monthly.*amount|monthly.*rate|బిల్|మెయింటెనెన్స్|చెల్లింపు|రసీదు|డ్యూ|కట్టని|కట్టిన|भुगतान|रसीद|मेंटेनेंस|बकाया|बिल|बाकी)/.test(q)) {
+    const wantsPersonal = /(^|\s)(my|నా|मेरा|मेरी|मेरे)\b/.test(q) && myFlats.length > 0;
+    const wantsRate = /(rate|monthly amount|how much is monthly|fee|రేటు|నెలవారీ|किराया|मासिक शुल्क|कितना है)/.test(q) && !wantsPersonal;
+    const wantsMaint = /(maintenance|due|statement|unpaid|paid|arrears|rate|మెయింటెనెన్స్|డ్యూ|కట్టని|కట్టిన|मेंटेनेंस|बकाया|बाकी)/.test(q);
     const target = isCommitteeRole && !wantsPersonal
       ? (wantsMaint ? (pick("/maintenance") ? "/maintenance" : "/dashboard") : (pick("/payments") ? "/payments" : "/dashboard"))
       : (wantsMaint ? (pick("/my-maintenance") ? "/my-maintenance" : "/maintenance") : (pick("/my-payments") ? "/my-payments" : "/payments"));
 
-    const flatList = myFlats.map((f) => f.flat_number).join(", ");
-    const paid = facts.my_payments_summary.confirmed_total;
-    const pend = facts.my_payments_summary.pending_count;
+    if (wantsRate && facts.maintenance_rate) {
+      const r = facts.maintenance_rate;
+      return reply(
+        `Monthly maintenance for ${facts.society_name} is ${fmtRupees(r.monthly_amount)} per flat, due on day ${r.due_day} of each month.`,
+        `${facts.society_name} లో నెలవారీ మెయింటెనెన్స్ ఫ్లాట్‌కు ${fmtRupees(r.monthly_amount)} (ప్రతి నెల ${r.due_day}వ తేదీ లోపు చెల్లించాలి).`,
+        `${facts.society_name} का मासिक मेंटेनेंस ${fmtRupees(r.monthly_amount)} प्रति फ्लैट है, जिसकी नियत तारीख हर महीने की ${r.due_day} तारीख है।`,
+        target,
+      );
+    }
 
+    const fin = facts.society_finance_summary;
     if (isCommitteeRole && !wantsPersonal) {
+      if (fin) {
+        const unpaidList = fin.unpaid_flat_numbers.length ? fin.unpaid_flat_numbers.slice(0, 12).join(", ") : "none";
+        return reply(
+          `${fin.paid_flats_count} flats have paid and ${fin.unpaid_flats_count} flats are unpaid (${unpaidList}), with ${fmtRupees(fin.total_outstanding)} total dues and ${facts.pending_payments_count} pending payment confirmation(s).`,
+          `${fin.paid_flats_count} ఫ్లాట్లు కట్టాయి, ${fin.unpaid_flats_count} ఫ్లాట్లు కట్టలేదు (${unpaidList}). మొత్తం బకాయి ${fmtRupees(fin.total_outstanding)}, ${facts.pending_payments_count} చెల్లింపులు కన్ఫర్మేషన్ కోసం ఉన్నాయి.`,
+          `${fin.paid_flats_count} फ्लैट्स ने भुगतान किया है और ${fin.unpaid_flats_count} फ्लैट्स बाकी हैं (${unpaidList})। कुल बकाया ${fmtRupees(fin.total_outstanding)} है और ${facts.pending_payments_count} भुगतान पुष्टि के लिए पेंडिंग हैं।`,
+          target,
+        );
+      }
       return reply(
         `${facts.society_name} has ${facts.flat_accounts.length} flats${facts.pending_payments_count ? ` and ${facts.pending_payments_count} payments waiting for confirmation` : ""}.`,
         `${facts.society_name} లో ${facts.flat_accounts.length} ఫ్లాట్లు ఉన్నాయి${facts.pending_payments_count ? ` మరియు ${facts.pending_payments_count} చెల్లింపులు పెండింగ్‌లో ఉన్నాయి` : ""}.`,
@@ -416,55 +777,99 @@ export function localAssistantReply(
         target,
       );
     }
+
+    const flatList = myFlats.map((f) => f.flat_number).join(", ");
+    const paid = facts.my_payments_summary.confirmed_total;
+    const pend = facts.my_payments_summary.pending_count;
+    const hasCalculated = myFlats.some((f) => f.outstanding !== undefined);
+
+    if (flatList && hasCalculated) {
+      const perFlat = myFlats
+        .map((f) =>
+          (f.outstanding ?? 0) > 0
+            ? `Flat ${f.flat_number}: ${fmtRupees(f.outstanding)} due`
+            : `Flat ${f.flat_number}: Paid`,
+        )
+        .join("; ");
+      return reply(
+        `${perFlat}. Confirmed payments recorded: ${fmtRupees(paid)}${pend ? ` (${pend} pending confirmation)` : ""}.`,
+        `${perFlat}. మీ మొత్తం చెల్లింపులు: ${fmtRupees(paid)}${pend ? ` (${pend} పెండింగ్‌లో ఉన్నాయి)` : ""}.`,
+        `${perFlat}। दर्ज किए गए कन्फर्म भुगतान: ${fmtRupees(paid)}${pend ? ` (${pend} पुष्टि के लिए पेंडिंग)` : ""}।`,
+        target,
+      );
+    }
+
     return reply(
       flatList
-        ? `For your flat (${flatList}), confirmed payments recorded total ₹${paid.toLocaleString("en-IN")}${pend ? ` with ${pend} pending confirmation` : ""}.`
-        : `You can view maintenance dues and payment receipts here.`,
+        ? `For your flat (${flatList}), confirmed payments recorded total ${fmtRupees(paid)}${pend ? ` with ${pend} pending confirmation` : ""}.`
+        : "You can view maintenance dues and payment receipts here.",
       flatList
-        ? `మీ ఫ్లాట్ (${flatList}) కోసం ₹${paid.toLocaleString("en-IN")} చెల్లింపులు నమోదయ్యాయి${pend ? ` (${pend} పెండింగ్‌లో ఉన్నాయి)` : ""}.`
-        : `మీ మెయింటెనెన్స్ మరియు చెల్లింపు వివరాలను ఇక్కడ చూడవచ్చు.`,
+        ? `మీ ఫ్లాట్ (${flatList}) కోసం ${fmtRupees(paid)} చెల్లింపులు నమోదయ్యాయి${pend ? ` (${pend} పెండింగ్‌లో ఉన్నాయి)` : ""}.`
+        : "మీ మెయింటెనెన్స్ మరియు చెల్లింపు వివరాలను ఇక్కడ చూడవచ్చు.",
       flatList
-        ? `आपके फ्लैट (${flatList}) के लिए ₹${paid.toLocaleString("en-IN")} का भुगतान दर्ज है${pend ? ` और ${pend} पुष्टि के लिए पेंडिंग हैं` : ""}।`
-        : `आप यहाँ अपने मेंटेनेंस और भुगतान का विवरण देख सकते हैं।`,
+        ? `आपके फ्लैट (${flatList}) के लिए ${fmtRupees(paid)} का भुगतान दर्ज है${pend ? ` और ${pend} पुष्टि के लिए पेंडिंग हैं` : ""}।`
+        : "आप यहाँ अपने मेंटेनेंस और भुगतान का विवरण देख सकते हैं।",
       target,
     );
   }
 
-  // House tax reminders & Personal daily expenses (Owner / Committee personal tools)
-  if (/(house tax|property tax|ptin|మున్సిపల్|హౌస్ ట్యాక్స్|हाउस टैक्स|प्रॉपर्टी टैक्स)/.test(q)) {
-    const htTarget = pick("/my-flat") ? "/my-flat" : pick("/my-maintenance") ? "/my-maintenance" : null;
-    if (htTarget) {
+  // 17. Personal Daily Expenses
+  if (/(daily expense|personal expense|household|budget|groceries|maid|రోజువారీ ఖర్చు|బడ్జెట్|दैनिक खर्च|घरेलू खर्च|बजट)/.test(q) && pick("/daily-expenses")) {
+    const pe = facts.personal_expenses_summary;
+    if (pe) {
+      const budText = pe.budget
+        ? ` against a ${fmtRupees(pe.budget)} budget (${fmtRupees(Math.max(pe.budget_remaining ?? 0, 0))} remaining)`
+        : "";
       return reply(
-        "You can view your PTIN number, set due-date reminders, and mark house tax paid on your flat card.",
-        "మీ ఫ్లాట్ కార్డులో హౌస్ ట్యాక్స్ / PTIN నంబర్, గడువు రిమైండర్ మరియు చెల్లింపు వివరాలను చూడవచ్చు.",
-        "आप अपने फ्लैट कार्ड पर हाउस टैक्स / PTIN नंबर, रिमाइंडर और भुगतान स्थिति देख सकते हैं।",
-        htTarget,
+        `Your private daily expenses for ${pe.month} total ${fmtRupees(pe.month_total)}${budText}.`,
+        `${pe.month} నెలలో మీ వ్యక్తిగత రోజువారీ ఖర్చులు ${fmtRupees(pe.month_total)}${pe.budget ? ` (బడ్జెట్: ${fmtRupees(pe.budget)})` : ""}.`,
+        `${pe.month} में आपका निजी दैनिक खर्च ${fmtRupees(pe.month_total)} है${pe.budget ? ` (बजट: ${fmtRupees(pe.budget)})` : ""}।`,
+        "/daily-expenses",
       );
     }
-  }
-
-  if (/(daily expense|personal expense|household|budget|groceries|రోజువారీ ఖర్చు|दैनिक खर्च|घरेलू खर्च)/.test(q) && pick("/daily-expenses")) {
     return reply(
-      "You can log daily household expenses, track your monthly budget, and export CSV in My Daily Expenses (private to you).",
+      "You can log daily household expenses, track your monthly budget with the interactive pie chart, and export CSV in My Daily Expenses (private to you).",
       "My Daily Expenses లో మీ రోజువారీ ఇంటి ఖర్చులు మరియు నెలవారీ బడ్జెట్‌ను ట్రాక్ చేయవచ్చు.",
       "आप My Daily Expenses में अपने दैनिक घरेलू खर्च और मासिक बजट ट्रैक कर सकते हैं।",
       "/daily-expenses",
     );
   }
 
-  // Expenses / Corpus Fund
-  if (/(expense|spend|fund|corpus|ఖర్చు|ఫండ్|खर्च|फंड|कॉर्पस)/.test(q)) {
-    const target = /(fund|corpus|ఫండ్|फंड|कॉर्पस)/.test(q) && pick("/fund") ? "/fund" : pick("/expenses") ? "/expenses" : pick("/dashboard") ? "/dashboard" : null;
+  // 18. Society Expenses / Recurring Bills / Corpus Fund
+  if (/(expense|spend|fund|corpus|recurring|security.*bill|balance|ఖర్చు|ఫండ్|కార్పస్|खर्च|फंड|कॉर्पस|बैलेंस)/.test(q)) {
+    const wantsFund = /(fund|corpus|balance|ఫండ్|కార్పస్|फंड|कॉर्पस|बैलेंस)/.test(q);
+    const target = wantsFund && pick("/fund") ? "/fund" : pick("/expenses") ? "/expenses" : pick("/dashboard") ? "/dashboard" : pick("/documents") ? "/documents" : null;
+    const fin = facts.society_finance_summary;
+    if (isCommitteeRole && fin) {
+      if (wantsFund) {
+        return reply(
+          `${facts.society_name} Corpus Fund balance is ${fmtRupees(fin.corpus_fund_balance)} (opening balance ${fmtRupees(fin.corpus_opening)}).`,
+          `${facts.society_name} కార్పస్ ఫండ్ బ్యాలెన్స్ ${fmtRupees(fin.corpus_fund_balance)} (ప్రారంభ బ్యాలెన్స్ ${fmtRupees(fin.corpus_opening)}).`,
+          `${facts.society_name} का कॉर्पस फंड बैलेंस ${fmtRupees(fin.corpus_fund_balance)} है (ओपनिंग बैलेंस ${fmtRupees(fin.corpus_opening)})।`,
+          target,
+        );
+      }
+      const recent = (facts.recent_expenses ?? [])
+        .slice(0, 3)
+        .map((e) => `${e.category}: ${fmtRupees(e.amount)}`)
+        .join(", ");
+      return reply(
+        `This month's society expenses total ${fmtRupees(fin.month_expenses_total)}${recent ? ` (recent: ${recent})` : ""}, with ${fin.recurring_active_count} active recurring schedule(s).`,
+        `ఈ నెల సొసైటీ ఖర్చులు మొత్తం ${fmtRupees(fin.month_expenses_total)}${recent ? ` (${recent})` : ""}.`,
+        `इस महीने सोसायटी का कुल खर्च ${fmtRupees(fin.month_expenses_total)} है${recent ? ` (${recent})` : ""}।`,
+        target,
+      );
+    }
     return reply(
-      "You can check society expenses and Corpus Fund history directly.",
+      "You can check society expenses, approved financial reports, and Corpus Fund summaries from your portal.",
       "సొసైటీ ఖర్చులు మరియు కార్పస్ ఫండ్ వివరాలను ఇక్కడ చూడవచ్చు.",
-      "आप सोसायटी के खर्च और कॉर्पस फंड का पूरा विवरण यहाँ देख सकते हैं।",
+      "आप सोसायटी के खर्च और कॉर्पस फंड का विवरण यहाँ देख सकते हैं।",
       target,
     );
   }
 
-  // Documents / Equipment / Gallery
-  if (/(document|file|report|amc|equipment|lift|generator|gallery|photo|album|డాక్యుమెంట్|ఫైల్|రిపోర్ట్|లిఫ్ట్|గ్యాలరీ|ఫోటో|दस्तावेज़|रिपोर्ट|लिफ्ट|गैलरी|फोटो)/.test(q)) {
+  // 19. Documents / Equipment / Gallery
+  if (/(document|file|report|amc|equipment|lift|generator|pump|gallery|photo|album|డాక్యుమెంట్|ఫైల్|రిపోర్ట్|లిఫ్ట్|గ్యాలరీ|ఫోటో|दस्तावेज़|रिपोर्ट|लिफ्ट|गैलरी|फोटो)/.test(q)) {
     if (/(gallery|photo|album|గ్యాలరీ|ఫోటో|गैलरी|फोटो)/.test(q) && pick("/gallery")) {
       return reply(
         "You can browse society event photo albums in Gallery.",
@@ -473,11 +878,19 @@ export function localAssistantReply(
         "/gallery",
       );
     }
-    if (/(amc|equipment|generator|motor|lift|లిఫ్ట్|लिफ्ट)/.test(q) && pick("/equipment")) {
+    if (/(amc|equipment|generator|motor|lift|pump|లిఫ్ట్|लिफ्ट)/.test(q) && pick("/equipment")) {
+      const eq = facts.equipment ?? [];
+      const firstEq = eq[0];
       return reply(
-        "Equipment & AMC tracks lift, motor, and generator service dates.",
-        "లిఫ్ట్, మోటార్ మరియు జనరేటర్ సర్వీస్ వివరాలను ఇక్కడ చూడవచ్చు.",
-        "लिफ्ट, मोटर और जनरेटर के सर्विस व AMC विवरण यहाँ उपलब्ध हैं।",
+        eq.length
+          ? `${eq.length} equipment item(s) tracked in Equipment & AMC${firstEq ? ` (e.g., ${firstEq.name}${firstEq.next_service ? `, next service ${firstEq.next_service}` : ""})` : ""}.`
+          : "Equipment & AMC tracks lift, motor, and generator service dates.",
+        eq.length
+          ? `Equipment & AMC లో ${eq.length} పరికరాలు నమోదు చేయబడ్డాయి.`
+          : "లిఫ్ట్, మోటార్ మరియు జనరేటర్ సర్వీస్ వివరాలను ఇక్కడ చూడవచ్చు.",
+        eq.length
+          ? `Equipment & AMC में ${eq.length} उपकरण दर्ज हैं।`
+          : "लिफ्ट, मोटर और जनरेटर के सर्विस व AMC विवरण यहाँ उपलब्ध हैं।",
         "/equipment",
       );
     }
@@ -489,8 +902,8 @@ export function localAssistantReply(
     );
   }
 
-  // Flats / Tenants / Owners
-  if (/(flat|resident|tenant|owner|ఫ్లాట్|అద్దె|టెనెంట్|ओनर|फ्लैट|किराएदार)/.test(q)) {
+  // 20. Flats / Tenants / Owners / Parking / Vehicles / Floor
+  if (/(flat|resident|tenant|owner|parking|vehicle|car|bike|floor|ఫ్లాట్|అద్దె|టెనెంట్|పార్కింగ్|వాహనం|ओनर|फ्लैट|किराएदार|पार्किंग|गाड़ी)/.test(q)) {
     const wantsTenants = /(tenant|rent|అద్దె|టెనెంట్|किराएदार)/.test(q);
     const wantsPersonal = /(^|\s)(my|నా|मेरा|मेरी|मेरे)\b/.test(q) && myFlats.length > 0;
     const target =
@@ -501,46 +914,120 @@ export function localAssistantReply(
           : pick("/flats")
             ? "/flats"
             : "/my-flat";
-    const flatList = myFlats.map((f) => f.flat_number).join(", ");
+    if (myFlats.length > 0 && (facts.role === "resident" || wantsPersonal)) {
+      const details = myFlats
+        .map((f) => {
+          const parts = [`Flat ${f.flat_number}`];
+          if (f.occupancy === "rented") parts.push(`Rented${f.tenant_name ? ` (${f.tenant_name})` : ""}`);
+          if (f.parking_slot) parts.push(`Parking ${f.parking_slot}`);
+          if (f.vehicle_numbers) parts.push(`Vehicle ${f.vehicle_numbers}`);
+          return parts.join(" · ");
+        })
+        .join("; ");
+      return reply(
+        `Your linked flat${myFlats.length > 1 ? "s" : ""}: ${details}.`,
+        `మీ ఫ్లాట్ వివరాలు: ${details}.`,
+        `आपके लिंक किए गए फ्लैट का विवरण: ${details}।`,
+        target,
+      );
+    }
     return reply(
-      flatList && (facts.role === "resident" || wantsPersonal)
-        ? `Your linked flat${myFlats.length > 1 ? "s are" : " is"} ${flatList}.`
-        : `${facts.society_name} has ${facts.flat_accounts.length} flats.`,
-      flatList && (facts.role === "resident" || wantsPersonal)
-        ? `మీ ఫ్లాట్: ${flatList}.`
-        : `${facts.society_name} లో ${facts.flat_accounts.length} ఫ్లాట్లు ఉన్నాయి.`,
-      flatList && (facts.role === "resident" || wantsPersonal)
-        ? `आपका फ्लैट: ${flatList}।`
-        : `${facts.society_name} में ${facts.flat_accounts.length} फ्लैट हैं।`,
+      `${facts.society_name} has ${facts.flat_accounts.length} flats registered.`,
+      `${facts.society_name} లో ${facts.flat_accounts.length} ఫ్లాట్లు నమోదై ఉన్నాయి.`,
+      `${facts.society_name} में ${facts.flat_accounts.length} फ्लैट पंजीकृत हैं।`,
       target,
     );
   }
 
-  // Profile / Settings / Password / PIN / Account
-  if (/(setting|reminder|profile|password|pin|account|సెట్టింగ్|ప్రొఫైల్|పాస్‌వర్డ్|అకౌంట్|सेटिंग|प्रोफ़ाइल|पासवर्ड|अकाउंट)/.test(q)) {
+  // 21. Profile / Settings / Password / PIN / Notifications / Language / Install app
+  if (/(setting|reminder|profile|password|pin|account|push|notification|install|pwa|language|telugu|hindi|సెట్టింగ్|ప్రొఫైల్|పాస్‌వర్డ్|అకౌంట్|నోటిఫికేషన్|सेटिंग|प्रोफ़ाइल|पासवर्ड|अकाउंट|नोटिफिकेशन)/.test(q)) {
     const target = pick("/settings") ? "/settings" : pick("/profile") ? "/profile" : null;
+    if (/(push|notification|alert|నోటిఫికేషన్|नोटिफिकेशन)/.test(q)) {
+      return reply(
+        "You can enable or test browser Web Push notifications for dues, approvals, and announcements from your Profile / Settings page.",
+        "మీ ప్రొఫైల్ లేదా సెట్టింగ్స్ పేజీలో వెబ్ పుష్ నోటిఫికేషన్‌లను ఆన్ చేయవచ్చు.",
+        "आप अपनी प्रोफ़ाइल या सेटिंग्स पेज से वेब पुश नोटिफिकेशन चालू कर सकती हैं।",
+        target,
+      );
+    }
     return reply(
-      "You can manage your account, password, and notification settings here.",
-      "మీ అకౌంట్, పాస్‌వర్డ్ మరియు సెట్టింగ్స్ ఇక్కడ మార్చుకోవచ్చు.",
-      "आप यहाँ से अपना अकाउंट, पासवर्ड और सेटिंग्स बदल सकते हैं।",
+      "You can manage your profile name, password, Owner PIN, and notification preferences in Settings / Profile.",
+      "మీ పేరు, పాస్‌వర్డ్, ఓనర్ పిన్ మరియు నోటిఫికేషన్ సెట్టింగ్స్ ఇక్కడ మార్చుకోవచ్చు.",
+      "आप यहाँ से अपना नाम, पासवर्ड, ओनर पिन और नोटिफिकेशन सेटिंग्स बदल सकती हैं।",
       target,
     );
   }
 
-  // Fallback warm greeting / guide
+  // 22. Smart topic/section keyword matcher (prevents repeating the intro when wording differs!)
+  const words = q
+    .replace(/[^a-z0-9\u0900-\u097F\u0C00-\u0C7F\s]/g, " ")
+    .split(/\s+/)
+    .filter((w) => w.length >= 3 && !/^(the|and|for|with|from|what|how|can|you|are|this|that|does|tell|about|show|give|check|please|have|has|had|want|need)$/.test(w));
+
+  if (words.length > 0) {
+    // Search announcements/complaints/directory/documents first
+    const matchedAnn = facts.announcements.find((a) =>
+      words.some((w) => `${String(a["title"] ?? "")} ${String(a["body"] ?? "")} ${String(a["description"] ?? "")}`.toLowerCase().includes(w)),
+    );
+    if (matchedAnn && pick("/announcements")) {
+      const title = String(matchedAnn["title"] ?? "Announcement");
+      return reply(
+        `I found an announcement matching that: "${title}".`,
+        `దానికి సంబంధించిన ప్రకటన: "${title}".`,
+        `इससे जुड़ी एक घोषणा मिली: "${title}"।`,
+        "/announcements",
+      );
+    }
+    const matchedDir = facts.emergency_directory.find((d) =>
+      words.some((w) => `${String(d["role"] ?? "")} ${String(d["name"] ?? "")} ${String(d["notes"] ?? "")}`.toLowerCase().includes(w)),
+    );
+    if (matchedDir && pick("/directory")) {
+      const c = `${String(matchedDir["name"] ?? matchedDir["role"] ?? "")}: ${String(matchedDir["phone"] ?? "")}`;
+      return reply(`Contact found — ${c}.`, `నంబర్ దొరికింది — ${c}.`, `संपर्क नंबर — ${c}।`, "/directory");
+    }
+
+    // Score available sections by label + about keywords
+    let bestSec: AssistantSection | null = null;
+    let bestScore = 0;
+    for (const s of sections) {
+      const hay = `${s.label} ${s.about}`.toLowerCase();
+      let score = 0;
+      for (const w of words) {
+        if (hay.includes(w)) score += 1;
+      }
+      if (score > bestScore) {
+        bestScore = score;
+        bestSec = s;
+      }
+    }
+    if (bestSec && bestScore > 0) {
+      return reply(
+        `You can find that under ${bestSec.label} (${bestSec.about}).`,
+        `${bestSec.label} విభాగంలో దీనికి సంబంధించిన వివరాలు ఉన్నాయి.`,
+        `यह जानकारी ${bestSec.label} सेक्शन में उपलब्ध है।`,
+        bestSec.path,
+      );
+    }
+  }
+
+  // 23. Concise non-repeating contextual fallback (never repeats the initial greeting)
   if (facts.role === "admin") {
     return reply(
-      `Hi ${facts.user_name}! I'm Naina, your SadanCloud Admin assistant. Ask me to open Societies, Technical Support, Website Renewal, or your Admin Dashboard!`,
-      `నమస్కారం ${facts.user_name}! నేను నైనా, మీ SadanCloud అడ్మిన్ అసిస్టెంట్. సొసైటీలు, టెక్నికల్ సపోర్ట్, లైసెన్స్ లేదా అడ్మిన్ డాష్‌బోర్డ్ గురించి అడగండి!`,
-      `नमस्ते ${facts.user_name}! मैं नैना हूँ, आपकी SadanCloud एडमिन असिस्टेंट। आप मुझसे सोसायटीज़, टेक्निकल सपोर्ट, लाइसेंस या एडमिन डैशबोर्ड खोलने के लिए कह सकते हैं!`,
+      `I couldn't match "${question.trim().slice(0, 60)}" to an Admin action. Try asking for societies count, open support tickets, website renewals, or say "Open Societies".`,
+      `"${question.trim().slice(0, 60)}" కు సరిపోయే సమాచారం దొరకలేదు. సొసైటీలు, సపోర్ట్ టికెట్లు లేదా లైసెన్స్ గురించి అడగండి.`,
+      `मुझे "${question.trim().slice(0, 60)}" के लिए सटीक जानकारी नहीं मिली। कृपया सोसायटीज़, सपोर्ट टिकट या लाइसेंस के बारे में पूछें।`,
       null,
     );
   }
 
+  const sectionNames = sections
+    .slice(0, 5)
+    .map((s) => s.label)
+    .join(", ");
   return reply(
-    `Hi ${facts.user_name}! I'm Naina, your ${facts.society_name} assistant. Ask me about your dashboard, maintenance dues, payments, complaints, announcements, or emergency contacts — I can open any page for you!`,
-    `నమస్కారం ${facts.user_name}! నేను నైనా, మీ ${facts.society_name} అసిస్టెంట్. మీ డాష్‌బోర్డ్, మెయింటెనెన్స్, చెల్లింపులు, ఫిర్యాదులు లేదా ఎమర్జెన్సీ నంబర్ల గురించి అడగండి — నేను ఏ పేజీనైనా ఓపెన్ చేసి సహాయం చేయగలను!`,
-    `नमस्ते ${facts.user_name}! मैं नैना हूँ, आपकी ${facts.society_name} असिस्टेंट। आप मुझसे डैशबोर्ड, मेंटेनेंस, भुगतान, शिकायतों या इमरजेंसी नंबरों के बारे में पूछ सकते हैं — मैं आपके लिए कोई भी पेज खोल सकती हूँ!`,
+    `I didn't quite catch "${question.trim().slice(0, 60)}". For ${facts.society_name}, try asking about ${isTenant ? "your dues, receipts, or announcements" : isCommitteeRole ? "unpaid flats, a flat number (like 202), Corpus Fund, expenses, or pending approvals" : "your flat dues, house tax, daily expenses, complaints, or emergency contacts"} — or open ${sectionNames}.`,
+    `"${question.trim().slice(0, 60)}" సరిగ్గా అర్థం కాలేదు. దయచేసి ${isTenant ? "మెయింటెనెన్స్ డ్యూస్, రసీదులు లేదా ప్రకటనల" : isCommitteeRole ? "బకాయి ఫ్లాట్లు, ఫ్లాట్ నంబర్, కార్పస్ ఫండ్, ఖర్చులు లేదా పెండింగ్ అప్రూవల్స్" : "మీ ఫ్లాట్ డ్యూస్, హౌస్ ట్యాక్స్, డైలీ ఖర్చులు లేదా ఎమర్జెన్సీ నంబర్ల"} గురించి స్పష్టంగా అడగండి.`,
+    `मुझे "${question.trim().slice(0, 60)}" पूरी तरह समझ नहीं आया। कृपया ${isTenant ? "मेंटेनेंस बकाया, रसीदों या घोषणाओं" : isCommitteeRole ? "बाकी फ्लैट्स, किसी फ्लैट नंबर, कॉर्पस फंड, खर्च या पेंडिंग अप्रूवल" : "अपने फ्लैट के बकाया, हाउस टैक्स, दैनिक खर्च या शिकायतों"} के बारे में स्पष्ट रूप से पूछें।`,
     null,
   );
 }
