@@ -47,11 +47,15 @@ async function fetchComplaintsData() {
     };
   }
   const db = getFirebaseFirestore();
-  const [cSnap, eSnap, fSnap, pSnap, nSnap, profSnap] = await Promise.all([
-    getDocs(query(collection(db, "complaints"), where("society_id", "==", societyId))),
-    getDocs(query(collection(db, "complaint_events"), where("society_id", "==", societyId))).catch(() => null),
-    getDocs(query(collection(db, "flats"), where("society_id", "==", societyId))),
-    committee ? getDocs(query(collection(db, "change_proposals"), where("society_id", "==", societyId))).catch(() => null) : Promise.resolve(null),
+  const scopedRef = (name: string) =>
+    societyId === "s1" ? collection(db, name) : query(collection(db, name), where("society_id", "==", societyId));
+  const [cSnap, cSubSnap, eSnap, eSubSnap, fSnap, pSnap, nSnap, profSnap] = await Promise.all([
+    getDocs(scopedRef("complaints")),
+    getDocs(collection(db, "societies", societyId, "complaints")).catch(() => null),
+    getDocs(scopedRef("complaint_events")).catch(() => null),
+    getDocs(collection(db, "societies", societyId, "complaint_events")).catch(() => null),
+    getDocs(scopedRef("flats")),
+    committee ? getDocs(scopedRef("change_proposals")).catch(() => null) : Promise.resolve(null),
     getDocs(query(collection(db, "complaint_notifications"), where("user_id", "==", user.uid))).catch(() => null),
     getDocs(collection(db, "profiles")).catch(() => null),
   ]);
@@ -61,16 +65,28 @@ async function fetchComplaintsData() {
     flatSocietyById[d.id] = d.data()["society_id"];
   });
 
-  const complaints = cSnap.docs
-    .filter((d) => {
-      const data = d.data();
-      return belongsToSociety(data["society_id"] ?? flatSocietyById[String(data["flat_id"] ?? "")], societyId);
-    })
-    .map((d) => ({ id: d.id, ...d.data() }) as unknown as ComplaintRow)
-    .sort((a, b) => String(b.submitted_at ?? "").localeCompare(String(a.submitted_at ?? "")));
-  const events = (eSnap?.docs ?? [])
-    .map((d) => ({ id: d.id, ...d.data() }) as unknown as EventRow)
-    .sort((a, b) => String(a.occurred_at ?? "").localeCompare(String(b.occurred_at ?? "")));
+  const complaintsMap = new Map<string, ComplaintRow>();
+  for (const d of [...(cSubSnap?.docs ?? []), ...cSnap.docs]) {
+    const data = d.data();
+    const candidateSoc = data["society_id"] ?? flatSocietyById[String(data["flat_id"] ?? "")];
+    if (belongsToSociety(candidateSoc, societyId)) {
+      complaintsMap.set(d.id, { id: d.id, ...data } as unknown as ComplaintRow);
+    }
+  }
+  const complaints = Array.from(complaintsMap.values()).sort((a, b) =>
+    String(b.submitted_at ?? "").localeCompare(String(a.submitted_at ?? "")),
+  );
+
+  const eventsMap = new Map<string, EventRow>();
+  for (const d of [...(eSubSnap?.docs ?? []), ...(eSnap?.docs ?? [])]) {
+    const data = d.data();
+    if (belongsToSociety(data["society_id"], societyId)) {
+      eventsMap.set(d.id, { id: d.id, ...data } as unknown as EventRow);
+    }
+  }
+  const events = Array.from(eventsMap.values()).sort((a, b) =>
+    String(a.occurred_at ?? "").localeCompare(String(b.occurred_at ?? "")),
+  );
   const societyFlats = fSnap.docs
     .filter((d) => belongsToSociety(d.data()["society_id"], societyId))
     .map((d) => ({ id: d.id, flat_number: String(d.data()["flat_number"] ?? ""), resident_name: String(d.data()["resident_name"] ?? ""), resident_user_id: d.data()["resident_user_id"] }))

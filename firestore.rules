@@ -54,11 +54,11 @@ service cloud.firestore {
 
     function docMatchesCallerSociety(data) {
       return isAdmin() || (
-        data != null &&
-        'society_id' in data &&
-        data.society_id is string &&
-        data.society_id != '' &&
-        belongsToCallerSociety(data.society_id)
+        data != null && (
+          (!('society_id' in data) || data.society_id == null || data.society_id == '')
+            ? belongsToCallerSociety('s1')
+            : belongsToCallerSociety(data.society_id)
+        )
       );
     }
 

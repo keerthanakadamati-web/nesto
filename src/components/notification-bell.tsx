@@ -63,7 +63,7 @@ async function loadItems(
   const [annDocs, pollDocs, cmpDocs, msgDocs, elected] = await Promise.all([
     loadSocietyDocs("announcements", scopeSoc).catch(() => []),
     loadSocietyDocs("society_polls", scopeSoc).catch(() => []),
-    safeDocs(query(collection(db, "complaints"), where("society_id", "==", scopeSoc))),
+    safeDocs(scopeSoc === "s1" ? collection(db, "complaints") : query(collection(db, "complaints"), where("society_id", "==", scopeSoc))),
     userId ? safeDocs(query(collection(db, "resident_messages"), where("recipient_user_id", "==", userId), limit(15))) : Promise.resolve([]),
     !isCommittee(role) ? isElectedMember(userId, scopeSoc) : Promise.resolve(false),
   ]);

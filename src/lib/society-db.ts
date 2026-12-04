@@ -1,5 +1,6 @@
 import { collection, doc, getDocs, getDocsFromServer, query, where } from "firebase/firestore";
 import { getFirebaseFirestore } from "@/integrations/firebase/client";
+import { belongsToSociety } from "@/lib/society-scope";
 
 /** Pure path segments for society-scoped Firestore collections and documents. */
 export function societyCollectionPath(societyId: string | null | undefined, name: string): string[] {
@@ -74,9 +75,9 @@ export function societyQuery(name: string, societyId: string) {
 }
 
 /**
- * Reads from `societies/{societyId}/{name}` first; if empty, reads from root `{name}`
- * strictly filtered server-side by `where("society_id", "==", societyId)`.
- * Fails closed (returns []) when `societyId` is missing.
+ * Reads and merges `societies/{societyId}/{name}` with root `{name}` so partially
+ * migrated societies (e.g. legacy `s1` docs plus new subcollection writes) never lose history.
+ * Fails closed (returns []) when `societyId` is missing; legacy missing `society_id` belongs only to `s1`.
  */
 export async function loadSocietyDocs(
   name: string,
@@ -89,8 +90,22 @@ export async function loadSocietyDocs(
   const fetchSnap = options?.fromServer
     ? (q: Parameters<typeof getDocs>[0]) => getDocsFromServer(q).catch(() => getDocs(q))
     : getDocs;
-  const scoped = await fetchSnap(collection(db, "societies", id, name));
-  if (!scoped.empty) return scoped.docs;
-  const rooted = await fetchSnap(query(collection(db, name), where("society_id", "==", id)));
-  return rooted.docs;
+  const rootTarget = id === "s1" ? collection(db, name) : query(collection(db, name), where("society_id", "==", id));
+  const [scopedRes, rootRes] = await Promise.all([
+    fetchSnap(collection(db, "societies", id, name)).catch(() => null),
+    fetchSnap(rootTarget).catch(() => null),
+  ]);
+  const byId = new Map<string, { id: string; data: () => Record<string, unknown> }>();
+  for (const d of rootRes?.docs ?? []) {
+    if (belongsToSociety(d.data()["society_id"], id)) {
+      byId.set(d.id, d);
+    }
+  }
+  for (const d of scopedRes?.docs ?? []) {
+    const docSoc = d.data()["society_id"];
+    if (docSoc === undefined || docSoc === null || docSoc === "" || belongsToSociety(docSoc, id)) {
+      byId.set(d.id, d);
+    }
+  }
+  return Array.from(byId.values());
 }

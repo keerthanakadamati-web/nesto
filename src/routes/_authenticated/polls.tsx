@@ -2,7 +2,8 @@ import { createFileRoute } from "@tanstack/react-router";
 import { useCallback, useEffect, useState } from "react";
 import { CalendarClock, CheckCircle2, ChevronDown, Plus, Trash2, Users, Vote as VoteIcon, X } from "lucide-react";
 
-import { addDoc, setDoc, updateDoc } from "firebase/firestore";
+import { addDoc, collection, doc, setDoc, updateDoc } from "firebase/firestore";
+import { getFirebaseFirestore } from "@/integrations/firebase/client";
 import { Field, Modal, Notice } from "@/components/app-ui";
 import { Button } from "@/components/ui/button";
 import { PageLoader } from "@/components/page-loader";
@@ -194,7 +195,11 @@ function Polls() {
   async function close(p: Poll) {
     setBusyId(p.id);
     try {
-      await updateDoc(societyDocRef("society_polls", p.id, societyId), { status: "closed" });
+      try {
+        await updateDoc(societyDocRef("society_polls", p.id, societyId), { status: "closed" });
+      } catch {
+        await updateDoc(doc(getFirebaseFirestore(), "society_polls", p.id), { status: "closed" });
+      }
       refresh();
     } catch (e) {
       setErr(e instanceof Error ? e.message : "Could not close poll.");

@@ -4,7 +4,7 @@ import type { FinancialReport } from "@/lib/report-downloads";
 import { reportPeriodLabel } from "@/lib/report-downloads";
 import { canDecideModule, type Role } from "@/lib/permissions";
 import { triggerPush } from "@/lib/push-client";
-import { loadSocietyDocs, societyDocRef } from "@/lib/society-db";
+import { societyDocRef } from "@/lib/society-db";
 import { belongsToSociety } from "@/lib/society-scope";
 
 export type SocietyFinancialReport = FinancialReport & {
@@ -24,18 +24,29 @@ export async function loadSocietyFinancialReports(societyId?: string | null): Pr
   if (!sid) return [];
   const db = getFirebaseFirestore();
   const { collection, getDocs, query, where } = await import("firebase/firestore");
-  const scopedSnap = await getDocs(collection(db, "societies", sid, "financial_reports")).catch(() => null);
-  if (scopedSnap && !scopedSnap.empty) {
-    return scopedSnap.docs
-      .filter((d) => belongsToSociety(d.data()["society_id"], sid))
-      .map((d) => ({ id: d.id, ...d.data(), _fromRoot: false }) as unknown as SocietyFinancialReport)
-      .sort((a, b) => String(b.generated_at ?? "").localeCompare(String(a.generated_at ?? "")));
+  const rootQuery =
+    sid === "s1"
+      ? collection(db, "financial_reports")
+      : query(collection(db, "financial_reports"), where("society_id", "==", sid));
+  const [scopedSnap, rootSnap] = await Promise.all([
+    getDocs(collection(db, "societies", sid, "financial_reports")).catch(() => null),
+    getDocs(rootQuery).catch(() => null),
+  ]);
+  const merged = new Map<string, SocietyFinancialReport>();
+  for (const d of rootSnap?.docs ?? []) {
+    if (belongsToSociety(d.data()["society_id"], sid)) {
+      merged.set(d.id, { id: d.id, ...d.data(), _fromRoot: true } as unknown as SocietyFinancialReport);
+    }
   }
-  const rootedDocs = await loadSocietyDocs("financial_reports", sid).catch(() => []);
-  return rootedDocs
-    .filter((d) => belongsToSociety(d.data()["society_id"], sid))
-    .map((d) => ({ id: d.id, ...d.data(), _fromRoot: true }) as unknown as SocietyFinancialReport)
-    .sort((a, b) => String(b.generated_at ?? "").localeCompare(String(a.generated_at ?? "")));
+  for (const d of scopedSnap?.docs ?? []) {
+    const docSoc = d.data()["society_id"];
+    if (docSoc === undefined || docSoc === null || docSoc === "" || belongsToSociety(docSoc, sid)) {
+      merged.set(d.id, { id: d.id, ...d.data(), _fromRoot: false } as unknown as SocietyFinancialReport);
+    }
+  }
+  return Array.from(merged.values()).sort((a, b) =>
+    String(b.generated_at ?? "").localeCompare(String(a.generated_at ?? "")),
+  );
 }
 
 /** True when a non-creator Secretary or President still needs to act on a submitted report. */
