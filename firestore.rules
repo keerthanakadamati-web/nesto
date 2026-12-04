@@ -27,8 +27,8 @@ service cloud.firestore {
     function hasRole(role) {
       return isAuthenticated() &&
         exists(/databases/$(database)/documents/user_roles/$(request.auth.uid)) &&
-        (('role' in userRoleDoc() && userRoleDoc().role == role) ||
-         ('roles' in userRoleDoc() && role in userRoleDoc().roles));
+        (userRoleDoc().get('role', '') == role ||
+         (userRoleDoc().get('roles', []) is list && role in userRoleDoc().get('roles', [])));
     }
 
     function isAdmin() {
@@ -36,17 +36,19 @@ service cloud.firestore {
     }
 
     function isCommittee() {
-      return hasRole('admin') || hasRole('president') || hasRole('secretary') || hasRole('treasurer');
+      return isAuthenticated() &&
+        exists(/databases/$(database)/documents/user_roles/$(request.auth.uid)) &&
+        (userRoleDoc().get('role', '') in ['admin', 'president', 'secretary', 'treasurer'] ||
+         (userRoleDoc().get('roles', []) is list &&
+          userRoleDoc().get('roles', []).hasAny(['admin', 'president', 'secretary', 'treasurer'])));
     }
 
     function belongsToCallerSociety(societyId) {
-      return isAdmin() || (
-        isAuthenticated() && (
-          ('society_id' in request.auth.token && request.auth.token.society_id == societyId) ||
-          (exists(/databases/$(database)/documents/user_roles/$(request.auth.uid)) &&
-           'society_id' in userRoleDoc() &&
-           userRoleDoc().society_id == societyId)
-        )
+      return isAuthenticated() && (
+        request.auth.token.get('society_id', '') == societyId ||
+        (exists(/databases/$(database)/documents/user_roles/$(request.auth.uid)) &&
+         userRoleDoc().get('society_id', '') == societyId) ||
+        isAdmin()
       );
     }
 
@@ -77,22 +79,20 @@ service cloud.firestore {
 
     function userHasRole(userId, role) {
       return userId is string && userId != '' &&
-        exists(/databases/$(database)/documents/user_roles/$(userId)) &&
-        (('role' in get(/databases/$(database)/documents/user_roles/$(userId)).data &&
-          get(/databases/$(database)/documents/user_roles/$(userId)).data.role == role) ||
-         ('roles' in get(/databases/$(database)/documents/user_roles/$(userId)).data &&
-          role in get(/databases/$(database)/documents/user_roles/$(userId)).data.roles));
+        exists(/databases/$(database)/documents/user_roles/$(userId)) && (
+          get(/databases/$(database)/documents/user_roles/$(userId)).data.get('role', '') == role ||
+          (get(/databases/$(database)/documents/user_roles/$(userId)).data.get('roles', []) is list &&
+           role in get(/databases/$(database)/documents/user_roles/$(userId)).data.get('roles', []))
+        );
     }
 
     function isTreasurerPayment(data) {
-      return ('requires_president_approval' in data && data.requires_president_approval == true) ||
-        ('recorded_by' in data && userHasRole(data.recorded_by, 'treasurer')) ||
-        ('flat_id' in data && data.flat_id is string && data.flat_id != '' &&
+      return data.get('requires_president_approval', false) == true ||
+        userHasRole(data.get('recorded_by', ''), 'treasurer') ||
+        (data.get('flat_id', '') is string && data.get('flat_id', '') != '' &&
           exists(/databases/$(database)/documents/flats/$(data.flat_id)) && (
-            ('resident_user_id' in get(/databases/$(database)/documents/flats/$(data.flat_id)).data &&
-             userHasRole(get(/databases/$(database)/documents/flats/$(data.flat_id)).data.resident_user_id, 'treasurer')) ||
-            ('tenant_user_id' in get(/databases/$(database)/documents/flats/$(data.flat_id)).data &&
-             userHasRole(get(/databases/$(database)/documents/flats/$(data.flat_id)).data.tenant_user_id, 'treasurer'))
+            userHasRole(get(/databases/$(database)/documents/flats/$(data.flat_id)).data.get('resident_user_id', ''), 'treasurer') ||
+            userHasRole(get(/databases/$(database)/documents/flats/$(data.flat_id)).data.get('tenant_user_id', ''), 'treasurer')
           ));
     }
 
@@ -460,18 +460,19 @@ service cloud.firestore {
          request.resource.data.status == 'pending' &&
          isFlatMember(request.resource.data.flat_id, request.resource.data.society_id))
       );
-      allow update: if isCommittee() &&
+      allow update: if isAuthenticated() &&
         docMatchesCallerSociety(resource.data) &&
-        docMatchesCallerSociety(request.resource.data) && (
+        request.resource.data.get('society_id', '') == resource.data.get('society_id', '') && (
           isAdmin() ||
-          (hasRole('treasurer') &&
-            !isTreasurerPayment(resource.data) &&
-            !('recorded_by' in resource.data && resource.data.recorded_by == request.auth.uid) &&
-            !('flat_id' in resource.data && 'society_id' in resource.data && isFlatMember(resource.data.flat_id, resource.data.society_id))) ||
-          (hasRole('president') &&
-            isTreasurerPayment(resource.data) &&
-            !('recorded_by' in resource.data && resource.data.recorded_by == request.auth.uid) &&
-            !('flat_id' in resource.data && 'society_id' in resource.data && isFlatMember(resource.data.flat_id, resource.data.society_id)))
+          (resource.data.get('recorded_by', '') != request.auth.uid &&
+            !(resource.data.get('flat_id', '') is string &&
+              resource.data.get('flat_id', '') != '' &&
+              exists(/databases/$(database)/documents/flats/$(resource.data.flat_id)) &&
+              (get(/databases/$(database)/documents/flats/$(resource.data.flat_id)).data.get('resident_user_id', '') == request.auth.uid ||
+               get(/databases/$(database)/documents/flats/$(resource.data.flat_id)).data.get('tenant_user_id', '') == request.auth.uid)) && (
+              (hasRole('treasurer') && !isTreasurerPayment(resource.data)) ||
+              (hasRole('president') && isTreasurerPayment(resource.data))
+            ))
         );
       allow delete: if isCommittee() && docMatchesCallerSociety(resource.data);
     }

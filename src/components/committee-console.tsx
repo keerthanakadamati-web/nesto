@@ -91,6 +91,8 @@ export function CommitteeConsole({ view }: { view: "overview" | "flats" | "owner
   const { role, loading: roleLoading, name, userId, societyName } = useSessionRole();
   const writable = canSubmitChanges(role);
   const [changeMessage, setChangeMessage] = useState("");
+  const [actionError, setActionError] = useState("");
+  const [confirmingId, setConfirmingId] = useState<string | null>(null);
   const [activeSocietyId, setActiveSocietyId] = useState<string | null>(null);
   const [maxFlats, setMaxFlats] = useState<number>(15);
   const [reminders, setReminders] = useState<ResidentMessage[]>([]);
@@ -398,30 +400,50 @@ export function CommitteeConsole({ view }: { view: "overview" | "flats" | "owner
                     </QuietButton>
                   )}
                   <PrimaryButton
-                    disabled={!canDecide}
+                    disabled={!canDecide || confirmingId !== null}
                     className="px-4 py-2.5 text-sm"
                     onClick={async () => {
-                      await updateDoc(doc(getFirebaseFirestore(), "payments", p.id), {
-                        status: "confirmed",
-                        updated_at: new Date().toISOString(),
-                      });
-                      triggerPush({ eventType: "payment_decided", eventId: p.id });
-                      setChangeMessage("Payment confirmed.");
-                      await load(ym);
+                      setConfirmingId(p.id);
+                      setActionError("");
+                      setChangeMessage("");
+                      try {
+                        await updateDoc(doc(getFirebaseFirestore(), "payments", p.id), {
+                          status: "confirmed",
+                          updated_at: new Date().toISOString(),
+                        });
+                        triggerPush({ eventType: "payment_decided", eventId: p.id });
+                        window.dispatchEvent(new Event("approvals-changed"));
+                        setChangeMessage("Payment confirmed.");
+                        await load(ym);
+                      } catch (err) {
+                        setActionError(err instanceof Error ? err.message : "Could not confirm this payment.");
+                      } finally {
+                        setConfirmingId(null);
+                      }
                     }}
                   >
-                    Confirm
+                    {confirmingId === p.id ? "Saving…" : "Confirm"}
                   </PrimaryButton>
                   <QuietButton
-                    disabled={!canDecide}
+                    disabled={!canDecide || confirmingId !== null}
                     onClick={async () => {
-                      await updateDoc(doc(getFirebaseFirestore(), "payments", p.id), {
-                        status: "rejected",
-                        updated_at: new Date().toISOString(),
-                      });
-                      triggerPush({ eventType: "payment_decided", eventId: p.id });
-                      setChangeMessage("Payment marked not received.");
-                      await load(ym);
+                      setConfirmingId(p.id);
+                      setActionError("");
+                      setChangeMessage("");
+                      try {
+                        await updateDoc(doc(getFirebaseFirestore(), "payments", p.id), {
+                          status: "rejected",
+                          updated_at: new Date().toISOString(),
+                        });
+                        triggerPush({ eventType: "payment_decided", eventId: p.id });
+                        window.dispatchEvent(new Event("approvals-changed"));
+                        setChangeMessage("Payment marked not received.");
+                        await load(ym);
+                      } catch (err) {
+                        setActionError(err instanceof Error ? err.message : "Could not update this payment.");
+                      } finally {
+                        setConfirmingId(null);
+                      }
                     }}
                   >
                     Not received
@@ -457,6 +479,7 @@ export function CommitteeConsole({ view }: { view: "overview" | "flats" | "owner
           </div>
           {view === "flats" ? null : null}
         </header>
+        {actionError ? <Notice tone="error">{actionError}</Notice> : null}
         {changeMessage ? <Notice tone="ok">{changeMessage}</Notice> : null}
 
         {view === "overview" ? <section className="mt-8 space-y-6">
@@ -536,8 +559,8 @@ export function CommitteeConsole({ view }: { view: "overview" | "flats" | "owner
             </div>
           </div>
 
-          <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
-            <Panel>{paymentsToConfirmContent}</Panel>
+          <div className={`grid grid-cols-1 gap-4 ${canConfirmPayments(role) ? "lg:grid-cols-2" : ""}`}>
+            {canConfirmPayments(role) ? <Panel>{paymentsToConfirmContent}</Panel> : null}
 
             <Panel>
               <div className="flex flex-wrap items-start justify-between gap-3">
