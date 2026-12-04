@@ -758,7 +758,7 @@ export function CommitteeConsole({ view }: { view: "overview" | "flats" | "owner
           <CommitteeBoard />
         </section> : null}
 
-        {view === "payments" && visiblePending.length > 0 ? (
+        {canConfirmPayments(role) && view === "payments" && visiblePending.length > 0 ? (
           <Panel className="mt-6">{paymentsToConfirmContent}</Panel>
         ) : null}
 
