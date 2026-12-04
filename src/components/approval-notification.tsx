@@ -6,10 +6,12 @@ import { getFirebaseFirestore } from "@/integrations/firebase/client";
 import { canDecideModule } from "@/lib/permissions";
 import { fetchUserRole, useSessionRole } from "@/lib/session";
 import { belongsToSociety } from "@/lib/society-scope";
+import { loadSocietyFinancialReports, loadSocietyHasSecretary, reportNeedsUserAction } from "@/lib/financial-reports";
 
 export function ApprovalNotification() {
   const { role, userId } = useSessionRole();
   const [count, setCount] = useState(0);
+  const [reportCount, setReportCount] = useState(0);
   const [regCount, setRegCount] = useState(0);
   useEffect(() => {
     if (role !== "president" && role !== "secretary") return;
@@ -19,14 +21,16 @@ export function ApprovalNotification() {
         const db = getFirebaseFirestore();
         const { societyId } = userId ? await fetchUserRole(userId) : { societyId: null };
         if (!societyId) {
-          if (active) { setCount(0); setRegCount(0); }
+          if (active) { setCount(0); setReportCount(0); setRegCount(0); }
           return;
         }
-        const [propSnap, regSnap] = await Promise.all([
+        const [propSnap, regSnap, repList, hasSecretary] = await Promise.all([
           getDocs(query(collection(db, "change_proposals"), where("society_id", "==", societyId))),
           role === "president"
             ? getDocs(query(collection(db, "flat_registrations"), where("society_id", "==", societyId)))
             : Promise.resolve(null),
+          loadSocietyFinancialReports(societyId).catch(() => []),
+          loadSocietyHasSecretary(societyId),
         ]);
         if (!active) return;
         const pendingCount = propSnap.docs.filter((d) => {
@@ -39,6 +43,7 @@ export function ApprovalNotification() {
           return String(data["submitted_by"] ?? "") === userId;
         }).length;
         setCount(pendingCount);
+        setReportCount(repList.filter((r) => reportNeedsUserAction(r, role, userId, hasSecretary)).length);
         if (regSnap) {
           const pendingRegs = regSnap.docs.filter((d) => d.data()["status"] === "pending" && belongsToSociety(d.data()["society_id"], societyId)).length;
           setRegCount(pendingRegs);
@@ -46,6 +51,7 @@ export function ApprovalNotification() {
       } catch {
         if (active) {
           setCount(0);
+          setReportCount(0);
           setRegCount(0);
         }
       }
@@ -61,13 +67,19 @@ export function ApprovalNotification() {
       window.removeEventListener("registrations-changed", refresh);
     };
   }, [role, userId]);
-  if ((!count && !regCount) || (role !== "president" && role !== "secretary")) return null;
+  if ((!count && !reportCount && !regCount) || (role !== "president" && role !== "secretary")) return null;
   return (
     <>
       {count > 0 && (
         <Link to="/approvals" className="flex items-center gap-3 border-b border-border bg-accent px-5 py-3 text-sm text-accent-foreground">
           <Bell className="size-4 shrink-0" />
           <span>{count} {count === 1 ? "change" : "changes"} {role === "president" ? "need your approval" : "waiting for President approval"}</span>
+        </Link>
+      )}
+      {reportCount > 0 && (
+        <Link to="/approvals" className="flex items-center gap-3 border-b border-border bg-accent/80 px-5 py-3 text-sm font-medium text-accent-foreground">
+          <Bell className="size-4 shrink-0" />
+          <span>{reportCount} financial {reportCount === 1 ? "report" : "reports"} waiting for your review{role === "president" ? " / approval" : ""}</span>
         </Link>
       )}
       {role === "president" && regCount > 0 && (

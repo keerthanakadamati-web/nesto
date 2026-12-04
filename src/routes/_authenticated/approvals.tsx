@@ -1,8 +1,8 @@
-import { createFileRoute } from "@tanstack/react-router";
+import { createFileRoute, Link } from "@tanstack/react-router";
 import { queryOptions, useSuspenseQuery } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
 import { useState } from "react";
-import { addDoc, collection, deleteDoc, doc, getDocs, query, setDoc, updateDoc, where } from "firebase/firestore";
+import { addDoc, collection, deleteDoc, doc, getDoc, getDocs, query, setDoc, updateDoc, where } from "firebase/firestore";
 import { Field, Modal, Notice, Panel, PrimaryButton, QuietButton } from "@/components/app-ui";
 import { Button } from "@/components/ui/button";
 import { getFirebaseFirestore, getFirebaseUser } from "@/integrations/firebase/client";
@@ -18,6 +18,16 @@ import { rupees, shortDate } from "@/lib/format";
 import { canConfirmPayments, canDecideModule, canDecidePayment, isCommittee } from "@/lib/permissions";
 import { triggerPush } from "@/lib/push-client";
 import { assignRoleByEmail } from "@/lib/role-assignment.functions";
+import {
+  canApproveFinancialReport,
+  loadSocietyFinancialReports,
+  loadSocietyHasSecretary,
+  reportNeedsUserAction,
+  transitionFinancialReport,
+  type SocietyFinancialReport,
+} from "@/lib/financial-reports";
+import { downloadReport, reportFileName, reportPdf, reportPeriod, reportPeriodLabel } from "@/lib/report-downloads";
+import { societyPath, useActiveSocietySlug } from "@/lib/society-url";
 
 type PendingPaymentRow = {
   id: string;
@@ -60,11 +70,11 @@ const options = queryOptions({
   queryKey: ["approval-history"],
   queryFn: async () => {
     const user = await getFirebaseUser();
-    if (!user) return { allowed: false, proposals: [] as ProposalRow[], audit: [] as AuditRow[], names: {} as Record<string, string>, pendingPayments: [] as PendingPaymentRow[] };
+    if (!user) return { allowed: false, proposals: [] as ProposalRow[], audit: [] as AuditRow[], names: {} as Record<string, string>, pendingPayments: [] as PendingPaymentRow[], pendingReports: [] as SocietyFinancialReport[], hasSecretary: false, societyCity: null as string | null };
     const { role, societyId } = await fetchUserRole(user.uid);
-    if (!isCommittee(role) || !societyId) return { allowed: isCommittee(role), proposals: [] as ProposalRow[], audit: [] as AuditRow[], names: {} as Record<string, string>, pendingPayments: [] as PendingPaymentRow[] };
+    if (!isCommittee(role) || !societyId) return { allowed: isCommittee(role), proposals: [] as ProposalRow[], audit: [] as AuditRow[], names: {} as Record<string, string>, pendingPayments: [] as PendingPaymentRow[], pendingReports: [] as SocietyFinancialReport[], hasSecretary: false, societyCity: null as string | null };
     const db = getFirebaseFirestore();
-    const [pSnap, aSnap, profSnap, paySnap, flatSnap, treasurerIds] = await Promise.all([
+    const [pSnap, aSnap, profSnap, paySnap, flatSnap, treasurerIds, allReports, hasSecretary, socSnap] = await Promise.all([
       getDocs(query(collection(db, "change_proposals"), where("society_id", "==", societyId))),
       getDocs(query(collection(db, "change_audit"), where("society_id", "==", societyId))).catch(() => null),
       getDocs(collection(db, "profiles")).catch(() => null),
@@ -77,6 +87,9 @@ const options = queryOptions({
       canConfirmPayments(role) || role === "president"
         ? loadTreasurerUserIds(societyId)
         : Promise.resolve(new Set<string>()),
+      loadSocietyFinancialReports(societyId).catch(() => [] as SocietyFinancialReport[]),
+      loadSocietyHasSecretary(societyId),
+      getDoc(doc(db, "societies", societyId)).catch(() => null),
     ]);
     const flatNumbers: Record<string, string> = {};
     const flatOwners: Record<string, string | null> = {};
@@ -159,7 +172,9 @@ const options = queryOptions({
         };
       })
       .sort((a, b) => b.occurred_at.localeCompare(a.occurred_at));
-    return { allowed: true, proposals, audit, names, pendingPayments };
+    const pendingReports = allReports.filter((r) => ["submitted", "reviewed"].includes(r.status));
+    const societyCity = socSnap?.exists() && typeof socSnap.data()["city"] === "string" ? socSnap.data()["city"] : null;
+    return { allowed: true, proposals, audit, names, pendingPayments, pendingReports, hasSecretary, societyCity };
   },
 });
 export const Route = createFileRoute("/_authenticated/approvals")({
@@ -182,7 +197,8 @@ function Values({ value, names = {} }: { value: Json | null; names?: Record<stri
 }
 
 function Approvals() {
-  const { role, userId, societyName } = useSessionRole();
+  const { role, userId, email, societyId, societyName } = useSessionRole();
+  const activeSlug = useActiveSocietySlug();
   const { data, refetch } = useSuspenseQuery(options);
   const [status, setStatus] = useState("pending");
   const [search, setSearch] = useState("");
@@ -206,6 +222,17 @@ function Approvals() {
       window.dispatchEvent(new Event("approvals-changed"));
     } catch { setError("Could not update this payment. Please try again."); }
     finally { setBusy(null); }
+  }
+  async function decideReport(report: SocietyFinancialReport, action: "review" | "approve" | "reject") {
+    setBusy(report.id); setError("");
+    try {
+      await transitionFinancialReport(report, action, { role, userId, email, societyId });
+      await refetch();
+    } catch {
+      setError("Could not update this financial report. Refresh and verify its current status.");
+    } finally {
+      setBusy(null);
+    }
   }
   const shown = data.proposals.filter((p) => (status === "all" || p.status === status) && JSON.stringify([p, data.audit.filter((a) => a.proposal_id === p.id)]).toLowerCase().includes(search.toLowerCase()));
   async function decide(id: string, approve: boolean, action: string) {
@@ -334,7 +361,57 @@ function Approvals() {
         </ul>
       </Panel>
     ) : null}
-    {!shown.length && !((canConfirmPayments(role) || role === "president") && status === "pending" && data.pendingPayments.length > 0) ? <p className="py-8 text-muted-foreground">No {status === "all" ? "recorded" : status} changes.</p> : null}
+    {status === "pending" && data.pendingReports.length > 0 ? (
+      <Panel className="mb-6">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h2 className="text-lg font-semibold">Financial reports waiting for review &amp; approval ({data.pendingReports.length})</h2>
+          <Link to={societyPath("/dashboard", activeSlug) as never} className="text-sm font-semibold text-primary underline">Open on Dashboard</Link>
+        </div>
+        <ul className="mt-3 divide-y divide-border">
+          {data.pendingReports.map((r) => {
+            const canReview =
+              (role === "president" || role === "secretary") &&
+              reportNeedsUserAction(r, role, userId, data.hasSecretary) &&
+              !(role === "president" ? r.president_reviewed_at : r.secretary_reviewed_at);
+            const canApprove = canApproveFinancialReport(r, role, userId, data.hasSecretary);
+            const canReject = role === "president" && r.prepared_by !== userId;
+            return (
+              <li key={r.id} className="flex flex-wrap items-center justify-between gap-3 py-3">
+                <div className="min-w-0">
+                  <p className="font-semibold">
+                    {reportPeriodLabel(r)} ({r.period_type}) · {reportPeriod(r)}
+                  </p>
+                  <p className="text-xs text-muted-foreground">
+                    Prepared by {data.names[r.prepared_by] ?? r.prepared_email} · Income {rupees(r.snapshot?.totalIncome ?? 0)} · Expenses {rupees(r.snapshot?.totalExpenses ?? 0)} · Closing {rupees(r.snapshot?.closingBalance ?? 0)}
+                  </p>
+                  <p className="mt-1 text-xs text-muted-foreground">
+                    Secretary: {r.secretary_reviewed_at ? `Reviewed ${shortDate(r.secretary_reviewed_at)}` : "Pending"} · President: {r.president_reviewed_at ? `Reviewed ${shortDate(r.president_reviewed_at)}` : "Pending"}
+                  </p>
+                </div>
+                <div className="flex flex-wrap gap-2">
+                  <QuietButton
+                    disabled={busy !== null}
+                    onClick={async () => {
+                      const blob = await reportPdf(r, societyName, data.societyCity);
+                      downloadReport(new Blob([blob], { type: "application/pdf" }), reportFileName(r, "pdf", societyName));
+                    }}
+                  >
+                    Download PDF
+                  </QuietButton>
+                  {canReview && <QuietButton disabled={busy !== null} onClick={() => decideReport(r, "review")}>Mark reviewed</QuietButton>}
+                  {canApprove && <PrimaryButton disabled={busy !== null} onClick={() => decideReport(r, "approve")}>Approve report</PrimaryButton>}
+                  {role === "president" && r.status === "reviewed" && Boolean(r.president_reviewed_at) && data.hasSecretary && !r.secretary_reviewed_at && r.prepared_by !== userId && (
+                    <span className="self-center text-xs font-medium text-muted-foreground">Waiting for Secretary review</span>
+                  )}
+                  {canReject && <QuietButton disabled={busy !== null} onClick={() => decideReport(r, "reject")}>Reject</QuietButton>}
+                </div>
+              </li>
+            );
+          })}
+        </ul>
+      </Panel>
+    ) : null}
+    {!shown.length && !(status === "pending" && data.pendingReports.length > 0) && !((canConfirmPayments(role) || role === "president") && status === "pending" && data.pendingPayments.length > 0) ? <p className="py-8 text-muted-foreground">No {status === "all" ? "recorded" : status} changes.</p> : null}
     <div className="space-y-5">{shown.map((p) => <Panel key={p.id}>
       <div className="flex flex-wrap justify-between gap-2"><h2 className="text-lg font-semibold">{approvalModules.find((m) => m.value === p.module)?.label ?? p.module} · {p.action.replaceAll("_", " ")}</h2><span className="text-sm font-semibold">{p.status}</span></div>
       <p className="mt-2 break-words text-sm text-muted-foreground">Submitted by {data.names[p.submitted_by] ?? p.submitted_email} · {new Date(p.submitted_at).toLocaleString("en-IN", { timeZone: "Asia/Kolkata" })} IST</p>

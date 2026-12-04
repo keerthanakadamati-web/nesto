@@ -43,6 +43,8 @@ const pushEventSchema = z.object({
     "complaint_updated",
     "maintenance_reminder",
     "house_tax_reminder",
+    "report_submitted",
+    "report_decided",
   ]),
   eventId: z.string().min(1),
   societyId: z.string().nullable().optional(),
@@ -240,6 +242,40 @@ export const notifyPushEvent = createServerFn({ method: "POST" })
             title: data.title || "Complaint update",
             body: data.body || "A complaint has a new update.",
             url: "/complaints",
+          },
+          { eventType: data.eventType, eventId: data.eventId },
+        );
+      }
+
+      if (data.eventType === "report_submitted") {
+        const users = await usersByRoles(["president", "secretary"], effectiveSoc);
+        return await sendPushToUsers(
+          users,
+          {
+            title: data.title || "Financial report submitted",
+            body: data.body || "A financial report is waiting for review and approval.",
+            url: "/approvals",
+          },
+          { eventType: data.eventType, eventId: data.eventId },
+        );
+      }
+
+      if (data.eventType === "report_decided") {
+        const rep =
+          (await adminFsGetDoc(`societies/${effectiveSoc}/financial_reports/${data.eventId}`).catch(() => null)) ??
+          (await adminFsGetDoc(`financial_reports/${data.eventId}`).catch(() => null));
+        const targetUid =
+          data.recipientId ||
+          (typeof rep?.["prepared_by"] === "string" ? rep["prepared_by"] : "");
+        if (!targetUid || targetUid === context.userId || !(await inSameSociety(targetUid))) {
+          return { sent: 0, skipped: 0, failed: 0 };
+        }
+        return await sendPushToUsers(
+          [targetUid],
+          {
+            title: data.title || "Financial report updated",
+            body: data.body || "Your submitted financial report has an update.",
+            url: "/dashboard",
           },
           { eventType: data.eventType, eventId: data.eventId },
         );

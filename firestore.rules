@@ -96,6 +96,24 @@ service cloud.firestore {
           ));
     }
 
+    function isValidReportUpdate(resData, reqData) {
+      return resData.get('status', '') != 'approved' &&
+        reqData.get('snapshot', null) == resData.get('snapshot', null) && (
+          isAdmin() ||
+          (hasRole('treasurer') && reqData.get('status', '') in ['submitted', 'withdrawn']) ||
+          (hasRole('secretary') &&
+            resData.get('status', '') in ['submitted', 'reviewed'] &&
+            reqData.get('status', '') == 'reviewed' &&
+            resData.get('prepared_by', '') != request.auth.uid) ||
+          (hasRole('president') &&
+            resData.get('status', '') in ['submitted', 'reviewed'] &&
+            resData.get('prepared_by', '') != request.auth.uid && (
+              reqData.get('status', '') in ['reviewed', 'rejected'] ||
+              (reqData.get('status', '') == 'approved' && resData.get('status', '') == 'reviewed')
+            ))
+        );
+    }
+
     match /pilot_terms_config/{docId} {
       allow read: if true;
       allow write: if isAdmin();
@@ -164,6 +182,18 @@ service cloud.firestore {
           (isAuthenticated() &&
             resource.data.recipient_user_id == request.auth.uid &&
             request.resource.data.diff(resource.data).affectedKeys().hasOnly(['read_at']));
+      }
+
+      match /financial_reports/{docId} {
+        allow read: if isCommittee() && belongsToCallerSociety(societyId);
+        allow create: if belongsToCallerSociety(societyId) &&
+          (hasRole('treasurer') || isAdmin()) &&
+          request.resource.data.get('status', '') == 'prepared';
+        allow update: if isCommittee() &&
+          belongsToCallerSociety(societyId) &&
+          request.resource.data.get('society_id', societyId) == resource.data.get('society_id', societyId) &&
+          isValidReportUpdate(resource.data, request.resource.data);
+        allow delete: if isAdmin() && resource.data.get('status', '') != 'approved';
       }
 
       match /{subcol}/{docId} {
@@ -277,7 +307,8 @@ service cloud.firestore {
     }
 
     match /society_board/{docId} {
-      allow read: if isAuthenticated() && docMatchesCallerSociety(resource.data);
+      allow get: if isAuthenticated() && (resource == null || docMatchesCallerSociety(resource.data));
+      allow list: if isAuthenticated() && docMatchesCallerSociety(resource.data);
       allow create: if (hasRole('president') || isAdmin()) && docMatchesCallerSociety(request.resource.data);
       allow update: if (hasRole('president') || isAdmin()) && docMatchesCallerSociety(resource.data) && docMatchesCallerSociety(request.resource.data);
       allow delete: if (hasRole('president') || isAdmin()) && docMatchesCallerSociety(resource.data);
@@ -326,9 +357,14 @@ service cloud.firestore {
 
     match /financial_reports/{docId} {
       allow read: if isCommittee() && docMatchesCallerSociety(resource.data);
-      allow create: if isCommittee() && docMatchesCallerSociety(request.resource.data);
-      allow update: if isCommittee() && docMatchesCallerSociety(resource.data) && docMatchesCallerSociety(request.resource.data);
-      allow delete: if isCommittee() && docMatchesCallerSociety(resource.data);
+      allow create: if docMatchesCallerSociety(request.resource.data) &&
+        (hasRole('treasurer') || isAdmin()) &&
+        request.resource.data.get('status', '') == 'prepared';
+      allow update: if isCommittee() &&
+        docMatchesCallerSociety(resource.data) &&
+        request.resource.data.get('society_id', '') == resource.data.get('society_id', '') &&
+        isValidReportUpdate(resource.data, request.resource.data);
+      allow delete: if isAdmin() && docMatchesCallerSociety(resource.data) && resource.data.get('status', '') != 'approved';
     }
 
     match /recurring_expenses/{docId} {

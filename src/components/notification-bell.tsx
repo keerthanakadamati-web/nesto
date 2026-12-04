@@ -18,6 +18,8 @@ import { monthName } from "@/lib/format";
 import { triggerPush } from "@/lib/push-client";
 import { Button } from "@/components/ui/button";
 import { societyPath, useActiveSocietySlug } from "@/lib/society-url";
+import { loadSocietyFinancialReports, loadSocietyHasSecretary, reportNeedsUserAction } from "@/lib/financial-reports";
+import { reportPeriodLabel } from "@/lib/report-downloads";
 
 type Item = { id: string; title: string; detail: string; at: string; to: string };
 
@@ -157,13 +159,15 @@ async function loadItems(
 
   if (isCommittee(role)) {
     const canSeePaymentAlerts = canConfirmPayments(role) || role === "president";
-    const [allPropDocs, allPayDocs, payFlatDocs, treasurerIds] = await Promise.all([
+    const [allPropDocs, allPayDocs, payFlatDocs, treasurerIds, repList, hasSecretary] = await Promise.all([
       safeDocs(query(collection(db, "change_proposals"), where("society_id", "==", scopeSoc))),
       safeDocs(query(collection(db, "payments"), where("society_id", "==", scopeSoc))),
       canSeePaymentAlerts
         ? safeDocs(query(collection(db, "flats"), where("society_id", "==", scopeSoc)))
         : Promise.resolve([]),
       canSeePaymentAlerts ? loadTreasurerUserIds(scopeSoc) : Promise.resolve(new Set<string>()),
+      loadSocietyFinancialReports(scopeSoc).catch(() => []),
+      role === "president" || role === "secretary" ? loadSocietyHasSecretary(scopeSoc) : Promise.resolve(false),
     ]);
     const flatOwners: Record<string, string | null> = {};
     const flatTenants: Record<string, string | null> = {};
@@ -232,6 +236,33 @@ async function loadItems(
         at: String(p["created_at"] ?? ""),
         to: role === "president" ? "/approvals" : "/payments",
       });
+    });
+    repList.forEach((r) => {
+      if (reportNeedsUserAction(r, role, userId, hasSecretary)) {
+        items.push({
+          id: `rep-${r.id}`,
+          title: "Financial report to review",
+          detail: `${reportPeriodLabel(r)} report waiting for ${role === "president" ? "review / approval" : "your review"}`,
+          at: String(r.submitted_at ?? r.generated_at ?? ""),
+          to: "/approvals",
+        });
+      } else if (
+        role === "treasurer" &&
+        userId &&
+        r.prepared_by === userId &&
+        (r.status === "approved" || r.status === "rejected")
+      ) {
+        const at = String(r.approved_at ?? r.submitted_at ?? r.generated_at ?? "");
+        if (at >= since) {
+          items.push({
+            id: `rep-done-${r.id}-${r.status}`,
+            title: `Report ${r.status}`,
+            detail: `${reportPeriodLabel(r)} financial report was ${r.status}`,
+            at,
+            to: "/dashboard",
+          });
+        }
+      }
     });
   }
 

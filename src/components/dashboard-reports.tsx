@@ -10,12 +10,20 @@ import { loadBillingConfiguration } from "@/lib/configuration";
 import { isCommittee } from "@/lib/permissions";
 import { maintenanceStatement, type BillingFlat, type BillingPayment } from "@/lib/maintenance";
 import { buildAuditLedger, buildPeriodLedger, buildSummaryStatement, reportDuesRows, reportFormat, reportPeriod, reportPeriodLabel, reportPdf, reportCsv, downloadReport, reportFileName, type FinancialReport, type ReportSnapshot } from "@/lib/report-downloads";
-import { fyStartOf, rupees, shortDate } from "@/lib/format";
+import { fyRange, fyStartOf, rupees, shortDate } from "@/lib/format";
 import { clampAccountingMonth, MIN_ACCOUNTING_FY, MIN_ACCOUNTING_MONTH, societyDate } from "@/lib/accounting-date";
 import { rateForMonth } from "@/lib/billing-config";
 import { fetchUserRole, useSessionRole } from "@/lib/session";
 import { belongsToSociety } from "@/lib/society-scope";
-import { loadSocietyDocs, societyCol, societyDocRef } from "@/lib/society-db";
+import { societyCol, societyFundYearRef } from "@/lib/society-db";
+import {
+  canApproveFinancialReport,
+  loadSocietyFinancialReports,
+  loadSocietyHasSecretary,
+  reportNeedsUserAction,
+  transitionFinancialReport,
+  type SocietyFinancialReport,
+} from "@/lib/financial-reports";
 
 class ReportViewErrorBoundary extends Component<
   { reportId: string; onClose: () => void; children: ReactNode },
@@ -56,21 +64,19 @@ async function fetchFinancialReportsData() {
   const { role, societyId } = await fetchUserRole(user.uid);
   if (!isCommittee(role)) throw new Error("Committee finance access required.");
   const db = getFirebaseFirestore();
-  const [repDocs, config, socSnap, boardSnap] = await Promise.all([
-    loadSocietyDocs("financial_reports", societyId),
+  const [reports, config, socSnap, boardSnap, hasSecretary] = await Promise.all([
+    loadSocietyFinancialReports(societyId),
     loadBillingConfiguration(societyId),
-    societyId ? getDoc(doc(db, "societies", societyId)) : Promise.resolve(null),
-    societyId ? getDoc(doc(db, "society_board", societyId)) : Promise.resolve(null),
+    societyId ? getDoc(doc(db, "societies", societyId)).catch(() => null) : Promise.resolve(null),
+    societyId ? getDoc(doc(db, "society_board", societyId)).catch(() => null) : Promise.resolve(null),
+    loadSocietyHasSecretary(societyId),
   ]);
-  const reports = repDocs
-    .filter((d) => belongsToSociety(d.data()["society_id"], societyId))
-    .map((d) => ({ id: d.id, ...d.data() }) as unknown as FinancialReport)
-    .sort((a, b) => String(b.generated_at ?? "").localeCompare(String(a.generated_at ?? "")));
   const socData = socSnap?.exists() ? socSnap.data() : null;
   const boardData = boardSnap?.exists() ? boardSnap.data() : null;
   return {
     reports,
     roles: role ? [role] : [],
+    hasSecretary,
     rates: config.rates,
     associationName: (typeof boardData?.["association_name"] === "string" ? boardData["association_name"] : null) || (typeof socData?.["name"] === "string" ? socData["name"] : null),
     societyCity: typeof socData?.["city"] === "string" ? socData["city"] : null,
@@ -96,21 +102,31 @@ function quarterOptions(fyMonth: number) {
 }
 
 export function DashboardReports({ mode }: { mode: "monthly" | "yearly" }) {
-  const { societyId, societyName } = useSessionRole();
+  const { societyId, societyName, userId, email, role } = useSessionRole();
   const { data: raw, refetch, isError } = useQuery({
     ...reportsQuery,
     queryKey: ["financial-reports", societyId ?? "none"],
   });
-  const data = raw ?? { roles: [] as string[], reports: [] as unknown[], rates: [] as never[], associationName: null as string | null, societyCity: null as string | null };
+  const data = raw ?? { roles: [] as string[], hasSecretary: false, reports: [] as SocietyFinancialReport[], rates: [] as never[], associationName: null as string | null, societyCity: null as string | null };
   const reportOrgName = data.associationName || societyName;
   const treasurer = data.roles.includes("treasurer");
   const president = data.roles.includes("president");
   const secretary = data.roles.includes("secretary");
   const [type, setType] = useState<"monthly" | "quarterly" | "yearly">(mode);
   useEffect(() => { setType(mode); setSelectedId(null); }, [mode]);
-  const reports = (data.reports as unknown as FinancialReport[]).filter(
-    (r) => r.period_type === type && r.status !== "rejected" && r.status !== "withdrawn" && Array.isArray(r.snapshot?.transactions),
+  const visibleAllReports = (data.reports as SocietyFinancialReport[]).filter(
+    (r) =>
+      r.status !== "rejected" &&
+      r.status !== "withdrawn" &&
+      (r.status !== "prepared" || treasurer || (Boolean(userId) && r.prepared_by === userId)) &&
+      Array.isArray(r.snapshot?.transactions),
   );
+  const reports = visibleAllReports.filter((r) => r.period_type === type);
+  const pendingByType = {
+    monthly: visibleAllReports.filter((r) => r.period_type === "monthly" && reportNeedsUserAction(r, role, userId, data.hasSecretary)).length,
+    quarterly: visibleAllReports.filter((r) => r.period_type === "quarterly" && reportNeedsUserAction(r, role, userId, data.hasSecretary)).length,
+    yearly: visibleAllReports.filter((r) => r.period_type === "yearly" && reportNeedsUserAction(r, role, userId, data.hasSecretary)).length,
+  };
   const maxReportMonth = clampAccountingMonth(societyDate().slice(0, 7));
   const [month, setMonth] = useState(maxReportMonth);
   const currentReportFy = Math.max(MIN_ACCOUNTING_FY, fyStartOf(new Date(), rateForMonth(data.rates, maxReportMonth).fy_start_month));
@@ -125,7 +141,13 @@ export function DashboardReports({ mode }: { mode: "monthly" | "yearly" }) {
   const selected = reports.find((r) => r.id === selectedId);
   const ledger = selected ? buildAuditLedger(selected.snapshot) : null;
 
-  if (isError) return null;
+  if (isError) {
+    return (
+      <section className="mt-6 border-t border-border pt-6">
+        <Notice tone="error">Could not load financial reports. Please refresh to try again.</Notice>
+      </section>
+    );
+  }
   async function prepare(e: React.FormEvent) {
     e.preventDefault(); setBusy(true); setError(""); setPdf(null);
     try {
@@ -148,17 +170,33 @@ export function DashboardReports({ mode }: { mode: "monthly" | "yearly" }) {
     const user = await getFirebaseUser();
     const resolvedSocietyId = societyId ?? (user ? (await fetchUserRole(user.uid)).societyId : null);
     if (!resolvedSocietyId) throw new Error("No active society selected.");
-    const [paySnap, expSnap, flatSnap, fundSnap, config] = await Promise.all([
+    const [paySnap, expSnap, flatSnap, config] = await Promise.all([
       getDocs(query(collection(db, "payments"), where("society_id", "==", resolvedSocietyId))),
       getDocs(query(collection(db, "expenses"), where("society_id", "==", resolvedSocietyId))),
       getDocs(query(collection(db, "flats"), where("society_id", "==", resolvedSocietyId))),
-      getDocs(query(collection(db, "corpus_fund"), where("society_id", "==", resolvedSocietyId))).catch(() => null),
       loadBillingConfiguration(resolvedSocietyId),
     ]);
+    const reportFyMonth = rateForMonth(config.rates, start).fy_start_month;
+    const reportFy = fyStartOf(new Date(Date.UTC(sy, sm - 1, 15)), reportFyMonth);
+    const { from: fyFrom } = fyRange(reportFy, reportFyMonth);
+    const [scopedOpeningSnap, legacyOpeningSnap] = await Promise.all([
+      getDoc(societyFundYearRef(reportFy, resolvedSocietyId)).catch(() => null),
+      resolvedSocietyId === "s1"
+        ? getDoc(doc(db, "fund_years", String(reportFy))).catch(() => null)
+        : Promise.resolve(null),
+    ]);
+    const openingSnap = scopedOpeningSnap?.exists() ? scopedOpeningSnap : legacyOpeningSnap;
 
     const flatsList = flatSnap.docs
       .filter((d) => belongsToSociety(d.data()["society_id"], resolvedSocietyId))
-      .map((d) => ({ id: d.id, ...d.data() }) as unknown as BillingFlat & { flat_number?: string });
+      .map((d) => {
+        const fd = d.data();
+        return {
+          ...fd,
+          id: d.id,
+          billing_start: typeof fd["billing_start"] === "string" && fd["billing_start"].trim() ? fd["billing_start"] : "2025-01",
+        } as unknown as BillingFlat & { flat_number?: string };
+      });
     const flatById = new Map(flatsList.map((f) => [f.id, f]));
     const allPayments = paySnap.docs
       .filter((d) => belongsToSociety(d.data()["society_id"], resolvedSocietyId))
@@ -168,14 +206,13 @@ export function DashboardReports({ mode }: { mode: "monthly" | "yearly" }) {
     const allExpenses = expSnap.docs
       .filter((d) => belongsToSociety(d.data()["society_id"], resolvedSocietyId))
       .map((d) => ({ id: d.id, ...d.data() }) as Record<string, unknown>);
-    const fundEntries = (fundSnap?.docs ?? [])
-      .filter((d) => belongsToSociety(d.data()["society_id"], resolvedSocietyId))
-      .map((d) => ({ id: d.id, ...d.data() }) as Record<string, unknown>);
-    const openingFundRow = fundEntries.find((f) => f["kind"] === "opening" || f["type"] === "opening");
-    const openingFundInitial = Number(openingFundRow?.["amount"] ?? 0);
+    const openingFundInitial = openingSnap?.exists() ? Number(openingSnap.data()["opening_balance"] ?? 0) : 0;
 
     const priorPayments = confirmedPayments
-      .filter((p) => String(p.paid_on ?? "") < start)
+      .filter((p) => {
+        const d = String(p.paid_on ?? "");
+        return d >= fyFrom && d < start;
+      })
       .reduce((sum, p) => sum + Number(p.amount ?? 0), 0);
     const periodPayments = confirmedPayments.filter((p) => {
       const d = String(p.paid_on ?? "");
@@ -185,10 +222,11 @@ export function DashboardReports({ mode }: { mode: "monthly" | "yearly" }) {
 
     const expenseMonthOf = (ex: Record<string, unknown>) =>
       String(ex["expense_month"] ?? String(ex["expense_date"] ?? "").slice(0, 7));
+    const fyFromMonth = fyFrom.slice(0, 7);
     const priorExpenses = allExpenses
       .filter((ex) => {
         const m = expenseMonthOf(ex);
-        return m.length >= 7 && m < startMonth;
+        return m.length >= 7 && m >= fyFromMonth && m < startMonth;
       })
       .reduce((sum, ex) => sum + Number(ex["amount"] ?? 0), 0);
     const periodExpenses = allExpenses.filter((ex) => {
@@ -197,17 +235,8 @@ export function DashboardReports({ mode }: { mode: "monthly" | "yearly" }) {
     });
     const totalExpenses = periodExpenses.reduce((sum, ex) => sum + Number(ex["amount"] ?? 0), 0);
 
-    const otherPrior = fundEntries
-      .filter((f) => f["kind"] !== "opening" && f["type"] !== "opening" && String(f["entry_date"] ?? f["created_at"] ?? "").slice(0, 10) < start)
-      .reduce((sum, f) => sum + Number(f["amount"] ?? 0), 0);
-    const otherPeriodRows = fundEntries.filter((f) => {
-      if (f["kind"] === "opening" || f["type"] === "opening") return false;
-      const d = String(f["entry_date"] ?? f["created_at"] ?? "").slice(0, 10);
-      return d >= start && d < periodEnd;
-    });
-    const otherReceipts = otherPeriodRows.reduce((sum, f) => sum + Number(f["amount"] ?? 0), 0);
-
-    const openingBalance = openingFundInitial + priorPayments + otherPrior - priorExpenses;
+    const otherReceipts = 0;
+    const openingBalance = openingFundInitial + priorPayments - priorExpenses;
     const totalIncome = maintenanceCollected + otherReceipts;
     const closingBalance = openingBalance + totalIncome - totalExpenses;
 
@@ -289,7 +318,7 @@ export function DashboardReports({ mode }: { mode: "monthly" | "yearly" }) {
       totalExpenses,
       openingBalance,
       closingBalance,
-      openingBalanceRecorded: Boolean(openingFundRow),
+      openingBalanceRecorded: Boolean(openingSnap?.exists()),
       openingAdvanceCredit,
       closingAdvanceCredit,
       expenseCategories,
@@ -319,25 +348,17 @@ export function DashboardReports({ mode }: { mode: "monthly" | "yearly" }) {
     }
     finally { setBusy(false); }
   }
-  async function transition(report: FinancialReport, action: "submit" | "review" | "approve" | "reject" | "withdraw") {
+  async function transition(report: SocietyFinancialReport, action: "submit" | "review" | "approve" | "reject" | "withdraw") {
     setBusy(true); setError(""); setPdf(null);
     try {
-      const now = new Date().toISOString();
-      const statusMap: Record<typeof action, string> = {
-        submit: "submitted",
-        review: "reviewed",
-        approve: "approved",
-        reject: "rejected",
-        withdraw: "withdrawn",
-      };
-      const extra: Record<string, unknown> = { status: statusMap[action], updated_at: now };
-      if (action === "submit") extra["submitted_at"] = now;
-      if (action === "review") {
-        if (president) extra["president_reviewed_at"] = now;
-        if (secretary) extra["secretary_reviewed_at"] = now;
-      }
-      if (action === "approve") extra["approved_at"] = now;
-      await updateDoc(societyDocRef("financial_reports", report.id, societyId), extra);
+      const resolvedSocId = societyId ?? (userId ? (await fetchUserRole(userId)).societyId : null);
+      await transitionFinancialReport(report, action, {
+        role,
+        userId,
+        email,
+        societyId: resolvedSocId,
+        fyMonth,
+      });
       await refetch();
     } catch { setError("This action could not be completed. Refresh and check the report status and your access."); }
     finally { setBusy(false); }
@@ -355,7 +376,9 @@ export function DashboardReports({ mode }: { mode: "monthly" | "yearly" }) {
       </div>
       <div className="flex flex-wrap gap-2">
         {([["monthly", "Monthly"], ["quarterly", "Quarterly"], ["yearly", "Annual"]] as const).map(([key, label]) => (
-          <Button key={key} size="sm" variant={type === key ? "default" : "outline"} onClick={() => { setType(key); setSelectedId(null); setError(""); }}>{label}</Button>
+          <Button key={key} size="sm" variant={type === key ? "default" : "outline"} onClick={() => { setType(key); setSelectedId(null); setError(""); }}>
+            {label}{pendingByType[key] > 0 ? ` (${pendingByType[key]})` : ""}
+          </Button>
         ))}
       </div>
     </div>
@@ -388,9 +411,10 @@ export function DashboardReports({ mode }: { mode: "monthly" | "yearly" }) {
           {pdf?.id === selected.id ? <Button onClick={() => downloadReport(new Blob([pdf.blob], { type: "application/pdf" }), reportFileName(selected, "pdf", reportOrgName))}><Download />{selected.period_type === "yearly" ? "Download Audit PDF" : "Download Summary PDF"}</Button> : <Button variant="outline" disabled={busy} onClick={() => makePdf(selected)}><Download />{busy ? "Preparing…" : selected.period_type === "yearly" ? "Download Audit PDF" : "Download Summary PDF"}</Button>}
           <Button variant="outline" onClick={() => downloadReport(new Blob([reportCsv(selected, reportOrgName)], { type: "text/csv;charset=utf-8" }), reportFileName(selected, "csv", reportOrgName))}><FileSpreadsheet />Download spreadsheet</Button>
           {treasurer && selected.status === "prepared" && <Button disabled={busy} onClick={() => transition(selected, "submit")}><Send />Submit to President &amp; Secretary</Button>}
-          {(president || secretary) && ["submitted", "reviewed"].includes(selected.status) && !(president ? selected.president_reviewed_at : selected.secretary_reviewed_at) && <Button variant="outline" disabled={busy} onClick={() => transition(selected, "review")}><Check />Mark reviewed</Button>}
-          {president && selected.status === "reviewed" && selected.president_reviewed_at && <Button disabled={busy} onClick={async () => { if (await ask({ title: "Approve financial report?", description: "Once approved, this report is locked and cannot be removed.", confirmLabel: "Approve report" })) void transition(selected, "approve"); }}><Check />Approve report</Button>}
-          {president && ["submitted", "reviewed"].includes(selected.status) && <Button variant="outline" disabled={busy} onClick={async () => { if (await ask({ title: "Reject financial report?", description: "This removes the report from Reports and Documents. The Treasurer can prepare a corrected one.", confirmLabel: "Reject report", destructive: true })) { setSelectedId(null); void transition(selected, "reject"); } }}><Trash2 />Reject report</Button>}
+          {(president || secretary) && ["submitted", "reviewed"].includes(selected.status) && selected.prepared_by !== userId && !(president ? selected.president_reviewed_at : selected.secretary_reviewed_at) && <Button variant="outline" disabled={busy} onClick={() => transition(selected, "review")}><Check />Mark reviewed</Button>}
+          {canApproveFinancialReport(selected, role, userId, data.hasSecretary) && <Button disabled={busy} onClick={async () => { if (await ask({ title: "Approve financial report?", description: "Once approved, this report is locked and cannot be removed.", confirmLabel: "Approve report" })) void transition(selected, "approve"); }}><Check />Approve report</Button>}
+          {president && selected.status === "reviewed" && Boolean(selected.president_reviewed_at) && data.hasSecretary && !selected.secretary_reviewed_at && selected.prepared_by !== userId && <span className="self-center text-xs font-medium text-muted-foreground">Waiting for Secretary review before approval</span>}
+          {president && ["submitted", "reviewed"].includes(selected.status) && selected.prepared_by !== userId && <Button variant="outline" disabled={busy} onClick={async () => { if (await ask({ title: "Reject financial report?", description: "This removes the report from Reports and Documents. The Treasurer can prepare a corrected one.", confirmLabel: "Reject report", destructive: true })) { setSelectedId(null); void transition(selected, "reject"); } }}><Trash2 />Reject report</Button>}
           {treasurer && selected.status !== "approved" && <Button variant="outline" disabled={busy} onClick={async () => { if (await ask({ title: "Withdraw financial report?", description: "This removes the unapproved report from Reports and Documents so you can prepare a corrected version.", confirmLabel: "Withdraw report", destructive: true })) { setSelectedId(null); void transition(selected, "withdraw"); } }}><Trash2 />Withdraw report</Button>}
           {confirmDialog}
         </div>

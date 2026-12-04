@@ -12,6 +12,8 @@ export type FinancialReport = {
   id: string; period_type: string; period_start: string; period_end: string; generated_at: string;
   prepared_email: string; prepared_by: string; status: string; submitted_at: string | null;
   secretary_reviewed_at: string | null; president_reviewed_at: string | null; approved_at: string | null;
+  secretary_reviewed_by?: string | null; president_reviewed_by?: string | null;
+  approved_by?: string | null; approved_email?: string | null;
   snapshot: ReportSnapshot;
 };
 export const summaryFields = [
