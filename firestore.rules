@@ -318,7 +318,9 @@ service cloud.firestore {
       allow create: if request.resource.data.society_id is string &&
         request.resource.data.society_id != '' &&
         exists(/databases/$(database)/documents/societies/$(request.resource.data.society_id)) &&
-        request.resource.data.status == 'pending';
+        request.resource.data.status == 'pending' &&
+        request.resource.data.owner_email is string &&
+        request.resource.data.owner_email.matches('^[^@\\s]+@[^@\\s]+\\.[^@\\s]+$');
       allow read: if isCommittee() && docMatchesCallerSociety(resource.data);
       allow update: if isCommittee() && docMatchesCallerSociety(resource.data) && docMatchesCallerSociety(request.resource.data);
       allow delete: if isCommittee() && docMatchesCallerSociety(resource.data);

@@ -12,6 +12,7 @@ describe("flat registration", () => {
 import { validateRegistration as vr } from "./flat-registration";
 describe("owner email", () => {
   it("is required for the login", () => {
+    expect(vr({ ...base, owner_email: "  " })).toBe("Please enter the owner email address.");
     expect(vr({ flat_number: "101", floor: "", owner_name: "A", mobile: "9876543210", owner_email: "bad", occupancy: "owner", tenant_name: "", tenant_phone: "", parking_slot: "", vehicle_type: "none", vehicle_numbers: "", house_tax_number: "", aadhaar_number: "123456789012" })).toBe("Please enter a valid email address.");
   });
 });

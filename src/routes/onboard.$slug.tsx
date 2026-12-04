@@ -56,6 +56,17 @@ function Onboard() {
     try {
       await addDoc(collection(getFirebaseFirestore(), "flat_registrations"), {
         ...v,
+        flat_number: v.flat_number.trim(),
+        floor: v.floor.trim(),
+        owner_name: v.owner_name.trim(),
+        mobile: v.mobile.trim(),
+        owner_email: v.owner_email.trim().toLowerCase(),
+        tenant_name: v.tenant_name.trim(),
+        tenant_phone: v.tenant_phone.trim(),
+        parking_slot: v.parking_slot.trim(),
+        vehicle_numbers: v.vehicle_numbers.trim(),
+        house_tax_number: v.house_tax_number.trim(),
+        aadhaar_number: v.aadhaar_number.replace(/\s/g, ""),
         society_id: societyId,
         status: "pending",
         created_at: new Date().toISOString(),
@@ -87,19 +98,19 @@ function Onboard() {
           <h1 className="text-center font-display text-2xl font-semibold">Register your flat</h1>
           <p className="mt-1 text-center text-sm text-muted-foreground">Only your committee can see these details.</p>
           <form onSubmit={submit} className="mt-5 space-y-4">
-            <div className="grid grid-cols-2 gap-3"><Field label="Flat number *" value={v.flat_number} onChange={set("flat_number")} maxLength={20} /><Field label="Floor" value={v.floor} onChange={set("floor")} maxLength={20} /></div>
-            <Field label="Owner name *" value={v.owner_name} onChange={set("owner_name")} maxLength={100} />
-            <Field label="Owner mobile *" inputMode="numeric" value={v.mobile} onChange={set("mobile")} maxLength={10} hint="Your mobile number will be your first password." />
-            <Field label="Owner email *" type="email" value={v.owner_email} onChange={set("owner_email")} maxLength={200} hint="You will log in with this email." />
+            <div className="grid grid-cols-2 gap-3"><Field label="Flat number *" required value={v.flat_number} onChange={set("flat_number")} maxLength={20} /><Field label="Floor" value={v.floor} onChange={set("floor")} maxLength={20} /></div>
+            <Field label="Owner name *" required value={v.owner_name} onChange={set("owner_name")} maxLength={100} />
+            <Field label="Owner mobile *" required inputMode="numeric" value={v.mobile} onChange={set("mobile")} maxLength={10} hint="Your mobile number will be your first password." />
+            <Field label="Owner email *" type="email" required value={v.owner_email} onChange={set("owner_email")} maxLength={200} hint="Required — you will log in with this email." />
             <label className="block"><span className="text-sm font-medium text-muted-foreground">Who lives in the flat?</span>
               <select className={selectClass} value={v.occupancy} onChange={set("occupancy")}><option value="owner">Owner lives here</option><option value="rented">Rented to tenant</option></select></label>
-            {v.occupancy === "rented" && <div className="grid grid-cols-2 gap-3"><Field label="Tenant name *" value={v.tenant_name} onChange={set("tenant_name")} maxLength={100} /><Field label="Tenant mobile" inputMode="numeric" value={v.tenant_phone} onChange={set("tenant_phone")} maxLength={10} /></div>}
+            {v.occupancy === "rented" && <div className="grid grid-cols-2 gap-3"><Field label="Tenant name *" required value={v.tenant_name} onChange={set("tenant_name")} maxLength={100} /><Field label="Tenant mobile" inputMode="numeric" value={v.tenant_phone} onChange={set("tenant_phone")} maxLength={10} /></div>}
             <div className="grid grid-cols-2 gap-3"><Field label="Parking slot" value={v.parking_slot} onChange={set("parking_slot")} maxLength={30} />
               <label className="block"><span className="text-sm font-medium text-muted-foreground">Vehicle</span>
                 <select className={selectClass} value={v.vehicle_type} onChange={set("vehicle_type")}><option value="none">None</option><option value="2-wheeler">2-wheeler</option><option value="4-wheeler">4-wheeler</option><option value="both">Both</option></select></label></div>
             {v.vehicle_type !== "none" && <Field label="Vehicle numbers" placeholder="e.g. AP 31 AB 1234" value={v.vehicle_numbers} onChange={set("vehicle_numbers")} maxLength={120} />}
             <Field label="House tax assessment number (optional)" value={v.house_tax_number} onChange={set("house_tax_number")} maxLength={40} />
-            <Field label="Aadhaar number *" inputMode="numeric" value={v.aadhaar_number} onChange={set("aadhaar_number")} maxLength={14} hint="12 digits. Kept private and shown only as XXXX XXXX 1234." />
+            <Field label="Aadhaar number *" required inputMode="numeric" value={v.aadhaar_number} onChange={set("aadhaar_number")} maxLength={14} hint="12 digits. Kept private and shown only as XXXX XXXX 1234." />
             {error && <Notice tone="error">{error}</Notice>}
             <Button type="submit" className="w-full" disabled={busy}>{busy ? "Sending…" : "Send details"}</Button>
           </form>

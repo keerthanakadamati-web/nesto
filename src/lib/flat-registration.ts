@@ -10,6 +10,7 @@ export function validateRegistration(v: Registration): string | null {
   if (!v.flat_number.trim()) return "Please enter your flat number.";
   if (!v.owner_name.trim()) return "Please enter the owner name.";
   if (!MOBILE.test(v.mobile.trim())) return "Please enter a valid 10-digit mobile number.";
+  if (!v.owner_email.trim()) return "Please enter the owner email address.";
   if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(v.owner_email.trim())) return "Please enter a valid email address.";
   if (!/^\d{12}$/.test(v.aadhaar_number.replace(/\s/g, ""))) return "Aadhaar number must be 12 digits.";
   if (v.occupancy === "rented") {
