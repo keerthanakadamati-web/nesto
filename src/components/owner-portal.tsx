@@ -6,7 +6,6 @@ import { PageLoader } from "@/components/page-loader";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Check, Copy } from "lucide-react";
-import { signOut as firebaseSignOut } from "firebase/auth";
 
 import {
   Eyebrow,
@@ -19,7 +18,7 @@ import {
   StatusPill,
 } from "@/components/app-ui";
 import { collection, doc, getDoc, getDocs, query, updateDoc, where } from "firebase/firestore";
-import { getFirebaseAuth, getFirebaseFirestore } from "@/integrations/firebase/client";
+import { getFirebaseFirestore } from "@/integrations/firebase/client";
 import { currentMonthLabel, rupees, shortDate } from "@/lib/format";
 import { loadBillingConfiguration, loadSocietySettings } from "@/lib/configuration";
 import { maintenanceStatement } from "@/lib/maintenance";
@@ -31,8 +30,7 @@ import { isValidOwnerPin, setStoredPortalMode, usePortalMode } from "@/lib/porta
 import { societyPath, useActiveSocietySlug } from "@/lib/society-url";
 import { ProfileNameForm } from "@/components/profile-name-form";
 import { PushSettings } from "@/components/push-settings";
-import { disableThisDevice } from "@/lib/push-client";
-import { clearSessionCache, fetchUserRole } from "@/lib/session";
+import { fetchUserRole, signOutEverything } from "@/lib/session";
 import { AnnouncementCard, loadAnnouncements, type Announcement } from "@/components/announcements-ui";
 import { submitPayment, uploadPaymentProof } from "@/lib/payment-submission";
 import { PaymentProofModal, type PaymentProofTarget } from "@/components/payment-proof-modal";
@@ -241,9 +239,7 @@ export function OwnerPortal({ view }: { view: OwnerView }) {
   }, [account?.id, loadPayments]);
 
   async function signOut() {
-    await disableThisDevice().catch(() => undefined);
-    await firebaseSignOut(getFirebaseAuth());
-    clearSessionCache();
+    await signOutEverything();
     navigate({ to: "/auth", replace: true });
   }
 

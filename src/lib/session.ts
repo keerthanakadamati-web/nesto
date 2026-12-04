@@ -128,6 +128,7 @@ if (typeof window !== "undefined") {
     const nextUid = user?.uid ?? null;
     if (lastAuthUid !== undefined && lastAuthUid !== nextUid) {
       clearSessionCache();
+      window.dispatchEvent(new Event("session-changed"));
     }
     lastAuthUid = nextUid;
   });
@@ -157,8 +158,11 @@ export function useSessionRole() {
 }
 
 export async function signOutEverything() {
-  const { disableThisDevice } = await import("@/lib/push-client");
-  await disableThisDevice().catch(() => undefined);
+  const disable = import("@/lib/push-client")
+    .then(({ disableThisDevice }) => disableThisDevice())
+    .catch(() => undefined);
+  await Promise.race([disable, new Promise<void>((resolve) => setTimeout(resolve, 600))]);
   clearSessionCache();
   await signOut(getFirebaseAuth());
+  if (typeof window !== "undefined") window.dispatchEvent(new Event("session-changed"));
 }

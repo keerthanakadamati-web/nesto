@@ -87,12 +87,13 @@ function Navigation() {
 
   async function logout() {
     setLoggingOut(true);
+    const targetSlug = activeSlug;
     try {
       await signOutEverything();
       setOpenMobile(false);
       await navigate(
-        activeSlug
-          ? { to: "/auth", search: { society: activeSlug }, replace: true }
+        targetSlug
+          ? { to: "/auth", search: { society: targetSlug }, replace: true }
           : { to: "/auth", replace: true },
       );
     } finally { setLoggingOut(false); }
@@ -219,16 +220,24 @@ function MobileMenu() {
 }
 
 export function AppSidebarLayout({ children }: { children: ReactNode }) {
-  const { role } = useSessionRole();
+  const { userId, role } = useSessionRole();
   const portal = usePortalMode();
   const activeSlug = useActiveSocietySlug();
   const { pathname: rawPathname } = useLocation();
   const pathname = stripSocietySlug(rawPathname, activeSlug);
   const navigate = useNavigate();
-  const isTenantView = role === "resident" && !portal.loading && portal.mode === "tenant";
+  const isTenantView = Boolean(userId) && role === "resident" && !portal.loading && portal.mode === "tenant";
 
   useEffect(() => {
-    if (isTenantView && pathname !== "/my-maintenance" && pathname !== "/my-payments" && pathname !== "/announcements") {
+    if (
+      isTenantView &&
+      pathname !== "/my-maintenance" &&
+      pathname !== "/my-payments" &&
+      pathname !== "/announcements" &&
+      pathname !== "/auth" &&
+      pathname !== "/pilot-terms" &&
+      pathname !== "/reset-password"
+    ) {
       void navigate({ to: societyPath("/my-maintenance", activeSlug) as never, replace: true });
     }
   }, [isTenantView, pathname, activeSlug, navigate]);

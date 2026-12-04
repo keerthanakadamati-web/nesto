@@ -88,14 +88,13 @@ export async function disableThisDevice(): Promise<void> {
   if (typeof navigator === "undefined" || !("serviceWorker" in navigator)) return;
   const sub = await currentSubscription().catch(() => null);
   if (!sub) return;
-  const user = await getFirebaseUser();
+  const user = await getFirebaseUser().catch(() => null);
   if (user) {
     const db = getFirebaseFirestore();
-    const snap = await getDocs(query(collection(db, "push_subscriptions"), where("user_id", "==", user.uid)));
-    for (const d of snap.docs) {
-      if (d.data()["endpoint"] === sub.endpoint) {
-        await updateDoc(d.ref, { enabled: false });
-      }
+    const snap = await getDocs(query(collection(db, "push_subscriptions"), where("user_id", "==", user.uid))).catch(() => null);
+    if (snap) {
+      const matching = snap.docs.filter((d) => d.data()["endpoint"] === sub.endpoint);
+      await Promise.all(matching.map((d) => updateDoc(d.ref, { enabled: false }).catch(() => undefined)));
     }
   }
   await sub.unsubscribe().catch(() => undefined);
