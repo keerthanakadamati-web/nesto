@@ -231,76 +231,76 @@ service cloud.firestore {
 
     match /society_settings/{docId} {
       allow get: if isAuthenticated() && (resource == null || docMatchesCallerSociety(resource.data));
-      allow list: if isAuthenticated() && docMatchesCallerSociety(resource.data);
+      allow list: if isAdmin() || (isAuthenticated() && docMatchesCallerSociety(resource.data));
       allow create: if isCommittee() && docMatchesCallerSociety(request.resource.data);
       allow update: if isCommittee() && docMatchesCallerSociety(resource.data) && docMatchesCallerSociety(request.resource.data);
       allow delete: if isCommittee() && docMatchesCallerSociety(resource.data);
     }
 
     match /maintenance_rates/{docId} {
-      allow read: if isAuthenticated() && docMatchesCallerSociety(resource.data);
+      allow read: if isAdmin() || (isAuthenticated() && docMatchesCallerSociety(resource.data));
       allow create: if isCommittee() && docMatchesCallerSociety(request.resource.data);
       allow update: if isCommittee() && docMatchesCallerSociety(resource.data) && docMatchesCallerSociety(request.resource.data);
       allow delete: if isCommittee() && docMatchesCallerSociety(resource.data);
     }
 
     match /maintenance_bills/{docId} {
-      allow read: if isAuthenticated() && docMatchesCallerSociety(resource.data);
+      allow read: if isAdmin() || (isAuthenticated() && docMatchesCallerSociety(resource.data));
       allow create: if isCommittee() && docMatchesCallerSociety(request.resource.data);
       allow update: if isCommittee() && docMatchesCallerSociety(resource.data) && docMatchesCallerSociety(request.resource.data);
       allow delete: if isCommittee() && docMatchesCallerSociety(resource.data);
     }
 
     match /fund_years/{docId} {
-      allow read: if isAuthenticated() && docMatchesCallerSociety(resource.data);
+      allow read: if isAdmin() || (isAuthenticated() && docMatchesCallerSociety(resource.data));
       allow create: if isCommittee() && docMatchesCallerSociety(request.resource.data);
       allow update: if isCommittee() && docMatchesCallerSociety(resource.data) && docMatchesCallerSociety(request.resource.data);
       allow delete: if isCommittee() && docMatchesCallerSociety(resource.data);
     }
 
     match /expenses/{docId} {
-      allow read: if isAuthenticated() && docMatchesCallerSociety(resource.data);
+      allow read: if isAdmin() || (isAuthenticated() && docMatchesCallerSociety(resource.data));
       allow create: if isCommittee() && docMatchesCallerSociety(request.resource.data);
       allow update: if isCommittee() && docMatchesCallerSociety(resource.data) && docMatchesCallerSociety(request.resource.data);
       allow delete: if isCommittee() && docMatchesCallerSociety(resource.data);
     }
 
     match /expense_attachments/{docId} {
-      allow read: if isAuthenticated() && docMatchesCallerSociety(resource.data);
+      allow read: if isAdmin() || (isAuthenticated() && docMatchesCallerSociety(resource.data));
       allow create: if isCommittee() && docMatchesCallerSociety(request.resource.data);
       allow update: if isCommittee() && docMatchesCallerSociety(resource.data) && docMatchesCallerSociety(request.resource.data);
       allow delete: if isCommittee() && docMatchesCallerSociety(resource.data);
     }
 
     match /society_directory/{docId} {
-      allow read: if isAuthenticated() && docMatchesCallerSociety(resource.data);
+      allow read: if isAdmin() || (isAuthenticated() && docMatchesCallerSociety(resource.data));
       allow create: if isCommittee() && docMatchesCallerSociety(request.resource.data);
       allow update: if isCommittee() && docMatchesCallerSociety(resource.data) && docMatchesCallerSociety(request.resource.data);
       allow delete: if isCommittee() && docMatchesCallerSociety(resource.data);
     }
 
     match /society_poll_options/{docId} {
-      allow read: if isAuthenticated() && docMatchesCallerSociety(resource.data);
+      allow read: if isAdmin() || (isAuthenticated() && docMatchesCallerSociety(resource.data));
       allow create: if isCommittee() && docMatchesCallerSociety(request.resource.data);
       allow update: if isCommittee() && docMatchesCallerSociety(resource.data) && docMatchesCallerSociety(request.resource.data);
       allow delete: if isCommittee() && docMatchesCallerSociety(resource.data);
     }
 
     match /society_poll_votes/{docId} {
-      allow read: if isAuthenticated() && docMatchesCallerSociety(resource.data);
+      allow read: if isAdmin() || (isAuthenticated() && docMatchesCallerSociety(resource.data));
       allow create: if isAuthenticated() && docMatchesCallerSociety(request.resource.data);
       allow delete: if isCommittee() && docMatchesCallerSociety(resource.data);
     }
 
     match /society_equipment/{docId} {
-      allow read: if isAuthenticated() && docMatchesCallerSociety(resource.data);
+      allow read: if isAdmin() || (isAuthenticated() && docMatchesCallerSociety(resource.data));
       allow create: if isCommittee() && docMatchesCallerSociety(request.resource.data);
       allow update: if isCommittee() && docMatchesCallerSociety(resource.data) && docMatchesCallerSociety(request.resource.data);
       allow delete: if isCommittee() && docMatchesCallerSociety(resource.data);
     }
 
     match /equipment_service_logs/{docId} {
-      allow read: if isAuthenticated() && docMatchesCallerSociety(resource.data);
+      allow read: if isAdmin() || (isAuthenticated() && docMatchesCallerSociety(resource.data));
       allow create: if isCommittee() && docMatchesCallerSociety(request.resource.data);
       allow update: if isCommittee() && docMatchesCallerSociety(resource.data) && docMatchesCallerSociety(request.resource.data);
       allow delete: if isCommittee() && docMatchesCallerSociety(resource.data);
@@ -308,7 +308,7 @@ service cloud.firestore {
 
     match /society_board/{docId} {
       allow get: if isAuthenticated() && (resource == null || docMatchesCallerSociety(resource.data));
-      allow list: if isAuthenticated() && docMatchesCallerSociety(resource.data);
+      allow list: if isAdmin() || (isAuthenticated() && docMatchesCallerSociety(resource.data));
       allow create: if (hasRole('president') || isAdmin()) && docMatchesCallerSociety(request.resource.data);
       allow update: if (hasRole('president') || isAdmin()) && docMatchesCallerSociety(resource.data) && docMatchesCallerSociety(request.resource.data);
       allow delete: if (hasRole('president') || isAdmin()) && docMatchesCallerSociety(resource.data);
@@ -334,7 +334,7 @@ service cloud.firestore {
     }
 
     match /change_audit/{docId} {
-      allow read: if isCommittee() && docMatchesCallerSociety(resource.data);
+      allow read: if isAdmin() || (isCommittee() && docMatchesCallerSociety(resource.data));
       allow create: if isCommittee() && docMatchesCallerSociety(request.resource.data);
       allow update: if isAdmin() &&
         (!('society_id' in resource.data) || resource.data.society_id == null || resource.data.society_id == '') &&
@@ -343,21 +343,21 @@ service cloud.firestore {
     }
 
     match /society_files/{docId} {
-      allow read: if isAuthenticated() && docMatchesCallerSociety(resource.data);
+      allow read: if isAdmin() || (isAuthenticated() && docMatchesCallerSociety(resource.data));
       allow create: if isCommittee() && docMatchesCallerSociety(request.resource.data);
       allow update: if isCommittee() && docMatchesCallerSociety(resource.data) && docMatchesCallerSociety(request.resource.data);
       allow delete: if isCommittee() && docMatchesCallerSociety(resource.data);
     }
 
     match /legal_documents/{docId} {
-      allow read: if isCommittee() && docMatchesCallerSociety(resource.data);
+      allow read: if isAdmin() || (isCommittee() && docMatchesCallerSociety(resource.data));
       allow create: if isCommittee() && docMatchesCallerSociety(request.resource.data);
       allow update: if isCommittee() && docMatchesCallerSociety(resource.data) && docMatchesCallerSociety(request.resource.data);
       allow delete: if isCommittee() && docMatchesCallerSociety(resource.data);
     }
 
     match /complaint_events/{docId} {
-      allow read: if isAuthenticated() && docMatchesCallerSociety(resource.data);
+      allow read: if isAdmin() || (isAuthenticated() && docMatchesCallerSociety(resource.data));
       allow create: if isAuthenticated() && docMatchesCallerSociety(request.resource.data);
       allow update: if isAdmin() &&
         (!('society_id' in resource.data) || resource.data.society_id == null || resource.data.society_id == '') &&
@@ -366,7 +366,7 @@ service cloud.firestore {
     }
 
     match /financial_reports/{docId} {
-      allow read: if isCommittee() && docMatchesCallerSociety(resource.data);
+      allow read: if isAdmin() || (isCommittee() && docMatchesCallerSociety(resource.data));
       allow create: if docMatchesCallerSociety(request.resource.data) &&
         (hasRole('treasurer') || isAdmin()) &&
         request.resource.data.get('status', '') == 'prepared';
@@ -476,7 +476,7 @@ service cloud.firestore {
     }
 
     match /change_proposals/{proposalId} {
-      allow read: if isCommittee() && docMatchesCallerSociety(resource.data);
+      allow read: if isAdmin() || (isCommittee() && docMatchesCallerSociety(resource.data));
       allow create: if isCommittee() && docMatchesCallerSociety(request.resource.data);
       allow update: if isCommittee() && docMatchesCallerSociety(resource.data) && docMatchesCallerSociety(request.resource.data);
     }
@@ -490,21 +490,21 @@ service cloud.firestore {
     }
 
     match /announcements/{docId} {
-      allow read: if isAuthenticated() && docMatchesCallerSociety(resource.data);
+      allow read: if isAdmin() || (isAuthenticated() && docMatchesCallerSociety(resource.data));
       allow create: if isCommittee() && docMatchesCallerSociety(request.resource.data);
       allow update: if isCommittee() && docMatchesCallerSociety(resource.data) && docMatchesCallerSociety(request.resource.data);
       allow delete: if isCommittee() && docMatchesCallerSociety(resource.data);
     }
 
     match /society_polls/{docId} {
-      allow read: if isAuthenticated() && docMatchesCallerSociety(resource.data);
+      allow read: if isAdmin() || (isAuthenticated() && docMatchesCallerSociety(resource.data));
       allow create: if isCommittee() && docMatchesCallerSociety(request.resource.data);
       allow update: if isCommittee() && docMatchesCallerSociety(resource.data) && docMatchesCallerSociety(request.resource.data);
       allow delete: if isCommittee() && docMatchesCallerSociety(resource.data);
     }
 
     match /complaints/{docId} {
-      allow read: if isAuthenticated() && docMatchesCallerSociety(resource.data);
+      allow read: if isAdmin() || (isAuthenticated() && docMatchesCallerSociety(resource.data));
       allow create: if isAuthenticated() && docMatchesCallerSociety(request.resource.data);
       allow update: if isAuthenticated() && docMatchesCallerSociety(resource.data) && docMatchesCallerSociety(request.resource.data);
     }
@@ -515,7 +515,7 @@ service cloud.firestore {
         docMatchesCallerSociety(resource.data) ||
         ('recorded_by' in resource.data && resource.data.recorded_by == request.auth.uid)
       );
-      allow list: if isAuthenticated() && docMatchesCallerSociety(resource.data);
+      allow list: if isAdmin() || (isAuthenticated() && docMatchesCallerSociety(resource.data));
       allow create: if isAuthenticated() && (
         docMatchesCallerSociety(request.resource.data) ||
         ('flat_id' in request.resource.data &&
@@ -541,11 +541,11 @@ service cloud.firestore {
     }
 
     match /flats/{docId} {
-      allow read: if isAuthenticated() && (
+      allow read: if isAdmin() || (isAuthenticated() && (
         docMatchesCallerSociety(resource.data) ||
         resource.data.resident_user_id == request.auth.uid ||
         resource.data.tenant_user_id == request.auth.uid
-      );
+      ));
       allow create: if isCommittee() && docMatchesCallerSociety(request.resource.data);
       allow delete: if isCommittee() && docMatchesCallerSociety(resource.data);
       allow update: if (isCommittee() && docMatchesCallerSociety(resource.data) && docMatchesCallerSociety(request.resource.data)) ||

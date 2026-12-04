@@ -13,6 +13,7 @@ import { provisionSociety } from "@/lib/society-provisioning.functions";
 import { FlatExcelImport } from "@/components/flat-excel-import";
 import { CommitteeManager } from "@/components/society-committee";
 import { loadDeletedRecords, restoreDeletedRecord, type DeletedRecord } from "@/lib/recycle-bin";
+import { syncLegacyS1Collections, type LegacyS1CollectionStat } from "@/lib/society-db";
 import { createResidentLogin, manageTenantLogin } from "@/lib/residents.functions";
 import { S0_DEMO_OWNER_PIN, S0_DEMO_PASSWORD, seedS0DemoSociety } from "@/lib/seed-s0-demo";
 
@@ -50,8 +51,24 @@ export function SocietiesPage({ embedded = false }: { embedded?: boolean } = {})
   const [creatingDemo, setCreatingDemo] = useState(false);
   const [importing, setImporting] = useState<Society | null>(null);
   const [committee, setCommittee] = useState<Society | null>(null);
+  const [s1Syncing, setS1Syncing] = useState(false);
+  const [s1Stats, setS1Stats] = useState<LegacyS1CollectionStat[] | null>(null);
+  const [s1SyncErr, setS1SyncErr] = useState("");
   const runCreateLogin = useServerFn(createResidentLogin);
   const runManageTenant = useServerFn(manageTenantLogin);
+
+  async function runS1Sync() {
+    setS1Syncing(true);
+    setS1SyncErr("");
+    try {
+      const stats = await syncLegacyS1Collections();
+      setS1Stats(stats);
+    } catch (err) {
+      setS1SyncErr(err instanceof Error ? err.message : "Could not check s1 legacy data.");
+    } finally {
+      setS1Syncing(false);
+    }
+  }
 
   async function runSeedS0() {
     if (!userId) return;
@@ -138,7 +155,37 @@ export function SocietiesPage({ embedded = false }: { embedded?: boolean } = {})
         <a href={`${origin}/${s.slug}`} target="_blank" rel="noreferrer" className="mt-2 inline-block break-all text-sm text-primary underline underline-offset-2 hover:opacity-80">{origin}/<span className="font-medium">{s.slug}</span></a>
         <p className="mt-2 text-sm">Flats added: <b>{counts[s.id] ?? 0}</b> of {s.total_flats}</p>
         <p className="text-sm text-muted-foreground">President: {s.president_name || "—"}{s.president_email ? ` · ${s.president_email}` : ""}</p>
-        <div className="mt-4 grid grid-cols-2 gap-2"><Button variant="outline" onClick={() => setEditing(s)}>Edit</Button><Button onClick={() => setImporting(s)}>Upload Excel</Button><Button className="col-span-2" variant="secondary" onClick={() => setCommittee(s)}>Manage Committee</Button><Button variant="outline" onClick={() => setRecycleFor(s)}><Trash2 className="h-4 w-4" />Recycle Bin</Button><Button variant="outline" onClick={() => setResetFor(s)}><RotateCcw className="h-4 w-4" />Reset Test Data</Button>{s.id === "s0" && <Button className="col-span-2" variant="secondary" disabled={creatingDemo} onClick={() => void runSeedS0()}>{creatingDemo ? "Seeding S0 Demo…" : "Seed S0 Demo Data (10 Flats)"}</Button>}<Button className="col-span-2" variant="outline" onClick={() => openSociety(s.id)}>Open this apartment</Button></div>
+        <div className="mt-4 grid grid-cols-2 gap-2"><Button variant="outline" onClick={() => setEditing(s)}>Edit</Button><Button onClick={() => setImporting(s)}>Upload Excel</Button><Button className="col-span-2" variant="secondary" onClick={() => setCommittee(s)}>Manage Committee</Button><Button variant="outline" onClick={() => setRecycleFor(s)}><Trash2 className="h-4 w-4" />Recycle Bin</Button><Button variant="outline" onClick={() => setResetFor(s)}><RotateCcw className="h-4 w-4" />Reset Test Data</Button>{s.id === "s0" && <Button className="col-span-2" variant="secondary" disabled={creatingDemo} onClick={() => void runSeedS0()}>{creatingDemo ? "Seeding S0 Demo…" : "Seed S0 Demo Data (10 Flats)"}</Button>}{s.id === "s1" && <Button className="col-span-2" variant="secondary" disabled={s1Syncing} onClick={() => void runS1Sync()}>{s1Syncing ? "Checking & Syncing S1…" : "Check & Sync Legacy S1 Data"}</Button>}<Button className="col-span-2" variant="outline" onClick={() => openSociety(s.id)}>Open this apartment</Button></div>
+        {s.id === "s1" && s1SyncErr && <div className="mt-3"><Notice tone="error">{s1SyncErr}</Notice></div>}
+        {s.id === "s1" && s1Stats && (
+          <div className="mt-3 rounded-lg border border-border bg-muted/40 p-3 text-xs">
+            <p className="font-semibold text-foreground">
+              S1 Legacy Data Check ({s1Stats.reduce((sum, x) => sum + x.taggedNow, 0)} backfilled now)
+            </p>
+            <ul className="mt-1.5 space-y-1 text-muted-foreground">
+              {s1Stats
+                .filter((x) =>
+                  x.error ||
+                  x.rootS1 > 0 ||
+                  x.scopedS1 > 0 ||
+                  ["financial_reports", "complaints", "society_polls", "society_files", "legal_documents"].includes(x.collection),
+                )
+                .map((x) => (
+                  <li key={x.collection} className="flex items-center justify-between gap-2">
+                    <span className="font-mono">{x.collection}</span>
+                    {x.error ? (
+                      <span className="text-destructive">{x.error}</span>
+                    ) : (
+                      <span>
+                        root {x.rootS1} · scoped {x.scopedS1}
+                        {x.taggedNow > 0 ? ` (+${x.taggedNow} tagged)` : ""}
+                      </span>
+                    )}
+                  </li>
+                ))}
+            </ul>
+          </div>
+        )}
       </article>)}
     </div>}
     {importing && <FlatExcelImport societyId={importing.id} societyName={importing.name} onClose={() => setImporting(null)} onDone={() => void load()} />}

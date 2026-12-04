@@ -135,3 +135,83 @@ export async function loadSocietyDocs(
   }
   return Array.from(byId.values());
 }
+
+const LEGACY_S1_COLLECTIONS = [
+  "financial_reports",
+  "complaints",
+  "complaint_events",
+  "society_polls",
+  "society_poll_options",
+  "society_poll_votes",
+  "society_files",
+  "legal_documents",
+  "announcements",
+  "society_directory",
+  "society_equipment",
+  "equipment_service_logs",
+  "flats",
+  "payments",
+  "expenses",
+  "maintenance_bills",
+  "maintenance_rates",
+  "fund_years",
+  "recurring_expenses",
+  "recurring_entries",
+  "change_proposals",
+  "change_audit",
+] as const;
+
+export type LegacyS1CollectionStat = {
+  collection: string;
+  rootS1: number;
+  scopedS1: number;
+  taggedNow: number;
+  error?: string;
+};
+
+/** Admin helper: inspects all legacy `s1` collections and stamps missing `society_id: "s1"` onto root docs. */
+export async function syncLegacyS1Collections(): Promise<LegacyS1CollectionStat[]> {
+  if (!(await callerIsAdmin())) {
+    throw new Error("Admin access required to inspect and sync legacy s1 collections.");
+  }
+  const db = getFirebaseFirestore();
+  return Promise.all(
+    LEGACY_S1_COLLECTIONS.map(async (col): Promise<LegacyS1CollectionStat> => {
+      try {
+        const [rootSnap, scopedSnap] = await Promise.all([
+          getDocsFromServer(collection(db, col)).catch(() => getDocs(collection(db, col))),
+          getDocsFromServer(collection(db, "societies", "s1", col)).catch(() =>
+            getDocs(collection(db, "societies", "s1", col)),
+          ),
+        ]);
+        let rootS1 = 0;
+        let taggedNow = 0;
+        for (const d of rootSnap.docs) {
+          const data = d.data();
+          if (!belongsToSociety(data["society_id"], "s1")) continue;
+          rootS1 += 1;
+          const raw = data["society_id"];
+          if (typeof raw !== "string" || !raw.trim()) {
+            await updateDoc(d.ref, { society_id: "s1" });
+            backfilledS1Refs.add(d.ref.path);
+            taggedNow += 1;
+          }
+        }
+        return {
+          collection: col,
+          rootS1,
+          scopedS1: scopedSnap.size,
+          taggedNow,
+        };
+      } catch (err) {
+        return {
+          collection: col,
+          rootS1: 0,
+          scopedS1: 0,
+          taggedNow: 0,
+          error: err instanceof Error ? err.message : "Read failed",
+        };
+      }
+    }),
+  );
+}

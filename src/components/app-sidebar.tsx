@@ -40,11 +40,27 @@ function Navigation() {
   const items: MenuItem[] = isTenantView ? [
     { label: "Maintenance & Receipts", icon: HandCoins, to: "/my-maintenance" },
     { label: "Announcements", icon: Megaphone, to: "/announcements" },
-  ] : role === "admin" ? [
-    { label: "Dashboard", icon: LayoutDashboard, to: "/dashboard" },
-    { label: "Technical Support", icon: LifeBuoy, to: "/support" },
-    { label: "Website Renewal", icon: BadgeCheck, to: "/license" },
-  ] : role === "treasurer" ? [
+  ] : role === "admin" ? (
+    activeSlug ? [
+      { label: "Dashboard", icon: LayoutDashboard, to: "/dashboard" },
+      { label: "Flats & Residents", icon: DoorOpen, to: "/flats" },
+      { label: "House Tax", icon: Building2, to: "/house-tax" },
+      { label: "Announcements", icon: Megaphone, to: "/announcements" },
+      { label: "Maintenance", icon: HandCoins, to: "/maintenance" },
+      { label: "Finances", icon: Landmark, to: "/fund" },
+      { label: "Complaints", icon: MessageSquare, to: "/complaints" },
+      { label: "Documents", icon: Files, to: "/documents" },
+      { label: "Society Care", icon: PhoneCall, to: "/directory" },
+      { label: "Polls & Voting", icon: Vote, to: "/polls" },
+      { label: "Proposals / History", icon: History, to: "/approvals" },
+      { label: "Technical Support", icon: LifeBuoy, to: "/support" },
+      { label: "All Societies", icon: Building2, to: "/societies" },
+    ] : [
+      { label: "Dashboard", icon: LayoutDashboard, to: "/dashboard" },
+      { label: "Technical Support", icon: LifeBuoy, to: "/support" },
+      { label: "Website Renewal", icon: BadgeCheck, to: "/license" },
+    ]
+  ) : role === "treasurer" ? [
     { label: "Dashboard", icon: LayoutDashboard, to: home },
     { label: "My Flat & Maintenance", icon: UserRound, to: "/my-maintenance" },
     { label: "My Daily Expenses", icon: Wallet, to: "/daily-expenses" },
