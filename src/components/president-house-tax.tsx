@@ -1,7 +1,11 @@
-import { useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
+import { Link, useNavigate } from "@tanstack/react-router";
 import { BellRing, Building2, CheckCircle2, ChevronDown, ChevronUp, Download, MessageCircle } from "lucide-react";
+import { collection, getDocs, query, where } from "firebase/firestore";
 import { Notice, Panel } from "@/components/app-ui";
+import { PageLoader } from "@/components/page-loader";
 import { Button } from "@/components/ui/button";
+import { getFirebaseFirestore } from "@/integrations/firebase/client";
 import { societyDate } from "@/lib/accounting-date";
 import { rupees, shortDate } from "@/lib/format";
 import {
@@ -11,22 +15,28 @@ import {
   type SocietyHouseTaxFlat,
   type SocietyHouseTaxRow,
 } from "@/lib/house-tax";
+import { isCommittee } from "@/lib/permissions";
 import { downloadReport } from "@/lib/report-downloads";
 import { sendHouseTaxReminderMessage } from "@/lib/resident-messages";
-import { useSessionRole } from "@/lib/session";
+import { fetchUserRole, useSessionRole } from "@/lib/session";
+import { belongsToSociety } from "@/lib/society-scope";
+import { societyPath, useActiveSocietySlug } from "@/lib/society-url";
 
 export function PresidentHouseTax({
   flats,
   societyId,
   societyName,
+  standalone = false,
 }: {
   flats: SocietyHouseTaxFlat[];
   societyId: string | null;
   societyName: string | null;
+  standalone?: boolean;
 }) {
   const { role, name } = useSessionRole();
   const visible = role === "president" || role === "secretary" || role === "admin";
   const [expanded, setExpanded] = useState(true);
+  const showRows = standalone || expanded;
   const [filter, setFilter] = useState<"all" | "unpaid" | "paid">("all");
   const [notifyingId, setNotifyingId] = useState<string | null>(null);
   const [sentIds, setSentIds] = useState<Record<string, boolean>>({});
@@ -102,10 +112,12 @@ export function PresidentHouseTax({
             <Download className="size-3.5" />
             Export CSV
           </Button>
-          <Button type="button" size="sm" variant="outline" onClick={() => setExpanded((v) => !v)}>
-            {expanded ? <ChevronUp className="size-3.5" /> : <ChevronDown className="size-3.5" />}
-            {expanded ? "Hide list" : "Show list"}
-          </Button>
+          {!standalone ? (
+            <Button type="button" size="sm" variant="outline" onClick={() => setExpanded((v) => !v)}>
+              {expanded ? <ChevronUp className="size-3.5" /> : <ChevronDown className="size-3.5" />}
+              {expanded ? "Hide list" : "Show list"}
+            </Button>
+          ) : null}
         </div>
       </div>
 
@@ -118,13 +130,13 @@ export function PresidentHouseTax({
             Not paid yet: {summary.counts.unpaid}
           </span>
           {summary.counts.overdue > 0 ? (
-            <span className="rounded-full bg-destructive/15 px-3 py-1 text-destructive">
+            <span className="rounded-full bg-destructive/15 text-destructive px-3 py-1">
               Overdue: {summary.counts.overdue}
             </span>
           ) : null}
         </div>
 
-        {expanded ? (
+        {showRows ? (
           <div className="flex flex-wrap gap-1 rounded-full bg-muted p-1" role="group" aria-label="Filter house tax status">
             {(
               [
@@ -154,7 +166,7 @@ export function PresidentHouseTax({
         </div>
       ) : null}
 
-      {expanded ? (
+      {showRows ? (
         !shownRows.length ? (
           <p className="py-6 text-center text-sm text-muted-foreground">
             {filter === "paid" ? "No flats have marked house tax paid for this cycle yet." : "All flats have marked house tax paid!"}
@@ -271,5 +283,97 @@ export function PresidentHouseTax({
         )
       ) : null}
     </Panel>
+  );
+}
+
+/** Standalone page for committee Presidents/Secretaries to track municipal house tax status across flats. */
+export function HouseTaxTrackerPage() {
+  const { role, loading, userId, societyId, societyName } = useSessionRole();
+  const activeSlug = useActiveSocietySlug();
+  const navigate = useNavigate();
+  const allowed = role === "president" || role === "secretary" || role === "admin";
+  const [flats, setFlats] = useState<SocietyHouseTaxFlat[]>([]);
+  const [resolvedSocietyId, setResolvedSocietyId] = useState<string | null>(societyId ?? null);
+  const [ready, setReady] = useState(false);
+  const [error, setError] = useState("");
+
+  const load = useCallback(async () => {
+    setError("");
+    try {
+      const db = getFirebaseFirestore();
+      const targetSocietyId = societyId ?? (userId ? (await fetchUserRole(userId)).societyId : null);
+      setResolvedSocietyId(targetSocietyId);
+      if (!targetSocietyId) {
+        setFlats([]);
+        return;
+      }
+      const snap = await getDocs(query(collection(db, "flats"), where("society_id", "==", targetSocietyId)));
+      const list = snap.docs
+        .filter((d) => belongsToSociety(d.data()["society_id"], targetSocietyId))
+        .map((d) => ({ id: d.id, ...d.data() }) as unknown as SocietyHouseTaxFlat)
+        .sort((a, b) => String(a.flat_number ?? "").localeCompare(String(b.flat_number ?? "")));
+      setFlats(list);
+    } catch {
+      setError("Could not load house tax records. Please try again.");
+    }
+  }, [societyId, userId]);
+
+  useEffect(() => {
+    let active = true;
+    if (loading) return;
+    if (!allowed) {
+      const fallback = isCommittee(role) ? "/dashboard" : "/my-flat";
+      void navigate({ to: societyPath(fallback, activeSlug) as never, replace: true });
+      return;
+    }
+    setReady(false);
+    void (async () => {
+      await load();
+      if (active) setReady(true);
+    })();
+    return () => { active = false; };
+  }, [loading, allowed, role, activeSlug, load, navigate]);
+
+  if (loading || !allowed || !ready) {
+    return <PageLoader title="Loading house tax tracker…" />;
+  }
+
+  return (
+    <main className="min-h-screen px-4 py-8 md:px-10">
+      <div className="mx-auto max-w-6xl">
+        <header className="flex flex-wrap items-end justify-between gap-4">
+          <div>
+            <p className="text-sm uppercase text-muted-foreground">{societyName ?? "Your apartment"}</p>
+            <h1 className="mt-1 font-display text-4xl font-bold">House Tax Tracker</h1>
+            <p className="mt-1 text-sm text-muted-foreground">
+              Municipal house tax compliance across all flats in your society.
+            </p>
+          </div>
+          <Button asChild variant="outline">
+            <Link to={societyPath("/flats", activeSlug) as never}>Flats &amp; Residents</Link>
+          </Button>
+        </header>
+
+        {error ? (
+          <div className="mt-4 flex flex-wrap items-center gap-3">
+            <Notice tone="error">{error}</Notice>
+            <Button variant="outline" onClick={() => void load()}>Retry</Button>
+          </div>
+        ) : null}
+
+        {!flats.length && !error ? (
+          <Panel className="mt-6">
+            <p className="text-sm text-muted-foreground">No flats added to this society yet.</p>
+          </Panel>
+        ) : (
+          <PresidentHouseTax
+            flats={flats}
+            societyId={resolvedSocietyId}
+            societyName={societyName}
+            standalone
+          />
+        )}
+      </div>
+    </main>
   );
 }

@@ -27,7 +27,6 @@ import { clampAccountingMonth, MIN_ACCOUNTING_MONTH, societyDate } from "@/lib/a
 import { suspectedPaymentGroups } from "@/lib/payment-review";
 import { ManageLoginForm } from "@/components/manage-login";
 import { FlatRegistrations } from "@/components/flat-registrations";
-import { PresidentHouseTax } from "@/components/president-house-tax";
 import { PresidentFlatTools } from "@/components/president-flat-register";
 import { PilotAcknowledgments } from "@/components/pilot-acknowledgments";
 import { settingsSections } from "@/lib/settings-access";
@@ -188,7 +187,6 @@ export function AdministrativePage({ page }: { page: Page }) {
     <header className="flex flex-wrap items-end justify-between gap-4"><div><p className="text-sm uppercase text-muted-foreground">{societyName ?? "Your apartment"}</p><h1 className="mt-1 font-display text-4xl font-bold capitalize">{page === "flats" ? "Flats & Residents" : page}</h1>{page === "flats" && <p className="mt-1 text-sm text-muted-foreground">Flat, owner, login and tenant details in one place.</p>}</div>{page === "flats" && role === "president" && <PresidentFlatTools onReveal={setFullAadhaar} />}{page === "payments" && canConfirmPayments(role) && <Selector label="Force confirm receipt for flat" value="" onChange={(id) => setCash(flats.find((f) => f.id === id) ?? null)} options={[{ value: "", label: "Select flat" }, ...(role === "treasurer" ? flats.filter((f) => f.resident_user_id !== userId && f.tenant_user_id !== userId) : flats).map((f) => ({ value: f.id, label: f.flat_number }))]} />}</header>
     {error && <div className="mt-4"><Notice tone="error">{error}</Notice><Button variant="outline" onClick={load}>Retry</Button></div>}{message && <div className="mt-4"><Notice tone="ok">{message}</Notice></div>}
     {page === "flats" && <FlatRegistrations mode="all" onApproved={load} />}
-    {page === "flats" && <PresidentHouseTax flats={flats} societyId={societyId} societyName={societyName} />}
     {page === "settings" ? <>
       <section className="mt-6 rounded-3xl border border-border bg-card p-6">
         <h2 className="text-xl font-semibold">My profile</h2>

@@ -28,6 +28,7 @@ import { Route as AuthenticatedExpensesRouteImport } from './routes/_authenticat
 import { Route as AuthenticatedFlatsRouteImport } from './routes/_authenticated/flats'
 import { Route as AuthenticatedFundRouteImport } from './routes/_authenticated/fund'
 import { Route as AuthenticatedGalleryRouteImport } from './routes/_authenticated/gallery'
+import { Route as AuthenticatedHouseTaxRouteImport } from './routes/_authenticated/house-tax'
 import { Route as AuthenticatedLicenseRouteImport } from './routes/_authenticated/license'
 import { Route as AuthenticatedMaintenanceRouteImport } from './routes/_authenticated/maintenance'
 import { Route as AuthenticatedMyFlatRouteImport } from './routes/_authenticated/my-flat'
@@ -147,6 +148,11 @@ const AuthenticatedFundRoute = AuthenticatedFundRouteImport.update({
 const AuthenticatedGalleryRoute = AuthenticatedGalleryRouteImport.update({
   id: '/gallery',
   path: '/gallery',
+  getParentRoute: () => AuthenticatedRouteRoute,
+} as any)
+const AuthenticatedHouseTaxRoute = AuthenticatedHouseTaxRouteImport.update({
+  id: '/house-tax',
+  path: '/house-tax',
   getParentRoute: () => AuthenticatedRouteRoute,
 } as any)
 const AuthenticatedLicenseRoute = AuthenticatedLicenseRouteImport.update({
@@ -294,6 +300,7 @@ export interface FileRoutesByFullPath {
   '/flats': typeof AuthenticatedFlatsRoute
   '/fund': typeof AuthenticatedFundRoute
   '/gallery': typeof AuthenticatedGalleryRoute
+  '/house-tax': typeof AuthenticatedHouseTaxRoute
   '/license': typeof AuthenticatedLicenseRoute
   '/maintenance': typeof AuthenticatedMaintenanceRoute
   '/my-flat': typeof AuthenticatedMyFlatRoute
@@ -338,6 +345,7 @@ export interface FileRoutesByTo {
   '/flats': typeof AuthenticatedFlatsRoute
   '/fund': typeof AuthenticatedFundRoute
   '/gallery': typeof AuthenticatedGalleryRoute
+  '/house-tax': typeof AuthenticatedHouseTaxRoute
   '/license': typeof AuthenticatedLicenseRoute
   '/maintenance': typeof AuthenticatedMaintenanceRoute
   '/my-flat': typeof AuthenticatedMyFlatRoute
@@ -384,6 +392,7 @@ export interface FileRoutesById {
   '/_authenticated/flats': typeof AuthenticatedFlatsRoute
   '/_authenticated/fund': typeof AuthenticatedFundRoute
   '/_authenticated/gallery': typeof AuthenticatedGalleryRoute
+  '/_authenticated/house-tax': typeof AuthenticatedHouseTaxRoute
   '/_authenticated/license': typeof AuthenticatedLicenseRoute
   '/_authenticated/maintenance': typeof AuthenticatedMaintenanceRoute
   '/_authenticated/my-flat': typeof AuthenticatedMyFlatRoute
@@ -430,6 +439,7 @@ export interface FileRouteTypes {
     | '/flats'
     | '/fund'
     | '/gallery'
+    | '/house-tax'
     | '/license'
     | '/maintenance'
     | '/my-flat'
@@ -474,6 +484,7 @@ export interface FileRouteTypes {
     | '/flats'
     | '/fund'
     | '/gallery'
+    | '/house-tax'
     | '/license'
     | '/maintenance'
     | '/my-flat'
@@ -519,6 +530,7 @@ export interface FileRouteTypes {
     | '/_authenticated/flats'
     | '/_authenticated/fund'
     | '/_authenticated/gallery'
+    | '/_authenticated/house-tax'
     | '/_authenticated/license'
     | '/_authenticated/maintenance'
     | '/_authenticated/my-flat'
@@ -696,6 +708,13 @@ declare module '@tanstack/react-router' {
       path: '/gallery'
       fullPath: '/gallery'
       preLoaderRoute: typeof AuthenticatedGalleryRouteImport
+      parentRoute: typeof AuthenticatedRouteRoute
+    }
+    '/_authenticated/house-tax': {
+      id: '/_authenticated/house-tax'
+      path: '/house-tax'
+      fullPath: '/house-tax'
+      preLoaderRoute: typeof AuthenticatedHouseTaxRouteImport
       parentRoute: typeof AuthenticatedRouteRoute
     }
     '/_authenticated/license': {
@@ -882,6 +901,7 @@ interface AuthenticatedRouteRouteChildren {
   AuthenticatedFlatsRoute: typeof AuthenticatedFlatsRoute
   AuthenticatedFundRoute: typeof AuthenticatedFundRoute
   AuthenticatedGalleryRoute: typeof AuthenticatedGalleryRoute
+  AuthenticatedHouseTaxRoute: typeof AuthenticatedHouseTaxRoute
   AuthenticatedLicenseRoute: typeof AuthenticatedLicenseRoute
   AuthenticatedMaintenanceRoute: typeof AuthenticatedMaintenanceRoute
   AuthenticatedMyFlatRoute: typeof AuthenticatedMyFlatRoute
@@ -914,6 +934,7 @@ const AuthenticatedRouteRouteChildren: AuthenticatedRouteRouteChildren = {
   AuthenticatedFlatsRoute: AuthenticatedFlatsRoute,
   AuthenticatedFundRoute: AuthenticatedFundRoute,
   AuthenticatedGalleryRoute: AuthenticatedGalleryRoute,
+  AuthenticatedHouseTaxRoute: AuthenticatedHouseTaxRoute,
   AuthenticatedLicenseRoute: AuthenticatedLicenseRoute,
   AuthenticatedMaintenanceRoute: AuthenticatedMaintenanceRoute,
   AuthenticatedMyFlatRoute: AuthenticatedMyFlatRoute,

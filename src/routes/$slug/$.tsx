@@ -29,6 +29,7 @@ const PAGES: Record<string, LazyExoticComponent<ComponentType>> = {
   flats: lazyRoute(() => import("@/routes/_authenticated/flats")),
   fund: lazyRoute(() => import("@/routes/_authenticated/fund")),
   gallery: LazyDashboard,
+  "house-tax": lazyRoute(() => import("@/routes/_authenticated/house-tax")),
   maintenance: lazyRoute(() => import("@/routes/_authenticated/maintenance")),
   "my-flat": lazyRoute(() => import("@/routes/_authenticated/my-flat")),
   "my-maintenance": lazyRoute(() => import("@/routes/_authenticated/my-maintenance")),
