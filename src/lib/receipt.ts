@@ -7,6 +7,7 @@ export type ReceiptInput = {
   receiptNo: string;
   flatNumber: string;
   residentName: string;
+  tenantName?: string | null;
   amount: number | string;
   method: string;
   paidOn: string;
@@ -14,6 +15,26 @@ export type ReceiptInput = {
   reference?: string | null;
   societyName?: string;
 };
+
+/** Builds the Resident details table rows, showing both Owner and Tenant names for rented flats. */
+export function buildReceiptResidentRows(
+  flatNumber: string,
+  residentName: string,
+  tenantName?: string | null,
+): Array<[string, string]> {
+  const cleanTenant = typeof tenantName === "string" ? tenantName.trim() : "";
+  if (cleanTenant) {
+    return [
+      ["Flat number", flatNumber],
+      ["Owner name", residentName],
+      ["Tenant name", cleanTenant],
+    ];
+  }
+  return [
+    ["Flat number", flatNumber],
+    ["Resident name", residentName],
+  ];
+}
 
 // jsPDF built-in fonts cannot draw the ₹ sign, so PDFs use "Rs.".
 export function pdfMoney(value: number | string | null | undefined) {
@@ -95,10 +116,7 @@ export async function downloadReceipt(input: ReceiptInput) {
   const doc = new jsPDF({ unit: "pt", format: "a4" });
   header(doc, input.societyName || "Apartment Society", "Maintenance Payment Receipt", `Receipt No: ${input.receiptNo}`, logoDataUrl);
   let y = statusBadge(doc, 130, "PAYMENT RECEIVED", true);
-  y = table(doc, y, "Resident details", [
-    ["Flat number", input.flatNumber],
-    ["Resident name", input.residentName],
-  ]);
+  y = table(doc, y, "Resident details", buildReceiptResidentRows(input.flatNumber, input.residentName, input.tenantName));
   const pay: Array<[string, string]> = [
     ["Month covered", input.monthCovered],
     ["Payment date", shortDate(input.paidOn)],

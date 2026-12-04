@@ -66,3 +66,27 @@ export function validateSocietyLogin(opts: {
     message: `${prefix} Please login with your society URL only${ownUrl ? `: ${ownUrl}` : "."}`,
   };
 }
+
+/** Hides pre-tenancy owner payments in Tenant mode unless recorded by the current tenant user. */
+export function filterTenantVisiblePayments<
+  T extends { flat_id: string; paid_on: string; recorded_by?: string | null },
+>(
+  allPayments: T[],
+  account: { id: string; tenant_start?: string | null },
+  isTenantView: boolean,
+  userId: string | null,
+): T[] {
+  return allPayments.filter((p) => {
+    if (p.flat_id !== account.id) return false;
+    if (
+      isTenantView &&
+      account.tenant_start &&
+      p.paid_on &&
+      p.paid_on < account.tenant_start &&
+      (!userId || p.recorded_by !== userId)
+    ) {
+      return false;
+    }
+    return true;
+  });
+}

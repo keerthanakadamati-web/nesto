@@ -1261,6 +1261,7 @@ function FlatHistory({ flat, onClose }: { flat: Account; onClose: () => void }) 
                     receiptNo: p.receipt_no,
                     flatNumber: flat.flat_number,
                     residentName: flat.resident_name,
+                    ...(flat.occupancy === "rented" && flat.tenant_name ? { tenantName: flat.tenant_name } : {}),
                     amount: p.amount,
                     method: p.method,
                     paidOn: p.paid_on,

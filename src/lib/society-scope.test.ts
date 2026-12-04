@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { belongsToSociety, extractRole, validateSocietyLogin } from "./society-scope";
+import { belongsToSociety, extractRole, filterTenantVisiblePayments, validateSocietyLogin } from "./society-scope";
 
 describe("society-scope helpers", () => {
   it("extracts highest-privilege role from role or roles array", () => {
@@ -94,5 +94,24 @@ describe("society-scope helpers", () => {
       message:
         "https://sadan-preview.keerthana-kadamati.workers.dev is for SadanCloud administrators only. Your account belongs to SadanCloud Demo (S0). Please sign in using your society URL only: https://sadan-preview.keerthana-kadamati.workers.dev/sadan-demo",
     });
+  });
+
+  it("hides pre-tenancy owner payments in Tenant view unless recorded by the tenant", () => {
+    const payments = [
+      { id: "p1", flat_id: "f1", paid_on: "2026-04-05", recorded_by: "owner-1" },
+      { id: "p2", flat_id: "f1", paid_on: "2026-08-05", recorded_by: "owner-1" },
+      { id: "p3", flat_id: "f1", paid_on: "2026-05-01", recorded_by: "tenant-1" },
+      { id: "p4", flat_id: "f2", paid_on: "2026-09-01", recorded_by: "tenant-1" },
+    ];
+    expect(
+      filterTenantVisiblePayments(payments, { id: "f1", tenant_start: "2026-08-01" }, true, "tenant-1").map(
+        (p) => p.id,
+      ),
+    ).toEqual(["p2", "p3"]);
+    expect(
+      filterTenantVisiblePayments(payments, { id: "f1", tenant_start: "2026-08-01" }, false, "owner-1").map(
+        (p) => p.id,
+      ),
+    ).toEqual(["p1", "p2", "p3"]);
   });
 });

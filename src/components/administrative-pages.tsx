@@ -56,7 +56,7 @@ function Selector({ label, value, onChange, options }: { label: string; value: s
   return <label className="block text-sm font-medium text-muted-foreground">{label}<select aria-label={label} className={selectClass} value={value} onChange={(e) => onChange(e.target.value)}>{options.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}</select></label>;
 }
 function receipt(payment: Payment, flat: Account, societyName?: string | null) {
-  downloadReceipt({ receiptNo: payment.receipt_no, flatNumber: flat.flat_number, residentName: flat.resident_name, amount: payment.amount, method: payment.method, paidOn: payment.paid_on, monthCovered: payment.month_covered, reference: payment.reference, ...(societyName ? { societyName } : {}) });
+  downloadReceipt({ receiptNo: payment.receipt_no, flatNumber: flat.flat_number, residentName: flat.resident_name, ...(flat.occupancy === "rented" && flat.tenant_name ? { tenantName: flat.tenant_name } : {}), amount: payment.amount, method: payment.method, paidOn: payment.paid_on, monthCovered: payment.month_covered, reference: payment.reference, ...(societyName ? { societyName } : {}) });
 }
 function statementPdf(flat: Flat, payments: Payment[], month: string, rates: MaintenanceRate[], bills: MaintenanceBill[], societyName?: string | null) {
   const s = maintenanceStatement(flat, payments, month, rates, bills);

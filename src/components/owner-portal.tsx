@@ -25,6 +25,7 @@ import { maintenanceStatement } from "@/lib/maintenance";
 import { societyDate } from "@/lib/accounting-date";
 import { isCommittee, roleLabel } from "@/lib/permissions";
 import { downloadReceipt } from "@/lib/receipt";
+import { filterTenantVisiblePayments } from "@/lib/society-scope";
 import { useSessionRole } from "@/lib/session";
 import { isValidOwnerPin, setStoredPortalMode, usePortalMode } from "@/lib/portal-mode";
 import { societyPath, useActiveSocietySlug } from "@/lib/society-url";
@@ -71,7 +72,10 @@ type Account = {
   society_id: string | null;
   flat_number: string;
   resident_name: string;
+  resident_user_id: string | null;
   tenant_name: string | null;
+  tenant_phone: string | null;
+  tenant_start: string | null;
   mobile: string;
   outstanding: number;
   previous_outstanding: number;
@@ -91,6 +95,7 @@ type Payment = {
   month_covered: string;
   reference: string | null;
   receipt_no: string;
+  recorded_by: string | null;
 };
 
 export type OwnerView = "dashboard" | "maintenance" | "payments" | "tenants" | "profile";
@@ -152,6 +157,7 @@ export function OwnerPortal({ view }: { view: OwnerView }) {
           month_covered: String(data["month_covered"] ?? ""),
           reference: typeof data["reference"] === "string" ? data["reference"] : null,
           receipt_no: String(data["receipt_no"] ?? ""),
+          recorded_by: typeof data["recorded_by"] === "string" ? data["recorded_by"] : null,
         };
       });
       const occ: Record<string, string> = {};
@@ -172,7 +178,10 @@ export function OwnerPortal({ view }: { view: OwnerView }) {
             society_id: typeof data["society_id"] === "string" && data["society_id"].trim() ? data["society_id"].trim() : effectiveSocId,
             flat_number: flatBase.flat_number,
             resident_name: flatBase.resident_name,
+            resident_user_id: typeof data["resident_user_id"] === "string" ? data["resident_user_id"] : null,
             tenant_name: typeof data["tenant_name"] === "string" && data["tenant_name"].trim() ? data["tenant_name"].trim() : null,
+            tenant_phone: typeof data["tenant_phone"] === "string" && data["tenant_phone"].trim() ? data["tenant_phone"].trim() : null,
+            tenant_start: typeof data["tenant_start"] === "string" && data["tenant_start"].trim() ? data["tenant_start"].trim() : null,
             mobile: flatBase.mobile,
             outstanding: st.outstanding,
             previous_outstanding: st.previous,
@@ -220,6 +229,7 @@ export function OwnerPortal({ view }: { view: OwnerView }) {
             month_covered: String(data["month_covered"] ?? ""),
             reference: typeof data["reference"] === "string" ? data["reference"] : null,
             receipt_no: String(data["receipt_no"] ?? ""),
+            recorded_by: typeof data["recorded_by"] === "string" ? data["recorded_by"] : null,
           };
         })
         .sort((a, b) => b.paid_on.localeCompare(a.paid_on));
@@ -273,6 +283,19 @@ export function OwnerPortal({ view }: { view: OwnerView }) {
     );
   }
 
+  const isRentedFlat = occupancyById[account.id] === "rented";
+  const tenantDisplayName = account.tenant_name ?? (isTenantView ? (name ?? "Tenant") : null);
+  const profileDisplayName = isTenantView
+    ? (name ?? account.tenant_name ?? "Tenant")
+    : (name ?? account.resident_name ?? "Name not set");
+  const profileDisplayMobile = isTenantView
+    ? (account.tenant_phone ?? "—")
+    : (account.mobile || "—");
+  const cardContactLine = isTenantView
+    ? [tenantDisplayName ?? "Tenant", account.tenant_phone].filter(Boolean).join(" · ")
+    : [account.resident_name, account.mobile].filter(Boolean).join(" · ");
+  const visiblePayments = filterTenantVisiblePayments(payments, account, isTenantView, userId);
+
   return (
     <main className="min-h-screen px-4 py-8 md:px-10">
       <div className="mx-auto max-w-6xl">
@@ -291,20 +314,20 @@ export function OwnerPortal({ view }: { view: OwnerView }) {
             <p className="font-display text-xl font-semibold tracking-tight">My profile</p>
             <p className="mt-1 text-sm text-muted-foreground">Ask the committee if anything here is wrong.</p>
             <div className="mt-4 space-y-3 text-sm">
-              <div className="flex justify-between gap-3"><span className="text-muted-foreground">Name</span><span className="font-medium">{name ?? account.resident_name ?? "Name not set"}</span></div>
+              <div className="flex justify-between gap-3"><span className="text-muted-foreground">Name</span><span className="font-medium">{profileDisplayName}</span></div>
               <div className="flex justify-between gap-3"><span className="text-muted-foreground">Role</span><span className="font-medium">{roleLabel(role)}</span></div>
               <div className="flex flex-wrap justify-between gap-3"><span className="text-muted-foreground">Email</span><span className="min-w-0 break-all font-medium">{email}</span></div>
-              <div className="flex justify-between gap-3"><span className="text-muted-foreground">Mobile</span><span className="font-medium">{account.mobile}</span></div>
+              <div className="flex justify-between gap-3"><span className="text-muted-foreground">Mobile</span><span className="font-medium">{profileDisplayMobile}</span></div>
               <div className="flex flex-wrap justify-between gap-3"><span className="text-muted-foreground">Flats</span><span className="min-w-0 break-words font-medium">{accounts.map((a) => a.flat_number).join(", ")}</span></div>
             </div>
-            {userId && <ProfileNameForm userId={userId} initialName={name ?? account.resident_name} />}
+            {userId && <ProfileNameForm userId={userId} initialName={isTenantView ? (name ?? account.tenant_name) : (name ?? account.resident_name)} />}
             {userId && !portal.isTenantAccount && accounts.some((a) => occupancyById[a.id] === "rented") && (
               <OwnerPinSettings userId={userId} flatIds={accounts.map((a) => a.id)} />
             )}
             {userId && <PushSettings userId={userId} />}
           </Panel>
           {userId && !isTenantView && <HouseTaxCard userId={userId} />}
-          {userId && !portal.isTenantAccount && <MyFlatDetails userId={userId} />}
+          {userId && !isTenantView && <MyFlatDetails userId={userId} />}
           </>
         ) : (<>
         {view === "dashboard" ? (
@@ -312,7 +335,7 @@ export function OwnerPortal({ view }: { view: OwnerView }) {
             <AccountOverview
               accounts={accounts}
               occupancyById={occupancyById}
-              ownerName={portal.isTenantAccount ? (name ?? account.tenant_name ?? "Tenant") : (name ?? account.resident_name)}
+              ownerName={isTenantView ? (name ?? account.tenant_name ?? "Tenant") : (name ?? account.resident_name)}
             />
             {userId && !isTenantView ? <HouseTaxCard userId={userId} /> : null}
             {!isTenantView ? (
@@ -370,7 +393,7 @@ export function OwnerPortal({ view }: { view: OwnerView }) {
                   Flat {account.flat_number}
                 </p>
                 <p className="mt-1 text-sm text-muted-foreground">
-                  {account.resident_name} · {account.mobile}
+                  {cardContactLine}
                 </p>
               </div>
               <StatusPill status={account.status} />
@@ -426,11 +449,11 @@ export function OwnerPortal({ view }: { view: OwnerView }) {
 
           {(view === "maintenance" || view === "payments") && <Panel>
             <p className="font-display text-xl font-semibold tracking-tight">Payment history</p>
-            {payments.length === 0 ? (
+            {visiblePayments.length === 0 ? (
               <p className="mt-4 text-sm text-muted-foreground">No payments yet.</p>
             ) : (
               <ul className="ledger mt-4 divide-y divide-border">
-                {payments.filter((p) => p.flat_id === account.id).map((p) => (
+                {visiblePayments.map((p) => (
                   <li key={p.id} className="flex items-center justify-between gap-3 py-3 pl-11">
                     <div>
                       <p className="font-medium">{p.month_covered}</p>
@@ -456,6 +479,7 @@ export function OwnerPortal({ view }: { view: OwnerView }) {
                               receiptNo: p.receipt_no,
                               flatNumber: account.flat_number,
                               residentName: account.resident_name,
+                              ...(isRentedFlat || isTenantView ? { tenantName: tenantDisplayName } : {}),
                               amount: p.amount,
                               method: p.method,
                               paidOn: p.paid_on,
