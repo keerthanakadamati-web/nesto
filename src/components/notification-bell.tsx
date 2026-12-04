@@ -45,10 +45,11 @@ async function loadItems(
     const supDocs = await safeDocs(query(collection(db, "support_tickets"), where("status", "==", "open"), limit(20)));
     supDocs.forEach((d) => {
       const t = d.data();
+      const socLabel = typeof t["society_name"] === "string" && t["society_name"].trim() ? `${t["society_name"].trim()} · ` : "";
       items.push({
         id: `sup-${d.id}`,
         title: "New technical support request",
-        detail: String(t["category"] ?? ""),
+        detail: `${socLabel}${String(t["category"] ?? "")}`,
         at: String(t["created_at"] ?? ""),
         to: "/support",
       });
@@ -129,19 +130,6 @@ async function loadItems(
   });
 
   if (role === "president") {
-    const supDocs = await safeDocs(query(collection(db, "support_tickets"), where("status", "==", "open"), limit(10)));
-    supDocs.forEach((d) => {
-      const t = d.data();
-      if (!belongsToSociety(t["society_id"], scopeSoc)) return;
-      items.push({
-        id: `sup-${d.id}`,
-        title: "New technical support request",
-        detail: String(t["category"] ?? ""),
-        at: String(t["created_at"] ?? ""),
-        to: "/support",
-      });
-    });
-
     const regDocs = await safeDocs(query(collection(db, "flat_registrations"), where("society_id", "==", scopeSoc)));
     regDocs.forEach((d) => {
       const r = d.data();

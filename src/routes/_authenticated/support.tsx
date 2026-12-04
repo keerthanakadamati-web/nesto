@@ -1,9 +1,10 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
 import { Bug, Smartphone, KeyRound, CreditCard, Mail, Gauge, HelpCircle, ImagePlus, Send, CheckCircle2, LifeBuoy, X, type LucideIcon } from "lucide-react";
-import { addDoc, collection, doc, getDocs, limit, orderBy, query, updateDoc, where } from "firebase/firestore";
+import { addDoc, collection, doc, getDoc, getDocs, limit, orderBy, query, updateDoc, where } from "firebase/firestore";
 import { getFirebaseFirestore, getFirebaseIdToken } from "@/integrations/firebase/client";
-import { useSessionRole } from "@/lib/session";
+import { fetchUserRole, useSessionRole } from "@/lib/session";
+import { belongsToSociety } from "@/lib/society-scope";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import { PageLoader } from "@/components/page-loader";
@@ -30,7 +31,17 @@ const TYPES: { label: string; icon: LucideIcon; hint: string }[] = [
   { label: "Other", icon: HelpCircle, hint: "Anything else" },
 ];
 
-type Ticket = { id: string; category: string; description: string; status: string; created_at: string; created_email: string | null; image_path: string | null };
+type Ticket = {
+  id: string;
+  category: string;
+  description: string;
+  status: string;
+  created_at: string;
+  created_email: string | null;
+  image_path: string | null;
+  society_id: string | null;
+  society_name: string | null;
+};
 
 const SUPPORT_SCREENSHOTS_ENDPOINT = "https://us-central1-nestin-dc3c1.cloudfunctions.net/supportScreenshots";
 
@@ -66,7 +77,7 @@ async function deleteFirebaseScreenshot(path: string) {
 }
 
 function SupportPage() {
-  const { role, loading, userId, email, societyId } = useSessionRole();
+  const { role, loading, userId, email, societyId, societyName } = useSessionRole();
   const [type, setType] = useState("");
   const [text, setText] = useState("");
   const [file, setFile] = useState<File | null>(null);
@@ -78,14 +89,23 @@ function SupportPage() {
   const isAdmin = role === "admin";
 
   const load = async () => {
-    if (!userId) return;
+    if (!userId || (!canRaise && !isAdmin)) {
+      setTickets([]);
+      return;
+    }
     try {
       const db = getFirebaseFirestore();
+      const resolvedSocId = societyId ?? (await fetchUserRole(userId)).societyId;
       const q = isAdmin
         ? query(collection(db, "support_tickets"), orderBy("created_at", "desc"), limit(50))
         : query(collection(db, "support_tickets"), where("created_by", "==", userId), limit(50));
       const snap = await getDocs(q);
       const list: Ticket[] = snap.docs
+        .filter((d) => {
+          if (isAdmin) return true;
+          const docSoc = d.data()["society_id"];
+          return resolvedSocId ? belongsToSociety(docSoc, resolvedSocId) : true;
+        })
         .map((d) => {
           const data = d.data();
           return {
@@ -96,6 +116,8 @@ function SupportPage() {
             created_at: String(data["created_at"] ?? ""),
             created_email: typeof data["created_email"] === "string" ? data["created_email"] : null,
             image_path: typeof data["image_path"] === "string" ? data["image_path"] : null,
+            society_id: typeof data["society_id"] === "string" ? data["society_id"] : null,
+            society_name: typeof data["society_name"] === "string" ? data["society_name"] : null,
           };
         })
         .sort((a, b) => b.created_at.localeCompare(a.created_at));
@@ -104,7 +126,7 @@ function SupportPage() {
       setTickets([]);
     }
   };
-  useEffect(() => { if (!loading && userId) void load(); }, [loading, userId]);
+  useEffect(() => { if (!loading && userId) void load(); }, [loading, userId, isAdmin, canRaise, societyId]);
   useEffect(() => { if (!file) { setPreview(""); return; } const u = URL.createObjectURL(file); setPreview(u); return () => URL.revokeObjectURL(u); }, [file]);
 
   if (loading) return <PageLoader title="Loading support…" />;
@@ -133,8 +155,20 @@ function SupportPage() {
     }
     try {
       const db = getFirebaseFirestore();
+      const resolvedSocId = societyId ?? (userId ? (await fetchUserRole(userId)).societyId : null);
+      if (!resolvedSocId) {
+        setBusy(false);
+        return setMsg({ ok: false, text: "No active society linked to this account." });
+      }
+      let resolvedSocName = societyName ?? null;
+      if (!resolvedSocName) {
+        const socSnap = await getDoc(doc(db, "societies", resolvedSocId)).catch(() => null);
+        const n = socSnap?.exists() ? socSnap.data()["name"] : null;
+        if (typeof n === "string" && n.trim()) resolvedSocName = n.trim();
+      }
       await addDoc(collection(db, "support_tickets"), {
-        ...(societyId ? { society_id: societyId } : {}),
+        society_id: resolvedSocId,
+        ...(resolvedSocName ? { society_name: resolvedSocName } : {}),
         category: type,
         description: text.trim(),
         image_path,
@@ -238,7 +272,11 @@ function SupportPage() {
           <div className="flex flex-wrap items-center justify-between gap-2"><p className="font-medium">{t.category}</p>
             <span className={`rounded-full px-2.5 py-0.5 text-xs font-medium ${t.status === "resolved" ? "bg-accent/15 text-accent" : "bg-destructive/10 text-destructive"}`}>{t.status === "resolved" ? "Resolved" : "Open"}</span></div>
           <p className="mt-1 whitespace-pre-wrap break-words text-sm">{t.description}</p>
-          <p className="mt-2 text-xs text-muted-foreground">{new Date(t.created_at).toLocaleString("en-IN")}{isAdmin && t.created_email ? ` · ${t.created_email}` : ""}</p>
+          <p className="mt-2 text-xs text-muted-foreground">
+            {new Date(t.created_at).toLocaleString("en-IN", { timeZone: "Asia/Kolkata" })}
+            {isAdmin && (t.society_name || t.society_id) ? ` · ${t.society_name ?? t.society_id}` : ""}
+            {isAdmin && t.created_email ? ` · ${t.created_email}` : ""}
+          </p>
           <div className="mt-2 flex flex-wrap gap-2">{t.image_path && <Button size="sm" variant="outline" onClick={() => openShot(t.image_path!)}>View screenshot</Button>}
             {isAdmin && t.status !== "resolved" && <Button size="sm" onClick={() => resolve(t.id)}>Mark resolved</Button>}</div>
         </li>)}</ul>
