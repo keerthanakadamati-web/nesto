@@ -47,8 +47,11 @@ function changes(before: Values, after: Values) {
 }
 
 export function ComplaintsPage() {
-  const { data, refetch } = useSuspenseQuery(complaintOptions);
-  const { role, userId, societyName } = useSessionRole();
+  const { role, userId, societyName, societyId } = useSessionRole();
+  const { data, refetch } = useSuspenseQuery({
+    ...complaintOptions,
+    queryKey: ["complaints", societyId ?? "none"],
+  });
   const [selected, setSelected] = useState<string | null>(null);
   const [creating, setCreating] = useState(false);
   const [editing, setEditing] = useState(false);

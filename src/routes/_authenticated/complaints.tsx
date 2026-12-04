@@ -4,6 +4,7 @@ import { collection, getDocs, query, where } from "firebase/firestore";
 import { getFirebaseFirestore, getFirebaseUser } from "@/integrations/firebase/client";
 import { fetchUserRole } from "@/lib/session";
 import { isCommittee } from "@/lib/permissions";
+import { backfillLegacyS1Doc } from "@/lib/society-db";
 import { belongsToSociety } from "@/lib/society-scope";
 import { ComplaintsPage } from "@/components/complaints-page";
 import type { ChangeProposalRow, ComplaintEventRow, ComplaintNotificationRow, ComplaintRow } from "@/lib/db-types";
@@ -47,29 +48,54 @@ async function fetchComplaintsData() {
     };
   }
   const db = getFirebaseFirestore();
+  const isAdmin = societyId === "s1" && role === "admin";
   const scopedRef = (name: string) =>
-    societyId === "s1" ? collection(db, name) : query(collection(db, name), where("society_id", "==", societyId));
-  const [cSnap, cSubSnap, eSnap, eSubSnap, fSnap, pSnap, nSnap, profSnap] = await Promise.all([
-    getDocs(scopedRef("complaints")),
+    isAdmin ? collection(db, name) : query(collection(db, name), where("society_id", "==", societyId));
+  const [cSnap, cSubSnap, eSnap, eSubSnap, fSnap, fSubSnap, pSnap, nSnap, profSnap] = await Promise.all([
+    getDocs(scopedRef("complaints")).catch(() => null),
     getDocs(collection(db, "societies", societyId, "complaints")).catch(() => null),
     getDocs(scopedRef("complaint_events")).catch(() => null),
     getDocs(collection(db, "societies", societyId, "complaint_events")).catch(() => null),
-    getDocs(scopedRef("flats")),
+    getDocs(scopedRef("flats")).catch(() => null),
+    getDocs(collection(db, "societies", societyId, "flats")).catch(() => null),
     committee ? getDocs(scopedRef("change_proposals")).catch(() => null) : Promise.resolve(null),
     getDocs(query(collection(db, "complaint_notifications"), where("user_id", "==", user.uid))).catch(() => null),
     getDocs(collection(db, "profiles")).catch(() => null),
   ]);
 
+  const flatDocsMap = new Map<string, { id: string; data: Record<string, unknown> }>();
+  for (const d of fSnap?.docs ?? []) {
+    const data = d.data();
+    if (belongsToSociety(data["society_id"], societyId)) {
+      if (isAdmin) backfillLegacyS1Doc(d.ref, data);
+      flatDocsMap.set(d.id, { id: d.id, data });
+    }
+  }
+  for (const d of fSubSnap?.docs ?? []) {
+    const data = d.data();
+    if (data["society_id"] === undefined || data["society_id"] === null || data["society_id"] === "" || belongsToSociety(data["society_id"], societyId)) {
+      flatDocsMap.set(d.id, { id: d.id, data });
+    }
+  }
+
   const flatSocietyById: Record<string, unknown> = {};
-  fSnap.docs.forEach((d) => {
-    flatSocietyById[d.id] = d.data()["society_id"];
-  });
+  for (const [id, item] of flatDocsMap) {
+    flatSocietyById[id] = item.data["society_id"];
+  }
 
   const complaintsMap = new Map<string, ComplaintRow>();
-  for (const d of [...(cSubSnap?.docs ?? []), ...cSnap.docs]) {
+  for (const d of cSnap?.docs ?? []) {
     const data = d.data();
     const candidateSoc = data["society_id"] ?? flatSocietyById[String(data["flat_id"] ?? "")];
     if (belongsToSociety(candidateSoc, societyId)) {
+      if (isAdmin) backfillLegacyS1Doc(d.ref, data);
+      complaintsMap.set(d.id, { id: d.id, ...data } as unknown as ComplaintRow);
+    }
+  }
+  for (const d of cSubSnap?.docs ?? []) {
+    const data = d.data();
+    const candidateSoc = data["society_id"] ?? flatSocietyById[String(data["flat_id"] ?? "")];
+    if (candidateSoc === undefined || candidateSoc === null || candidateSoc === "" || belongsToSociety(candidateSoc, societyId)) {
       complaintsMap.set(d.id, { id: d.id, ...data } as unknown as ComplaintRow);
     }
   }
@@ -78,22 +104,38 @@ async function fetchComplaintsData() {
   );
 
   const eventsMap = new Map<string, EventRow>();
-  for (const d of [...(eSubSnap?.docs ?? []), ...(eSnap?.docs ?? [])]) {
+  for (const d of eSnap?.docs ?? []) {
     const data = d.data();
     if (belongsToSociety(data["society_id"], societyId)) {
+      if (isAdmin) backfillLegacyS1Doc(d.ref, data);
+      eventsMap.set(d.id, { id: d.id, ...data } as unknown as EventRow);
+    }
+  }
+  for (const d of eSubSnap?.docs ?? []) {
+    const data = d.data();
+    if (data["society_id"] === undefined || data["society_id"] === null || data["society_id"] === "" || belongsToSociety(data["society_id"], societyId)) {
       eventsMap.set(d.id, { id: d.id, ...data } as unknown as EventRow);
     }
   }
   const events = Array.from(eventsMap.values()).sort((a, b) =>
     String(a.occurred_at ?? "").localeCompare(String(b.occurred_at ?? "")),
   );
-  const societyFlats = fSnap.docs
-    .filter((d) => belongsToSociety(d.data()["society_id"], societyId))
-    .map((d) => ({ id: d.id, flat_number: String(d.data()["flat_number"] ?? ""), resident_name: String(d.data()["resident_name"] ?? ""), resident_user_id: d.data()["resident_user_id"] }))
+  const societyFlats = Array.from(flatDocsMap.values())
+    .map((item) => ({
+      id: item.id,
+      flat_number: String(item.data["flat_number"] ?? ""),
+      resident_name: String(item.data["resident_name"] ?? ""),
+      resident_user_id: item.data["resident_user_id"],
+    }))
     .sort((a, b) => a.flat_number.localeCompare(b.flat_number));
   const flats = committee ? societyFlats : societyFlats.filter((f) => f.resident_user_id === user.uid);
   const proposals = (pSnap?.docs ?? [])
-    .filter((d) => d.data()["module"] === "complaints" && belongsToSociety(d.data()["society_id"], societyId))
+    .filter((d) => {
+      const data = d.data();
+      if (data["module"] !== "complaints" || !belongsToSociety(data["society_id"], societyId)) return false;
+      if (isAdmin) backfillLegacyS1Doc(d.ref, data);
+      return true;
+    })
     .map((d) => ({ id: d.id, ...d.data() }) as unknown as ProposalRow)
     .sort((a, b) => String(b.submitted_at ?? "").localeCompare(String(a.submitted_at ?? "")));
   const notifications = (nSnap?.docs ?? [])

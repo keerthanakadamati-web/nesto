@@ -4,7 +4,7 @@ import type { FinancialReport } from "@/lib/report-downloads";
 import { reportPeriodLabel } from "@/lib/report-downloads";
 import { canDecideModule, type Role } from "@/lib/permissions";
 import { triggerPush } from "@/lib/push-client";
-import { societyDocRef } from "@/lib/society-db";
+import { backfillLegacyS1Doc, callerIsAdmin, societyDocRef } from "@/lib/society-db";
 import { belongsToSociety } from "@/lib/society-scope";
 
 export type SocietyFinancialReport = FinancialReport & {
@@ -24,18 +24,20 @@ export async function loadSocietyFinancialReports(societyId?: string | null): Pr
   if (!sid) return [];
   const db = getFirebaseFirestore();
   const { collection, getDocs, query, where } = await import("firebase/firestore");
-  const rootQuery =
-    sid === "s1"
-      ? collection(db, "financial_reports")
-      : query(collection(db, "financial_reports"), where("society_id", "==", sid));
+  const isAdmin = sid === "s1" ? await callerIsAdmin() : false;
+  const rootQuery = isAdmin
+    ? collection(db, "financial_reports")
+    : query(collection(db, "financial_reports"), where("society_id", "==", sid));
   const [scopedSnap, rootSnap] = await Promise.all([
     getDocs(collection(db, "societies", sid, "financial_reports")).catch(() => null),
     getDocs(rootQuery).catch(() => null),
   ]);
   const merged = new Map<string, SocietyFinancialReport>();
   for (const d of rootSnap?.docs ?? []) {
-    if (belongsToSociety(d.data()["society_id"], sid)) {
-      merged.set(d.id, { id: d.id, ...d.data(), _fromRoot: true } as unknown as SocietyFinancialReport);
+    const data = d.data();
+    if (belongsToSociety(data["society_id"], sid)) {
+      if (isAdmin && sid === "s1") backfillLegacyS1Doc(d.ref, data);
+      merged.set(d.id, { id: d.id, ...data, _fromRoot: true } as unknown as SocietyFinancialReport);
     }
   }
   for (const d of scopedSnap?.docs ?? []) {

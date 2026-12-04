@@ -336,6 +336,10 @@ service cloud.firestore {
     match /change_audit/{docId} {
       allow read: if isCommittee() && docMatchesCallerSociety(resource.data);
       allow create: if isCommittee() && docMatchesCallerSociety(request.resource.data);
+      allow update: if isAdmin() &&
+        (!('society_id' in resource.data) || resource.data.society_id == null || resource.data.society_id == '') &&
+        request.resource.data.get('society_id', '') == 's1' &&
+        request.resource.data.diff(resource.data).affectedKeys().hasOnly(['society_id']);
     }
 
     match /society_files/{docId} {
@@ -355,6 +359,10 @@ service cloud.firestore {
     match /complaint_events/{docId} {
       allow read: if isAuthenticated() && docMatchesCallerSociety(resource.data);
       allow create: if isAuthenticated() && docMatchesCallerSociety(request.resource.data);
+      allow update: if isAdmin() &&
+        (!('society_id' in resource.data) || resource.data.society_id == null || resource.data.society_id == '') &&
+        request.resource.data.get('society_id', '') == 's1' &&
+        request.resource.data.diff(resource.data).affectedKeys().hasOnly(['society_id']);
     }
 
     match /financial_reports/{docId} {
@@ -362,10 +370,14 @@ service cloud.firestore {
       allow create: if docMatchesCallerSociety(request.resource.data) &&
         (hasRole('treasurer') || isAdmin()) &&
         request.resource.data.get('status', '') == 'prepared';
-      allow update: if isCommittee() &&
+      allow update: if (isAdmin() &&
+        (!('society_id' in resource.data) || resource.data.society_id == null || resource.data.society_id == '') &&
+        request.resource.data.get('society_id', '') == 's1' &&
+        request.resource.data.diff(resource.data).affectedKeys().hasOnly(['society_id'])) ||
+        (isCommittee() &&
         docMatchesCallerSociety(resource.data) &&
         request.resource.data.get('society_id', '') == resource.data.get('society_id', '') &&
-        isValidReportUpdate(resource.data, request.resource.data);
+        isValidReportUpdate(resource.data, request.resource.data));
       allow delete: if isAdmin() && docMatchesCallerSociety(resource.data) && resource.data.get('status', '') != 'approved';
     }
 

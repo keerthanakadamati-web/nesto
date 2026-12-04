@@ -6,7 +6,7 @@ import { PrimaryButton, QuietButton, Field, Notice } from "@/components/app-ui";
 import { DocumentPreviewModal, loadDocumentBlob } from "@/components/document-preview-modal";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from "@/components/ui/dialog";
 import { getFirebaseUser } from "@/integrations/firebase/client";
-import { fetchUserRole } from "@/lib/session";
+import { fetchUserRole, useSessionRole } from "@/lib/session";
 import { isCommittee } from "@/lib/permissions";
 import { loadSocietyDocs, societyCol } from "@/lib/society-db";
 import { legalFileError } from "@/lib/legal-documents";
@@ -50,7 +50,11 @@ async function fetchLegalDocuments() {
 export const legalDocumentsQuery = queryOptions({ queryKey: ["legal-documents"], queryFn: fetchLegalDocuments });
 
 export function LegalDocuments() {
-  const { data } = useSuspenseQuery(legalDocumentsQuery);
+  const { societyId } = useSessionRole();
+  const { data } = useSuspenseQuery({
+    ...legalDocumentsQuery,
+    queryKey: ["legal-documents", societyId ?? "none"],
+  });
   const queryClient = useQueryClient();
   const [open, setOpen] = useState(false);
   const [title, setTitle] = useState("");

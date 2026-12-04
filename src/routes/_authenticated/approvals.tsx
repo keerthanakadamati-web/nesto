@@ -199,7 +199,10 @@ function Values({ value, names = {} }: { value: Json | null; names?: Record<stri
 function Approvals() {
   const { role, userId, email, societyId, societyName } = useSessionRole();
   const activeSlug = useActiveSocietySlug();
-  const { data, refetch } = useSuspenseQuery(options);
+  const { data, refetch } = useSuspenseQuery({
+    ...options,
+    queryKey: ["approval-history", societyId ?? "none"],
+  });
   const [status, setStatus] = useState("pending");
   const [search, setSearch] = useState("");
   const [composing, setComposing] = useState(false);

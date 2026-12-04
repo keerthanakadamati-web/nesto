@@ -68,7 +68,7 @@ function lookupSocietyBySlug(slug: string): Promise<{ id: string } | null> {
 
 export const Route = createFileRoute("/$slug/$")({
   ssr: false,
-  beforeLoad: async ({ params }) => {
+  beforeLoad: async ({ params, context }) => {
     const user = await getFirebaseUser();
     if (!user) {
       throw redirect({ to: "/auth", search: { society: params.slug }, replace: true });
@@ -110,6 +110,7 @@ export const Route = createFileRoute("/$slug/$")({
     if (role === "admin" && societyId !== target.id) {
       await setDoc(doc(db, "user_roles", user.uid), { society_id: target.id }, { merge: true });
       clearSessionCache();
+      context.queryClient.clear();
       if (typeof window !== "undefined") {
         window.dispatchEvent(new Event("session-changed"));
       }

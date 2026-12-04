@@ -63,7 +63,7 @@ async function loadItems(
   const [annDocs, pollDocs, cmpDocs, msgDocs, elected] = await Promise.all([
     loadSocietyDocs("announcements", scopeSoc).catch(() => []),
     loadSocietyDocs("society_polls", scopeSoc).catch(() => []),
-    safeDocs(scopeSoc === "s1" ? collection(db, "complaints") : query(collection(db, "complaints"), where("society_id", "==", scopeSoc))),
+    loadSocietyDocs("complaints", scopeSoc).catch(() => []),
     userId ? safeDocs(query(collection(db, "resident_messages"), where("recipient_user_id", "==", userId), limit(15))) : Promise.resolve([]),
     !isCommittee(role) ? isElectedMember(userId, scopeSoc) : Promise.resolve(false),
   ]);
@@ -148,10 +148,10 @@ async function loadItems(
   if (isCommittee(role)) {
     const canSeePaymentAlerts = canConfirmPayments(role) || role === "president";
     const [allPropDocs, allPayDocs, payFlatDocs, treasurerIds, repList, hasSecretary] = await Promise.all([
-      safeDocs(query(collection(db, "change_proposals"), where("society_id", "==", scopeSoc))),
-      safeDocs(query(collection(db, "payments"), where("society_id", "==", scopeSoc))),
+      loadSocietyDocs("change_proposals", scopeSoc).catch(() => []),
+      loadSocietyDocs("payments", scopeSoc).catch(() => []),
       canSeePaymentAlerts
-        ? safeDocs(query(collection(db, "flats"), where("society_id", "==", scopeSoc)))
+        ? loadSocietyDocs("flats", scopeSoc).catch(() => [])
         : Promise.resolve([]),
       canSeePaymentAlerts ? loadTreasurerUserIds(scopeSoc) : Promise.resolve(new Set<string>()),
       loadSocietyFinancialReports(scopeSoc).catch(() => []),

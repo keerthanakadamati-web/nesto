@@ -1,5 +1,6 @@
-import { collection, doc, getDocs, getDocsFromServer, query, where } from "firebase/firestore";
-import { getFirebaseFirestore } from "@/integrations/firebase/client";
+import { collection, doc, getDocs, getDocsFromServer, query, updateDoc, where, type DocumentData, type DocumentReference, type Query } from "firebase/firestore";
+import { getFirebaseFirestore, getFirebaseUser } from "@/integrations/firebase/client";
+import { fetchUserRole } from "@/lib/session";
 import { belongsToSociety } from "@/lib/society-scope";
 
 /** Pure path segments for society-scoped Firestore collections and documents. */
@@ -74,10 +75,33 @@ export function societyQuery(name: string, societyId: string) {
   return query(collection(getFirebaseFirestore(), name), where("society_id", "==", id));
 }
 
+const backfilledS1Refs = new Set<string>();
+
+/** Returns true only when the active signed-in caller has platform `admin` role. */
+export async function callerIsAdmin(): Promise<boolean> {
+  const user = await getFirebaseUser().catch(() => null);
+  if (!user) return false;
+  const info = await fetchUserRole(user.uid).catch(() => null);
+  return info?.role === "admin";
+}
+
+/** Stamps `society_id: "s1"` once per session on legacy root `s1` docs missing `society_id` when an Admin reads them. */
+export function backfillLegacyS1Doc(ref: DocumentReference | undefined, data: Record<string, unknown>) {
+  if (!ref) return;
+  const raw = data["society_id"];
+  if (typeof raw === "string" && raw.trim()) return;
+  if (backfilledS1Refs.has(ref.path)) return;
+  backfilledS1Refs.add(ref.path);
+  void updateDoc(ref, { society_id: "s1" }).catch(() => {
+    backfilledS1Refs.delete(ref.path);
+  });
+}
+
 /**
  * Reads and merges `societies/{societyId}/{name}` with root `{name}` so partially
  * migrated societies (e.g. legacy `s1` docs plus new subcollection writes) never lose history.
- * Fails closed (returns []) when `societyId` is missing; legacy missing `society_id` belongs only to `s1`.
+ * Only platform `admin` runs unfiltered root queries (allowed by Firestore rules); all other
+ * users query strictly with `where("society_id", "==", societyId)`.
  */
 export async function loadSocietyDocs(
   name: string,
@@ -87,17 +111,19 @@ export async function loadSocietyDocs(
   const db = getFirebaseFirestore();
   const id = typeof societyId === "string" ? societyId.trim() : "";
   if (!id) return [];
-  const fetchSnap = options?.fromServer
-    ? (q: Parameters<typeof getDocs>[0]) => getDocsFromServer(q).catch(() => getDocs(q))
-    : getDocs;
-  const rootTarget = id === "s1" ? collection(db, name) : query(collection(db, name), where("society_id", "==", id));
+  const fetchSnap = (q: Query<DocumentData>) =>
+    options?.fromServer ? getDocsFromServer(q).catch(() => getDocs(q)) : getDocs(q);
+  const isAdmin = id === "s1" ? await callerIsAdmin() : false;
+  const rootTarget = isAdmin ? collection(db, name) : query(collection(db, name), where("society_id", "==", id));
   const [scopedRes, rootRes] = await Promise.all([
     fetchSnap(collection(db, "societies", id, name)).catch(() => null),
     fetchSnap(rootTarget).catch(() => null),
   ]);
   const byId = new Map<string, { id: string; data: () => Record<string, unknown> }>();
   for (const d of rootRes?.docs ?? []) {
-    if (belongsToSociety(d.data()["society_id"], id)) {
+    const data = d.data();
+    if (belongsToSociety(data["society_id"], id)) {
+      if (isAdmin && id === "s1") backfillLegacyS1Doc(d.ref, data);
       byId.set(d.id, d);
     }
   }
