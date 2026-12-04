@@ -1,6 +1,6 @@
 import type { User } from "firebase/auth";
 import { collection, doc, getDoc, getDocs, setDoc } from "firebase/firestore";
-import { getFirebaseFirestore } from "@/integrations/firebase/client";
+import { getDocWithFreshAuth, getFirebaseFirestore } from "@/integrations/firebase/client";
 import type { Role } from "@/lib/permissions";
 
 export type PilotTerms = { version: string; title: string; text: string; accepted_at: string | null };
@@ -68,7 +68,7 @@ export async function fetchUserPilotTermsStatus(userId: string): Promise<PilotTe
     const db = getFirebaseFirestore();
     const [terms, ackSnap] = await Promise.all([
       fetchPublicPilotTerms(),
-      getDoc(doc(db, "pilot_acknowledgments", userId)),
+      getDocWithFreshAuth(doc(db, "pilot_acknowledgments", userId), userId),
     ]);
     const ack = ackSnap.exists() ? ackSnap.data() : null;
     const acceptedAt =

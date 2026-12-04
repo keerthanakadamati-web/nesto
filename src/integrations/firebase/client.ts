@@ -1,6 +1,14 @@
 import { getApp, getApps, initializeApp } from "firebase/app";
 import { getAuth, type Auth, type User } from "firebase/auth";
-import { getFirestore, initializeFirestore, persistentLocalCache, persistentMultipleTabManager, type Firestore } from "firebase/firestore";
+import {
+  getDoc,
+  getFirestore,
+  initializeFirestore,
+  memoryLocalCache,
+  type DocumentData,
+  type DocumentReference,
+  type Firestore,
+} from "firebase/firestore";
 
 const firebaseConfig = {
   apiKey: import.meta.env["VITE_FIREBASE_API_KEY"],
@@ -40,7 +48,7 @@ export function getFirebaseFirestore() {
     if (typeof window !== "undefined") {
       try {
         firestoreInstance = initializeFirestore(firebaseApp, {
-          localCache: persistentLocalCache({ tabManager: persistentMultipleTabManager() }),
+          localCache: memoryLocalCache(),
         });
       } catch {
         firestoreInstance = getFirestore(firebaseApp);
@@ -50,6 +58,30 @@ export function getFirebaseFirestore() {
     }
   }
   return firestoreInstance;
+}
+
+/**
+ * Reads a user-scoped document and retries once after refreshing the ID token if
+ * Firestore briefly rejects with permission-denied right after sign-in/account switch.
+ */
+export async function getDocWithFreshAuth<T = DocumentData>(
+  ref: DocumentReference<T>,
+  expectedUid?: string,
+) {
+  try {
+    return await getDoc(ref);
+  } catch (err) {
+    const code = err && typeof err === "object" && "code" in err ? String((err as { code?: unknown }).code) : "";
+    const msg = err instanceof Error ? err.message : "";
+    if ((code !== "permission-denied" && !/permission/i.test(msg)) || typeof window === "undefined") {
+      throw err;
+    }
+    const current = getFirebaseAuth().currentUser;
+    if (!current || (expectedUid && current.uid !== expectedUid)) throw err;
+    await current.getIdToken(true);
+    await new Promise((resolve) => setTimeout(resolve, 150));
+    return await getDoc(ref);
+  }
 }
 
 export async function getFirebaseUser(): Promise<User | null> {

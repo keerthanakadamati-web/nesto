@@ -194,6 +194,7 @@ function AuthPage() {
       }
 
       const result = await signInWithEmailAndPassword(getFirebaseAuth(), email.trim(), password);
+      await result.user.getIdToken(true);
       clearSessionCache();
       clearPilotTermsCache();
       let resolvedTargetSociety = targetSociety;

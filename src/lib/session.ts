@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { collection, doc, getDoc, getDocs, query, where } from "firebase/firestore";
 import { onAuthStateChanged, signOut } from "firebase/auth";
 
-import { getFirebaseAuth, getFirebaseFirestore, getFirebaseUser } from "@/integrations/firebase/client";
+import { getDocWithFreshAuth, getFirebaseAuth, getFirebaseFirestore, getFirebaseUser } from "@/integrations/firebase/client";
 import { primaryRole, type Role } from "@/lib/permissions";
 import { clearPilotTermsCache } from "@/lib/pilot-terms";
 import { clearPortalModeStorage } from "@/lib/portal-mode";
@@ -35,7 +35,7 @@ export async function fetchUserRole(userId: string): Promise<{ role: Role; socie
   if (existing) return existing;
   const promise = (async () => {
     const db = getFirebaseFirestore();
-    const roleSnap = await getDoc(doc(db, "user_roles", userId));
+    const roleSnap = await getDocWithFreshAuth(doc(db, "user_roles", userId), userId);
     const data = roleSnap.exists() ? roleSnap.data() : undefined;
     return {
       role: primaryRole(extractRoles(data)),
