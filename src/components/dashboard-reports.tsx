@@ -11,7 +11,7 @@ import { isCommittee } from "@/lib/permissions";
 import { maintenanceStatement, type BillingFlat, type BillingPayment } from "@/lib/maintenance";
 import { buildAuditLedger, buildPeriodLedger, buildSummaryStatement, reportDuesRows, reportFormat, reportPeriod, reportPeriodLabel, reportPdf, reportCsv, downloadReport, reportFileName, type FinancialReport, type ReportSnapshot } from "@/lib/report-downloads";
 import { fyRange, fyStartOf, rupees, shortDate } from "@/lib/format";
-import { clampAccountingMonth, MIN_ACCOUNTING_FY, MIN_ACCOUNTING_MONTH, societyDate } from "@/lib/accounting-date";
+import { clampAccountingMonth, expenseAccountingMonth, MIN_ACCOUNTING_FY, MIN_ACCOUNTING_MONTH, societyDate } from "@/lib/accounting-date";
 import { rateForMonth } from "@/lib/billing-config";
 import { fetchUserRole, useSessionRole } from "@/lib/session";
 import { belongsToSociety } from "@/lib/society-scope";
@@ -157,12 +157,15 @@ export function DashboardReports({ mode }: { mode: "monthly" | "yearly" }) {
         : type === "quarterly"
           ? quarterStartDate(Number(year), fyMonth, Number(quarter))
           : `${year}-${String(fyMonth).padStart(2, "0")}-01`;
+    const today = societyDate();
     const [sy = 2026, sm = 1] = start.split("-").map(Number);
     const monthsSpan = type === "monthly" ? 1 : type === "quarterly" ? 3 : 12;
     const endDate = new Date(Date.UTC(sy, sm - 1 + monthsSpan, 1));
     const periodEnd = endDate.toISOString().slice(0, 10);
     const asOfDate = new Date(endDate.getTime() - 86_400_000);
-    const asOf = asOfDate.toISOString().slice(0, 10);
+    const asOfRaw = asOfDate.toISOString().slice(0, 10);
+    const asOf = asOfRaw < today ? asOfRaw : today;
+    const asOfMonth = asOf.slice(0, 7);
     const startMonth = start.slice(0, 7);
     const endMonth = periodEnd.slice(0, 7);
 
@@ -211,27 +214,30 @@ export function DashboardReports({ mode }: { mode: "monthly" | "yearly" }) {
     const priorPayments = confirmedPayments
       .filter((p) => {
         const d = String(p.paid_on ?? "");
-        return d >= fyFrom && d < start;
+        return d >= fyFrom && d < start && d <= asOf;
       })
       .reduce((sum, p) => sum + Number(p.amount ?? 0), 0);
     const periodPayments = confirmedPayments.filter((p) => {
       const d = String(p.paid_on ?? "");
-      return d >= start && d < periodEnd;
+      return d >= start && d < periodEnd && d <= asOf;
     });
     const maintenanceCollected = periodPayments.reduce((sum, p) => sum + Number(p.amount ?? 0), 0);
 
     const expenseMonthOf = (ex: Record<string, unknown>) =>
-      String(ex["expense_month"] ?? String(ex["expense_date"] ?? "").slice(0, 7));
+      expenseAccountingMonth({
+        expense_month: typeof ex["expense_month"] === "string" ? ex["expense_month"] : null,
+        expense_date: String(ex["expense_date"] ?? ""),
+      });
     const fyFromMonth = fyFrom.slice(0, 7);
     const priorExpenses = allExpenses
       .filter((ex) => {
         const m = expenseMonthOf(ex);
-        return m.length >= 7 && m >= fyFromMonth && m < startMonth;
+        return m.length >= 7 && m >= fyFromMonth && m < startMonth && m <= asOfMonth;
       })
       .reduce((sum, ex) => sum + Number(ex["amount"] ?? 0), 0);
     const periodExpenses = allExpenses.filter((ex) => {
       const m = expenseMonthOf(ex);
-      return m >= startMonth && m < endMonth;
+      return m >= startMonth && m < endMonth && m <= asOfMonth;
     });
     const totalExpenses = periodExpenses.reduce((sum, ex) => sum + Number(ex["amount"] ?? 0), 0);
 
@@ -243,9 +249,10 @@ export function DashboardReports({ mode }: { mode: "monthly" | "yearly" }) {
     // Flat dues & advance credits across the period
     const prevMonthDate = new Date(Date.UTC(sy, sm - 2, 1));
     const prevMonth = prevMonthDate.toISOString().slice(0, 7);
-    const lastPeriodMonth = new Date(Date.UTC(sy, sm - 1 + monthsSpan - 1, 1)).toISOString().slice(0, 7);
+    const rawLastPeriodMonth = new Date(Date.UTC(sy, sm - 1 + monthsSpan - 1, 1)).toISOString().slice(0, 7);
+    const lastPeriodMonth = rawLastPeriodMonth < asOfMonth ? rawLastPeriodMonth : asOfMonth;
     const priorPaymentsOnly = confirmedPayments.filter((p) => String(p.paid_on ?? "") < start);
-    const upToEndPayments = confirmedPayments.filter((p) => String(p.paid_on ?? "") < periodEnd);
+    const upToEndPayments = confirmedPayments.filter((p) => String(p.paid_on ?? "") < periodEnd && String(p.paid_on ?? "") <= asOf);
 
     let openingOutstanding = 0;
     let openingAdvanceCredit = 0;
@@ -255,14 +262,15 @@ export function DashboardReports({ mode }: { mode: "monthly" | "yearly" }) {
 
     for (const f of flatsList) {
       const openSt = maintenanceStatement(f, priorPaymentsOnly, prevMonth, config.rates, config.bills);
-      const endSt = maintenanceStatement(f, upToEndPayments, lastPeriodMonth, config.rates, config.bills);
+      const endSt = maintenanceStatement(f, upToEndPayments, lastPeriodMonth, config.rates, config.bills, asOf);
       openingOutstanding += Number(openSt.outstanding ?? 0);
       openingAdvanceCredit += Number(openSt.credit ?? 0);
       outstandingDues += Number(endSt.outstanding ?? 0);
       closingAdvanceCredit += Number(endSt.credit ?? 0);
       for (let i = 0; i < monthsSpan; i++) {
         const m = new Date(Date.UTC(sy, sm - 1 + i, 1)).toISOString().slice(0, 7);
-        const mSt = maintenanceStatement(f, upToEndPayments, m, config.rates, config.bills);
+        if (m > asOfMonth) break;
+        const mSt = maintenanceStatement(f, upToEndPayments, m, config.rates, config.bills, asOf);
         maintenanceBilled += Number(mSt.billed ?? 0);
       }
     }
@@ -293,13 +301,13 @@ export function DashboardReports({ mode }: { mode: "monthly" | "yearly" }) {
       }),
       ...periodExpenses.map((ex) => ({
         id: String(ex["id"] ?? ""),
-        date: String(ex["expense_date"] ?? ex["expense_month"] ?? start),
+        date: String(ex["expense_date"] || ex["expense_month"] || start),
         kind: "Expense",
         flat: null,
         amount: Number(ex["amount"] ?? 0),
-        method: String(ex["payment_method"] ?? "bank"),
-        reference: typeof ex["reference"] === "string" ? ex["reference"] : null,
-        description: String(ex["description"] ?? ex["category"] ?? "Expense"),
+        method: String(ex["method"] || ex["payment_method"] || "bank"),
+        reference: typeof ex["reference"] === "string" && ex["reference"].trim() ? ex["reference"].trim() : null,
+        description: String(ex["description"] || ex["category"] || "Expense"),
         accounting_month: expenseMonthOf(ex),
       })),
     ].sort((a, b) => a.date.localeCompare(b.date));
@@ -365,7 +373,8 @@ export function DashboardReports({ mode }: { mode: "monthly" | "yearly" }) {
   }
   async function makePdf(report: FinancialReport) {
     setBusy(true); setError("");
-    try { const blob = await reportPdf(report, reportOrgName, data.societyCity); setPdf({ id: report.id, blob }); downloadReport(new Blob([blob], { type: "application/pdf" }), reportFileName(report, "pdf", reportOrgName)); }
+    const reportFy = rateForMonth(data.rates, String(report.period_start ?? "").slice(0, 7)).fy_start_month;
+    try { const blob = await reportPdf(report, reportOrgName, data.societyCity, reportFy); setPdf({ id: report.id, blob }); downloadReport(new Blob([blob], { type: "application/pdf" }), reportFileName(report, "pdf", reportOrgName, reportFy)); }
     catch (caught) { setError(caught instanceof Error ? caught.message : "Could not create the PDF. Please try again."); }
     finally { setBusy(false); }
   }
@@ -408,8 +417,11 @@ export function DashboardReports({ mode }: { mode: "monthly" | "yearly" }) {
     {selected && ledger && <ReportViewErrorBoundary reportId={selected.id} onClose={() => setSelectedId(null)}><section className="mt-8 border-t border-border pt-6">
       <div className="flex flex-wrap items-start justify-between gap-4"><div><h2 className="text-xl font-bold">{reportPeriodLabel(selected, fyMonth)} ({reportPeriod(selected)})</h2><p className="mt-1 text-sm text-muted-foreground">Generated {shortDate(selected.generated_at)} · Prepared by {selected.prepared_email}</p><p className="mt-1 text-sm capitalize">{selected.status} · As of {selected.snapshot.asOf}</p></div>
         <div className="flex flex-wrap gap-2">
-          {pdf?.id === selected.id ? <Button onClick={() => downloadReport(new Blob([pdf.blob], { type: "application/pdf" }), reportFileName(selected, "pdf", reportOrgName))}><Download />{selected.period_type === "yearly" ? "Download Audit PDF" : "Download Summary PDF"}</Button> : <Button variant="outline" disabled={busy} onClick={() => makePdf(selected)}><Download />{busy ? "Preparing…" : selected.period_type === "yearly" ? "Download Audit PDF" : "Download Summary PDF"}</Button>}
-          <Button variant="outline" onClick={() => downloadReport(new Blob([reportCsv(selected, reportOrgName)], { type: "text/csv;charset=utf-8" }), reportFileName(selected, "csv", reportOrgName))}><FileSpreadsheet />Download spreadsheet</Button>
+          {pdf?.id === selected.id ? <Button onClick={() => downloadReport(new Blob([pdf.blob], { type: "application/pdf" }), reportFileName(selected, "pdf", reportOrgName, rateForMonth(data.rates, String(selected.period_start ?? "").slice(0, 7)).fy_start_month))}><Download />{selected.period_type === "yearly" ? "Download Audit PDF" : "Download Summary PDF"}</Button> : <Button variant="outline" disabled={busy} onClick={() => makePdf(selected)}><Download />{busy ? "Preparing…" : selected.period_type === "yearly" ? "Download Audit PDF" : "Download Summary PDF"}</Button>}
+          <Button variant="outline" onClick={() => {
+            const reportFy = rateForMonth(data.rates, String(selected.period_start ?? "").slice(0, 7)).fy_start_month;
+            downloadReport(new Blob([reportCsv(selected, reportOrgName, reportFy)], { type: "text/csv;charset=utf-8" }), reportFileName(selected, "csv", reportOrgName, reportFy));
+          }}><FileSpreadsheet />Download spreadsheet</Button>
           {treasurer && selected.status === "prepared" && <Button disabled={busy} onClick={() => transition(selected, "submit")}><Send />Submit to President &amp; Secretary</Button>}
           {(president || secretary) && ["submitted", "reviewed"].includes(selected.status) && selected.prepared_by !== userId && !(president ? selected.president_reviewed_at : selected.secretary_reviewed_at) && <Button variant="outline" disabled={busy} onClick={() => transition(selected, "review")}><Check />Mark reviewed</Button>}
           {canApproveFinancialReport(selected, role, userId, data.hasSecretary) && <Button disabled={busy} onClick={async () => { if (await ask({ title: "Approve financial report?", description: "Once approved, this report is locked and cannot be removed.", confirmLabel: "Approve report" })) void transition(selected, "approve"); }}><Check />Approve report</Button>}

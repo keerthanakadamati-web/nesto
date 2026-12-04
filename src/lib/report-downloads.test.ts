@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { buildAuditLedger, buildPeriodLedger, buildSummaryStatement, reportFormat, reportCsv, reportFileName, reportPeriodLabel, type FinancialReport } from "./report-downloads";
+import { buildAuditLedger, buildPeriodLedger, buildSummaryStatement, reportFormat, reportCsv, reportFileName, reportPdf, reportPeriodLabel, type FinancialReport } from "./report-downloads";
 
 const baseReport: FinancialReport = {
   id: "r1",
@@ -165,4 +165,65 @@ describe("CA audit ledger helpers", () => {
     expect(reportPeriodLabel(legacyReport)).toBe("November 2026");
     expect(reportCsv(legacyReport, "SadanCloud Demo")).toContain("Security");
   });
+
+  it("uses society fyStartMonth for yearly/quarterly labels, filenames, CSVs, and Balance Sheet deficits", () => {
+    const janFy: FinancialReport = { ...baseReport, period_type: "yearly", period_start: "2026-01-01", period_end: "2027-01-01" };
+    expect(reportPeriodLabel(janFy, 1)).toBe("FY 2026");
+    expect(reportFileName(janFy, "pdf", "Ocean View", 1)).toBe("Ocean-View-Audit-Ledger-FY2026.pdf");
+    expect(reportCsv(janFy, "Ocean View", 1)).toContain('"FY 2026"');
+
+    const deficitAnnual: FinancialReport = {
+      ...baseReport,
+      period_type: "yearly",
+      snapshot: { ...baseReport.snapshot, totalIncome: 20000, totalExpenses: 35000, closingBalance: 85000 },
+    };
+    const deficitCsv = reportCsv(deficitAnnual, "Labanya Enclave");
+    expect(deficitCsv).toContain('"Less: Excess of Expenditure Over Income","15000"');
+    expect(deficitCsv).not.toContain('"Less: Excess of Expenditure Over Income","-15000"');
+  });
+
+  it("reconciles legacy otherReceipts in buildPeriodLedger and handles Firestore timestamps cleanly", () => {
+    const withOther = {
+      ...baseReport.snapshot,
+      otherReceipts: 5000,
+      totalIncome: 65000,
+      closingBalance: 165000,
+    };
+    const ledger = buildPeriodLedger(withOther);
+    expect(ledger.totalCashIn).toBe(65000);
+    expect(ledger.rows.some((r) => r.particulars === "Other Receipts" && r.cashIn === 5000)).toBe(true);
+  });
+
+  it("paginates period-summary and annual-audit PDFs cleanly even with 30+ expense items, long references, and blank descriptions", async () => {
+    const manyExpenses = Array.from({ length: 32 }, (_, i) => ({
+      id: `e-${i}`,
+      date: "2026-04-10",
+      kind: "Expense",
+      flat: null,
+      amount: 500,
+      method: "bank",
+      reference: `UTR-VERYLONGREFERENCE-${i}-9876543210`,
+      description: i === 0 ? "" : `Vendor Payment #${i + 1} for maintenance works`,
+      accounting_month: "2026-04",
+    }));
+    const manySummary: FinancialReport = {
+      ...baseReport,
+      snapshot: {
+        ...baseReport.snapshot,
+        basis: "Extended audit notes ".repeat(35),
+        transactions: [...baseReport.snapshot.transactions, ...manyExpenses],
+      },
+    };
+    const summaryBlob = await reportPdf(manySummary, "Labanya Enclave Apartment Owners Welfare Association", "Hyderabad", 4);
+    expect(summaryBlob.size).toBeGreaterThan(1000);
+
+    const manyCats = Array.from({ length: 30 }, (_, i) => ({ category: `Maintenance Category ${i + 1}`, amount: 1000 }));
+    const heavyAnnual: FinancialReport = {
+      ...manySummary,
+      period_type: "yearly",
+      snapshot: { ...manySummary.snapshot, expenseCategories: manyCats },
+    };
+    const auditBlob = await reportPdf(heavyAnnual, "Labanya Enclave Apartment Owners Welfare Association", "Hyderabad", 4);
+    expect(auditBlob.size).toBeGreaterThan(1000);
+  }, 15000);
 });

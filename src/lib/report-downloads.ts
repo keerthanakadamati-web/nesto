@@ -77,9 +77,32 @@ export function buildPeriodLedger(s: ReportSnapshot): {
   totalExpenses: number;
   closingBalance: number;
 } {
-  const transactions = Array.isArray(s.transactions) ? s.transactions : [];
+  const rawTransactions = Array.isArray(s.transactions) ? s.transactions : [];
+  const otherReceipts = Number(s.otherReceipts ?? 0);
+  const hasExplicitOther = rawTransactions.some((t) => String(t.kind ?? "").toLowerCase() === "other");
+  const maintenanceCollected = Number(s.maintenanceCollected ?? 0);
+  const receiptTxTotal = rawTransactions
+    .filter((t) => String(t.kind ?? "").toLowerCase() !== "expense")
+    .reduce((sum, t) => sum + Number(t.amount ?? 0), 0);
+  const transactions =
+    otherReceipts > 0 && !hasExplicitOther && Math.abs(receiptTxTotal - maintenanceCollected) < 1
+      ? [
+          ...rawTransactions,
+          {
+            id: "other-receipts",
+            date: isoDateStr(s.asOf || s.periodStart),
+            kind: "Other",
+            flat: null,
+            amount: otherReceipts,
+            method: "bank",
+            reference: null,
+            description: "Other Receipts",
+            accounting_month: isoDateStr(s.periodStart).slice(0, 7),
+          },
+        ]
+      : rawTransactions;
   const sorted = [...transactions].sort((a, b) => {
-    const byDate = String(a.date ?? "").localeCompare(String(b.date ?? ""));
+    const byDate = isoDateStr(a.date).localeCompare(isoDateStr(b.date));
     if (byDate !== 0) return byDate;
     return String(a.kind ?? "").localeCompare(String(b.kind ?? ""));
   });
@@ -98,8 +121,8 @@ export function buildPeriodLedger(s: ReportSnapshot): {
     }
     return {
       id: t.id || `tx-${idx}`,
-      date: String(t.date ?? ""),
-      particulars: t.description || (isExpense ? "Expense" : "Maintenance"),
+      date: isoDateStr(t.date),
+      particulars: String(t.description || "").trim() || (isExpense ? "Expense" : "Maintenance"),
       flat: t.flat ?? null,
       mode: (t.method || "").toUpperCase(),
       reference: t.reference ?? null,
@@ -180,7 +203,9 @@ function isoDateStr(value: unknown): string {
 export function reportPeriodLabel(report: FinancialReport, fyStartMonth = 4) {
   const startStr = isoDateStr(report.period_start);
   const [y = 0, m = 1] = startStr.split("-").map(Number);
-  if (report.period_type === "yearly") return `FY ${y}-${String((y + 1) % 100).padStart(2, "0")}`;
+  if (report.period_type === "yearly") {
+    return fyStartMonth === 1 ? `FY ${y}` : `FY ${y}-${String((y + 1) % 100).padStart(2, "0")}`;
+  }
   if (report.period_type === "quarterly") {
     const offset = (((m - fyStartMonth) % 12) + 12) % 12;
     const q = Math.floor(offset / 3) + 1;
@@ -221,7 +246,7 @@ export function csvCell(value: unknown) {
   return `"${safe.replaceAll('"', '""')}"`;
 }
 
-export function reportCsv(report: FinancialReport, societyName?: string | null) {
+export function reportCsv(report: FinancialReport, societyName?: string | null, fyStartMonth = 4) {
   const s = report.snapshot;
   const L = buildAuditLedger(s);
   const soc = (societyName?.trim() || "Apartment Society").toUpperCase();
@@ -229,7 +254,7 @@ export function reportCsv(report: FinancialReport, societyName?: string | null) 
     const ledger = buildPeriodLedger(s);
     const rows: unknown[][] = [
       [soc],
-      ["Financial Summary", reportPeriodLabel(report), `${dmy(report.period_start)} to ${dmy(periodEndIso(report))}`],
+      ["Financial Summary", reportPeriodLabel(report, fyStartMonth), `${dmy(report.period_start)} to ${dmy(periodEndIso(report))}`],
       ["As of", s.asOf, "Prepared by", report.prepared_email, "Status", report.status],
       [], ["Particulars", "Date / Reference", "Amount (INR)"],
       ...buildSummaryStatement(s).map((r) => [r.label, r.detail ?? "", r.amount ?? ""]),
@@ -258,7 +283,7 @@ export function reportCsv(report: FinancialReport, societyName?: string | null) 
   const transactions = Array.isArray(s.transactions) ? s.transactions : [];
   const rows: unknown[][] = [
     [soc],
-    ["Audited Ledger Report", reportPeriodLabel(report), `${dmy(report.period_start)} to ${dmy(periodEndIso(report))}`],
+    ["Audited Ledger Report", reportPeriodLabel(report, fyStartMonth), `${dmy(report.period_start)} to ${dmy(periodEndIso(report))}`],
     ["As of", s.asOf, "Prepared by", report.prepared_email, "Status", report.status],
     [],
     ["RECEIPTS & PAYMENTS ACCOUNT"],
@@ -296,7 +321,7 @@ export function reportCsv(report: FinancialReport, societyName?: string | null) 
     ["BALANCE SHEET", `As on ${dmy(periodEndIso(report))}`],
     ["Liabilities", "Amount (INR)", "Assets", "Amount (INR)"],
     ["Corpus Fund (Opening Balance)", s.openingBalance, "Cash & Bank Balance (Closing Fund)", s.closingBalance],
-    [L.surplus >= 0 ? "Add: Excess of Income Over Expenditure" : "Less: Excess of Expenditure Over Income", L.surplus, "", ""],
+    [L.surplus >= 0 ? "Add: Excess of Income Over Expenditure" : "Less: Excess of Expenditure Over Income", Math.abs(L.surplus), "", ""],
     ["Total Liabilities", L.bsTotal, "Total Assets", L.bsTotal],
     [],
     ["RECONCILIATION & DUES SUMMARY", "Amount (INR)"],
@@ -308,13 +333,15 @@ export function reportCsv(report: FinancialReport, societyName?: string | null) 
   return "\uFEFF" + rows.map((row) => row.map(csvCell).join(",")).join("\r\n");
 }
 
-export function reportFileName(report: FinancialReport, ext: "pdf" | "csv", societyName?: string | null) {
+export function reportFileName(report: FinancialReport, ext: "pdf" | "csv", societyName?: string | null, fyStartMonth = 4) {
   const [y = 0, m = 1] = isoDateStr(report.period_start).split("-").map(Number);
   const label =
     report.period_type === "yearly"
-      ? `FY${y}-${String((y + 1) % 100).padStart(2, "0")}`
+      ? fyStartMonth === 1
+        ? `FY${y}`
+        : `FY${y}-${String((y + 1) % 100).padStart(2, "0")}`
       : report.period_type === "quarterly"
-        ? `Q${Math.floor((((m - 4) % 12) + 12) % 12 / 3) + 1}-${y}`
+        ? `Q${Math.floor((((m - fyStartMonth) % 12) + 12) % 12 / 3) + 1}-${y}`
         : `${MONTHS[m - 1]}-${y}`;
   const prefix = (societyName?.trim() || "Society").replace(/[^a-zA-Z0-9]+/g, "-").replace(/^-|-$/g, "") || "Society";
   return `${prefix}-${reportFormat(report) === "annual-audit" ? "Audit-Ledger" : "Financial-Summary"}-${label}.${ext}`;
@@ -325,7 +352,7 @@ type TRow = { label: string; inner?: string; outer?: string; bold?: boolean; ind
 
 import { loadPdfLogoDataUrl } from "./pdf-logo";
 
-export async function reportPdf(report: FinancialReport, societyName?: string | null, place?: string | null) {
+export async function reportPdf(report: FinancialReport, societyName?: string | null, place?: string | null, fyStartMonth = 4) {
   const [{ jsPDF }, logoDataUrl] = await Promise.all([import("jspdf"), loadPdfLogoDataUrl()]);
   const pdf = new jsPDF({ unit: "mm", format: "a4" });
   const s = report.snapshot;
@@ -335,12 +362,23 @@ export async function reportPdf(report: FinancialReport, societyName?: string | 
   const fromStr = dmy(report.period_start);
   const toStr = dmy(periodEndIso(report));
   const placeText = place?.trim() ? `Place: ${place.trim()}` : "Place: ________________";
+  const stampFooters = () => {
+    const pages = pdf.getNumberOfPages();
+    for (let i = 1; i <= pages; i++) {
+      pdf.setPage(i);
+      pdf.setFont("times", "normal");
+      pdf.setFontSize(8);
+      pdf.setTextColor(60, 60, 60);
+      pdf.text(`Generated via SadanCloud | ${dmy(report.generated_at)}`, M, 290);
+      pdf.text(`Page ${i} of ${pages}`, W - M, 290, { align: "right" });
+    }
+  };
 
   if (reportFormat(report) === "period-summary") {
     if (logoDataUrl) pdf.addImage(logoDataUrl, "PNG", M, 10, 18, 13.7);
     pdf.setFont("times", "bold");
     pdf.setFontSize(13);
-    const heading = pdf.splitTextToSize(soc, CW) as string[];
+    const heading = pdf.splitTextToSize(soc, CW - 44) as string[];
     pdf.text(heading, W / 2, 16, { align: "center" });
     let y = 16 + heading.length * 5;
     pdf.setFontSize(11);
@@ -357,9 +395,8 @@ export async function reportPdf(report: FinancialReport, societyName?: string | 
     const statement = buildSummaryStatement(s);
     const dues = reportDuesRows(s);
     const rows: SummaryRow[] = [...statement, { label: "Maintenance dues (separate from fund balance)", emphasis: true }, ...dues];
-    // Measure before drawing; never drop particulars or add transaction annexures.
     const tableTop = y;
-    const available = 239 - tableTop;
+    const singlePageAvailable = 239 - tableTop;
     const layout = (font: number) => {
       pdf.setFontSize(font);
       const lineH = font * 0.3528 * 1.25;
@@ -371,16 +408,25 @@ export async function reportPdf(report: FinancialReport, societyName?: string | 
       return { measured, lineH, height: measured.reduce((sum, r) => sum + r.h, 7), font };
     };
     let fitted = layout(10);
-    for (let font = 9.5; fitted.height > available && font >= 7; font -= 0.5) fitted = layout(font);
-    if (fitted.height > available) throw new Error("There are too many expense particulars to fit legibly on one page. Please download the spreadsheet for the complete report.");
-    pdf.setLineWidth(0.2);
-    pdf.rect(M, y, CW, 7);
-    pdf.setFont("times", "bold");
-    pdf.setFontSize(10);
-    pdf.text("Particulars", M + 2, y + 4.8);
-    pdf.text("Amount (Rs.)", W - M - 2, y + 4.8, { align: "right" });
-    y += 7;
+    for (let font = 9.5; fitted.height > singlePageAvailable && font >= 8.5; font -= 0.5) fitted = layout(font);
+    if (fitted.height > singlePageAvailable) fitted = layout(9.5);
+
+    const drawSummaryHead = () => {
+      pdf.setLineWidth(0.2);
+      pdf.rect(M, y, CW, 7);
+      pdf.setFont("times", "bold");
+      pdf.setFontSize(10);
+      pdf.text("Particulars", M + 2, y + 4.8);
+      pdf.text("Amount (Rs.)", W - M - 2, y + 4.8, { align: "right" });
+      y += 7;
+    };
+    drawSummaryHead();
     fitted.measured.forEach(({ r, lines, h }) => {
+      if (y + h > 274) {
+        pdf.addPage();
+        y = 18;
+        drawSummaryHead();
+      }
       pdf.rect(M, y, CW, h);
       pdf.line(W - M - 36, y, W - M - 36, y + h);
       pdf.setFont("times", r.emphasis ? "bold" : "normal");
@@ -392,9 +438,19 @@ export async function reportPdf(report: FinancialReport, societyName?: string | 
     pdf.setFont("times", "normal");
     pdf.setFontSize(8);
     const basis = pdf.splitTextToSize(s.basis || "Cash receipts and approved expenses; maintenance dues tracked separately per flat.", CW) as string[];
+    const basisHeight = basis.length * 3.5;
+    if (y + 5 + basisHeight > 274) {
+      pdf.addPage();
+      y = 18;
+    }
     pdf.text(basis, M, y + 5);
-    const signatureY = Math.max(258, y + 8 + basis.length * 3.5);
-    if (signatureY > 270) throw new Error("The report notes are too long for a readable single page. Please download the complete spreadsheet.");
+    y += 8 + basisHeight;
+    let signatureY = Math.max(258, y);
+    if (signatureY + 20 > 282) {
+      pdf.addPage();
+      signatureY = 24;
+    }
+    pdf.setFontSize(8);
     pdf.text(placeText, M, signatureY);
     pdf.text("Date: ________________", W - M, signatureY, { align: "right" });
     pdf.setFont("times", "bold");
@@ -403,28 +459,25 @@ export async function reportPdf(report: FinancialReport, societyName?: string | 
       pdf.line(x - 22, signatureY + 13, x + 22, signatureY + 13);
       pdf.text(role, x, signatureY + 17, { align: "center" });
     });
-    const ledger = buildPeriodLedger(s);
-    const totalPages = ledger.rows.length > 0 ? 2 : 1;
-    pdf.setFont("times", "normal");
-    pdf.text(`Generated via SadanCloud | ${dmy(report.generated_at)}`, M, 290);
-    pdf.text(`Page 1 of ${totalPages}`, W - M, 290, { align: "right" });
 
+    const ledger = buildPeriodLedger(s);
     if (ledger.rows.length > 0) {
       pdf.addPage();
       let ly = 16;
       pdf.setFont("times", "bold");
       pdf.setFontSize(12);
-      pdf.text(soc, W / 2, ly, { align: "center" });
-      ly += 5;
+      const ledgerSocLines = pdf.splitTextToSize(soc, CW - 20) as string[];
+      pdf.text(ledgerSocLines, W / 2, ly, { align: "center" });
+      ly += ledgerSocLines.length * 5;
       pdf.setFontSize(10);
-      pdf.text(`${report.period_type === "quarterly" ? "Quarterly" : "Monthly"} Ledger (Cash In & Expenses) — ${reportPeriodLabel(report)}`, W / 2, ly, { align: "center" });
+      pdf.text(`${report.period_type === "quarterly" ? "Quarterly" : "Monthly"} Ledger (Cash In & Expenses) — ${reportPeriodLabel(report, fyStartMonth)}`, W / 2, ly, { align: "center" });
       ly += 7;
       const cols = {
         date: M,
         part: M + 21,
-        mode: M + 89,
-        inX: M + 132,
-        expX: M + 157,
+        mode: M + 87,
+        inX: M + 134,
+        expX: M + 158,
         balX: W - M - 2,
       };
       const drawLedgerHead = () => {
@@ -452,27 +505,29 @@ export async function reportPdf(report: FinancialReport, societyName?: string | 
 
       pdf.setFont("times", "normal");
       for (const r of ledger.rows) {
-        if (ly > 268) {
+        const label = r.flat ? `${r.particulars} (Flat ${r.flat})` : r.particulars;
+        const modeRef = [r.mode, r.reference].filter(Boolean).join(" · ");
+        pdf.setFontSize(8);
+        const lines = pdf.splitTextToSize(label, 63) as string[];
+        const modeLines = pdf.splitTextToSize(modeRef || "—", 28) as string[];
+        const h = Math.max(5.5, Math.max(lines.length, modeLines.length) * 3.6 + 2);
+        if (ly + h > 274) {
           pdf.addPage();
           ly = 16;
           drawLedgerHead();
           pdf.setFont("times", "normal");
+          pdf.setFontSize(8);
         }
-        const label = r.flat ? `${r.particulars} (Flat ${r.flat})` : r.particulars;
-        const modeRef = [r.mode, r.reference].filter(Boolean).join(" · ").slice(0, 18);
-        const lines = pdf.splitTextToSize(label, 65) as string[];
-        const h = Math.max(5.5, lines.length * 3.6 + 2);
         pdf.rect(M, ly, CW, h);
-        pdf.setFontSize(8);
-        pdf.text(dmy(r.date), cols.date + 1.5, ly + 4);
+        pdf.text(dmy(r.date) || "-", cols.date + 1.5, ly + 4);
         pdf.text(lines, cols.part + 1.5, ly + 4);
-        pdf.text(modeRef || "—", cols.mode + 1.5, ly + 4);
+        pdf.text(modeLines, cols.mode + 1.5, ly + 4);
         if (r.cashIn !== null) pdf.text(amt(r.cashIn), cols.inX, ly + 4, { align: "right" });
         if (r.expense !== null) pdf.text(amt(r.expense), cols.expX, ly + 4, { align: "right" });
         pdf.text(amt(r.balance), cols.balX, ly + 4, { align: "right" });
         ly += h;
       }
-      if (ly > 268) {
+      if (ly + 6.5 > 274) {
         pdf.addPage();
         ly = 16;
         drawLedgerHead();
@@ -484,10 +539,8 @@ export async function reportPdf(report: FinancialReport, societyName?: string | 
       pdf.text(amt(ledger.totalCashIn), cols.inX, ly + 4.5, { align: "right" });
       pdf.text(amt(ledger.totalExpenses), cols.expX, ly + 4.5, { align: "right" });
       pdf.text(amt(ledger.closingBalance), cols.balX, ly + 4.5, { align: "right" });
-      pdf.setFont("times", "normal");
-      pdf.setFontSize(8);
-      pdf.text(`Generated via SadanCloud | ${dmy(report.generated_at)}`, M, 290);
     }
+    stampFooters();
     return pdf.output("blob");
   }
 
@@ -496,13 +549,21 @@ export async function reportPdf(report: FinancialReport, societyName?: string | 
     pdf.setTextColor(0, 0, 0);
     pdf.setFont("times", "bold");
     pdf.setFontSize(12.5);
-    pdf.text(soc, W / 2, 16, { align: "center" });
+    const socLines = pdf.splitTextToSize(soc, CW - 40) as string[];
+    pdf.text(socLines, W / 2, 13, { align: "center" });
+    const subY = 13 + socLines.length * 4.8 + 1;
     pdf.setFontSize(10.5);
-    pdf.text(subtitle, W / 2, 22, { align: "center" });
+    pdf.text(subtitle, W / 2, subY, { align: "center" });
+    return subY + 4;
   };
 
-  const drawSignatures = (startY: number) => {
-    const y = Math.min(Math.max(startY + 8, 224), 240);
+  const drawSignatures = (startY: number, contSubtitle: string) => {
+    let y = Math.max(startY + 8, 224);
+    if (y > 238) {
+      pdf.addPage();
+      const top = drawHeader(contSubtitle);
+      y = Math.max(top + 8, 34);
+    }
     pdf.setTextColor(0, 0, 0);
     pdf.setFont("times", "bold");
     pdf.setFontSize(9.5);
@@ -534,11 +595,11 @@ export async function reportPdf(report: FinancialReport, societyName?: string | 
     leftTotal: number,
     rightTotal: number,
   ) => {
-    drawHeader(subtitle);
+    const headerEnd = drawHeader(subtitle);
     const cols = [51, 20, 20, 51, 20, 20];
     const xs: number[] = [];
     cols.reduce((acc, w) => { xs.push(acc); return acc + w; }, M);
-    const topY = 26;
+    const topY = Math.max(26, headerEnd);
     const headH = 7.5;
     pdf.setDrawColor(0, 0, 0);
     pdf.setLineWidth(0.35);
@@ -622,7 +683,7 @@ export async function reportPdf(report: FinancialReport, societyName?: string | 
     { label: "Cash & Bank (Corpus Fund)", outer: amt(s.closingBalance), indent: true },
   ];
   const rpEnd = drawTAccount(`Receipts & Payments Account for the Period ${fromStr} to ${toStr}`, "RECEIPTS", "PAYMENTS", rpLeft, rpRight, L.receiptsTotal, L.paymentsTotal);
-  drawSignatures(rpEnd);
+  drawSignatures(rpEnd, `Receipts & Payments Account (${fromStr} to ${toStr}) — Signatures`);
 
   // Page 2: Income & Expenditure Account
   pdf.addPage();
@@ -636,7 +697,7 @@ export async function reportPdf(report: FinancialReport, societyName?: string | 
     ...(L.surplus < 0 ? [{ label: "" }, { label: "By Excess of Expenditure Over Income", outer: amt(Math.abs(L.surplus)), bold: true }] : []),
   ];
   const ieEnd = drawTAccount(`Income & Expenditure Account for the Period ${fromStr} to ${toStr}`, "EXPENDITURE", "INCOME", ieLeft, ieRight, L.ieTotal, L.ieTotal);
-  drawSignatures(ieEnd);
+  drawSignatures(ieEnd, `Income & Expenditure Account (${fromStr} to ${toStr}) — Signatures`);
 
   // Page 3: Balance Sheet
   pdf.addPage();
@@ -672,21 +733,19 @@ export async function reportPdf(report: FinancialReport, societyName?: string | 
     pdf.text(wrapped, M, ny);
     ny += wrapped.length * 4.2;
   });
-  drawSignatures(Math.max(bsEnd, ny));
+  drawSignatures(Math.max(bsEnd, ny), `Balance Sheet as on ${toStr} — Signatures`);
 
   // Page 4+: Simple Transaction Ledger Annexure
   pdf.addPage();
-  drawHeader(`Annexure: Simple Transaction Ledger (${fromStr} to ${toStr})`);
+  let y = Math.max(28, drawHeader(`Annexure: Simple Transaction Ledger (${fromStr} to ${toStr})`) + 2);
   const tCols = [22, 24, 62, 18, 30, 26];
   const tHead = ["Date", "Type / Flat", "Particulars", "Mode", "Reference", "Amount (Rs.)"];
-  let y = 28;
   const drawLedgerRow = (cells: string[], isHead: boolean) => {
     const wrapped = cells.map((c, j) => pdf.splitTextToSize(c, (tCols[j] ?? 20) - 3) as string[]);
     const h = Math.max(6.5, Math.max(...wrapped.map((l) => l.length)) * 3.8 + 2.6);
     if (!isHead && y + h > 276) {
       pdf.addPage();
-      drawHeader(`Annexure: Simple Transaction Ledger (${fromStr} to ${toStr}) (Contd.)`);
-      y = 28;
+      y = Math.max(28, drawHeader(`Annexure: Simple Transaction Ledger (${fromStr} to ${toStr}) (Contd.)`) + 2);
       drawLedgerRow(tHead, true);
     }
     pdf.setDrawColor(0, 0, 0);
@@ -710,19 +769,19 @@ export async function reportPdf(report: FinancialReport, societyName?: string | 
     [...annualTransactions]
       .sort((a, b) => isoDateStr(a.date).localeCompare(isoDateStr(b.date)))
       .forEach((t) => {
-        drawLedgerRow([dmy(t.date), t.flat ? `${t.kind === "Maintenance" ? "Maint." : t.kind} / ${t.flat}` : t.kind, t.description, (t.method || "-").toUpperCase(), t.reference ?? "-", amt(t.amount)], false);
+        const kindLabel = t.kind === "Maintenance" ? "Maint." : t.kind || "-";
+        drawLedgerRow([
+          dmy(t.date) || "-",
+          t.flat ? `${kindLabel} / ${t.flat}` : kindLabel,
+          String(t.description || "").trim() || "-",
+          (t.method || "-").toUpperCase(),
+          t.reference || "-",
+          amt(t.amount),
+        ], false);
       });
   }
 
-  const pages = pdf.getNumberOfPages();
-  for (let i = 1; i <= pages; i++) {
-    pdf.setPage(i);
-    pdf.setFont("times", "normal");
-    pdf.setFontSize(8);
-    pdf.setTextColor(60, 60, 60);
-    pdf.text(`Generated via SadanCloud | ${dmy(report.generated_at)}`, M, 290);
-    pdf.text(`Page ${i} of ${pages}`, W - M, 290, { align: "right" });
-  }
+  stampFooters();
   return pdf.output("blob");
 }
 export function downloadReport(blob: Blob, filename: string) {
