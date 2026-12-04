@@ -18,7 +18,7 @@ import {
   StatusPill,
 } from "@/components/app-ui";
 import { collection, doc, getDoc, getDocs, query, updateDoc, where } from "firebase/firestore";
-import { getFirebaseFirestore } from "@/integrations/firebase/client";
+import { getFirebaseFirestore, getFirebaseUser } from "@/integrations/firebase/client";
 import { currentMonthLabel, rupees, shortDate } from "@/lib/format";
 import { loadBillingConfiguration, loadSocietySettings } from "@/lib/configuration";
 import { maintenanceStatement } from "@/lib/maintenance";
@@ -204,16 +204,23 @@ export function OwnerPortal({ view }: { view: OwnerView }) {
       setLoadError("Could not load your flat records. Please try again.");
       setLoading(false);
     }
-  }, [userId]);
+  }, [userId, authLoading]);
 
-  const loadPayments = useCallback(async (flatId: string) => {
+  const loadPayments = useCallback(async (flatId: string, flatSocietyId?: string | null) => {
     const version = ++paymentVersion.current;
     setPayments([]);
     try {
       const db = getFirebaseFirestore();
-      const { societyId: roleSocId } = userId ? await fetchUserRole(userId) : { societyId: null };
-      if (!roleSocId) { setPayments([]); return; }
-      const snap = await getDocs(query(collection(db, "payments"), where("society_id", "==", roleSocId)));
+      const explicitSocId = typeof flatSocietyId === "string" && flatSocietyId.trim() ? flatSocietyId.trim() : null;
+      let targetSocId = explicitSocId;
+      if (!targetSocId) {
+        const activeUid = userId ?? (await getFirebaseUser())?.uid ?? null;
+        if (activeUid) {
+          targetSocId = (await fetchUserRole(activeUid)).societyId;
+        }
+      }
+      if (!targetSocId) { setPayments([]); return; }
+      const snap = await getDocs(query(collection(db, "payments"), where("society_id", "==", targetSocId)));
       if (version !== paymentVersion.current) return;
       const pays = snap.docs
         .filter((d) => String(d.data()["flat_id"] ?? "") === flatId)
@@ -237,16 +244,16 @@ export function OwnerPortal({ view }: { view: OwnerView }) {
     } catch {
       if (version === paymentVersion.current) setLoadError("Could not load payment history. Please try again.");
     }
-  }, []);
+  }, [userId]);
 
   useEffect(() => {
     load();
   }, [load]);
 
   useEffect(() => {
-    if (account) loadPayments(account.id);
+    if (account) loadPayments(account.id, account.society_id);
     return () => { paymentVersion.current++; };
-  }, [account?.id, loadPayments]);
+  }, [account?.id, account?.society_id, loadPayments]);
 
   async function signOut() {
     await signOutEverything({ skipSessionEvent: true });
@@ -260,7 +267,7 @@ export function OwnerPortal({ view }: { view: OwnerView }) {
     }
   }, [authLoading, loading, account, role, view, navigate]);
 
-  if (loadError) return <main className="p-10"><Notice tone="error">{loadError}</Notice><QuietButton onClick={async () => { await load(); if (account) await loadPayments(account.id); }}>Retry</QuietButton></main>;
+  if (loadError) return <main className="p-10"><Notice tone="error">{loadError}</Notice><QuietButton onClick={async () => { await load(); if (account) await loadPayments(account.id, account.society_id); }}>Retry</QuietButton></main>;
   if (authLoading || loading || (!account && role === "admin")) {
     return <PageLoader title="Loading your flat…" subtitle="Fetching your dues and payments" />;
   }
@@ -526,7 +533,7 @@ export function OwnerPortal({ view }: { view: OwnerView }) {
             setPayOpen(false);
             setPayMessage("Payment request sent for Treasurer approval.");
             await load();
-            await loadPayments(account.id);
+            await loadPayments(account.id, account.society_id);
           }}
         />
       ) : null}
