@@ -3,6 +3,7 @@ import { z } from "zod";
 import { requireFirebaseAuth } from "@/integrations/firebase/auth-middleware";
 import { adminFsGetDoc, adminFsListCollection } from "@/integrations/firebase/admin-rest.server";
 import { belongsToSociety, extractRole } from "@/lib/society-scope";
+import { isTreasurerOwnedPayment } from "@/lib/permissions";
 import { sendPushToUsers, sendTestPushToSubscription, vapidPublicKey } from "@/lib/web-push.server";
 
 export const getPushPublicKey = createServerFn({ method: "GET" })
@@ -110,13 +111,40 @@ export const notifyPushEvent = createServerFn({ method: "POST" })
         const pay = await adminFsGetDoc(`payments/${data.eventId}`);
         const soc = (typeof pay?.["society_id"] === "string" ? pay["society_id"] : null) ?? effectiveSoc;
         if (callerRole !== "admin" && soc !== effectiveSoc) return { sent: 0, skipped: 0, failed: 0 };
-        const users = await usersByRoles(["treasurer", "admin"], soc);
+        const flat = typeof pay?.["flat_id"] === "string" ? await adminFsGetDoc(`flats/${pay["flat_id"]}`).catch(() => null) : null;
+        const allRoles = await adminFsListCollection("user_roles");
+        const treasurerIds = new Set(
+          allRoles
+            .filter((d) => extractRole(d) === "treasurer" && belongsToSociety(d["society_id"], soc))
+            .map((d) => String(d["user_id"] ?? d["id"] ?? ""))
+            .filter(Boolean),
+        );
+        const forPresident =
+          callerRole === "treasurer" ||
+          isTreasurerOwnedPayment(
+            {
+              recorded_by: typeof pay?.["recorded_by"] === "string" ? pay["recorded_by"] : context.userId,
+              flat_owner_user_id: typeof flat?.["resident_user_id"] === "string" ? flat["resident_user_id"] : null,
+              flat_tenant_user_id: typeof flat?.["tenant_user_id"] === "string" ? flat["tenant_user_id"] : null,
+              requires_president_approval: pay?.["requires_president_approval"] === true,
+            },
+            treasurerIds,
+          );
+        const targetRoles = forPresident ? ["president", "admin"] : ["treasurer", "admin"];
+        const users = allRoles
+          .filter((d) => targetRoles.includes(extractRole(d)) && belongsToSociety(d["society_id"], soc))
+          .map((d) => String(d["user_id"] ?? d["id"] ?? ""))
+          .filter((uid) => uid.length > 0 && uid !== context.userId);
         return await sendPushToUsers(
           users,
           {
-            title: data.title || "Payment to confirm",
-            body: data.body || `₹${Number(pay?.["amount"] ?? 0)} waiting for Treasurer.`,
-            url: "/payments",
+            title: data.title || (forPresident ? "Treasurer payment to approve" : "Payment to confirm"),
+            body:
+              data.body ||
+              (forPresident
+                ? `₹${Number(pay?.["amount"] ?? 0)} from Treasurer's flat waiting for President.`
+                : `₹${Number(pay?.["amount"] ?? 0)} waiting for Treasurer.`),
+            url: forPresident ? "/approvals" : "/payments",
           },
           { eventType: data.eventType, eventId: data.eventId },
         );

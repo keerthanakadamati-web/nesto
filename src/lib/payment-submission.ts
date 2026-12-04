@@ -28,24 +28,36 @@ export async function submitPayment(values: Record<string, Json | undefined>, ca
     }
 
     const { role, societyId } = await fetchUserRole(user.uid);
+    const flatSnap =
+      typeof payload["flat_id"] === "string" && payload["flat_id"]
+        ? await getDoc(doc(db, "flats", payload["flat_id"])).catch(() => null)
+        : null;
+    const flatData = flatSnap?.exists?.() ? flatSnap.data() : undefined;
     let effectiveSocietyId =
       typeof payload["society_id"] === "string" && payload["society_id"].trim()
         ? payload["society_id"].trim()
         : societyId;
-    if (!effectiveSocietyId && typeof payload["flat_id"] === "string" && payload["flat_id"]) {
-      const flatSnap = await getDoc(doc(db, "flats", payload["flat_id"])).catch(() => null);
-      const flatSoc = flatSnap?.data()?.["society_id"];
+    if (!effectiveSocietyId) {
+      const flatSoc = flatData?.["society_id"];
       if (typeof flatSoc === "string" && flatSoc.trim()) effectiveSocietyId = flatSoc.trim();
     }
-    const canConfirmNow = canWriteLive(role) || canConfirmPayments(role);
-    const pending = !canConfirmNow || payload["status"] === "pending";
+    const isTreasurerOwnFlat =
+      role === "treasurer" &&
+      Boolean(
+        flatData &&
+          (flatData["resident_user_id"] === user.uid || flatData["tenant_user_id"] === user.uid),
+      );
+    const canConfirmNow = role === "admin" || canWriteLive(role) || (canConfirmPayments(role) && !isTreasurerOwnFlat);
+    const pending = isTreasurerOwnFlat || !canConfirmNow || payload["status"] === "pending";
     const status = pending ? "pending" : String(payload["status"] ?? "confirmed");
+    const requiresPresidentApproval = pending && role === "treasurer";
     const now = new Date().toISOString();
     const receiptNo = `NL-${now.slice(0, 7).replace("-", "")}-${requestId.slice(0, 6).toUpperCase()}`;
 
     await setDoc(payRef, {
       ...payload,
       ...(effectiveSocietyId ? { society_id: effectiveSocietyId } : {}),
+      ...(requiresPresidentApproval ? { requires_president_approval: true } : {}),
       status,
       receipt_no: receiptNo,
       cash_reviewed: cashReviewed,
@@ -59,8 +71,10 @@ export async function submitPayment(values: Record<string, Json | undefined>, ca
         eventType: "payment_submitted",
         eventId: requestId,
         societyId: effectiveSocietyId ?? null,
-        title: "Payment to confirm",
-        body: `₹${Number(payload["amount"] ?? 0)} waiting for Treasurer.`,
+        title: requiresPresidentApproval ? "Treasurer payment to approve" : "Payment to confirm",
+        body: requiresPresidentApproval
+          ? `₹${Number(payload["amount"] ?? 0)} from Treasurer's flat waiting for President.`
+          : `₹${Number(payload["amount"] ?? 0)} waiting for Treasurer.`,
       });
     }
     return { error: null, pending, paymentId: requestId };

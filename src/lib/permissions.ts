@@ -4,17 +4,43 @@ export function isCommittee(role: Role) { return role !== null && role !== "resi
 export function canWriteLive(role: Role) { return role === "admin" || role === "president"; }
 export function canSubmitChanges(role: Role) { return canWriteLive(role) || role === "secretary"; }
 export function canConfirmPayments(role: Role) { return role === "treasurer" || role === "admin"; }
+export type PaymentDecisionTarget = {
+  recorded_by?: string | null | undefined;
+  flat_owner_user_id?: string | null | undefined;
+  flat_tenant_user_id?: string | null | undefined;
+  requires_president_approval?: boolean | null | undefined;
+};
+
+export function isTreasurerOwnedPayment(
+  payment: PaymentDecisionTarget,
+  treasurerUserIds?: ReadonlySet<string> | string[] | null,
+): boolean {
+  if (payment.requires_president_approval === true) return true;
+  if (!treasurerUserIds) return false;
+  const ids = Array.isArray(treasurerUserIds) ? new Set(treasurerUserIds) : treasurerUserIds;
+  return Boolean(
+    (payment.recorded_by && ids.has(payment.recorded_by)) ||
+      (payment.flat_owner_user_id && ids.has(payment.flat_owner_user_id)) ||
+      (payment.flat_tenant_user_id && ids.has(payment.flat_tenant_user_id)),
+  );
+}
+
 export function canDecidePayment(
   role: Role,
-  payment: { recorded_by?: string | null | undefined; flat_owner_user_id?: string | null | undefined },
+  payment: PaymentDecisionTarget,
   currentUserId: string | null | undefined,
+  treasurerUserIds?: ReadonlySet<string> | string[] | null,
 ): boolean {
   if (role === "admin") return true;
   const isOwn = Boolean(
     currentUserId &&
-      (payment.recorded_by === currentUserId || payment.flat_owner_user_id === currentUserId),
+      (payment.recorded_by === currentUserId ||
+        payment.flat_owner_user_id === currentUserId ||
+        payment.flat_tenant_user_id === currentUserId),
   );
-  if (role === "treasurer" || role === "president") return !isOwn;
+  const forPresident = isTreasurerOwnedPayment(payment, treasurerUserIds);
+  if (role === "treasurer") return !isOwn && !forPresident;
+  if (role === "president") return forPresident && !isOwn;
   return false;
 }
 export function canAddExpenses(role: Role) { return canSubmitChanges(role) || role === "treasurer"; }

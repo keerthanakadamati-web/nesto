@@ -58,10 +58,37 @@ export const Route = createFileRoute("/api/public/hooks/push-event")({
           const flat = typeof pay["flat_id"] === "string" ? await adminFsGetDoc(`flats/${pay["flat_id"]}`) : null;
           const soc = (typeof pay["society_id"] === "string" ? pay["society_id"] : null) ?? (typeof flat?.["society_id"] === "string" ? flat["society_id"] : null);
           const flatNo = flat ? String(flat["flat_number"] ?? "Flat") : "Flat";
+          const { isTreasurerOwnedPayment } = await import("@/lib/permissions");
+          const allRoles = await adminFsListCollection("user_roles");
+          const treasurerIds = new Set(
+            allRoles
+              .filter((d) => extractRole(d) === "treasurer" && (!soc || belongsToSociety(d["society_id"], soc)))
+              .map((d) => String(d["user_id"] ?? d["id"] ?? ""))
+              .filter(Boolean),
+          );
+          const recordedBy = typeof pay["recorded_by"] === "string" ? pay["recorded_by"] : null;
+          const forPresident = isTreasurerOwnedPayment(
+            {
+              recorded_by: recordedBy,
+              flat_owner_user_id: typeof flat?.["resident_user_id"] === "string" ? flat["resident_user_id"] : null,
+              flat_tenant_user_id: typeof flat?.["tenant_user_id"] === "string" ? flat["tenant_user_id"] : null,
+              requires_president_approval: pay["requires_president_approval"] === true,
+            },
+            treasurerIds,
+          );
+          const targetRoles = new Set(forPresident ? ["president", "admin"] : ["treasurer", "admin"]);
+          const targets = allRoles
+            .filter((d) => targetRoles.has(extractRole(d)) && (!soc || belongsToSociety(d["society_id"], soc)))
+            .map((d) => String(d["user_id"] ?? d["id"] ?? ""))
+            .filter((uid) => uid.length > 0 && uid !== recordedBy);
           return Response.json(
             await sendPushToUsers(
-              await usersByRoles(["treasurer", "admin"], soc),
-              { title: `Payment pending for ${flatNo}`, body: `₹${Number(pay["amount"] ?? 0)} submitted for confirmation.`, url: "/payments" },
+              targets,
+              {
+                title: forPresident ? `Treasurer payment for ${flatNo}` : `Payment pending for ${flatNo}`,
+                body: `₹${Number(pay["amount"] ?? 0)} submitted for ${forPresident ? "President approval" : "confirmation"}.`,
+                url: forPresident ? "/approvals" : "/payments",
+              },
               { eventType: event_type, eventId: event_id },
             ),
           );

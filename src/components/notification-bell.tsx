@@ -4,8 +4,8 @@ import { Bell, CheckCheck } from "lucide-react";
 import { collection, doc, getDoc, getDocs, limit, orderBy, query, where, type Query } from "firebase/firestore";
 
 import { getFirebaseFirestore } from "@/integrations/firebase/client";
-import { fetchUserRole, useSessionRole } from "@/lib/session";
-import { canConfirmPayments, isCommittee } from "@/lib/permissions";
+import { fetchUserRole, loadTreasurerUserIds, useSessionRole } from "@/lib/session";
+import { canConfirmPayments, canDecidePayment, isCommittee } from "@/lib/permissions";
 import { belongsToSociety } from "@/lib/society-scope";
 import { loadSocietyDocs } from "@/lib/society-db";
 import { loadBillingConfiguration, loadSocietySettings } from "@/lib/configuration";
@@ -156,10 +156,22 @@ async function loadItems(
   }
 
   if (isCommittee(role)) {
-    const [allPropDocs, allPayDocs] = await Promise.all([
+    const canSeePaymentAlerts = canConfirmPayments(role) || role === "president";
+    const [allPropDocs, allPayDocs, payFlatDocs, treasurerIds] = await Promise.all([
       safeDocs(query(collection(db, "change_proposals"), where("society_id", "==", scopeSoc))),
       safeDocs(query(collection(db, "payments"), where("society_id", "==", scopeSoc))),
+      canSeePaymentAlerts
+        ? safeDocs(query(collection(db, "flats"), where("society_id", "==", scopeSoc)))
+        : Promise.resolve([]),
+      canSeePaymentAlerts ? loadTreasurerUserIds(scopeSoc) : Promise.resolve(new Set<string>()),
     ]);
+    const flatOwners: Record<string, string | null> = {};
+    const flatTenants: Record<string, string | null> = {};
+    payFlatDocs.forEach((f) => {
+      const fd = f.data();
+      flatOwners[f.id] = typeof fd["resident_user_id"] === "string" ? fd["resident_user_id"] : null;
+      flatTenants[f.id] = typeof fd["tenant_user_id"] === "string" ? fd["tenant_user_id"] : null;
+    });
     const propDocs = role === "treasurer" ? [] : allPropDocs.filter((d) => d.data()["status"] === "pending");
     const myPropDocs = role === "secretary" || role === "treasurer"
       ? allPropDocs.filter((d) => String(d.data()["submitted_by"] ?? "") === userId)
@@ -197,13 +209,28 @@ async function loadItems(
       if (!canConfirmPayments(role) && role !== "president") return;
       const p = d.data();
       if (!belongsToSociety(p["society_id"], scopeSoc)) return;
-      if (userId && p["recorded_by"] === userId) return;
+      const payFlatId = String(p["flat_id"] ?? "");
+      if (
+        !canDecidePayment(
+          role,
+          {
+            recorded_by: typeof p["recorded_by"] === "string" ? p["recorded_by"] : null,
+            flat_owner_user_id: flatOwners[payFlatId] ?? null,
+            flat_tenant_user_id: flatTenants[payFlatId] ?? null,
+            requires_president_approval: p["requires_president_approval"] === true,
+          },
+          userId,
+          treasurerIds,
+        )
+      ) {
+        return;
+      }
       items.push({
         id: `pay-${d.id}`,
-        title: "Payment to confirm",
-        detail: `${rupees(Number(p["amount"] ?? 0))} waiting for confirmation`,
+        title: role === "president" ? "Treasurer payment to approve" : "Payment to confirm",
+        detail: `${rupees(Number(p["amount"] ?? 0))} waiting for ${role === "president" ? "President approval" : "confirmation"}`,
         at: String(p["created_at"] ?? ""),
-        to: "/payments",
+        to: role === "president" ? "/approvals" : "/payments",
       });
     });
   }

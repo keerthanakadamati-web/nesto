@@ -6,7 +6,7 @@ import { addDoc, collection, deleteDoc, doc, getDocs, query, setDoc, updateDoc, 
 import { Field, Modal, Notice, Panel, PrimaryButton, QuietButton } from "@/components/app-ui";
 import { Button } from "@/components/ui/button";
 import { getFirebaseFirestore, getFirebaseUser } from "@/integrations/firebase/client";
-import { fetchUserRole, useSessionRole } from "@/lib/session";
+import { fetchUserRole, loadTreasurerUserIds, useSessionRole } from "@/lib/session";
 import { belongsToSociety } from "@/lib/society-scope";
 import { approvalModules } from "@/lib/approval-fields";
 import { type ApprovalAction, type ApprovalModule, saveAdministrativeChange } from "@/lib/approval";
@@ -64,7 +64,7 @@ const options = queryOptions({
     const { role, societyId } = await fetchUserRole(user.uid);
     if (!isCommittee(role) || !societyId) return { allowed: isCommittee(role), proposals: [] as ProposalRow[], audit: [] as AuditRow[], names: {} as Record<string, string>, pendingPayments: [] as PendingPaymentRow[] };
     const db = getFirebaseFirestore();
-    const [pSnap, aSnap, profSnap, paySnap, flatSnap] = await Promise.all([
+    const [pSnap, aSnap, profSnap, paySnap, flatSnap, treasurerIds] = await Promise.all([
       getDocs(query(collection(db, "change_proposals"), where("society_id", "==", societyId))),
       getDocs(query(collection(db, "change_audit"), where("society_id", "==", societyId))).catch(() => null),
       getDocs(collection(db, "profiles")).catch(() => null),
@@ -74,12 +74,17 @@ const options = queryOptions({
       canConfirmPayments(role) || role === "president"
         ? getDocs(query(collection(db, "flats"), where("society_id", "==", societyId))).catch(() => null)
         : Promise.resolve(null),
+      canConfirmPayments(role) || role === "president"
+        ? loadTreasurerUserIds(societyId)
+        : Promise.resolve(new Set<string>()),
     ]);
     const flatNumbers: Record<string, string> = {};
     const flatOwners: Record<string, string | null> = {};
+    const flatTenants: Record<string, string | null> = {};
     flatSnap?.docs.forEach((d) => {
       flatNumbers[d.id] = String(d.data()["flat_number"] ?? "Flat");
       flatOwners[d.id] = typeof d.data()["resident_user_id"] === "string" ? d.data()["resident_user_id"] : null;
+      flatTenants[d.id] = typeof d.data()["tenant_user_id"] === "string" ? d.data()["tenant_user_id"] : null;
     });
     const pendingPayments: PendingPaymentRow[] = (paySnap?.docs ?? [])
       .filter((d) => {
@@ -92,8 +97,11 @@ const options = queryOptions({
           {
             recorded_by: typeof data["recorded_by"] === "string" ? data["recorded_by"] : null,
             flat_owner_user_id: flatOwners[flatId] ?? null,
+            flat_tenant_user_id: flatTenants[flatId] ?? null,
+            requires_president_approval: data["requires_president_approval"] === true,
           },
           user.uid,
+          treasurerIds,
         );
       })
       .map((d) => {

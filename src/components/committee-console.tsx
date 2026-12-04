@@ -41,7 +41,7 @@ import {
 import { type FundSummary, loadFund } from "@/lib/fund";
 import { downloadReceipt } from "@/lib/receipt";
 import { createResidentLogin } from "@/lib/residents.functions";
-import { fetchUserRole, useSessionRole } from "@/lib/session";
+import { fetchUserRole, loadTreasurerUserIds, useSessionRole } from "@/lib/session";
 import { belongsToSociety } from "@/lib/society-scope";
 import { canConfirmPayments, canDecidePayment, canSubmitChanges, isCommittee, roleLabel } from "@/lib/permissions";
 import { saveAdministrativeChange } from "@/lib/approval";
@@ -60,6 +60,7 @@ export type Account = {
   resident_name: string;
   mobile: string;
   resident_user_id: string | null;
+  tenant_user_id?: string | null;
   billing_start: string;
   outstanding: number;
   current_month_amount: number;
@@ -82,6 +83,7 @@ export type Payment = {
   notes: string | null;
   receipt_no: string;
   recorded_by?: string | null;
+  requires_president_approval?: boolean;
 };
 
 export function CommitteeConsole({ view }: { view: "overview" | "flats" | "owners" | "tenants" | "maintenance" | "payments" | "settings" }) {
@@ -98,6 +100,7 @@ export function CommitteeConsole({ view }: { view: "overview" | "flats" | "owner
   const loadVersion = useRef(0);
   const [accounts, setAccounts] = useState<Account[]>([]);
   const [pending, setPending] = useState<Payment[]>([]);
+  const [treasurerIds, setTreasurerIds] = useState<Set<string>>(() => new Set());
   const [settings, setSettings] = useState<{ upi_id: string; payee_name: string }>({
     upi_id: "",
     payee_name: "",
@@ -138,17 +141,18 @@ export function CommitteeConsole({ view }: { view: "overview" | "flats" | "owner
     const db = getFirebaseFirestore();
     const user = await getFirebaseUser();
     const { societyId } = user ? await fetchUserRole(user.uid) : { societyId: null };
-    const [flatDocs, paymentDocs, loadedSettings, expenseDocs, config] = await Promise.all([
+    const [flatDocs, paymentDocs, loadedSettings, expenseDocs, config, loadedTreasurerIds] = await Promise.all([
       loadSocietyDocs("flats", societyId),
       loadSocietyDocs("payments", societyId),
       loadSocietySettings(societyId),
       loadSocietyDocs("expenses", societyId),
       loadBillingConfiguration(societyId),
+      loadTreasurerUserIds(societyId),
     ]);
     const fyMonth = rateForMonth(config.rates, month).fy_start_month;
     const loadedFund = await loadFund(fyStartOf(new Date(y ?? 2026, (m ?? 1) - 1, 1), fyMonth), fyMonth, cutoff, societyId);
     if (version !== loadVersion.current) return;
-    setRates(config.rates); setBills(config.bills); setFund(loadedFund);
+    setRates(config.rates); setBills(config.bills); setFund(loadedFund); setTreasurerIds(loadedTreasurerIds);
 
     const allPayments: Payment[] = paymentDocs
       .filter((d) => belongsToSociety(d.data()["society_id"], societyId))
@@ -166,6 +170,7 @@ export function CommitteeConsole({ view }: { view: "overview" | "flats" | "owner
         notes: typeof data["notes"] === "string" ? data["notes"] : null,
         receipt_no: String(data["receipt_no"] ?? ""),
         recorded_by: typeof data["recorded_by"] === "string" ? data["recorded_by"] : null,
+        requires_president_approval: data["requires_president_approval"] === true,
       };
     });
     const pend = allPayments.filter((p) => p.status === "pending");
@@ -191,6 +196,7 @@ export function CommitteeConsole({ view }: { view: "overview" | "flats" | "owner
           resident_name: String(data["resident_name"] ?? ""),
           mobile: role === "treasurer" ? "" : String(data["mobile"] ?? ""),
           resident_user_id: typeof data["resident_user_id"] === "string" ? data["resident_user_id"] : null,
+          tenant_user_id: typeof data["tenant_user_id"] === "string" ? data["tenant_user_id"] : null,
           billing_start: String(data["billing_start"] ?? "2025-01"),
           occupancy: typeof data["occupancy"] === "string" ? data["occupancy"] : "owner",
           tenant_name: typeof data["tenant_name"] === "string" ? data["tenant_name"] : null,
@@ -306,6 +312,22 @@ export function CommitteeConsole({ view }: { view: "overview" | "flats" | "owner
   const priorArrears = Math.max(0, totalOutstanding - monthOutstanding);
   const corpusNet = fund ? fund.balance - fund.opening : 0;
 
+  const visiblePending = pending.filter((p) => {
+    const flat = accounts.find((a) => a.id === p.flat_id);
+    const target = {
+      recorded_by: p.recorded_by,
+      flat_owner_user_id: flat?.resident_user_id,
+      flat_tenant_user_id: flat?.tenant_user_id,
+      requires_president_approval: p.requires_president_approval,
+    };
+    if (canDecidePayment(role, target, userId, treasurerIds)) return true;
+    return Boolean(
+      canConfirmPayments(role) &&
+        userId &&
+        (p.recorded_by === userId || flat?.resident_user_id === userId || flat?.tenant_user_id === userId),
+    );
+  });
+
   const paymentsToConfirmContent = (
     <>
       <div className="flex items-center justify-between gap-2">
@@ -314,20 +336,26 @@ export function CommitteeConsole({ view }: { view: "overview" | "flats" | "owner
         </p>
         <span
           className={`inline-block rounded-md px-2.5 py-1 text-xs font-semibold ${
-            pending.length > 0 ? "bg-clay text-clay-deep" : "bg-sage text-sage-deep"
+            visiblePending.length > 0 ? "bg-clay text-clay-deep" : "bg-sage text-sage-deep"
           }`}
         >
-          {pending.length} waiting
+          {visiblePending.length} waiting
         </span>
       </div>
-      {pending.length > 0 ? (
+      {visiblePending.length > 0 ? (
         <ul className="mt-4 divide-y divide-border">
-          {pending.map((p) => {
+          {visiblePending.map((p) => {
             const flat = accounts.find((a) => a.id === p.flat_id);
             const canDecide = canDecidePayment(
               role,
-              { recorded_by: p.recorded_by, flat_owner_user_id: flat?.resident_user_id },
+              {
+                recorded_by: p.recorded_by,
+                flat_owner_user_id: flat?.resident_user_id,
+                flat_tenant_user_id: flat?.tenant_user_id,
+                requires_president_approval: p.requires_president_approval,
+              },
               userId,
+              treasurerIds,
             );
             return (
               <li
@@ -707,7 +735,7 @@ export function CommitteeConsole({ view }: { view: "overview" | "flats" | "owner
           <CommitteeBoard />
         </section> : null}
 
-        {view === "payments" && pending.length > 0 ? (
+        {view === "payments" && visiblePending.length > 0 ? (
           <Panel className="mt-6">{paymentsToConfirmContent}</Panel>
         ) : null}
 

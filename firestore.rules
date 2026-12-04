@@ -75,6 +75,27 @@ service cloud.firestore {
          get(/databases/$(database)/documents/flats/$(flatId)).data.society_id == societyId);
     }
 
+    function userHasRole(userId, role) {
+      return userId is string && userId != '' &&
+        exists(/databases/$(database)/documents/user_roles/$(userId)) &&
+        (('role' in get(/databases/$(database)/documents/user_roles/$(userId)).data &&
+          get(/databases/$(database)/documents/user_roles/$(userId)).data.role == role) ||
+         ('roles' in get(/databases/$(database)/documents/user_roles/$(userId)).data &&
+          role in get(/databases/$(database)/documents/user_roles/$(userId)).data.roles));
+    }
+
+    function isTreasurerPayment(data) {
+      return ('requires_president_approval' in data && data.requires_president_approval == true) ||
+        ('recorded_by' in data && userHasRole(data.recorded_by, 'treasurer')) ||
+        ('flat_id' in data && data.flat_id is string && data.flat_id != '' &&
+          exists(/databases/$(database)/documents/flats/$(data.flat_id)) && (
+            ('resident_user_id' in get(/databases/$(database)/documents/flats/$(data.flat_id)).data &&
+             userHasRole(get(/databases/$(database)/documents/flats/$(data.flat_id)).data.resident_user_id, 'treasurer')) ||
+            ('tenant_user_id' in get(/databases/$(database)/documents/flats/$(data.flat_id)).data &&
+             userHasRole(get(/databases/$(database)/documents/flats/$(data.flat_id)).data.tenant_user_id, 'treasurer'))
+          ));
+    }
+
     match /pilot_terms_config/{docId} {
       allow read: if true;
       allow write: if isAdmin();
@@ -439,7 +460,19 @@ service cloud.firestore {
          request.resource.data.status == 'pending' &&
          isFlatMember(request.resource.data.flat_id, request.resource.data.society_id))
       );
-      allow update: if isCommittee() && docMatchesCallerSociety(resource.data) && docMatchesCallerSociety(request.resource.data);
+      allow update: if isCommittee() &&
+        docMatchesCallerSociety(resource.data) &&
+        docMatchesCallerSociety(request.resource.data) && (
+          isAdmin() ||
+          (hasRole('treasurer') &&
+            !isTreasurerPayment(resource.data) &&
+            !('recorded_by' in resource.data && resource.data.recorded_by == request.auth.uid) &&
+            !('flat_id' in resource.data && 'society_id' in resource.data && isFlatMember(resource.data.flat_id, resource.data.society_id))) ||
+          (hasRole('president') &&
+            isTreasurerPayment(resource.data) &&
+            !('recorded_by' in resource.data && resource.data.recorded_by == request.auth.uid) &&
+            !('flat_id' in resource.data && 'society_id' in resource.data && isFlatMember(resource.data.flat_id, resource.data.society_id)))
+        );
       allow delete: if isCommittee() && docMatchesCallerSociety(resource.data);
     }
 

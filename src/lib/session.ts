@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { doc, getDoc } from "firebase/firestore";
+import { collection, doc, getDoc, getDocs, query, where } from "firebase/firestore";
 import { onAuthStateChanged, signOut } from "firebase/auth";
 
 import { getFirebaseAuth, getFirebaseFirestore, getFirebaseUser } from "@/integrations/firebase/client";
@@ -44,6 +44,27 @@ export async function fetchUserRole(userId: string): Promise<{ role: Role; socie
   cachedRoles.set(userId, promise);
   promise.catch(() => { cachedRoles.delete(userId); });
   return promise;
+}
+
+/** Lists UIDs in a society whose active role is treasurer, for payment approval routing. */
+export async function loadTreasurerUserIds(societyId?: string | null): Promise<Set<string>> {
+  const sid = typeof societyId === "string" ? societyId.trim() : "";
+  if (!sid) return new Set();
+  try {
+    const db = getFirebaseFirestore();
+    const snap = await getDocs(query(collection(db, "user_roles"), where("society_id", "==", sid)));
+    const ids = new Set<string>();
+    snap.docs.forEach((d) => {
+      const data = d.data();
+      if (primaryRole(extractRoles(data)) === "treasurer") {
+        ids.add(d.id);
+        if (typeof data["user_id"] === "string" && data["user_id"]) ids.add(data["user_id"]);
+      }
+    });
+    return ids;
+  } catch {
+    return new Set();
+  }
 }
 
 async function fetchInfo(): Promise<SessionInfo> {
