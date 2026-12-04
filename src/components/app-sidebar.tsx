@@ -89,14 +89,13 @@ function Navigation() {
     setLoggingOut(true);
     const targetSlug = activeSlug;
     try {
-      await signOutEverything();
+      await signOutEverything({ skipSessionEvent: true });
       setOpenMobile(false);
-      await navigate(
-        targetSlug
-          ? { to: "/auth", search: { society: targetSlug }, replace: true }
-          : { to: "/auth", replace: true },
-      );
-    } finally { setLoggingOut(false); }
+      const authUrl = targetSlug ? `/auth?society=${encodeURIComponent(targetSlug)}` : "/auth";
+      window.location.replace(authUrl);
+    } catch {
+      setLoggingOut(false);
+    }
   }
 
   return (

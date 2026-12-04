@@ -239,8 +239,8 @@ export function OwnerPortal({ view }: { view: OwnerView }) {
   }, [account?.id, loadPayments]);
 
   async function signOut() {
-    await signOutEverything();
-    navigate({ to: "/auth", replace: true });
+    await signOutEverything({ skipSessionEvent: true });
+    window.location.replace("/auth");
   }
 
   useEffect(() => {

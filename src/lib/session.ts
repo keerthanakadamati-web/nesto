@@ -14,6 +14,7 @@ type SessionInfo = { userId: string | null; email: string | null; role: Role; na
 let cached: { key: string | null; promise: Promise<SessionInfo> } | null = null;
 let last: SessionInfo | null = null;
 let lastAuthUid: string | null | undefined = undefined;
+let suppressSessionEvent = false;
 const cachedRoles = new Map<string, Promise<{ role: Role; societyId: string | null }>>();
 const cachedSocieties = new Map<string, Promise<{ name: string | null; slug: string | null }>>();
 
@@ -128,7 +129,7 @@ if (typeof window !== "undefined") {
     const nextUid = user?.uid ?? null;
     if (lastAuthUid !== undefined && lastAuthUid !== nextUid) {
       clearSessionCache();
-      window.dispatchEvent(new Event("session-changed"));
+      if (!suppressSessionEvent) window.dispatchEvent(new Event("session-changed"));
     }
     lastAuthUid = nextUid;
   });
@@ -157,12 +158,18 @@ export function useSessionRole() {
   };
 }
 
-export async function signOutEverything() {
-  const disable = import("@/lib/push-client")
-    .then(({ disableThisDevice }) => disableThisDevice())
-    .catch(() => undefined);
-  await Promise.race([disable, new Promise<void>((resolve) => setTimeout(resolve, 600))]);
+export async function signOutEverything(options?: { skipSessionEvent?: boolean }) {
+  suppressSessionEvent = Boolean(options?.skipSessionEvent);
+  const disable =
+    typeof Notification !== "undefined" && Notification.permission === "granted"
+      ? import("@/lib/push-client")
+          .then(({ disableThisDevice }) => disableThisDevice())
+          .catch(() => undefined)
+      : Promise.resolve();
+  await Promise.race([disable, new Promise<void>((resolve) => setTimeout(resolve, 400))]);
   clearSessionCache();
   await signOut(getFirebaseAuth());
-  if (typeof window !== "undefined") window.dispatchEvent(new Event("session-changed"));
+  if (!options?.skipSessionEvent && typeof window !== "undefined") {
+    window.dispatchEvent(new Event("session-changed"));
+  }
 }
