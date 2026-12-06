@@ -5,7 +5,7 @@ import { collection, doc, getDoc, getDocs, limit, orderBy, query, where, type Qu
 
 import { getFirebaseFirestore } from "@/integrations/firebase/client";
 import { fetchUserRole, loadTreasurerUserIds, useSessionRole } from "@/lib/session";
-import { canConfirmPayments, canDecidePayment, isCommittee } from "@/lib/permissions";
+import { canConfirmPayments, canDecidePayment, isCommittee, type Role } from "@/lib/permissions";
 import { belongsToSociety } from "@/lib/society-scope";
 import { loadSocietyDocs } from "@/lib/society-db";
 import { loadBillingConfiguration, loadSocietySettings } from "@/lib/configuration";
@@ -13,9 +13,10 @@ import { getStoredPortalMode, isValidOwnerPin } from "@/lib/portal-mode";
 import { canViewerSeeAnnouncement, isElectedMember } from "@/components/announcements-ui";
 import { maintenanceStatement } from "@/lib/maintenance";
 import { evaluateHouseTaxReminder, normalizePaidCycles } from "@/lib/house-tax";
-import { societyDate } from "@/lib/accounting-date";
+import { evaluateMaintenanceReminderWindow } from "@/lib/reminder-window";
 import { monthName } from "@/lib/format";
-import { triggerPush } from "@/lib/push-client";
+import { showLocalDeviceNotification, triggerPush } from "@/lib/push-client";
+import { publishAutoReminderAlerts, type AutoReminderBannerItem } from "@/components/reminder-alert";
 import { Button } from "@/components/ui/button";
 import { societyPath, useActiveSocietySlug } from "@/lib/society-url";
 import { loadSocietyFinancialReports, loadSocietyHasSecretary, reportNeedsUserAction } from "@/lib/financial-reports";
@@ -255,14 +256,27 @@ async function loadItems(
   }
 
   let tenantOnly = false;
+  const bannerAlerts: AutoReminderBannerItem[] = [];
   if (userId) {
-    const [ownerDocs, tenantDocs, payDocs, loadedSettings, config] = await Promise.all([
+    const [societyFlatDocs, ownerRootDocs, tenantRootDocs, societyPayDocs, loadedSettings, config] = await Promise.all([
+      loadSocietyDocs("flats", scopeSoc).catch(() => []),
       safeDocs(query(collection(db, "flats"), where("resident_user_id", "==", userId))),
       safeDocs(query(collection(db, "flats"), where("tenant_user_id", "==", userId))),
-      safeDocs(query(collection(db, "payments"), where("society_id", "==", scopeSoc))),
+      loadSocietyDocs("payments", scopeSoc).catch(() => []),
       loadSocietySettings(scopeSoc).catch(() => null),
       loadBillingConfiguration(scopeSoc).catch(() => ({ rates: [], bills: [] })),
     ]);
+    const ownerById = new Map<string, { id: string; data: () => Record<string, unknown> }>();
+    const tenantById = new Map<string, { id: string; data: () => Record<string, unknown> }>();
+    for (const d of [...societyFlatDocs, ...ownerRootDocs]) {
+      if (d.data()["resident_user_id"] === userId) ownerById.set(d.id, d);
+    }
+    for (const d of [...societyFlatDocs, ...tenantRootDocs]) {
+      if (d.data()["tenant_user_id"] === userId) tenantById.set(d.id, d);
+    }
+    const ownerDocs = Array.from(ownerById.values());
+    const tenantDocs = Array.from(tenantById.values());
+    const payDocs = societyPayDocs;
     const isTenantAccount = ownerDocs.length === 0 && tenantDocs.length > 0;
     const myFlatDocs = isTenantAccount ? tenantDocs : ownerDocs;
     const hasRented = myFlatDocs.some((d) => d.data()["occupancy"] === "rented");
@@ -312,12 +326,10 @@ async function loadItems(
     });
 
     const settingsData = settingsSnap?.exists() ? settingsSnap.data() : null;
-    const remindersEnabled = settingsData ? settingsData["reminders_enabled"] !== false : true;
-    const reminderStartDay = Number(settingsData?.["reminder_start_day"] ?? 10);
-    const today = societyDate();
-    const month = today.slice(0, 7);
-    const dayOfMonth = Number(today.slice(8, 10));
-    if (remindersEnabled && dayOfMonth >= reminderStartDay) {
+    const remWin = evaluateMaintenanceReminderWindow(settingsData);
+    const { today, month, reminderTime } = remWin;
+    const stableAt = `${today}T${reminderTime}:00`;
+    if (remWin.isActive) {
       for (const f of myFlatDocs) {
         const fd = f.data();
         const flatNumber = String(fd["flat_number"] ?? "");
@@ -328,18 +340,27 @@ async function loadItems(
         const stmt = maintenanceStatement(flat, myPayments, month, config.rates, config.bills);
         if (stmt.outstanding > 0) {
           const detail = `Flat ${flatNumber || "—"} · ${rupees(stmt.outstanding)} due for ${monthName(month)}`;
+          const remId = `rem-${f.id}-${month}-${today}`;
           items.push({
-            id: `rem-${f.id}-${month}-${today}`,
+            id: remId,
             title: "Maintenance reminder",
             detail,
-            at: new Date().toISOString(),
+            at: stableAt,
             to: "/my-maintenance",
           });
+          bannerAlerts.push({ id: remId, title: "Maintenance reminder", detail, to: "/my-maintenance" });
           triggerPush({
             eventType: "maintenance_reminder",
             eventId: `${f.id}-${today}`,
+            societyId: scopeSoc,
             title: "Maintenance reminder",
             body: detail,
+          });
+          void showLocalDeviceNotification({
+            title: "Maintenance reminder",
+            body: detail,
+            url: "/my-maintenance",
+            tag: `maintenance_reminder-${f.id}-${today}`,
           });
         }
       }
@@ -370,23 +391,34 @@ async function loadItems(
                 ? "due today"
                 : `due in ${ht.daysLeft} day${ht.daysLeft === 1 ? "" : "s"}`;
           const detail = `Flat ${flatNumber || "—"} · ${ht.periodLabel} (${when})`;
+          const htId = `ht-${f.id}-${ht.periodKey}-${today}`;
+          const dest = isCommittee(role) ? "/my-maintenance" : "/my-flat";
           items.push({
-            id: `ht-${f.id}-${ht.periodKey}-${today}`,
+            id: htId,
             title: "House tax reminder",
             detail,
-            at: new Date().toISOString(),
-            to: isCommittee(role) ? "/my-maintenance" : "/my-flat",
+            at: stableAt,
+            to: dest,
           });
+          bannerAlerts.push({ id: htId, title: "House tax reminder", detail, to: dest });
           triggerPush({
             eventType: "house_tax_reminder",
             eventId: `${f.id}-${ht.periodKey}-${today}`,
+            societyId: scopeSoc,
             title: "House tax reminder",
             body: detail,
+          });
+          void showLocalDeviceNotification({
+            title: "House tax reminder",
+            body: detail,
+            url: dest,
+            tag: `house_tax_reminder-${f.id}-${ht.periodKey}-${today}`,
           });
         }
       }
     }
   }
+  publishAutoReminderAlerts(bannerAlerts);
 
   return items.sort((a, b) => b.at.localeCompare(a.at)).slice(0, 25);
 }

@@ -1,5 +1,5 @@
-import { useEffect, useState } from "react";
-import { Bell, BellOff, Share } from "lucide-react";
+import { useCallback, useEffect, useState } from "react";
+import { Bell, BellOff, RefreshCw, Share } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
 import { sendTestPush } from "@/lib/push.functions";
@@ -11,23 +11,68 @@ export function PushSettings({ userId }: { userId: string }) {
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState("");
 
-  useEffect(() => {
+  const recheckDevice = useCallback(async () => {
     const s = pushSupport();
     setSupport(s);
-    if (s === "ready") isThisDeviceEnabled().then(setEnabled).catch(() => setEnabled(false));
+    if (s === "ready") {
+      try {
+        setEnabled(await isThisDeviceEnabled());
+      } catch {
+        setEnabled(false);
+      }
+    } else {
+      setEnabled(false);
+    }
+    return s;
   }, []);
+
+  useEffect(() => {
+    void recheckDevice();
+    const onVisible = () => {
+      if (document.visibilityState === "visible") void recheckDevice();
+    };
+    window.addEventListener("focus", onVisible);
+    document.addEventListener("visibilitychange", onVisible);
+    return () => {
+      window.removeEventListener("focus", onVisible);
+      document.removeEventListener("visibilitychange", onVisible);
+    };
+  }, [recheckDevice]);
 
   async function turnOn() {
     setBusy(true); setMessage("");
     try {
       await enableThisDevice(userId);
+      setSupport("ready");
       setEnabled(true);
       setMessage("Notifications are on for this device.");
     } catch (e) {
       const why = e instanceof Error ? e.message : "";
       if (why === "blocked") { setSupport("blocked"); setMessage(""); }
-      else setMessage(why === "dismissed" ? "You did not allow notifications. Tap the button again to try." : "Could not turn on notifications. Please try again.");
+      else if (why === "dismissed") setMessage("You did not allow notifications. Tap the button again to try.");
+      else setMessage(why || "Could not turn on notifications. Please try again.");
     } finally { setBusy(false); }
+  }
+
+  async function retryAfterUnblock() {
+    setBusy(true); setMessage("");
+    try {
+      const s = await recheckDevice();
+      if (s === "blocked") {
+        setMessage("Notifications are still blocked in this browser. Allow them using the steps below, then tap Check & enable again.");
+        return;
+      }
+      if (s === "ready") {
+        await enableThisDevice(userId);
+        setEnabled(true);
+        setMessage("Notifications are on for this device.");
+      }
+    } catch (e) {
+      const why = e instanceof Error ? e.message : "";
+      setMessage(why && why !== "blocked" ? why : "Notifications are still blocked in browser settings.");
+    } finally {
+      setBusy(false);
+    }
   }
 
   async function turnOff() {
@@ -63,7 +108,19 @@ export function PushSettings({ userId }: { userId: string }) {
       {support === null && <p className="mt-3 text-sm text-muted-foreground">Checking this device…</p>}
       {support === "preview" && <p className="mt-3 text-sm">Open SadanCloud in its own browser tab or the installed app to turn on notifications.</p>}
       {support === "unsupported" && <p className="mt-3 text-sm">This browser cannot show notifications. Try Chrome on Android or a computer.</p>}
-      {support === "blocked" && <p className="mt-3 text-sm">Notifications are blocked for SadanCloud. Allow them in your browser or phone settings, then come back here.</p>}
+      {support === "blocked" && (
+        <div className="mt-3 space-y-3 rounded-lg border border-amber-500/30 bg-amber-500/10 p-3 text-sm">
+          <p className="font-medium text-foreground">Notifications are currently blocked for SadanCloud in this browser.</p>
+          <ol className="list-decimal space-y-1 pl-5 text-xs text-muted-foreground">
+            <li>On Android Chrome, tap the <strong>site settings icon</strong> (just left of the address bar URL) → <strong>Permissions</strong> → <strong>Notifications</strong> → <strong>Allow</strong>.</li>
+            <li>Make sure Chrome alerts are enabled in <strong>Phone Settings → Apps → Chrome → Notifications</strong>.</li>
+            <li>Then tap <strong>Check &amp; enable notifications</strong> below.</li>
+          </ol>
+          <Button type="button" size="sm" disabled={busy} onClick={retryAfterUnblock}>
+            <RefreshCw className="size-4" aria-hidden /> Check &amp; enable notifications
+          </Button>
+        </div>
+      )}
       {support === "ios-install" && (
         <div className="mt-3 rounded-lg bg-muted p-3 text-sm">
           <p className="font-medium">On iPhone, add SadanCloud to your Home Screen first:</p>

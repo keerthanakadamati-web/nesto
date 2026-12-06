@@ -12,6 +12,7 @@ import { isCommittee, roleLabel } from "@/lib/permissions";
 import { ApprovalNotification } from "@/components/approval-notification";
 import { ComplaintNotification } from "@/components/complaint-notification";
 import { NotificationBell } from "@/components/notification-bell";
+import { ReminderAlert } from "@/components/reminder-alert";
 import { LicenseGate } from "@/components/license-gate";
 import { FinanceTabs, FINANCE_PATHS } from "@/components/finance-tabs";
 import { HelpTabs, HELP_PATHS } from "@/components/help-tabs";
@@ -268,6 +269,7 @@ export function AppSidebarLayout({ children }: { children: ReactNode }) {
         </div>
         {!isTenantView && <ApprovalNotification />}
         {!isTenantView && <ComplaintNotification />}
+        {!isTenantView && <ReminderAlert />}
         <LicenseGate>
           <FinanceTabs />
           <HelpTabs />

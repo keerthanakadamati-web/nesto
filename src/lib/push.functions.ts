@@ -2,9 +2,10 @@ import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
 import { requireFirebaseAuth } from "@/integrations/firebase/auth-middleware";
 import { adminFsGetDoc, adminFsListCollection } from "@/integrations/firebase/admin-rest.server";
+import { fsGetDoc, fsQueryEqual } from "@/integrations/firebase/firestore-rest.server";
 import { belongsToSociety, extractRole } from "@/lib/society-scope";
 import { isTreasurerOwnedPayment } from "@/lib/permissions";
-import { sendPushToUsers, sendTestPushToSubscription, vapidPublicKey } from "@/lib/web-push.server";
+import { sendDirectPushToSubscriptions, sendPushToUsers, sendTestPushToSubscription, vapidPublicKey } from "@/lib/web-push.server";
 
 export const getPushPublicKey = createServerFn({ method: "GET" })
   .middleware([requireFirebaseAuth])
@@ -62,7 +63,12 @@ export const notifyPushEvent = createServerFn({ method: "POST" })
   .inputValidator((data: unknown) => pushEventSchema.parse(data))
   .handler(async ({ data, context }) => {
     try {
-      const callerRoleDoc = await adminFsGetDoc(`user_roles/${context.userId}`);
+      const hasAdminRest = Boolean(
+        process.env["FIREBASE_SERVICE_ACCOUNT_JSON"] || process.env["GOOGLE_SERVICE_ACCOUNT_JSON"],
+      );
+      const callerRoleDoc = hasAdminRest
+        ? await adminFsGetDoc(`user_roles/${context.userId}`).catch(() => null)
+        : await fsGetDoc(context.firebaseToken, `user_roles/${context.userId}`).catch(() => null);
       const callerRole = callerRoleDoc ? extractRole(callerRoleDoc) : "resident";
       const callerSocietyId = typeof callerRoleDoc?.["society_id"] === "string" && callerRoleDoc["society_id"].trim()
         ? callerRoleDoc["society_id"].trim()
@@ -71,11 +77,25 @@ export const notifyPushEvent = createServerFn({ method: "POST" })
         return { sent: 0, skipped: 0, failed: 0 };
       }
       const effectiveSoc = callerRole === "admin" ? (data.societyId ?? callerSocietyId) : callerSocietyId;
-      if (!effectiveSoc) return { sent: 0, skipped: 0, failed: 0 };
+      if (!effectiveSoc && data.eventType !== "maintenance_reminder" && data.eventType !== "house_tax_reminder") {
+        return { sent: 0, skipped: 0, failed: 0 };
+      }
+
+      const sendSelfDirect = async (payload: { title: string; body: string; url: string }) => {
+        const subDocs = await fsQueryEqual(context.firebaseToken, "push_subscriptions", "user_id", context.userId).catch(() => []);
+        const activeSubs = subDocs
+          .filter((d) => Boolean(d["enabled"]) && typeof d["endpoint"] === "string" && typeof d["p256dh"] === "string" && typeof d["auth"] === "string")
+          .map((d) => ({
+            endpoint: String(d["endpoint"]),
+            p256dh: String(d["p256dh"]),
+            auth: String(d["auth"]),
+          }));
+        return await sendDirectPushToSubscriptions(activeSubs, payload, `${data.eventType}-${data.eventId}`);
+      };
 
       const usersByRoles = async (roles: string[], socId?: string | null) => {
         const targetSoc = socId ?? effectiveSoc;
-        if (!targetSoc) return [];
+        if (!targetSoc || !hasAdminRest) return [];
         const allRoles = await adminFsListCollection("user_roles");
         const allowed = new Set(roles);
         return allRoles
@@ -85,6 +105,7 @@ export const notifyPushEvent = createServerFn({ method: "POST" })
       };
 
       const inSameSociety = async (uid: string) => {
+        if (!hasAdminRest) return false;
         if (callerRole === "admin") return true;
         const targetRole = await adminFsGetDoc(`user_roles/${uid}`).catch(() => null);
         return targetRole ? belongsToSociety(targetRole["society_id"], effectiveSoc) : false;
@@ -98,15 +119,22 @@ export const notifyPushEvent = createServerFn({ method: "POST" })
           }
         }
         const isHouseTax = data.eventType === "house_tax_reminder";
-        return await sendPushToUsers(
-          targets,
-          {
-            title: data.title || (isHouseTax ? "House tax reminder" : "Maintenance reminder"),
-            body: data.body || (isHouseTax ? "Your municipal house tax payment is due soon." : "Your society maintenance payment is due."),
-            url: isHouseTax ? "/my-flat" : "/my-maintenance",
-          },
-          { eventType: data.eventType, eventId: data.eventId },
-        );
+        const payload = {
+          title: data.title || (isHouseTax ? "House tax reminder" : "Maintenance reminder"),
+          body: data.body || (isHouseTax ? "Your municipal house tax payment is due soon." : "Your society maintenance payment is due."),
+          url: isHouseTax ? "/my-flat" : "/my-maintenance",
+        };
+        if (!hasAdminRest) {
+          if (targets.length === 1 && targets[0] === context.userId) {
+            return await sendSelfDirect(payload);
+          }
+          return { accepted: 0, failed: 0, skipped: 0 };
+        }
+        return await sendPushToUsers(targets, payload, { eventType: data.eventType, eventId: data.eventId });
+      }
+
+      if (!hasAdminRest) {
+        return { sent: 0, skipped: 0, failed: 0 };
       }
 
       if (data.eventType === "payment_submitted") {

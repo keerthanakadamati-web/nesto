@@ -25,6 +25,41 @@ export async function vapidPublicKey(): Promise<string> {
   return b64url((await vapidKeys()).publicKey);
 }
 
+/** Sends Web Push directly to verified subscriptions using VAPID_SEED (no service-account Firestore access required). */
+export async function sendDirectPushToSubscriptions(
+  subs: Array<{ endpoint: string; p256dh: string; auth: string }>,
+  payload: PushPayload,
+  tag?: string,
+): Promise<{ accepted: number; failed: number }> {
+  if (!subs.length) return { accepted: 0, failed: 0 };
+  const keys = await vapidKeys();
+  const tagged = { ...payload, ...(tag ? { tag } : {}) };
+  let accepted = 0;
+  let failed = 0;
+  for (const sub of subs) {
+    try {
+      const encrypted = await encryptPayload(JSON.stringify(tagged), sub.p256dh, sub.auth);
+      const res = await fetch(sub.endpoint, {
+        method: "POST",
+        headers: {
+          TTL: "86400",
+          Urgency: "high",
+          "Content-Encoding": "aes128gcm",
+          "Content-Type": "application/octet-stream",
+          Authorization: await vapidAuthorization(sub.endpoint, keys, SUBJECT),
+        },
+        body: encrypted as unknown as BodyInit,
+        signal: AbortSignal.timeout(10_000),
+      });
+      if (res.ok) accepted++;
+      else failed++;
+    } catch {
+      failed++;
+    }
+  }
+  return { accepted, failed };
+}
+
 /** Sends a direct Web Push test notification to one subscription without requiring service-account Firestore access. */
 export async function sendTestPushToSubscription(sub: {
   endpoint: string;
