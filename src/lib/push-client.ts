@@ -7,6 +7,71 @@ export type PushSupport = "ready" | "unsupported" | "ios-install" | "preview" | 
 
 const WORKER = "/push-sw.js";
 const ALERT_DEDUP_PREFIX = "sadan-alert-sent:";
+const DEVICE_ACTIVE_PREFIX = "sadan-push-active:";
+
+let audioCtx: AudioContext | null = null;
+let audioUnlocked = false;
+
+function getAudioContext(): AudioContext | null {
+  if (typeof window === "undefined") return null;
+  const Ctor = window.AudioContext || (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
+  if (!Ctor) return null;
+  audioCtx ??= new Ctor();
+  return audioCtx;
+}
+
+/** Unlocks Web Audio on user interaction so foreground chimes work on mobile browsers. */
+export function unlockNotificationAudio(): void {
+  const ctx = getAudioContext();
+  if (!ctx) return;
+  audioUnlocked = true;
+  if (ctx.state === "suspended") {
+    void ctx.resume().catch(() => undefined);
+  }
+}
+
+if (typeof window !== "undefined") {
+  const markGesture = () => {
+    audioUnlocked = true;
+    if (audioCtx?.state === "suspended") {
+      void audioCtx.resume().catch(() => undefined);
+    }
+  };
+  window.addEventListener("pointerdown", markGesture, { passive: true });
+  window.addEventListener("keydown", markGesture, { passive: true });
+}
+
+/** Plays a short, gentle two-tone chime in the active tab when alerts arrive. */
+export function playNotificationSound(): void {
+  if (typeof window === "undefined" || !audioUnlocked) return;
+  try {
+    const ctx = getAudioContext();
+    if (!ctx) return;
+    if (ctx.state === "suspended") {
+      void ctx.resume().catch(() => undefined);
+    }
+    const now = ctx.currentTime;
+    const notes = [
+      { freq: 880, start: 0, dur: 0.14 },
+      { freq: 1174.66, start: 0.14, dur: 0.22 },
+    ];
+    for (const n of notes) {
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.type = "sine";
+      osc.frequency.setValueAtTime(n.freq, now + n.start);
+      gain.gain.setValueAtTime(0.0001, now + n.start);
+      gain.gain.exponentialRampToValueAtTime(0.16, now + n.start + 0.02);
+      gain.gain.exponentialRampToValueAtTime(0.0001, now + n.start + n.dur);
+      osc.connect(gain);
+      gain.connect(ctx.destination);
+      osc.start(now + n.start);
+      osc.stop(now + n.start + n.dur + 0.02);
+    }
+  } catch {
+    // Ignore audio blocked errors.
+  }
+}
 
 function isIos() {
   return /iphone|ipad|ipod/i.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
@@ -38,15 +103,22 @@ function keyBytes(base64url: string) {
 
 async function findPushRegistration(): Promise<ServiceWorkerRegistration | null> {
   if (typeof navigator === "undefined" || !("serviceWorker" in navigator)) return null;
+  const all = await navigator.serviceWorker.getRegistrations().catch(() => []);
+  const matching = all.find((r) => (r.active ?? r.installing ?? r.waiting)?.scriptURL.endsWith(WORKER));
+  if (matching) return matching;
   const direct = (await navigator.serviceWorker.getRegistration("/")) ?? (await navigator.serviceWorker.getRegistration(WORKER));
   if (direct) return direct;
-  const all = await navigator.serviceWorker.getRegistrations().catch(() => []);
-  return all.find((r) => (r.active ?? r.installing ?? r.waiting)?.scriptURL.endsWith(WORKER)) ?? all[0] ?? null;
+  return all[0] ?? null;
 }
 
 async function currentSubscription() {
   const reg = await findPushRegistration();
-  return reg ? reg.pushManager.getSubscription() : null;
+  if (!reg) return null;
+  try {
+    return await reg.pushManager.getSubscription();
+  } catch {
+    return null;
+  }
 }
 
 export async function getCurrentPushSubscription(): Promise<{ endpoint: string; p256dh: string; auth: string } | null> {
@@ -56,19 +128,57 @@ export async function getCurrentPushSubscription(): Promise<{ endpoint: string; 
   return { endpoint: json.endpoint, p256dh: json.keys["p256dh"], auth: json.keys["auth"] };
 }
 
+function setCachedDeviceState(userId: string, endpoint: string | null) {
+  try {
+    const key = `${DEVICE_ACTIVE_PREFIX}${userId}`;
+    if (endpoint) localStorage.setItem(key, endpoint);
+    else localStorage.removeItem(key);
+  } catch {
+    // Ignore storage restriction.
+  }
+}
+
+function getCachedDeviceEndpoint(userId: string): string | null {
+  try {
+    return localStorage.getItem(`${DEVICE_ACTIVE_PREFIX}${userId}`);
+  } catch {
+    return null;
+  }
+}
+
 /** True when this device is signed up and still on record for this user. */
 export async function isThisDeviceEnabled(): Promise<boolean> {
   if (typeof Notification === "undefined" || Notification.permission !== "granted") return false;
-  const sub = await currentSubscription();
+  let sub = await currentSubscription();
+  if (!sub && "serviceWorker" in navigator) {
+    await Promise.race([navigator.serviceWorker.ready.catch(() => null), new Promise((r) => setTimeout(r, 1500))]);
+    sub = await currentSubscription();
+  }
   if (!sub) return false;
   const user = await getFirebaseUser();
   if (!user) return false;
   const db = getFirebaseFirestore();
-  const snap = await getDocs(query(collection(db, "push_subscriptions"), where("user_id", "==", user.uid)));
-  return snap.docs.some((d) => d.data()["endpoint"] === sub.endpoint && d.data()["enabled"] === true);
+  const q = query(collection(db, "push_subscriptions"), where("user_id", "==", user.uid));
+  try {
+    const snap = await getDocs(q);
+    const active = snap.docs.some((d) => d.data()["endpoint"] === sub.endpoint && d.data()["enabled"] === true);
+    setCachedDeviceState(user.uid, active ? sub.endpoint : null);
+    return active;
+  } catch {
+    try {
+      await user.getIdToken(true);
+      const snap = await getDocs(q);
+      const active = snap.docs.some((d) => d.data()["endpoint"] === sub.endpoint && d.data()["enabled"] === true);
+      setCachedDeviceState(user.uid, active ? sub.endpoint : null);
+      return active;
+    } catch {
+      return getCachedDeviceEndpoint(user.uid) === sub.endpoint;
+    }
+  }
 }
 
 export async function enableThisDevice(userId: string): Promise<void> {
+  unlockNotificationAudio();
   const permission = await Notification.requestPermission();
   if (permission !== "granted") throw new Error(permission === "denied" ? "blocked" : "dismissed");
   const reg = await navigator.serviceWorker.register(WORKER, { scope: "/" });
@@ -98,6 +208,7 @@ export async function enableThisDevice(userId: string): Promise<void> {
     },
     { merge: true },
   );
+  setCachedDeviceState(userId, json.endpoint);
 }
 
 /** Shows one local OS/browser notification per day per reminder tag when device permission is granted. */
@@ -117,6 +228,7 @@ export async function showLocalDeviceNotification(input: {
   } catch {
     // Continue even if storage is restricted.
   }
+  playNotificationSound();
   try {
     const reg = await findPushRegistration();
     if (reg) {
@@ -125,11 +237,14 @@ export async function showLocalDeviceNotification(input: {
         icon: "/icon-192.png",
         badge: "/icon-192.png",
         tag: input.tag,
+        renotify: true,
+        silent: false,
+        vibrate: [200, 100, 200],
         data: { url: input.url },
-      });
+      } as NotificationOptions);
       return true;
     }
-    new Notification(input.title, { body: input.body, icon: "/icon-192.png", tag: input.tag });
+    new Notification(input.title, { body: input.body, icon: "/icon-192.png", tag: input.tag, silent: false });
     return true;
   } catch {
     return false;
@@ -139,9 +254,10 @@ export async function showLocalDeviceNotification(input: {
 /** Removes this device's sign-up for the signed-in user. Safe to call when not signed up. */
 export async function disableThisDevice(): Promise<void> {
   if (typeof navigator === "undefined" || !("serviceWorker" in navigator)) return;
+  const user = await getFirebaseUser().catch(() => null);
+  if (user) setCachedDeviceState(user.uid, null);
   const sub = await currentSubscription().catch(() => null);
   if (!sub) return;
-  const user = await getFirebaseUser().catch(() => null);
   if (user) {
     const db = getFirebaseFirestore();
     const snap = await getDocs(query(collection(db, "push_subscriptions"), where("user_id", "==", user.uid))).catch(() => null);

@@ -15,7 +15,7 @@ import { maintenanceStatement } from "@/lib/maintenance";
 import { evaluateHouseTaxReminder, normalizePaidCycles } from "@/lib/house-tax";
 import { evaluateMaintenanceReminderWindow } from "@/lib/reminder-window";
 import { monthName } from "@/lib/format";
-import { showLocalDeviceNotification, triggerPush } from "@/lib/push-client";
+import { playNotificationSound, showLocalDeviceNotification, triggerPush } from "@/lib/push-client";
 import { publishAutoReminderAlerts, type AutoReminderBannerItem } from "@/components/reminder-alert";
 import { Button } from "@/components/ui/button";
 import { societyPath, useActiveSocietySlug } from "@/lib/society-url";
@@ -443,6 +443,7 @@ export function NotificationBell({ className }: { className?: string }) {
   const key = `nl-read-${userId}`;
   const [open, setOpen] = useState(false);
   const box = useRef<HTMLDivElement>(null);
+  const seenUnreadIdsRef = useRef<Set<string> | null>(null);
   useEffect(() => {
     if (!open) return;
     const close = (e: MouseEvent) => { if (box.current && !box.current.contains(e.target as Node)) setOpen(false); };
@@ -453,12 +454,26 @@ export function NotificationBell({ className }: { className?: string }) {
 
   useEffect(() => {
     if (loading || !userId) return;
-    try { setRead(JSON.parse(localStorage.getItem(key) ?? "[]")); } catch { setRead([]); }
+    let initialRead: string[] = [];
+    try { initialRead = JSON.parse(localStorage.getItem(key) ?? "[]"); } catch { initialRead = []; }
+    setRead(initialRead);
     let active = true;
     const refresh = async (force = false) => {
       const { societyId } = await fetchUserRole(userId);
       const list = await loadItemsCached(role, userId, societyId ?? "s1", force);
-      if (active) setItems(list);
+      if (!active) return;
+      const readSet = new Set(initialRead);
+      try {
+        for (const id of JSON.parse(localStorage.getItem(key) ?? "[]") as string[]) readSet.add(id);
+      } catch {
+        // Ignore storage errors.
+      }
+      const unreadIds = list.filter((i) => !readSet.has(i.id)).map((i) => i.id);
+      if (seenUnreadIdsRef.current !== null && unreadIds.some((id) => !seenUnreadIdsRef.current!.has(id))) {
+        playNotificationSound();
+      }
+      seenUnreadIdsRef.current = new Set(unreadIds);
+      setItems(list);
     };
     const onChanged = () => { void refresh(true); };
     const initialTimer = window.setTimeout(() => { void refresh(false); }, 350);

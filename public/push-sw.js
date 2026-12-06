@@ -12,7 +12,9 @@ self.addEventListener("push", (event) => {
       icon: "/icon-192.png",
       badge: "/icon-192.png",
       tag: data.tag || undefined,
-      renotify: false,
+      renotify: true,
+      silent: false,
+      vibrate: [200, 100, 200],
       data: { url: typeof data.url === "string" && data.url.startsWith("/") ? data.url : "/dashboard" },
     }),
   );

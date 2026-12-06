@@ -1,26 +1,38 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { Bell, BellOff, RefreshCw, Share } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
 import { sendTestPush } from "@/lib/push.functions";
-import { disableThisDevice, enableThisDevice, getCurrentPushSubscription, isThisDeviceEnabled, pushSupport, type PushSupport } from "@/lib/push-client";
+import {
+  disableThisDevice,
+  enableThisDevice,
+  getCurrentPushSubscription,
+  isThisDeviceEnabled,
+  playNotificationSound,
+  pushSupport,
+  unlockNotificationAudio,
+  type PushSupport,
+} from "@/lib/push-client";
 
 export function PushSettings({ userId }: { userId: string }) {
   const [support, setSupport] = useState<PushSupport | null>(null);
   const [enabled, setEnabled] = useState(false);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState("");
+  const actionInFlightRef = useRef(false);
 
   const recheckDevice = useCallback(async () => {
+    if (actionInFlightRef.current) return pushSupport();
     const s = pushSupport();
     setSupport(s);
     if (s === "ready") {
       try {
-        setEnabled(await isThisDeviceEnabled());
+        const active = await isThisDeviceEnabled();
+        if (!actionInFlightRef.current) setEnabled(active);
       } catch {
-        setEnabled(false);
+        // Keep current toggle state if background recheck hits a transient network glitch.
       }
-    } else {
+    } else if (!actionInFlightRef.current) {
       setEnabled(false);
     }
     return s;
@@ -29,6 +41,7 @@ export function PushSettings({ userId }: { userId: string }) {
   useEffect(() => {
     void recheckDevice();
     const onVisible = () => {
+      if (actionInFlightRef.current) return;
       if (document.visibilityState === "visible") void recheckDevice();
     };
     window.addEventListener("focus", onVisible);
@@ -40,24 +53,33 @@ export function PushSettings({ userId }: { userId: string }) {
   }, [recheckDevice]);
 
   async function turnOn() {
+    actionInFlightRef.current = true;
     setBusy(true); setMessage("");
+    unlockNotificationAudio();
     try {
       await enableThisDevice(userId);
       setSupport("ready");
       setEnabled(true);
+      playNotificationSound();
       setMessage("Notifications are on for this device.");
     } catch (e) {
       const why = e instanceof Error ? e.message : "";
       if (why === "blocked") { setSupport("blocked"); setMessage(""); }
       else if (why === "dismissed") setMessage("You did not allow notifications. Tap the button again to try.");
       else setMessage(why || "Could not turn on notifications. Please try again.");
-    } finally { setBusy(false); }
+    } finally {
+      actionInFlightRef.current = false;
+      setBusy(false);
+    }
   }
 
   async function retryAfterUnblock() {
+    actionInFlightRef.current = true;
     setBusy(true); setMessage("");
+    unlockNotificationAudio();
     try {
-      const s = await recheckDevice();
+      const s = pushSupport();
+      setSupport(s);
       if (s === "blocked") {
         setMessage("Notifications are still blocked in this browser. Allow them using the steps below, then tap Check & enable again.");
         return;
@@ -65,25 +87,32 @@ export function PushSettings({ userId }: { userId: string }) {
       if (s === "ready") {
         await enableThisDevice(userId);
         setEnabled(true);
+        playNotificationSound();
         setMessage("Notifications are on for this device.");
       }
     } catch (e) {
       const why = e instanceof Error ? e.message : "";
       setMessage(why && why !== "blocked" ? why : "Notifications are still blocked in browser settings.");
     } finally {
+      actionInFlightRef.current = false;
       setBusy(false);
     }
   }
 
   async function turnOff() {
+    actionInFlightRef.current = true;
     setBusy(true); setMessage("");
     try { await disableThisDevice(); setEnabled(false); setMessage("Notifications are off for this device."); }
     catch { setMessage("Could not turn off notifications. Please try again."); }
-    finally { setBusy(false); }
+    finally {
+      actionInFlightRef.current = false;
+      setBusy(false);
+    }
   }
 
   async function test() {
     setBusy(true); setMessage("");
+    unlockNotificationAudio();
     try {
       const sub = await getCurrentPushSubscription();
       if (!sub) {
@@ -91,9 +120,10 @@ export function PushSettings({ userId }: { userId: string }) {
         return;
       }
       const r = await sendTestPush({ data: sub });
+      if (r.accepted > 0) playNotificationSound();
       setMessage(
         r.accepted > 0
-          ? "Test sent. It should appear on your device in a few seconds."
+          ? "Test sent. It should appear on your device with sound in a few seconds."
           : `The test could not be sent (${r.detail ?? `status ${r.status}`}). Turn notifications off and on, then try again.`,
       );
     } catch { setMessage("The test could not be sent. Please try again."); }
@@ -145,7 +175,7 @@ export function PushSettings({ userId }: { userId: string }) {
         <summary className="cursor-pointer font-medium text-foreground">How to enable on Android &amp; iPhone</summary>
         <ul className="mt-2 list-disc space-y-1 pl-4">
           <li><strong>iPhone / iPad (iOS 16.4+):</strong> Open in <strong>Safari</strong>, tap Share → <strong>Add to Home Screen</strong>, then open the installed SadanCloud icon and tap <strong>Turn on notifications</strong>.</li>
-          <li><strong>Android:</strong> Open in <strong>Chrome</strong>, tap <strong>Turn on notifications</strong> → <strong>Allow</strong>, and ensure Chrome notifications are enabled in Android Settings → Apps → Chrome.</li>
+          <li><strong>Android:</strong> Open in <strong>Chrome</strong>, tap <strong>Turn on notifications</strong> → <strong>Allow</strong>, and ensure Chrome notifications and sound are enabled in <strong>Android Settings → Apps → Chrome → Notifications</strong> (not set to Silent or Do Not Disturb).</li>
           <li><strong>Multiple devices:</strong> Sign in on each phone or computer and turn on notifications on that device.</li>
         </ul>
       </details>

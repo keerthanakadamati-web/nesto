@@ -102,7 +102,7 @@ async function deliver(logId: string, sub: Sub, payload: PushPayload, attempts: 
       method: "POST",
       headers: {
         TTL: "86400",
-        Urgency: "normal",
+        Urgency: "high",
         "Content-Encoding": "aes128gcm",
         "Content-Type": "application/octet-stream",
         Authorization: await vapidAuthorization(sub.endpoint, keys, SUBJECT),
