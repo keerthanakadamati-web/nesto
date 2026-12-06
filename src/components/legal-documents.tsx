@@ -9,7 +9,7 @@ import { getFirebaseUser } from "@/integrations/firebase/client";
 import { fetchUserRole, useSessionRole } from "@/lib/session";
 import { isCommittee } from "@/lib/permissions";
 import { loadSocietyDocs, societyCol } from "@/lib/society-db";
-import { legalFileError } from "@/lib/legal-documents";
+import { legalFileError, legalMimeType } from "@/lib/legal-documents";
 import { shortDate } from "@/lib/format";
 
 type LegalDoc = {
@@ -76,9 +76,10 @@ export function LegalDocuments() {
       const user = await getFirebaseUser();
       if (!user || !latest.canUpload || !latest.societyId) throw new Error("Only your President can upload legal documents.");
       const { getDownloadURL, getStorage, ref, uploadBytes } = await import("firebase/storage");
+      const contentType = legalMimeType(file);
       const path = `societies/${latest.societyId}/legal-documents/${user.uid}/${crypto.randomUUID()}-${file.name.replace(/[^\w.-]+/g, "_")}`;
       const storageRef = ref(getStorage(), path);
-      await uploadBytes(storageRef, file, { contentType: file.type });
+      await uploadBytes(storageRef, file, { contentType });
       const url = await getDownloadURL(storageRef);
       await addDoc(societyCol("legal_documents", latest.societyId), {
         society_id: latest.societyId,
@@ -87,7 +88,7 @@ export function LegalDocuments() {
         file_path: url,
         storage_path: path,
         file_size: file.size,
-        mime_type: file.type || "application/octet-stream",
+        mime_type: contentType,
         uploaded_by: user.uid,
         created_at: new Date().toISOString(),
       });

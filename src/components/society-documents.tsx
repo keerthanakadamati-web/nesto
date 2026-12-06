@@ -3,6 +3,7 @@ import { addDoc } from "firebase/firestore";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { DocumentPreviewModal } from "@/components/document-preview-modal";
+import { getFirebaseUser } from "@/integrations/firebase/client";
 import { loadSocietyDocs, societyCol } from "@/lib/society-db";
 import { backupAndDelete } from "@/lib/recycle-bin";
 import { useSessionRole } from "@/lib/session";
@@ -44,11 +45,14 @@ export function SocietyDocuments() {
     if (!/\.(pdf|jpe?g|png)$/i.test(file.name)) return setMsg("Only PDF, JPG or PNG files.");
     setBusy(true);
     try {
+      const user = await getFirebaseUser();
+      if (!user) { setMsg("Please sign in again to upload documents."); return; }
       const { getDownloadURL, getStorage, ref, uploadBytes } = await import("firebase/storage");
       const safeName = `${crypto.randomUUID()}-${file.name.replace(/[^\w.-]+/g, "_")}`;
       const path = societyId ? `societies/${societyId}/documents/${safeName}` : `society-documents/${safeName}`;
       const storageRef = ref(getStorage(), path);
-      await uploadBytes(storageRef, file, { contentType: file.type });
+      const contentType = file.type || (/\.pdf$/i.test(file.name) ? "application/pdf" : "application/octet-stream");
+      await uploadBytes(storageRef, file, { contentType });
       const url = await getDownloadURL(storageRef);
       await addDoc(societyCol("society_files", societyId), {
         ...(societyId ? { society_id: societyId } : {}),
@@ -61,13 +65,14 @@ export function SocietyDocuments() {
         storage_path: path,
         file_name: file.name,
         file_size: file.size,
-        uploaded_by: userId!,
+        uploaded_by: user.uid,
         created_at: new Date().toISOString(),
       });
       setOpen(false); setFile(null); setForm({ title: "", category: "General", vendor: "", valid_until: "", notes: "" });
       load();
-    } catch {
-      setMsg("Upload failed. Please try again.");
+    } catch (err) {
+      const detail = err instanceof Error ? err.message : "";
+      setMsg(detail ? `Upload failed: ${detail}` : "Upload failed. Please try again.");
     } finally {
       setBusy(false);
     }

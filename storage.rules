@@ -42,19 +42,29 @@ service firebase.storage {
       allow write: if isSignedIn() && request.auth.uid == userId && request.resource.size <= 1 * 1024 * 1024;
     }
 
+    function isStorageAdmin() {
+      return isSignedIn() && (
+        request.auth.token.get('role', '') == 'admin' ||
+        (firestore.exists(/databases/(default)/documents/user_roles/$(request.auth.uid)) && (
+          firestore.get(/databases/(default)/documents/user_roles/$(request.auth.uid)).data.get('role', '') == 'admin' ||
+          (firestore.get(/databases/(default)/documents/user_roles/$(request.auth.uid)).data.get('roles', []) is list &&
+           'admin' in firestore.get(/databases/(default)/documents/user_roles/$(request.auth.uid)).data.get('roles', []))
+        ))
+      );
+    }
+
     function belongsToSociety(societyId) {
       return isSignedIn() && (
-        request.auth.token.role == 'admin' ||
-        request.auth.token.society_id == societyId ||
+        isStorageAdmin() ||
+        request.auth.token.get('society_id', '') == societyId ||
         (firestore.exists(/databases/(default)/documents/user_roles/$(request.auth.uid)) &&
-          (firestore.get(/databases/(default)/documents/user_roles/$(request.auth.uid)).data.role == 'admin' ||
-           firestore.get(/databases/(default)/documents/user_roles/$(request.auth.uid)).data.society_id == societyId))
+         firestore.get(/databases/(default)/documents/user_roles/$(request.auth.uid)).data.get('society_id', '') == societyId)
       );
     }
 
     match /societies/{societyId}/{allPaths=**} {
       allow read, delete: if belongsToSociety(societyId);
-      allow write: if belongsToSociety(societyId) && request.resource.size <= 15 * 1024 * 1024;
+      allow create, update: if belongsToSociety(societyId) && request.resource.size <= 15 * 1024 * 1024;
     }
 
     match /{allPaths=**} {
