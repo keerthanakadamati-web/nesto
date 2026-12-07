@@ -3,7 +3,7 @@ import { useCallback, useEffect, useState } from "react";
 import { CalendarClock, CheckCircle2, ChevronDown, Plus, Trash2, Users, Vote as VoteIcon, X } from "lucide-react";
 
 import { addDoc, collection, doc, setDoc, updateDoc } from "firebase/firestore";
-import { getFirebaseFirestore } from "@/integrations/firebase/client";
+import { getFirebaseFirestore, getFirebaseUser } from "@/integrations/firebase/client";
 import { Field, Modal, Notice } from "@/components/app-ui";
 import { Button } from "@/components/ui/button";
 import { PageLoader } from "@/components/page-loader";
@@ -139,15 +139,20 @@ function Polls() {
   async function vote(poll: Poll) {
     const opt = choice[poll.id];
     const flat = myFlats.find((fl) => !votes.some((v) => v.poll_id === poll.id && v.flat_id === fl.id));
-    if (!opt || !flat) return;
+    if (!opt || !flat) {
+      setErr(!flat ? "Only owner-occupied flats linked to your account can vote." : "Choose an option first.");
+      return;
+    }
     setErr(""); setMsg(""); setBusyId(poll.id);
     try {
+      const uid = userId ?? (await getFirebaseUser())?.uid ?? null;
+      if (!uid) throw new Error("Please sign in again to cast your vote.");
       await setDoc(societyDocRef("society_poll_votes", `${poll.id}_${flat.id}`, societyId), {
         ...(societyId ? { society_id: societyId } : {}),
         poll_id: poll.id,
         option_id: opt,
         flat_id: flat.id,
-        user_id: userId ?? null,
+        user_id: uid,
         created_at: new Date().toISOString(),
       });
       setMsg(`Vote saved for flat ${flat.flat_number}.`);

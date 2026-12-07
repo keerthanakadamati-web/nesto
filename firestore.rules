@@ -62,19 +62,34 @@ service cloud.firestore {
       );
     }
 
+    function matchesFlatMember(data, societyId) {
+      return (data.get('resident_user_id', '') == request.auth.uid ||
+              data.get('tenant_user_id', '') == request.auth.uid) &&
+             (data.get('society_id', '') == '' || data.get('society_id', '') == societyId);
+    }
+
+    function matchesOwnerOccupiedFlat(data, societyId) {
+      return data.get('resident_user_id', '') == request.auth.uid &&
+             data.get('occupancy', 'owner') == 'owner' &&
+             (data.get('society_id', '') == '' || data.get('society_id', '') == societyId);
+    }
+
     function isFlatMember(flatId, societyId) {
-      return isAuthenticated() &&
-        flatId is string &&
-        flatId != '' &&
-        exists(/databases/$(database)/documents/flats/$(flatId)) &&
-        (
-          ('resident_user_id' in get(/databases/$(database)/documents/flats/$(flatId)).data &&
-           get(/databases/$(database)/documents/flats/$(flatId)).data.resident_user_id == request.auth.uid) ||
-          ('tenant_user_id' in get(/databases/$(database)/documents/flats/$(flatId)).data &&
-           get(/databases/$(database)/documents/flats/$(flatId)).data.tenant_user_id == request.auth.uid)
-        ) &&
-        (!('society_id' in get(/databases/$(database)/documents/flats/$(flatId)).data) ||
-         get(/databases/$(database)/documents/flats/$(flatId)).data.society_id == societyId);
+      return isAuthenticated() && flatId is string && flatId != '' && (
+        (exists(/databases/$(database)/documents/flats/$(flatId)) &&
+         matchesFlatMember(get(/databases/$(database)/documents/flats/$(flatId)).data, societyId)) ||
+        (exists(/databases/$(database)/documents/societies/$(societyId)/flats/$(flatId)) &&
+         matchesFlatMember(get(/databases/$(database)/documents/societies/$(societyId)/flats/$(flatId)).data, societyId))
+      );
+    }
+
+    function isOwnerOccupiedFlatMember(flatId, societyId) {
+      return isAuthenticated() && flatId is string && flatId != '' && (
+        (exists(/databases/$(database)/documents/flats/$(flatId)) &&
+         matchesOwnerOccupiedFlat(get(/databases/$(database)/documents/flats/$(flatId)).data, societyId)) ||
+        (exists(/databases/$(database)/documents/societies/$(societyId)/flats/$(flatId)) &&
+         matchesOwnerOccupiedFlat(get(/databases/$(database)/documents/societies/$(societyId)/flats/$(flatId)).data, societyId))
+      );
     }
 
     function userHasRole(userId, role) {
@@ -151,17 +166,17 @@ service cloud.firestore {
       allow create, delete: if isAdmin();
       allow update: if isAdmin() ||
         (hasRole('president') &&
-          userRoleDoc().society_id == societyId &&
+          belongsToCallerSociety(societyId) &&
           request.resource.data.diff(resource.data).affectedKeys().hasOnly(['name']));
 
       match /settings/{docId} {
         allow read: if belongsToCallerSociety(societyId);
-        allow write: if isCommittee() && (isAdmin() || userRoleDoc().society_id == societyId);
+        allow write: if isCommittee() && belongsToCallerSociety(societyId);
       }
 
       match /maintenance_rates/{docId} {
         allow read: if belongsToCallerSociety(societyId);
-        allow write: if isCommittee() && (isAdmin() || userRoleDoc().society_id == societyId);
+        allow write: if isCommittee() && belongsToCallerSociety(societyId);
       }
 
       match /fund_years/{docId} {
@@ -196,9 +211,114 @@ service cloud.firestore {
         allow delete: if isAdmin() && resource.data.get('status', '') != 'approved';
       }
 
-      match /{subcol}/{docId} {
+      match /society_poll_votes/{docId} {
         allow read: if belongsToCallerSociety(societyId);
-        allow write: if isCommittee() && belongsToCallerSociety(societyId);
+        allow create: if belongsToCallerSociety(societyId) && (
+          isCommittee() ||
+          (request.resource.data.get('user_id', '') == request.auth.uid &&
+           isOwnerOccupiedFlatMember(request.resource.data.get('flat_id', ''), societyId))
+        );
+        allow update, delete: if isCommittee() && belongsToCallerSociety(societyId);
+      }
+
+      match /complaints/{docId} {
+        allow read: if belongsToCallerSociety(societyId);
+        allow create, update: if belongsToCallerSociety(societyId);
+        allow delete: if isCommittee() && belongsToCallerSociety(societyId);
+      }
+
+      match /complaint_events/{docId} {
+        allow read, create: if belongsToCallerSociety(societyId);
+        allow update, delete: if isAdmin();
+      }
+
+      match /complaint_notifications/{notifId} {
+        allow read: if isAuthenticated() &&
+          (resource.data.get('user_id', '') == request.auth.uid || (isCommittee() && belongsToCallerSociety(societyId)));
+        allow update: if isAuthenticated() &&
+          (resource.data.get('user_id', '') == request.auth.uid || (isCommittee() && belongsToCallerSociety(societyId)));
+        allow create: if belongsToCallerSociety(societyId);
+        allow delete: if isCommittee() && belongsToCallerSociety(societyId);
+      }
+
+      match /payments/{docId} {
+        allow get: if isAuthenticated() && (
+          resource == null ||
+          belongsToCallerSociety(societyId) ||
+          resource.data.get('recorded_by', '') == request.auth.uid
+        );
+        allow list: if belongsToCallerSociety(societyId);
+        allow create: if isAuthenticated() && (
+          belongsToCallerSociety(societyId) ||
+          (request.resource.data.get('flat_id', '') != '' &&
+           request.resource.data.get('status', '') == 'pending' &&
+           isFlatMember(request.resource.data.get('flat_id', ''), societyId))
+        );
+        allow update: if isAuthenticated() &&
+          belongsToCallerSociety(societyId) &&
+          request.resource.data.get('society_id', societyId) == resource.data.get('society_id', societyId) && (
+            isAdmin() ||
+            (resource.data.get('recorded_by', '') != request.auth.uid &&
+              !(resource.data.get('flat_id', '') is string &&
+                resource.data.get('flat_id', '') != '' &&
+                exists(/databases/$(database)/documents/flats/$(resource.data.flat_id)) &&
+                (get(/databases/$(database)/documents/flats/$(resource.data.flat_id)).data.get('resident_user_id', '') == request.auth.uid ||
+                 get(/databases/$(database)/documents/flats/$(resource.data.flat_id)).data.get('tenant_user_id', '') == request.auth.uid)) && (
+                (hasRole('treasurer') && !isTreasurerPayment(resource.data)) ||
+                (hasRole('president') && isTreasurerPayment(resource.data))
+              ))
+          );
+        allow delete: if isCommittee() && belongsToCallerSociety(societyId);
+      }
+
+      match /flats/{docId} {
+        allow read: if isAdmin() || (isAuthenticated() && (
+          belongsToCallerSociety(societyId) ||
+          resource.data.get('resident_user_id', '') == request.auth.uid ||
+          resource.data.get('tenant_user_id', '') == request.auth.uid
+        ));
+        allow create, delete: if isCommittee() && belongsToCallerSociety(societyId);
+        allow update: if (isCommittee() && belongsToCallerSociety(societyId)) ||
+          (isAuthenticated() &&
+            resource.data.get('resident_user_id', '') == request.auth.uid &&
+            request.resource.data.get('society_id', societyId) == resource.data.get('society_id', societyId) &&
+            request.resource.data.get('resident_user_id', '') == resource.data.get('resident_user_id', ''));
+      }
+
+      match /flat_registrations/{docId} {
+        allow create: if request.resource.data.get('society_id', societyId) == societyId &&
+          exists(/databases/$(database)/documents/societies/$(societyId)) &&
+          request.resource.data.get('status', '') == 'pending' &&
+          request.resource.data.get('owner_email', '') is string &&
+          request.resource.data.get('owner_email', '').matches('^[^@\\s]+@[^@\\s]+\\.[^@\\s]+$');
+        allow read, update, delete: if isCommittee() && belongsToCallerSociety(societyId);
+      }
+
+      match /personal_expenses/{docId} {
+        allow read, delete: if isAuthenticated() && resource.data.get('user_id', '') == request.auth.uid;
+        allow create: if isAuthenticated() &&
+          request.resource.data.get('user_id', '') == request.auth.uid &&
+          belongsToCallerSociety(societyId);
+        allow update: if isAuthenticated() &&
+          resource.data.get('user_id', '') == request.auth.uid &&
+          request.resource.data.get('user_id', '') == resource.data.get('user_id', '');
+      }
+
+      match /personal_expense_budgets/{docId} {
+        allow read, delete: if isAuthenticated() && resource.data.get('user_id', '') == request.auth.uid;
+        allow create: if isAuthenticated() &&
+          request.resource.data.get('user_id', '') == request.auth.uid &&
+          belongsToCallerSociety(societyId);
+        allow update: if isAuthenticated() &&
+          resource.data.get('user_id', '') == request.auth.uid &&
+          request.resource.data.get('user_id', '') == resource.data.get('user_id', '');
+      }
+
+      match /{subcol}/{docId} {
+        allow read: if !(subcol in ['personal_expenses', 'personal_expense_budgets', 'complaint_notifications', 'financial_reports', 'resident_messages']) &&
+          belongsToCallerSociety(societyId);
+        allow write: if !(subcol in ['personal_expenses', 'personal_expense_budgets', 'complaint_notifications', 'financial_reports', 'resident_messages', 'society_poll_votes']) &&
+          isCommittee() && belongsToCallerSociety(societyId);
       }
     }
 
@@ -540,19 +660,25 @@ service cloud.firestore {
       allow delete: if isCommittee() && docMatchesCallerSociety(resource.data);
     }
 
+    match /deleted_records/{docId} {
+      allow read: if isAdmin() || (isCommittee() && docMatchesCallerSociety(resource.data));
+      allow create: if isCommittee() && docMatchesCallerSociety(request.resource.data);
+      allow update, delete: if isCommittee() && docMatchesCallerSociety(resource.data);
+    }
+
     match /flats/{docId} {
       allow read: if isAdmin() || (isAuthenticated() && (
         docMatchesCallerSociety(resource.data) ||
-        resource.data.resident_user_id == request.auth.uid ||
-        resource.data.tenant_user_id == request.auth.uid
+        resource.data.get('resident_user_id', '') == request.auth.uid ||
+        resource.data.get('tenant_user_id', '') == request.auth.uid
       ));
       allow create: if isCommittee() && docMatchesCallerSociety(request.resource.data);
       allow delete: if isCommittee() && docMatchesCallerSociety(resource.data);
       allow update: if (isCommittee() && docMatchesCallerSociety(resource.data) && docMatchesCallerSociety(request.resource.data)) ||
         (isAuthenticated() &&
-          resource.data.resident_user_id == request.auth.uid &&
-          request.resource.data.society_id == resource.data.society_id &&
-          request.resource.data.resident_user_id == resource.data.resident_user_id);
+          resource.data.get('resident_user_id', '') == request.auth.uid &&
+          request.resource.data.get('society_id', '') == resource.data.get('society_id', '') &&
+          request.resource.data.get('resident_user_id', '') == resource.data.get('resident_user_id', ''));
     }
 
     match /resident_messages/{docId} {

@@ -33,10 +33,20 @@ export async function backupAndDelete(opts: {
     const roleInfo = await fetchUserRole(user.uid).catch(() => ({ role: null, societyId: null }));
     resolvedSocietyId = roleInfo.societyId ?? "";
   }
-  const ref = opts.useSocietySubcol
+  let ref = opts.useSocietySubcol
     ? societyDocRef(opts.collectionName, opts.docId, resolvedSocietyId || null)
     : doc(db, opts.collectionName, opts.docId);
-  const snap = await getDoc(ref).catch(() => null);
+  let snap = await getDoc(ref).catch(() => null);
+  let usedSubcol = opts.useSocietySubcol;
+  if (opts.useSocietySubcol && !snap?.exists()) {
+    const rootRef = doc(db, opts.collectionName, opts.docId);
+    const rootSnap = await getDoc(rootRef).catch(() => null);
+    if (rootSnap?.exists()) {
+      ref = rootRef;
+      snap = rootSnap;
+      usedSubcol = false;
+    }
+  }
   if (snap?.exists()) {
     const rawData = snap.data();
     const docSociety = typeof rawData["society_id"] === "string" && rawData["society_id"].trim()
@@ -46,7 +56,7 @@ export async function backupAndDelete(opts: {
       society_id: docSociety,
       collection_name: opts.collectionName,
       doc_id: opts.docId,
-      use_society_subcol: opts.useSocietySubcol,
+      use_society_subcol: usedSubcol,
       label: opts.label,
       data: rawData,
       deleted_by: user?.uid ?? null,

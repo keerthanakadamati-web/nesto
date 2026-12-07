@@ -104,7 +104,8 @@ export async function uploadPaymentProof(flatId: string, paidOn: string, payment
     const { getStorage, ref, uploadBytes } = await import("firebase/storage");
     const ext = file.type === "image/png" ? "png" : file.type === "image/webp" ? "webp" : "jpg";
     const path = `payment-proofs/${proofFolder(flatId, paidOn)}/${paymentId}.${ext}`;
-    await uploadBytes(ref(getStorage(), path), file, { contentType: file.type });
+    const contentType = file.type || (ext === "png" ? "image/png" : ext === "webp" ? "image/webp" : "image/jpeg");
+    await uploadBytes(ref(getStorage(), path), file, { contentType });
     return { error: null };
   } catch (err) {
     return { error: { message: err instanceof Error ? err.message : "Could not upload proof." } };

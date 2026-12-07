@@ -465,7 +465,8 @@ async function uploadExpenseBill(expenseId: string, file: File, societyId?: stri
     const safe = file.name.replace(/[^a-zA-Z0-9._-]/g, "_");
     const path = `expense-documents/${expenseId}/${crypto.randomUUID()}-${safe}`;
     const storageRef = ref(getStorage(), path);
-    await uploadBytes(storageRef, file, { contentType: file.type });
+    const contentType = file.type || (/\.pdf$/i.test(file.name) ? "application/pdf" : "application/octet-stream");
+    await uploadBytes(storageRef, file, { contentType });
     const url = await getDownloadURL(storageRef);
     await addDoc(collection(getFirebaseFirestore(), "expense_attachments"), {
       ...(societyId ? { society_id: societyId } : {}),
