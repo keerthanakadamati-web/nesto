@@ -10,7 +10,13 @@ export type ApprovalModule = "flats" | "payments" | "expenses" | "announcements"
 export type ApprovalAction = "create" | "update" | "delete" | "create_login" | "set_role";
 const treasurerProposalModules: ApprovalModule[] = ["recurring_expenses", "recurring_entries", "expenses", "complaints"];
 export async function saveAdministrativeChange(
-  change: { module: ApprovalModule; action: ApprovalAction; key?: string | undefined; values: Record<string, Json | undefined> },
+  change: {
+    module: ApprovalModule;
+    action: ApprovalAction;
+    key?: string | undefined;
+    values: Record<string, Json | undefined>;
+    previousValues?: Record<string, Json | undefined>;
+  },
   live: () => PromiseLike<{ error: { message: string } | null }>,
 ) {
   if (change.module === "payments" && change.action === "create") return submitPayment(change.values);
@@ -29,6 +35,7 @@ export async function saveAdministrativeChange(
         action: change.action,
         target_key: change.key ?? "",
         ...(societyId ? { society_id: societyId } : {}),
+        ...(change.previousValues ? { previous_values: change.previousValues } : {}),
         proposed_values: values,
         status: "pending",
         submitted_by: user.uid,

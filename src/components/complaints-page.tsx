@@ -10,8 +10,20 @@ import { fetchUserRole, useSessionRole } from "@/lib/session";
 import { triggerPush } from "@/lib/push-client";
 import { saveAdministrativeChange } from "@/lib/approval";
 import { canUploadResolutionPhoto, complaintCategories, complaintInput, complaintMatches, complaintPriorities, complaintStatuses, isOverdue, resolutionPhotoPrefix, validateComplaintPhoto } from "@/lib/complaint-rules";
+import { societyDocRef } from "@/lib/society-db";
 import { complaintOptions } from "@/routes/_authenticated/complaints";
 import type { ComplaintRow } from "@/lib/db-types";
+
+async function updateComplaintDoc(complaintId: string, societyId: string | null | undefined, patch: Record<string, unknown>) {
+  const db = getFirebaseFirestore();
+  const rootRef = doc(db, "complaints", complaintId);
+  const rootSnap = await getDoc(rootRef).catch(() => null);
+  if (rootSnap?.exists()) {
+    await updateDoc(rootRef, patch);
+    return;
+  }
+  await updateDoc(societyDocRef("complaints", complaintId, societyId), patch);
+}
 
 type Complaint = ComplaintRow;
 const selectClass = "mt-1.5 w-full min-w-0 rounded-lg border border-input bg-card px-3 py-2 text-sm text-foreground";
@@ -94,8 +106,8 @@ export function ComplaintsPage() {
       </section>}
       {data.committee && <><Button onClick={() => setEditing(!editing)}>{role === "secretary" || role === "treasurer" ? "Propose update" : "Update complaint"}</Button>{editing && <CommitteeForm complaint={complaint} hasResolutionPhoto={resolutionPhotos.length > 0} onSaved={async () => { setEditing(false); await refresh(); }} />}</>}
       <section><h3 className="mb-3 font-semibold">Comments and history</h3><ol className="space-y-3">{data.events.filter((e) => e.complaint_id === complaint.id).map((e) => { const diff = changes(e.previous_values as Values, e.proposed_values as Values); return <li key={e.id} className="rounded-lg border border-border bg-muted/40 p-3 text-sm"><div className="flex flex-wrap items-baseline justify-between gap-2"><p className="font-semibold">{eventLabels[e.event] ?? e.event}</p><p className="text-xs text-muted-foreground">{dateTime(e.occurred_at)}</p></div><p className="mt-0.5 text-xs text-muted-foreground">By {data.people[e.actor_id] ?? "Member"}</p>{e.comment && <p className="mt-2 whitespace-pre-wrap break-words">{e.comment}</p>}{diff.length > 0 && <ul className="mt-2 list-disc pl-5 text-xs text-muted-foreground">{diff.map((d) => <li key={d}>{d}</li>)}</ul>}</li>; })}</ol></section>
-      {data.committee && data.proposals.filter((p) => p.record_key === complaint.id && p.status === "pending").map((p) => <section key={p.id} className="rounded-lg border border-border p-4"><h3 className="font-semibold">Update waiting for approval</h3><p className="text-xs text-muted-foreground">Sent by {data.people[p.submitted_by] ?? "Member"} · {dateTime(p.submitted_at)}</p><ul className="my-3 list-disc pl-5 text-sm">{changes(p.previous_values as Values, p.proposed_values as Values).map((d) => <li key={d}>{d}</li>)}{(p.proposed_values as Values)?.["progress_update"] ? <li>Update: {String((p.proposed_values as Values)?.["progress_update"])}</li> : null}</ul>{(role === "president" || role === "secretary") && p.submitted_by !== userId && <><Field label="Decision comment (required to reject)" value={decisionComments[p.id] ?? ""} onChange={(e) => setDecisionComments({ ...decisionComments, [p.id]: e.target.value })} /><div className="mt-3 flex gap-2">{[true, false].map((approve) => <Button variant={approve ? "default" : "outline"} key={String(approve)} disabled={busy} onClick={async () => { setBusy(true); setError(""); try { const db = getFirebaseFirestore(); const now = new Date().toISOString(); const decComment = decisionComments[p.id] ?? ""; if (approve && p.proposed_values && typeof p.proposed_values === "object" && !Array.isArray(p.proposed_values)) { await updateDoc(doc(db, "complaints", complaint.id), { ...p.proposed_values, updated_at: now }); } await updateDoc(doc(db, "change_proposals", p.id), { status: approve ? "approved" : "rejected", reviewed_at: now, reviewed_by: userId ?? null, review_comment: decComment }); await addDoc(collection(db, "complaint_events"), { ...(p.society_id ? { society_id: p.society_id } : {}), complaint_id: complaint.id, event: approve ? "proposal approved" : "proposal rejected", actor_id: userId ?? "", occurred_at: now, comment: decComment || null, previous_values: p.previous_values, proposed_values: p.proposed_values }); await refresh(); } catch { setError("Could not decide this update."); } finally { setBusy(false); } }}>{approve ? "Approve" : "Reject"}</Button>)}</div></>}</section>)}
-      {!data.committee && complaint.owner_id === userId && <form className="space-y-3" onSubmit={async (e) => { e.preventDefault(); setBusy(true); setError(""); try { const db = getFirebaseFirestore(); const now = new Date().toISOString(); if (reopen) await updateDoc(doc(db, "complaints", complaint.id), { reopen_requested: true, updated_at: now }); await addDoc(collection(db, "complaint_events"), { ...((complaint as { society_id?: string | null }).society_id ? { society_id: (complaint as { society_id?: string | null }).society_id } : {}), complaint_id: complaint.id, event: reopen ? "reopening requested" : "owner comment", actor_id: userId ?? "", occurred_at: now, comment }); setComment(""); setReopen(false); await refresh(); } catch { setError("Could not save your comment."); } finally { setBusy(false); } }}><TextArea label="Add a comment" value={comment} onChange={setComment} required /><label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={reopen} onChange={(e) => setReopen(e.target.checked)} />Request reopening</label><Button type="submit" disabled={busy}>Send comment</Button></form>}
+      {data.committee && data.proposals.filter((p) => p.record_key === complaint.id && p.status === "pending").map((p) => <section key={p.id} className="rounded-lg border border-border p-4"><h3 className="font-semibold">Update waiting for approval</h3><p className="text-xs text-muted-foreground">Sent by {data.people[p.submitted_by] ?? "Member"} · {dateTime(p.submitted_at)}</p><ul className="my-3 list-disc pl-5 text-sm">{changes(p.previous_values as Values, p.proposed_values as Values).map((d) => <li key={d}>{d}</li>)}{(p.proposed_values as Values)?.["progress_update"] ? <li>Update: {String((p.proposed_values as Values)?.["progress_update"])}</li> : null}</ul>{(role === "president" || role === "secretary") && p.submitted_by !== userId && <><Field label="Decision comment (required to reject)" value={decisionComments[p.id] ?? ""} onChange={(e) => setDecisionComments({ ...decisionComments, [p.id]: e.target.value })} /><div className="mt-3 flex gap-2">{[true, false].map((approve) => <Button variant={approve ? "default" : "outline"} key={String(approve)} disabled={busy} onClick={async () => { const decComment = (decisionComments[p.id] ?? "").trim(); if (!approve && !decComment) { setError("Enter a reason before rejecting this update."); return; } setBusy(true); setError(""); try { const db = getFirebaseFirestore(); const now = new Date().toISOString(); if (approve && p.proposed_values && typeof p.proposed_values === "object" && !Array.isArray(p.proposed_values)) { await updateComplaintDoc(complaint.id, p.society_id ?? societyId, { ...p.proposed_values, updated_at: now }); } await updateDoc(doc(db, "change_proposals", p.id), { status: approve ? "approved" : "rejected", reviewed_at: now, reviewed_by: userId ?? null, review_comment: decComment }); await addDoc(collection(db, "complaint_events"), { ...(p.society_id ? { society_id: p.society_id } : {}), complaint_id: complaint.id, event: approve ? "proposal approved" : "proposal rejected", actor_id: userId ?? "", occurred_at: now, comment: decComment || null, previous_values: p.previous_values, proposed_values: p.proposed_values }); await addDoc(collection(db, "change_audit"), { ...(p.society_id ? { society_id: p.society_id } : {}), proposal_id: p.id, event: approve ? "applied" : "rejected", occurred_at: now, actor_id: userId ?? "", comment: decComment || null, proposed_values: p.proposed_values }).catch(() => {}); triggerPush({ eventType: "approval_decided", eventId: p.id, recipientId: p.submitted_by, societyId: p.society_id ?? societyId ?? null, title: `Complaint update ${approve ? "approved" : "rejected"}`, body: complaint.title }); if (approve) { triggerPush({ eventType: "complaint_updated", eventId: complaint.id, recipientId: complaint.owner_id, societyId: p.society_id ?? societyId ?? null, title: `Complaint: ${String((p.proposed_values as Values)?.["status"] ?? complaint.status)}`, body: complaint.title }); } await refresh(); } catch { setError("Could not decide this update."); } finally { setBusy(false); } }}>{approve ? "Approve" : "Reject"}</Button>)}</div></>}</section>)}
+      {!data.committee && complaint.owner_id === userId && <form className="space-y-3" onSubmit={async (e) => { e.preventDefault(); setBusy(true); setError(""); try { const db = getFirebaseFirestore(); const now = new Date().toISOString(); if (reopen) await updateComplaintDoc(complaint.id, societyId, { reopen_requested: true, updated_at: now }); await addDoc(collection(db, "complaint_events"), { ...((complaint as { society_id?: string | null }).society_id ? { society_id: (complaint as { society_id?: string | null }).society_id } : {}), complaint_id: complaint.id, event: reopen ? "reopening requested" : "owner comment", actor_id: userId ?? "", occurred_at: now, comment }); setComment(""); setReopen(false); await refresh(); } catch { setError("Could not save your comment."); } finally { setBusy(false); } }}><TextArea label="Add a comment" value={comment} onChange={setComment} required /><label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={reopen} onChange={(e) => setReopen(e.target.checked)} />Request reopening</label><Button type="submit" disabled={busy}>Send comment</Button></form>}
       {error && <Notice tone="error">{error}</Notice>}{data.committee && <Link to="/approvals" className="text-sm text-primary underline">View all proposals and history</Link>}
     </div></Modal>}
     {creating && <NewComplaint flats={data.flats} onClose={() => setCreating(false)} onSaved={async (id) => { setCreating(false); setSelected(id); await refresh(); }} />}
@@ -159,7 +171,7 @@ function NewComplaint({ flats, onClose, onSaved }: { flats: { id: string; flat_n
 }
 
 function CommitteeForm({ complaint, hasResolutionPhoto, onSaved }: { complaint: Complaint; hasResolutionPhoto: boolean; onSaved: () => Promise<void> }) {
-  const { role } = useSessionRole();
+  const { role, userId, societyId } = useSessionRole();
   const [values, setValues] = useState({ category: complaint.category, status: complaint.status, priority: complaint.priority, assigned_to: complaint.assigned_to ?? "", due_on: complaint.due_on ?? "", progress_update: "", resolution_details: complaint.resolution_details ?? "" });
   const [resolutionPhotos, setResolutionPhotos] = useState<File[]>([]);
   const [busy, setBusy] = useState(false); const [error, setError] = useState("");
@@ -175,17 +187,39 @@ function CommitteeForm({ complaint, hasResolutionPhoto, onSaved }: { complaint: 
       const uploadErr = await uploadComplaintPhotos(resolutionPhotoPrefix(complaint.id), resolutionPhotos);
       if (uploadErr) { setError("Could not upload the resolution photo. Please try again."); setBusy(false); return; }
     }
+    const previousValues = {
+      category: complaint.category,
+      status: complaint.status,
+      priority: complaint.priority,
+      assigned_to: complaint.assigned_to ?? null,
+      due_on: complaint.due_on ?? null,
+      resolution_details: complaint.resolution_details ?? null,
+    };
     const update = { ...values, assigned_to: values.assigned_to || null, due_on: values.due_on || null, resolution_details: values.resolution_details || null, updated_at: new Date().toISOString() };
-    const r = await saveAdministrativeChange({ module: "complaints", action: "update", key: complaint.id, values: update }, async () => {
-      await updateDoc(doc(getFirebaseFirestore(), "complaints", complaint.id), update);
+    const effectiveSocId = (complaint as { society_id?: string | null }).society_id ?? societyId ?? null;
+    const r = await saveAdministrativeChange({ module: "complaints", action: "update", key: complaint.id, values: update, previousValues }, async () => {
+      await updateComplaintDoc(complaint.id, effectiveSocId, { ...update, reopen_requested: false });
       return { error: null };
     });
     if (r.error) { setError(r.error.message); return; }
+    const db = getFirebaseFirestore();
+    const now = new Date().toISOString();
+    await addDoc(collection(db, "complaint_events"), {
+      ...(effectiveSocId ? { society_id: effectiveSocId } : {}),
+      complaint_id: complaint.id,
+      event: r.pending ? "proposal submitted" : "committee update",
+      actor_id: userId ?? "",
+      occurred_at: now,
+      comment: values.progress_update.trim() || null,
+      previous_values: previousValues,
+      proposed_values: update,
+    }).catch(() => {});
     if (!r.pending) {
       triggerPush({
         eventType: "complaint_updated",
         eventId: complaint.id,
         recipientId: complaint.owner_id,
+        societyId: effectiveSocId,
         title: `Complaint: ${values.status}`,
         body: complaint.title,
       });

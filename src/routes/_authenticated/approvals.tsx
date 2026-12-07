@@ -18,16 +18,22 @@ import { rupees, shortDate } from "@/lib/format";
 import { canConfirmPayments, canDecideModule, canDecidePayment, isCommittee } from "@/lib/permissions";
 import { triggerPush } from "@/lib/push-client";
 import { assignRoleByEmail } from "@/lib/role-assignment.functions";
-import {
-  canApproveFinancialReport,
-  loadSocietyFinancialReports,
-  loadSocietyHasSecretary,
-  reportNeedsUserAction,
-  transitionFinancialReport,
-  type SocietyFinancialReport,
-} from "@/lib/financial-reports";
+import { canApproveFinancialReport, loadSocietyFinancialReports, loadSocietyHasSecretary, reportNeedsUserAction, transitionFinancialReport, type SocietyFinancialReport } from "@/lib/financial-reports";
+import { loadSocietyDocs, societyDocRef } from "@/lib/society-db";
 import { downloadReport, reportFileName, reportPdf, reportPeriod, reportPeriodLabel } from "@/lib/report-downloads";
 import { societyPath, useActiveSocietySlug } from "@/lib/society-url";
+
+type OpenComplaintRow = {
+  id: string;
+  title: string;
+  category: string;
+  status: string;
+  flat_id: string;
+  flat_number: string;
+  owner_id: string;
+  submitted_at: string;
+  reopen_requested: boolean;
+};
 
 type PendingPaymentRow = {
   id: string;
@@ -70,26 +76,27 @@ const options = queryOptions({
   queryKey: ["approval-history"],
   queryFn: async () => {
     const user = await getFirebaseUser();
-    if (!user) return { allowed: false, proposals: [] as ProposalRow[], audit: [] as AuditRow[], names: {} as Record<string, string>, pendingPayments: [] as PendingPaymentRow[], pendingReports: [] as SocietyFinancialReport[], hasSecretary: false, societyCity: null as string | null };
+    if (!user) return { allowed: false, proposals: [] as ProposalRow[], audit: [] as AuditRow[], names: {} as Record<string, string>, pendingPayments: [] as PendingPaymentRow[], pendingReports: [] as SocietyFinancialReport[], openComplaints: [] as OpenComplaintRow[], hasSecretary: false, societyCity: null as string | null };
     const { role, societyId } = await fetchUserRole(user.uid);
-    if (!isCommittee(role) || !societyId) return { allowed: isCommittee(role), proposals: [] as ProposalRow[], audit: [] as AuditRow[], names: {} as Record<string, string>, pendingPayments: [] as PendingPaymentRow[], pendingReports: [] as SocietyFinancialReport[], hasSecretary: false, societyCity: null as string | null };
+    if (!isCommittee(role) || !societyId) return { allowed: isCommittee(role), proposals: [] as ProposalRow[], audit: [] as AuditRow[], names: {} as Record<string, string>, pendingPayments: [] as PendingPaymentRow[], pendingReports: [] as SocietyFinancialReport[], openComplaints: [] as OpenComplaintRow[], hasSecretary: false, societyCity: null as string | null };
     const db = getFirebaseFirestore();
-    const [pSnap, aSnap, profSnap, paySnap, flatSnap, treasurerIds, allReports, hasSecretary, socSnap] = await Promise.all([
+    const [pSnap, aSnap, profSnap, paySnap, flatSnap, treasurerIds, allReports, hasSecretary, socSnap, cmpDocs] = await Promise.all([
       getDocs(query(collection(db, "change_proposals"), where("society_id", "==", societyId))),
       getDocs(query(collection(db, "change_audit"), where("society_id", "==", societyId))).catch(() => null),
       getDocs(collection(db, "profiles")).catch(() => null),
       canConfirmPayments(role) || role === "president"
         ? getDocs(query(collection(db, "payments"), where("society_id", "==", societyId))).catch(() => null)
         : Promise.resolve(null),
-      canConfirmPayments(role) || role === "president"
-        ? getDocs(query(collection(db, "flats"), where("society_id", "==", societyId))).catch(() => null)
-        : Promise.resolve(null),
+      getDocs(query(collection(db, "flats"), where("society_id", "==", societyId))).catch(() => null),
       canConfirmPayments(role) || role === "president"
         ? loadTreasurerUserIds(societyId)
         : Promise.resolve(new Set<string>()),
       loadSocietyFinancialReports(societyId).catch(() => [] as SocietyFinancialReport[]),
       loadSocietyHasSecretary(societyId),
       getDoc(doc(db, "societies", societyId)).catch(() => null),
+      role === "president" || role === "secretary" || role === "admin"
+        ? loadSocietyDocs("complaints", societyId).catch(() => [])
+        : Promise.resolve([]),
     ]);
     const flatNumbers: Record<string, string> = {};
     const flatOwners: Record<string, string | null> = {};
@@ -173,8 +180,29 @@ const options = queryOptions({
       })
       .sort((a, b) => b.occurred_at.localeCompare(a.occurred_at));
     const pendingReports = allReports.filter((r) => ["submitted", "reviewed"].includes(r.status));
+    const openComplaints: OpenComplaintRow[] = cmpDocs
+      .filter((d) => {
+        const c = d.data();
+        return belongsToSociety(c["society_id"], societyId) && (c["status"] === "Submitted" || Boolean(c["reopen_requested"]));
+      })
+      .map((d) => {
+        const c = d.data();
+        const flatId = String(c["flat_id"] ?? "");
+        return {
+          id: d.id,
+          title: String(c["title"] ?? "Complaint"),
+          category: String(c["category"] ?? "Other"),
+          status: String(c["status"] ?? "Submitted"),
+          flat_id: flatId,
+          flat_number: flatNumbers[flatId] ?? "Flat",
+          owner_id: String(c["owner_id"] ?? ""),
+          submitted_at: String(c["submitted_at"] ?? ""),
+          reopen_requested: Boolean(c["reopen_requested"]),
+        };
+      })
+      .sort((a, b) => b.submitted_at.localeCompare(a.submitted_at));
     const societyCity = socSnap?.exists() && typeof socSnap.data()["city"] === "string" ? socSnap.data()["city"] : null;
-    return { allowed: true, proposals, audit, names, pendingPayments, pendingReports, hasSecretary, societyCity };
+    return { allowed: true, proposals, audit, names, pendingPayments, pendingReports, openComplaints, hasSecretary, societyCity };
   },
 });
 export const Route = createFileRoute("/_authenticated/approvals")({
@@ -286,6 +314,11 @@ function Approvals() {
                   proposal.society_id,
                 );
               }
+            } else if (proposal.module === "complaints") {
+              const rootRef = doc(db, "complaints", docId);
+              const rootSnap = await getDoc(rootRef).catch(() => null);
+              const targetRef = rootSnap?.exists() ? rootRef : societyDocRef("complaints", docId, proposal.society_id);
+              await setDoc(targetRef, { ...proposal.proposed_values, ...(proposal.society_id ? { society_id: proposal.society_id } : {}), reopen_requested: false, updated_at: now }, { merge: true });
             } else {
               await setDoc(doc(db, col, docId), { ...proposal.proposed_values, ...(proposal.society_id ? { society_id: proposal.society_id } : {}), updated_at: now }, { merge: true });
             }
@@ -297,6 +330,19 @@ function Approvals() {
           reviewed_by: userId ?? null,
           review_comment: comment,
         });
+        if (proposal.module === "complaints" && proposal.record_key) {
+          await addDoc(collection(db, "complaint_events"), {
+            ...(proposal.society_id ? { society_id: proposal.society_id } : {}),
+            complaint_id: proposal.record_key,
+            event: approve ? "proposal approved" : "proposal rejected",
+            actor_id: userId ?? "",
+            occurred_at: now,
+            comment: comment || null,
+            previous_values: proposal.previous_values,
+            proposed_values: proposal.proposed_values,
+          }).catch(() => {});
+          window.dispatchEvent(new Event("complaints-changed"));
+        }
         await addDoc(collection(db, "change_audit"), {
           ...(proposal.society_id ? { society_id: proposal.society_id } : {}),
           proposal_id: id,
@@ -414,7 +460,33 @@ function Approvals() {
         </ul>
       </Panel>
     ) : null}
-    {!shown.length && !(status === "pending" && data.pendingReports.length > 0) && !((canConfirmPayments(role) || role === "president") && status === "pending" && data.pendingPayments.length > 0) ? <p className="py-8 text-muted-foreground">No {status === "all" ? "recorded" : status} changes.</p> : null}
+    {status === "pending" && data.openComplaints.length > 0 ? (
+      <Panel className="mb-6">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h2 className="text-lg font-semibold">Resident complaints waiting for committee review ({data.openComplaints.length})</h2>
+          <Link to={societyPath("/complaints", activeSlug) as never} className="text-sm font-semibold text-primary underline">Open Complaints</Link>
+        </div>
+        <ul className="mt-3 divide-y divide-border">
+          {data.openComplaints.map((c) => (
+            <li key={c.id} className="flex flex-wrap items-center justify-between gap-3 py-3">
+              <div className="min-w-0">
+                <p className="font-semibold">{c.title}</p>
+                <p className="text-xs text-muted-foreground">
+                  Flat {c.flat_number} · {data.names[c.owner_id] ?? "Resident"} · {c.category} · {c.reopen_requested ? "Reopening requested" : c.status}
+                </p>
+              </div>
+              <Link
+                to={societyPath("/complaints", activeSlug) as never}
+                className="inline-flex items-center rounded-lg border border-input bg-background px-3 py-1.5 text-sm font-medium text-foreground transition hover:bg-accent"
+              >
+                Review
+              </Link>
+            </li>
+          ))}
+        </ul>
+      </Panel>
+    ) : null}
+    {!shown.length && !(status === "pending" && data.openComplaints.length > 0) && !(status === "pending" && data.pendingReports.length > 0) && !((canConfirmPayments(role) || role === "president") && status === "pending" && data.pendingPayments.length > 0) ? <p className="py-8 text-muted-foreground">No {status === "all" ? "recorded" : status} changes.</p> : null}
     <div className="space-y-5">{shown.map((p) => <Panel key={p.id}>
       <div className="flex flex-wrap justify-between gap-2"><h2 className="text-lg font-semibold">{approvalModules.find((m) => m.value === p.module)?.label ?? p.module} · {p.action.replaceAll("_", " ")}</h2><span className="text-sm font-semibold">{p.status}</span></div>
       <p className="mt-2 break-words text-sm text-muted-foreground">Submitted by {data.names[p.submitted_by] ?? p.submitted_email} · {new Date(p.submitted_at).toLocaleString("en-IN", { timeZone: "Asia/Kolkata" })} IST</p>

@@ -136,7 +136,14 @@ async function fetchComplaintsData() {
       if (isAdmin) backfillLegacyS1Doc(d.ref, data);
       return true;
     })
-    .map((d) => ({ id: d.id, ...d.data() }) as unknown as ProposalRow)
+    .map((d) => {
+      const data = d.data();
+      return {
+        id: d.id,
+        ...data,
+        record_key: String(data["target_key"] ?? data["record_key"] ?? ""),
+      } as unknown as ProposalRow;
+    })
     .sort((a, b) => String(b.submitted_at ?? "").localeCompare(String(a.submitted_at ?? "")));
   const notifications = (nSnap?.docs ?? [])
     .map((d) => ({ id: d.id, ...d.data() }) as unknown as NotifRow)
@@ -185,7 +192,7 @@ async function fetchComplaintsData() {
   };
 }
 
-export const complaintOptions = queryOptions({ queryKey: ["complaints"], queryFn: fetchComplaintsData });
+export const complaintOptions = queryOptions({ queryKey: ["complaints"], queryFn: fetchComplaintsData, staleTime: 0 });
 export const Route = createFileRoute("/_authenticated/complaints")({
   head: () => ({ meta: [
     { title: "Complaints — SadanCloud" }, { name: "description", content: "Private apartment complaints, committee responses and resolution history." },
