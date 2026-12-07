@@ -1,0 +1,625 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>SadanCloud — Your Society's Digital Home | Apartment & RWA Management</title>
+    <meta
+      name="description"
+      content="SadanCloud replaces apartment spreadsheets and messy WhatsApp groups with automated maintenance billing, UPI proof confirmation, dual-control President & Treasurer approvals, owner portals, and CA-ready audit reports."
+    />
+    <meta property="og:title" content="SadanCloud — Your Society's Digital Home" />
+    <meta
+      property="og:description"
+      content="Maintenance billing, UPI verification, President & Treasurer maker-checker approvals, owner portals, complaints, and polls in one cloud app."
+    />
+    <meta property="og:type" content="website" />
+    <link rel="icon" type="image/png" href="/favicon.png" />
+    <link rel="apple-touch-icon" href="/icon-192.png" />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap"
+      rel="stylesheet"
+    />
+    <link rel="stylesheet" href="/styles.css" />
+  </head>
+  <body>
+    <header class="site-header">
+      <div class="container nav-row">
+        <a class="brand-link" href="#top" aria-label="SadanCloud home">
+          <img src="/sadancloud-logo.png" alt="SadanCloud — Your Society's Digital Home" class="brand-logo-img" />
+        </a>
+
+        <nav class="nav-links" aria-label="Primary navigation">
+          <a href="#features">Features</a>
+          <a href="#roles">For Committees &amp; Owners</a>
+          <a href="#how-it-works">Onboarding</a>
+          <a href="#pilot">Free Pilot</a>
+          <a href="#faq">FAQ</a>
+        </nav>
+
+        <div class="nav-actions">
+          <a class="btn btn-outline" href="https://sadan.cloud/auth">Society Sign In</a>
+          <a class="btn btn-primary" href="https://sadan.cloud/sadan-demo" target="_blank" rel="noopener">Try Live Demo</a>
+        </div>
+
+        <button
+          id="mobileMenuBtn"
+          class="mobile-menu-btn"
+          type="button"
+          aria-expanded="false"
+          aria-controls="mobileDrawer"
+          aria-label="Open navigation menu"
+        >
+          ☰
+        </button>
+      </div>
+
+      <div id="mobileDrawer" class="mobile-drawer" hidden>
+        <div class="mobile-drawer-links">
+          <a href="#features">Features</a>
+          <a href="#roles">For Committees &amp; Owners</a>
+          <a href="#how-it-works">Onboarding</a>
+          <a href="#pilot">Free Pilot</a>
+          <a href="#faq">FAQ</a>
+        </div>
+        <div class="mobile-drawer-actions">
+          <a class="btn btn-outline" href="https://sadan.cloud/auth">Society Sign In</a>
+          <a class="btn btn-primary" href="https://sadan.cloud/sadan-demo" target="_blank" rel="noopener">Try Live Demo</a>
+        </div>
+      </div>
+    </header>
+
+    <main id="top">
+      <!-- Hero -->
+      <section class="hero">
+        <div class="container hero-grid">
+          <div>
+            <span class="eyebrow">Built for Indian Apartments &amp; Housing Societies</span>
+            <h1 class="hero-title">Run Your Apartment Without Excel Chaos or WhatsApp Confusion.</h1>
+            <p class="hero-subtitle">
+              Automate monthly maintenance billing, verify UPI screenshots, enforce two-person President &amp; Treasurer
+              approvals, and give every flat owner a private portal for dues, PDF receipts, House Tax, and complaints.
+            </p>
+            <div class="hero-ctas">
+              <a class="btn btn-primary btn-lg" href="https://sadan.cloud/sadan-demo" target="_blank" rel="noopener">
+                Try Live Demo →
+              </a>
+              <a class="btn btn-accent btn-lg" href="#demo-request">Request Free Pilot</a>
+              <a class="btn btn-outline btn-lg" href="https://sadan.cloud/auth">Sign In</a>
+            </div>
+            <ul class="hero-trust-notes">
+              <li><span class="check-dot">✓</span> Zero per-transaction fees</li>
+              <li><span class="check-dot">✓</span> Works on Android, iPhone &amp; Desktop</li>
+              <li><span class="check-dot">✓</span> Maker–Checker financial safety</li>
+            </ul>
+          </div>
+
+          <div class="preview-shell" aria-label="Interactive SadanCloud role preview">
+            <div class="preview-topbar">
+              <span class="preview-brand">
+                <img src="/sadancloud-icon.png" alt="" />
+                sadan.cloud/your-society
+              </span>
+              <div class="preview-tabs" role="tablist" aria-label="Workspace view">
+                <button class="preview-tab" role="tab" aria-selected="true" aria-controls="prev-committee" data-preview="prev-committee">
+                  Committee
+                </button>
+                <button class="preview-tab" role="tab" aria-selected="false" aria-controls="prev-owner" data-preview="prev-owner">
+                  Flat Owner
+                </button>
+                <button class="preview-tab" role="tab" aria-selected="false" aria-controls="prev-tenant" data-preview="prev-tenant">
+                  Tenant Mode
+                </button>
+              </div>
+            </div>
+
+            <div class="preview-body">
+              <div id="prev-committee" class="preview-panel" role="tabpanel">
+                <p class="preview-kicker">President &amp; Treasurer Workspace</p>
+                <h2 class="preview-heading">Corpus Fund &amp; Approvals at a Glance</h2>
+                <div class="stat-grid">
+                  <div class="stat-tile">
+                    <p class="stat-label">Corpus Balance</p>
+                    <p class="stat-value ok">₹4,82,500</p>
+                  </div>
+                  <div class="stat-tile">
+                    <p class="stat-label">Pending UPI Checks</p>
+                    <p class="stat-value warn">3 to verify</p>
+                  </div>
+                </div>
+                <div class="preview-list">
+                  <div class="preview-item">
+                    <span><strong>Flat 302</strong> · UPI Ref #619482</span>
+                    <span class="pill pill-amber">Treasurer Review</span>
+                  </div>
+                  <div class="preview-item">
+                    <span><strong>Lift AMC Expense</strong> · Proposed by Secretary</span>
+                    <span class="pill pill-blue">President Approval</span>
+                  </div>
+                  <div class="preview-item">
+                    <span><strong>Monthly Audit PDF &amp; CSV</strong></span>
+                    <span class="pill pill-green">Locked Snapshot</span>
+                  </div>
+                </div>
+              </div>
+
+              <div id="prev-owner" class="preview-panel" role="tabpanel" hidden>
+                <p class="preview-kicker">Multi-Flat Owner Portal</p>
+                <h2 class="preview-heading">Flats, Maintenance &amp; Private Trackers</h2>
+                <div class="stat-grid">
+                  <div class="stat-tile">
+                    <p class="stat-label">Maintenance Status</p>
+                    <p class="stat-value ok">Paid · Receipt Ready</p>
+                  </div>
+                  <div class="stat-tile">
+                    <p class="stat-label">House Tax PTIN</p>
+                    <p class="stat-value">Tracked Separately</p>
+                  </div>
+                </div>
+                <div class="preview-list">
+                  <div class="preview-item">
+                    <span><strong>UPI Screenshot OCR</strong> · Auto-fills UTR &amp; ₹</span>
+                    <span class="pill pill-green">Instant Receipt</span>
+                  </div>
+                  <div class="preview-item">
+                    <span><strong>My Daily Expenses</strong> · Household Pie Chart</span>
+                    <span class="pill pill-blue">Private to You</span>
+                  </div>
+                  <div class="preview-item">
+                    <span><strong>Society Polls &amp; Complaints</strong></span>
+                    <span class="pill pill-blue">Real-Time Alerts</span>
+                  </div>
+                </div>
+              </div>
+
+              <div id="prev-tenant" class="preview-panel" role="tabpanel" hidden>
+                <p class="preview-kicker">Isolated Tenant View (Owner PIN or Tenant Login)</p>
+                <h2 class="preview-heading">Only Rented Flat Maintenance &amp; Notices</h2>
+                <div class="stat-grid">
+                  <div class="stat-tile">
+                    <p class="stat-label">Visible Scope</p>
+                    <p class="stat-value">Current Tenancy Only</p>
+                  </div>
+                  <div class="stat-tile">
+                    <p class="stat-label">Owner Private Data</p>
+                    <p class="stat-value ok">Strictly Hidden</p>
+                  </div>
+                </div>
+                <div class="preview-list">
+                  <div class="preview-item">
+                    <span><strong>Pay Monthly Maintenance</strong> &amp; Upload Proof</span>
+                    <span class="pill pill-green">Enabled</span>
+                  </div>
+                  <div class="preview-item">
+                    <span><strong>Public Society Announcements</strong></span>
+                    <span class="pill pill-blue">Visible</span>
+                  </div>
+                  <div class="preview-item">
+                    <span><strong>House Tax, Owner History &amp; Polls</strong></span>
+                    <span class="pill pill-amber">Locked by Policy</span>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- Highlights Strip -->
+      <section class="highlights-strip" aria-label="Platform highlights">
+        <div class="container strip-grid">
+          <div class="strip-item">
+            <strong>Isolated Society URLs</strong>
+            <span>Dedicated portal at sadan.cloud/your-apartment</span>
+          </div>
+          <div class="strip-item">
+            <strong>Two-Person Financial Control</strong>
+            <span>No self-approval on payments or expenses</span>
+          </div>
+          <div class="strip-item">
+            <strong>Installable Mobile PWA + Push</strong>
+            <span>OS screen alerts for dues, polls &amp; approvals</span>
+          </div>
+          <div class="strip-item">
+            <strong>Naina Voice &amp; Chat Assistant</strong>
+            <span>English, Hindi &amp; Telugu support built in</span>
+          </div>
+        </div>
+      </section>
+
+      <!-- Before vs After -->
+      <section class="section">
+        <div class="container">
+          <div class="section-header">
+            <span class="eyebrow">Why Apartments Switch</span>
+            <h2 class="section-title">Replace Fragmented Tools With One Trusted Record</h2>
+            <p class="section-lead">
+              Keep every committee member aligned and every resident informed—without losing payment proofs inside chat histories.
+            </p>
+          </div>
+          <div class="compare-grid">
+            <article class="compare-card">
+              <h3>Before SadanCloud</h3>
+              <ul class="compare-list">
+                <li>• Payment screenshots lost inside busy WhatsApp groups</li>
+                <li>• Manual spreadsheets break when maintenance rates change</li>
+                <li>• One person holds passwords and edits numbers without an audit trail</li>
+                <li>• Owners with 2 flats or rented flats struggle to separate tenant receipts</li>
+                <li>• Annual audit preparation takes days of reconciling cash &amp; bank entries</li>
+              </ul>
+            </article>
+            <article class="compare-card after">
+              <h3>With SadanCloud</h3>
+              <ul class="compare-list">
+                <li>• Flat-wise dues, oldest-first settlement &amp; advance credits calculated automatically</li>
+                <li>• UPI proof uploads with OCR scan, Treasurer check &amp; instant PDF receipts</li>
+                <li>• Maker–Checker governance logs every proposal, approval, and rejection</li>
+                <li>• Owner-PIN Tenant Mode &amp; isolated per-flat tenant logins protect landlord privacy</li>
+                <li>• One-click monthly, quarterly &amp; annual PDF/CSV financial report snapshots</li>
+              </ul>
+            </article>
+          </div>
+        </div>
+      </section>
+
+      <!-- Role Explorer -->
+      <section id="roles" class="section section-muted">
+        <div class="container">
+          <div class="section-header">
+            <span class="eyebrow">Role-Based Governance</span>
+            <h2 class="section-title">Built for Every Member of Your Society</h2>
+            <p class="section-lead">
+              Each person sees only what their role permits—so governance stays clean and private flat records remain protected.
+            </p>
+          </div>
+
+          <div class="role-tabs" role="tablist" aria-label="Society roles">
+            <button class="role-tab" role="tab" aria-selected="true" aria-controls="role-president" data-role="role-president">President</button>
+            <button class="role-tab" role="tab" aria-selected="false" aria-controls="role-secretary" data-role="role-secretary">Secretary</button>
+            <button class="role-tab" role="tab" aria-selected="false" aria-controls="role-treasurer" data-role="role-treasurer">Treasurer</button>
+            <button class="role-tab" role="tab" aria-selected="false" aria-controls="role-owner" data-role="role-owner">Flat Owner</button>
+            <button class="role-tab" role="tab" aria-selected="false" aria-controls="role-tenant" data-role="role-tenant">Tenant</button>
+          </div>
+
+          <article id="role-president" class="role-detail-card" role="tabpanel">
+            <div class="role-detail-top">
+              <div>
+                <h3>President — Final Oversight &amp; Society Control</h3>
+              </div>
+              <span class="pill pill-blue">Full Governance Authority</span>
+            </div>
+            <ul class="role-points">
+              <li><strong>Final Approvals:</strong> Approves Secretary proposals for expenses, rates, flats, owner logins, and role assignments.</li>
+              <li><strong>Dual-Control Safety:</strong> Cannot self-approve own-submitted items; Treasurer confirms resident payments independently.</li>
+              <li><strong>House Tax Compliance:</strong> Track Paid vs. Unpaid municipal House Tax across flats and send WhatsApp/app reminders.</li>
+              <li><strong>Financial Sign-Off:</strong> Explicitly reviews and locks Treasurer-prepared monthly &amp; annual report snapshots.</li>
+            </ul>
+          </article>
+
+          <article id="role-secretary" class="role-detail-card" role="tabpanel" hidden>
+            <div class="role-detail-top">
+              <div>
+                <h3>Secretary — Day-to-Day Operations</h3>
+              </div>
+              <span class="pill pill-blue">Proposal-Backed Operations</span>
+            </div>
+            <ul class="role-points">
+              <li><strong>Community Operations:</strong> Publishes society or committee notices, polls, and Society Care directory / equipment AMC logs.</li>
+              <li><strong>Bounded Proposals:</strong> Flat, rate, or expense updates route cleanly to President approval with before/after diffs.</li>
+              <li><strong>Complaints Review:</strong> Reviews incoming resident complaints and serves as backup approver (excluding self-submitted updates).</li>
+              <li><strong>Resident Onboarding:</strong> Shares WhatsApp onboarding links so residents submit flat &amp; vehicle details directly.</li>
+            </ul>
+          </article>
+
+          <article id="role-treasurer" class="role-detail-card" role="tabpanel" hidden>
+            <div class="role-detail-top">
+              <div>
+                <h3>Treasurer — Finance-Only Control</h3>
+              </div>
+              <span class="pill pill-green">Verified Collections &amp; Ledgers</span>
+            </div>
+            <ul class="role-points">
+              <li><strong>Payment Verification:</strong> Inspects resident UPI screenshots &amp; UTR references to confirm or reject receipts.</li>
+              <li><strong>Corpus &amp; Recurring Bills:</strong> Tracks opening balance + collections − expenses and schedules monthly recurring vendor bills.</li>
+              <li><strong>Protected Independence:</strong> Treasurer's own flat payments route to President confirmation to avoid conflicts of interest.</li>
+              <li><strong>Report Preparation:</strong> Generates immutable monthly, quarterly, and annual PDF/CSV financial snapshots for CA audits.</li>
+            </ul>
+          </article>
+
+          <article id="role-owner" class="role-detail-card" role="tabpanel" hidden>
+            <div class="role-detail-top">
+              <div>
+                <h3>Flat Owner — Private Portal for 1 or Multiple Flats</h3>
+              </div>
+              <span class="pill pill-green">Owner Privacy Protected</span>
+            </div>
+            <ul class="role-points">
+              <li><strong>Unified Multi-Flat Switcher:</strong> View maintenance statements, carry-forwards, and advance credits for every flat you own.</li>
+              <li><strong>Fast UPI Payment + OCR:</strong> Scan UPI payment screenshots to auto-fill amount and UTR, then download official PDF receipts.</li>
+              <li><strong>House Tax &amp; Daily Expenses:</strong> Private PTIN reminders plus personal monthly household budget &amp; pie chart tracker.</li>
+              <li><strong>Vote &amp; Raise Issues:</strong> Cast 1 vote per owner-occupied flat in polls and track complaint resolution with photo proof.</li>
+            </ul>
+          </article>
+
+          <article id="role-tenant" class="role-detail-card" role="tabpanel" hidden>
+            <div class="role-detail-top">
+              <div>
+                <h3>Tenant — Clean Access Without Seeing Owner Data</h3>
+              </div>
+              <span class="pill pill-amber">Strictly Scoped Access</span>
+            </div>
+            <ul class="role-points">
+              <li><strong>Two Secure Options:</strong> Use Owner-PIN Tenant Mode on a shared flat login OR an isolated single-flat tenant account.</li>
+              <li><strong>Tenancy-Date Filtering:</strong> Pre-tenancy owner payment history stays hidden from the tenant's view.</li>
+              <li><strong>Pay &amp; Download Receipts:</strong> Upload maintenance UPI proof and access receipts during active tenancy.</li>
+              <li><strong>Protected Modules:</strong> House Tax, Daily Expenses, Polls, Complaints, and owner's other flats stay completely hidden.</li>
+            </ul>
+          </article>
+        </div>
+      </section>
+
+      <!-- Core Features -->
+      <section id="features" class="section">
+        <div class="container">
+          <div class="section-header">
+            <span class="eyebrow">Complete Platform</span>
+            <h2 class="section-title">Everything Your Society Needs Under One Roof</h2>
+            <p class="section-lead">
+              Built from real apartment workflows—from rate revisions and lift AMCs to WhatsApp onboarding and instant OS push alerts.
+            </p>
+          </div>
+
+          <div class="cards-grid">
+            <article class="feature-card">
+              <div class="feature-icon" aria-hidden="true">₹</div>
+              <h3>Maintenance Billing &amp; UPI Verification</h3>
+              <p>
+                Effective-month maintenance rates, oldest-first dues settlement, advance credits, UPI screenshot OCR scan, and instant printable PDF receipts.
+              </p>
+            </article>
+
+            <article class="feature-card">
+              <div class="feature-icon" aria-hidden="true">📊</div>
+              <h3>Corpus Fund &amp; Locked CA Reports</h3>
+              <p>
+                Live Corpus Fund ledger, recurring vendor bill schedules with proof-before-payment checks, and immutable monthly/annual PDF &amp; CSV audit reports.
+              </p>
+            </article>
+
+            <article class="feature-card">
+              <div class="feature-icon" aria-hidden="true">🛡️</div>
+              <h3>Maker–Checker Approvals &amp; Audit</h3>
+              <p>
+                Every administrative proposal records before/after values, routes to the right approver, and appends to an immutable change history with Recycle Bin restore.
+              </p>
+            </article>
+
+            <article class="feature-card">
+              <div class="feature-icon" aria-hidden="true">🏠</div>
+              <h3>WhatsApp Flat Onboarding &amp; Excel Import</h3>
+              <p>
+                Bulk upload flats via Excel/CSV or share a public WhatsApp onboarding link so owners submit flat, vehicle, and occupancy details themselves.
+              </p>
+            </article>
+
+            <article class="feature-card">
+              <div class="feature-icon" aria-hidden="true">🔔</div>
+              <h3>Complaints, Polls &amp; Push Pop-Ups</h3>
+              <p>
+                Photo-backed complaint workflows, owner-flat polls, society document &amp; legal vaults, emergency contacts, and real Web Push alerts on mobile and desktop.
+              </p>
+            </article>
+
+            <article class="feature-card">
+              <div class="feature-icon" aria-hidden="true">🎙️</div>
+              <h3>Naina Multilingual Assistant</h3>
+              <p>
+                Built-in voice and chat assistant supporting English, Hindi, and Telugu to check dues, open screens, and submit complaints while honoring role permissions.
+              </p>
+            </article>
+          </div>
+        </div>
+      </section>
+
+      <!-- How It Works -->
+      <section id="how-it-works" class="section section-muted">
+        <div class="container">
+          <div class="section-header">
+            <span class="eyebrow">Same-Day Setup</span>
+            <h2 class="section-title">Go Live for Your Apartment in 3 Simple Steps</h2>
+          </div>
+          <div class="steps-grid">
+            <article class="step-card">
+              <div class="step-num">1</div>
+              <h3>Get Your Dedicated Portal</h3>
+              <p>
+                We provision your isolated apartment workspace (e.g., <strong>sadan.cloud/your-society</strong>) with President, Secretary, and Treasurer roles.
+              </p>
+            </article>
+            <article class="step-card">
+              <div class="step-num">2</div>
+              <h3>Import Flats or Share Onboarding Link</h3>
+              <p>
+                Upload your flat register via Excel in seconds or post the WhatsApp onboarding link in your apartment group so residents register directly.
+              </p>
+            </article>
+            <article class="step-card">
+              <div class="step-num">3</div>
+              <h3>Enable Billing &amp; Alerts</h3>
+              <p>
+                Set your monthly maintenance rate, society UPI ID, and Corpus opening balance—start verifying receipts and issuing PDFs immediately.
+              </p>
+            </article>
+          </div>
+        </div>
+      </section>
+
+      <!-- Free Pilot & Request Form -->
+      <section id="pilot" class="section">
+        <div class="container pilot-grid">
+          <div class="pilot-card">
+            <span class="pill pill-blue">Early Society Rollout</span>
+            <h3>Start With the SadanCloud Free Pilot</h3>
+            <p>
+              Launch SadanCloud for your residential association with full committee governance, resident portals, and guided setup—no credit card required.
+            </p>
+            <ul class="pilot-checklist">
+              <li>✓ Dedicated <strong>sadan.cloud/your-society</strong> workspace</li>
+              <li>✓ Unlimited UPI &amp; cash maintenance receipts</li>
+              <li>✓ President, Secretary, Treasurer &amp; Owner/Tenant portals</li>
+              <li>✓ Locked monthly, quarterly &amp; annual PDF/CSV reports</li>
+              <li>✓ Complaints, Polls, Legal Vault &amp; Web Push pop-up alerts</li>
+              <li>✓ Direct setup assistance via Excel import or WhatsApp onboarding</li>
+            </ul>
+            <a class="btn btn-accent btn-lg" href="https://sadan.cloud/sadan-demo" target="_blank" rel="noopener">
+              Explore Live Demo Workspace →
+            </a>
+          </div>
+
+          <div id="demo-request" class="demo-form-card">
+            <h3>Request a Guided Demo &amp; Pilot Setup</h3>
+            <p>
+              Tell us about your apartment association. We'll prepare your inquiry ready to send to the SadanCloud team.
+            </p>
+            <form id="demoForm" class="form-grid">
+              <div class="form-two">
+                <div class="field">
+                  <label for="aptName">Apartment / Society Name *</label>
+                  <input id="aptName" name="aptName" type="text" required placeholder="e.g. Labanya Enclave" />
+                </div>
+                <div class="field">
+                  <label for="aptCity">City *</label>
+                  <input id="aptCity" name="aptCity" type="text" required placeholder="e.g. Visakhapatnam" />
+                </div>
+              </div>
+              <div class="form-two">
+                <div class="field">
+                  <label for="flatCount">Total Flats *</label>
+                  <input id="flatCount" name="flatCount" type="number" min="2" max="5000" required placeholder="e.g. 24" />
+                </div>
+                <div class="field">
+                  <label for="senderRole">Your Role *</label>
+                  <select id="senderRole" name="senderRole">
+                    <option value="President">President</option>
+                    <option value="Secretary">Secretary</option>
+                    <option value="Treasurer">Treasurer</option>
+                    <option value="Committee Member">Committee Member</option>
+                    <option value="Flat Owner">Flat Owner</option>
+                  </select>
+                </div>
+              </div>
+              <div class="form-two">
+                <div class="field">
+                  <label for="contactName">Your Name *</label>
+                  <input id="contactName" name="contactName" type="text" required placeholder="Full name" />
+                </div>
+                <div class="field">
+                  <label for="contactPhone">Phone or Email *</label>
+                  <input id="contactPhone" name="contactPhone" type="text" required placeholder="Mobile number or email" />
+                </div>
+              </div>
+              <div class="form-actions">
+                <button type="submit" class="btn btn-primary">Send Demo Request via Email</button>
+                <button type="button" id="copyDemoBtn" class="btn btn-outline">Copy Request Summary</button>
+              </div>
+              <div id="demoFeedback" class="form-feedback" hidden></div>
+            </form>
+          </div>
+        </div>
+      </section>
+
+      <!-- FAQ -->
+      <section id="faq" class="section section-muted">
+        <div class="container">
+          <div class="section-header">
+            <span class="eyebrow">Frequently Asked Questions</span>
+            <h2 class="section-title">Common Questions From Committees &amp; Residents</h2>
+          </div>
+          <div class="faq-list">
+            <div class="faq-item">
+              <button class="faq-trigger" type="button" aria-expanded="true" aria-controls="faq-1">
+                <span>Is each apartment's data completely separated from other apartments?</span>
+                <span aria-hidden="true">−</span>
+              </button>
+              <div id="faq-1" class="faq-panel">
+                Yes. Every apartment gets its own isolated workspace (`sadan.cloud/your-society`), isolated records, and dedicated login URL. Database and storage security rules verify society membership on every read and write.
+              </div>
+            </div>
+
+            <div class="faq-item">
+              <button class="faq-trigger" type="button" aria-expanded="false" aria-controls="faq-2">
+                <span>Do residents need to install an app from Play Store or App Store?</span>
+                <span aria-hidden="true">+</span>
+              </button>
+              <div id="faq-2" class="faq-panel" hidden>
+                No Play Store or App Store download is needed. SadanCloud runs in Chrome/Safari and installs cleanly as a lightweight mobile app via "Add to Home Screen", supporting screen pop-up Web Push notifications on Android, iPhone (home screen app), and desktop browsers.
+              </div>
+            </div>
+
+            <div class="faq-item">
+              <button class="faq-trigger" type="button" aria-expanded="false" aria-controls="faq-3">
+                <span>What if an owner owns multiple flats or rents out a flat to a tenant?</span>
+                <span aria-hidden="true">+</span>
+              </button>
+              <div id="faq-3" class="faq-panel" hidden>
+                One owner login automatically links all flats owned by that email under a unified Flat Switcher. For rented flats, owners can enable a 4-digit Owner-PIN Tenant Mode or ask the President to issue an isolated tenant login restricted strictly to that single rented flat's maintenance and public notices.
+              </div>
+            </div>
+
+            <div class="faq-item">
+              <button class="faq-trigger" type="button" aria-expanded="false" aria-controls="faq-4">
+                <span>How does SadanCloud handle UPI payments without payment gateway charges?</span>
+                <span aria-hidden="true">+</span>
+              </button>
+              <div id="faq-4" class="faq-panel" hidden>
+                Residents pay straight to your association's existing UPI ID / bank account (zero transaction fees), upload their screenshot and UTR reference with built-in OCR auto-fill, and your Treasurer confirms it in one tap to issue an instant PDF receipt.
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+    </main>
+
+    <footer class="site-footer">
+      <div class="container">
+        <div class="footer-grid">
+          <div>
+            <a class="footer-brand" href="#top">
+              <img src="/sadancloud-icon.png" alt="SadanCloud" />
+              <span>SadanCloud</span>
+            </a>
+            <p style="margin-top: 0.75rem; font-size: 0.9rem; max-width: 32ch;">
+              Your Society's Digital Home. Transparent maintenance accounting, dual-control governance, and mobile portals for modern apartment associations.
+            </p>
+          </div>
+          <div class="footer-col">
+            <h4>Product</h4>
+            <ul>
+              <li><a href="#features">Features</a></li>
+              <li><a href="#roles">Roles &amp; Privacy</a></li>
+              <li><a href="#how-it-works">How Onboarding Works</a></li>
+              <li><a href="#pilot">Free Pilot Program</a></li>
+            </ul>
+          </div>
+          <div class="footer-col">
+            <h4>Quick Links</h4>
+            <ul>
+              <li><a href="https://sadan.cloud/auth">Society Sign In</a></li>
+              <li><a href="https://sadan.cloud/sadan-demo" target="_blank" rel="noopener">Interactive Live Demo</a></li>
+              <li><a href="#demo-request">Request Guided Setup</a></li>
+              <li><a href="mailto:notify@sadan.cloud">notify@sadan.cloud</a></li>
+            </ul>
+          </div>
+        </div>
+        <div class="footer-bottom">
+          <span>© 2026 SadanCloud. All rights reserved.</span>
+          <span>Live app: <a href="https://sadan.cloud" style="text-decoration: underline;">sadan.cloud</a></span>
+        </div>
+      </div>
+    </footer>
+
+    <script src="/app.js" defer></script>
+  </body>
+</html>
