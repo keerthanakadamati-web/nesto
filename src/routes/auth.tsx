@@ -1,7 +1,7 @@
 import { BrandLogo } from "@/components/brand-logo";
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
-import { useEffect, useState } from "react";
-import { Building2, ChevronRight, Lock, Mail, Search } from "lucide-react";
+import { useEffect, useRef, useState } from "react";
+import { Building2, ChevronDown, Lock, Mail, X } from "lucide-react";
 
 import { Notice, PrimaryButton, QuietButton } from "@/components/app-ui";
 import { getFirebaseAuth, getFirebaseFirestore } from "@/integrations/firebase/client";
@@ -107,6 +107,8 @@ function AuthPage() {
   const [apartments, setApartments] = useState<ApartmentChoice[]>([]);
   const [apartmentsLoaded, setApartmentsLoaded] = useState(false);
   const [apartmentSearch, setApartmentSearch] = useState("");
+  const [apartmentOpen, setApartmentOpen] = useState(false);
+  const apartmentBoxRef = useRef<HTMLDivElement | null>(null);
   const [mode, setMode] = useState<"signin" | "forgot" | "first_password">("signin");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -146,9 +148,30 @@ function AuthPage() {
     setRedirectUrl(null);
     setOk("");
     setApartmentSearch("");
+    setApartmentOpen(false);
     setTargetSociety({ id: apt.id, slug: apt.slug, name: apt.name });
     navigate({ to: "/auth", search: { society: apt.slug }, replace: true });
   }
+
+  function clearApartment() {
+    setError("");
+    setRedirectUrl(null);
+    setApartmentSearch("");
+    setApartmentOpen(false);
+    setTargetSociety(null);
+    navigate({ to: "/auth", search: {}, replace: true });
+  }
+
+  useEffect(() => {
+    function handleOutside(event: MouseEvent) {
+      if (apartmentBoxRef.current && !apartmentBoxRef.current.contains(event.target as Node)) {
+        setApartmentOpen(false);
+        setApartmentSearch("");
+      }
+    }
+    document.addEventListener("mousedown", handleOutside);
+    return () => document.removeEventListener("mousedown", handleOutside);
+  }, []);
 
   useEffect(() => {
     let active = true;
@@ -317,94 +340,121 @@ function AuthPage() {
         </div>
 
         <div className="mt-7 rounded-lg bg-card p-6 shadow-card ring-1 ring-border sm:p-8">
-          <div className="mb-3 flex flex-col items-center gap-1.5">
+          <div className="mb-3 flex justify-center">
             {targetSociety ? (
-              <>
-                <p className="inline-block rounded-full bg-sidebar-accent px-3 py-1 text-center text-xs font-semibold text-sidebar-accent-foreground">
-                  {formatSocietyName(targetSociety.name)}
-                </p>
-                {mode === "signin" && (
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setError("");
-                      setRedirectUrl(null);
-                      setTargetSociety(null);
-                      navigate({ to: "/auth", search: {}, replace: true });
-                    }}
-                    className="text-xs font-medium text-primary hover:underline"
-                  >
-                    Switch apartment
-                  </button>
-                )}
-              </>
+              <p className="inline-block rounded-full bg-sidebar-accent px-3 py-1 text-center text-xs font-semibold text-sidebar-accent-foreground">
+                {formatSocietyName(targetSociety.name)}
+              </p>
             ) : (
               <p className="inline-block rounded-full bg-muted px-3 py-1 text-center text-xs font-semibold text-muted-foreground">
-                SadanCloud Admin Portal
+                SadanCloud
               </p>
             )}
           </div>
-          {!targetSociety && mode === "signin" && (
-            <section className="mb-5 rounded-lg border border-border bg-muted/40 p-3.5" aria-label="Find your apartment">
-              <div className="flex items-center gap-2 text-sm font-semibold text-foreground">
-                <Building2 className="size-4 text-primary" aria-hidden="true" />
-                <span>Find your apartment</span>
-              </div>
-              <p className="mt-0.5 text-xs text-muted-foreground">
-                Residents &amp; committee members: select your apartment to sign in directly.
-              </p>
-              <div className="relative mt-2.5">
-                <Search
-                  className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground"
-                  aria-hidden="true"
-                />
-                <input
-                  type="search"
-                  value={apartmentSearch}
-                  aria-label="Search apartment by name or city"
-                  placeholder="Search apartment name or city..."
-                  onChange={(e) => setApartmentSearch(e.target.value)}
-                  className="w-full rounded-md bg-card py-2 pl-9 pr-3 text-sm text-foreground ring-1 ring-input outline-none placeholder:text-muted-foreground focus:ring-2 focus:ring-ring"
-                />
-              </div>
-              <div className="mt-2.5 max-h-44 space-y-1.5 overflow-y-auto">
-                {(() => {
-                  const matches = filterApartmentChoices(apartments, apartmentSearch);
-                  if (!apartmentsLoaded) {
-                    return <p className="py-2 text-center text-xs text-muted-foreground">Loading apartments…</p>;
-                  }
-                  if (!matches.length) {
-                    return <p className="py-2 text-center text-xs text-muted-foreground">No matching apartment found.</p>;
-                  }
-                  return matches.map((apt) => (
-                    <button
-                      key={apt.id}
-                      type="button"
-                      onClick={() => selectApartment(apt)}
-                      className="flex w-full items-center justify-between gap-2 rounded-md border border-border bg-card px-3 py-2 text-left transition hover:border-primary/50 hover:bg-accent/50"
-                    >
-                      <div className="min-w-0">
-                        <p className="truncate text-sm font-semibold text-foreground">{apt.name}</p>
-                        <p className="truncate text-xs text-muted-foreground">
-                          {apt.city ? `${apt.city} · ` : ""}/{apt.slug}
-                        </p>
-                      </div>
-                      <ChevronRight className="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
-                    </button>
-                  ));
-                })()}
-              </div>
-              <div className="mt-3 flex items-center gap-2 text-[11px] uppercase tracking-wider text-muted-foreground">
-                <span className="h-px flex-1 bg-border" />
-                <span>Or Admin sign in</span>
-                <span className="h-px flex-1 bg-border" />
-              </div>
-            </section>
-          )}
           <h2 className="text-center font-display text-xl font-bold tracking-tight">
             {mode === "forgot" ? "Forgot password" : mode === "first_password" ? "Set your new password" : "Sign in to your account"}
           </h2>
           <form onSubmit={submit} className="mt-5 space-y-4">
+            {mode === "signin" && (
+              <div ref={apartmentBoxRef} className="relative">
+                <label className="block">
+                  <span className="text-sm font-medium text-muted-foreground">Apartment</span>
+                  <div className="relative mt-1.5">
+                    <Building2
+                      className="pointer-events-none absolute left-3.5 top-1/2 size-4 -translate-y-1/2 text-muted-foreground"
+                      aria-hidden="true"
+                    />
+                    <input
+                      type="text"
+                      value={apartmentOpen ? apartmentSearch : targetSociety ? formatSocietyName(targetSociety.name) : ""}
+                      placeholder={targetSociety ? formatSocietyName(targetSociety.name) : "Find your apartment (or leave blank for Admin)"}
+                      aria-label="Apartment"
+                      role="combobox"
+                      aria-expanded={apartmentOpen}
+                      autoComplete="off"
+                      onFocus={() => {
+                        setApartmentSearch("");
+                        setApartmentOpen(true);
+                      }}
+                      onChange={(e) => {
+                        setApartmentSearch(e.target.value);
+                        if (!apartmentOpen) setApartmentOpen(true);
+                      }}
+                      onKeyDown={(e) => {
+                        if (e.key === "Escape") {
+                          setApartmentOpen(false);
+                          setApartmentSearch("");
+                        }
+                      }}
+                      className="w-full rounded-lg bg-card py-3 pl-11 pr-16 text-base text-foreground ring-1 ring-input outline-none placeholder:text-sm placeholder:text-muted-foreground focus:ring-2 focus:ring-ring"
+                    />
+                    <div className="absolute right-2.5 top-1/2 flex -translate-y-1/2 items-center gap-1">
+                      {targetSociety && (
+                        <button
+                          type="button"
+                          onClick={clearApartment}
+                          aria-label="Clear selected apartment"
+                          className="rounded p-1 text-muted-foreground hover:bg-muted hover:text-foreground"
+                        >
+                          <X className="size-4" />
+                        </button>
+                      )}
+                      <button
+                        type="button"
+                        onClick={() => {
+                          if (!apartmentOpen) setApartmentSearch("");
+                          setApartmentOpen((v) => !v);
+                        }}
+                        aria-label="Toggle apartment list"
+                        className="rounded p-1 text-muted-foreground hover:bg-muted hover:text-foreground"
+                      >
+                        <ChevronDown className={`size-4 transition-transform ${apartmentOpen ? "rotate-180" : ""}`} />
+                      </button>
+                    </div>
+                  </div>
+                </label>
+                {apartmentOpen && (
+                  <div className="absolute left-0 right-0 top-full z-20 mt-1.5 max-h-56 overflow-y-auto rounded-lg border border-border bg-card p-1.5 shadow-lg">
+                    {(() => {
+                      const matches = filterApartmentChoices(apartments, apartmentSearch);
+                      if (!apartmentsLoaded) {
+                        return <p className="px-3 py-2.5 text-center text-xs text-muted-foreground">Loading apartments…</p>;
+                      }
+                      if (!matches.length) {
+                        return <p className="px-3 py-2.5 text-center text-xs text-muted-foreground">No matching apartment found.</p>;
+                      }
+                      return matches.map((apt) => {
+                        const active = targetSociety?.id === apt.id;
+                        return (
+                          <button
+                            key={apt.id}
+                            type="button"
+                            onClick={() => selectApartment(apt)}
+                            className={`flex w-full items-center justify-between gap-2 rounded-md px-3 py-2 text-left text-sm transition ${
+                              active ? "bg-sidebar-accent font-semibold text-sidebar-accent-foreground" : "text-foreground hover:bg-muted"
+                            }`}
+                          >
+                            <span className="truncate font-medium">{apt.name}</span>
+                            {apt.city ? (
+                              <span className="shrink-0 text-xs text-muted-foreground">{apt.city}</span>
+                            ) : null}
+                          </button>
+                        );
+                      });
+                    })()}
+                    {targetSociety && (
+                      <button
+                        type="button"
+                        onClick={clearApartment}
+                        className="mt-1 w-full border-t border-border px-3 py-2 text-left text-xs font-medium text-muted-foreground hover:bg-muted hover:text-foreground"
+                      >
+                        Sign in as SadanCloud Admin instead
+                      </button>
+                    )}
+                  </div>
+                )}
+              </div>
+            )}
             {mode !== "first_password" && (
               <label className="block">
                 <span className="text-sm font-medium text-muted-foreground">Email</span>
