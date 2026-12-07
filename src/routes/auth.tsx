@@ -1,7 +1,7 @@
 import { BrandLogo } from "@/components/brand-logo";
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
-import { Lock, Mail } from "lucide-react";
+import { Building2, ChevronRight, Lock, Mail, Search } from "lucide-react";
 
 import { Notice, PrimaryButton, QuietButton } from "@/components/app-ui";
 import { getFirebaseAuth, getFirebaseFirestore } from "@/integrations/firebase/client";
@@ -10,9 +10,10 @@ import { collection, doc, getDoc, getDocs, query, updateDoc, where } from "fireb
 import { isCommittee } from "@/lib/permissions";
 import { PasswordField } from "@/components/password-field";
 import { Button } from "@/components/ui/button";
+import { formatSocietyName } from "@/lib/format";
 import { clearPilotTermsCache, fetchUserPilotTermsStatus, requiresPilotAcceptance } from "@/lib/pilot-terms";
 import { clearSessionCache, fetchUserRole, loadSessionInfo } from "@/lib/session";
-import { validateSocietyLogin } from "@/lib/society-scope";
+import { filterApartmentChoices, validateSocietyLogin, type ApartmentChoice } from "@/lib/society-scope";
 import { societyPath } from "@/lib/society-url";
 
 export const Route = createFileRoute("/auth")({
@@ -103,6 +104,9 @@ function AuthPage() {
   const navigate = useNavigate();
   const { society: societySlug } = Route.useSearch();
   const [targetSociety, setTargetSociety] = useState<{ id: string; slug: string; name: string } | null>(null);
+  const [apartments, setApartments] = useState<ApartmentChoice[]>([]);
+  const [apartmentsLoaded, setApartmentsLoaded] = useState(false);
+  const [apartmentSearch, setApartmentSearch] = useState("");
   const [mode, setMode] = useState<"signin" | "forgot" | "first_password">("signin");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -112,6 +116,39 @@ function AuthPage() {
   const [error, setError] = useState("");
   const [redirectUrl, setRedirectUrl] = useState<string | null>(null);
   const [ok, setOk] = useState("");
+
+  useEffect(() => {
+    let active = true;
+    getDocs(collection(getFirebaseFirestore(), "societies"))
+      .then((snap) => {
+        if (!active) return;
+        const rows: ApartmentChoice[] = snap.docs.map((d) => {
+          const data = d.data();
+          return {
+            id: d.id,
+            slug: typeof data["slug"] === "string" ? data["slug"].trim() : "",
+            name: formatSocietyName(typeof data["name"] === "string" ? data["name"] : d.id),
+            city: typeof data["city"] === "string" ? data["city"].trim() : null,
+            status: typeof data["status"] === "string" ? data["status"].trim().toLowerCase() : null,
+          };
+        });
+        setApartments(rows);
+        setApartmentsLoaded(true);
+      })
+      .catch(() => {
+        if (active) setApartmentsLoaded(true);
+      });
+    return () => { active = false; };
+  }, []);
+
+  function selectApartment(apt: ApartmentChoice) {
+    setError("");
+    setRedirectUrl(null);
+    setOk("");
+    setApartmentSearch("");
+    setTargetSociety({ id: apt.id, slug: apt.slug, name: apt.name });
+    navigate({ to: "/auth", search: { society: apt.slug }, replace: true });
+  }
 
   useEffect(() => {
     let active = true;
@@ -280,17 +317,90 @@ function AuthPage() {
         </div>
 
         <div className="mt-7 rounded-lg bg-card p-6 shadow-card ring-1 ring-border sm:p-8">
-          <div className="mb-3 flex justify-center">
+          <div className="mb-3 flex flex-col items-center gap-1.5">
             {targetSociety ? (
-              <p className="inline-block rounded-full bg-sidebar-accent px-3 py-1 text-center text-xs font-semibold text-sidebar-accent-foreground">
-                {targetSociety.name}
-              </p>
+              <>
+                <p className="inline-block rounded-full bg-sidebar-accent px-3 py-1 text-center text-xs font-semibold text-sidebar-accent-foreground">
+                  {formatSocietyName(targetSociety.name)}
+                </p>
+                {mode === "signin" && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setError("");
+                      setRedirectUrl(null);
+                      setTargetSociety(null);
+                      navigate({ to: "/auth", search: {}, replace: true });
+                    }}
+                    className="text-xs font-medium text-primary hover:underline"
+                  >
+                    Switch apartment
+                  </button>
+                )}
+              </>
             ) : (
               <p className="inline-block rounded-full bg-muted px-3 py-1 text-center text-xs font-semibold text-muted-foreground">
                 SadanCloud Admin Portal
               </p>
             )}
           </div>
+          {!targetSociety && mode === "signin" && (
+            <section className="mb-5 rounded-lg border border-border bg-muted/40 p-3.5" aria-label="Find your apartment">
+              <div className="flex items-center gap-2 text-sm font-semibold text-foreground">
+                <Building2 className="size-4 text-primary" aria-hidden="true" />
+                <span>Find your apartment</span>
+              </div>
+              <p className="mt-0.5 text-xs text-muted-foreground">
+                Residents &amp; committee members: select your apartment to sign in directly.
+              </p>
+              <div className="relative mt-2.5">
+                <Search
+                  className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground"
+                  aria-hidden="true"
+                />
+                <input
+                  type="search"
+                  value={apartmentSearch}
+                  aria-label="Search apartment by name or city"
+                  placeholder="Search apartment name or city..."
+                  onChange={(e) => setApartmentSearch(e.target.value)}
+                  className="w-full rounded-md bg-card py-2 pl-9 pr-3 text-sm text-foreground ring-1 ring-input outline-none placeholder:text-muted-foreground focus:ring-2 focus:ring-ring"
+                />
+              </div>
+              <div className="mt-2.5 max-h-44 space-y-1.5 overflow-y-auto">
+                {(() => {
+                  const matches = filterApartmentChoices(apartments, apartmentSearch);
+                  if (!apartmentsLoaded) {
+                    return <p className="py-2 text-center text-xs text-muted-foreground">Loading apartments…</p>;
+                  }
+                  if (!matches.length) {
+                    return <p className="py-2 text-center text-xs text-muted-foreground">No matching apartment found.</p>;
+                  }
+                  return matches.map((apt) => (
+                    <button
+                      key={apt.id}
+                      type="button"
+                      onClick={() => selectApartment(apt)}
+                      className="flex w-full items-center justify-between gap-2 rounded-md border border-border bg-card px-3 py-2 text-left transition hover:border-primary/50 hover:bg-accent/50"
+                    >
+                      <div className="min-w-0">
+                        <p className="truncate text-sm font-semibold text-foreground">{apt.name}</p>
+                        <p className="truncate text-xs text-muted-foreground">
+                          {apt.city ? `${apt.city} · ` : ""}/{apt.slug}
+                        </p>
+                      </div>
+                      <ChevronRight className="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
+                    </button>
+                  ));
+                })()}
+              </div>
+              <div className="mt-3 flex items-center gap-2 text-[11px] uppercase tracking-wider text-muted-foreground">
+                <span className="h-px flex-1 bg-border" />
+                <span>Or Admin sign in</span>
+                <span className="h-px flex-1 bg-border" />
+              </div>
+            </section>
+          )}
           <h2 className="text-center font-display text-xl font-bold tracking-tight">
             {mode === "forgot" ? "Forgot password" : mode === "first_password" ? "Set your new password" : "Sign in to your account"}
           </h2>

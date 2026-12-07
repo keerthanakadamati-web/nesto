@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { belongsToSociety, extractRole, filterTenantVisiblePayments, validateSocietyLogin } from "./society-scope";
+import { belongsToSociety, extractRole, filterApartmentChoices, filterTenantVisiblePayments, validateSocietyLogin } from "./society-scope";
 
 describe("society-scope helpers", () => {
   it("extracts highest-privilege role from role or roles array", () => {
@@ -113,5 +113,16 @@ describe("society-scope helpers", () => {
         (p) => p.id,
       ),
     ).toEqual(["p1", "p2", "p3"]);
+  });
+
+  it("filters active apartments by name, city, or slug", () => {
+    const list = [
+      { id: "s1", slug: "labanyaenclave", name: "Labanya Enclave", city: "Visakhapatnam", status: "active" },
+      { id: "s2", slug: "hill-view-a", name: "Hill View Residency Block A", city: "Hyderabad", status: "active" },
+      { id: "s9", slug: "old-soc", name: "Archived Apt", city: "Pune", status: "archived" },
+    ];
+    expect(filterApartmentChoices(list, "").map((a) => a.slug)).toEqual(["hill-view-a", "labanyaenclave"]);
+    expect(filterApartmentChoices(list, "visakha").map((a) => a.slug)).toEqual(["labanyaenclave"]);
+    expect(filterApartmentChoices(list, "hill-view").map((a) => a.slug)).toEqual(["hill-view-a"]);
   });
 });

@@ -67,6 +67,30 @@ export function validateSocietyLogin(opts: {
   };
 }
 
+export type ApartmentChoice = {
+  id: string;
+  slug: string;
+  name: string;
+  city?: string | null;
+  status?: string | null;
+};
+
+/** Filters active apartments on `/auth` by name, city, or slug so users can open their apartment login without knowing the URL slug. */
+export function filterApartmentChoices(apartments: ApartmentChoice[], search: string): ApartmentChoice[] {
+  const q = search.trim().toLowerCase();
+  const active = apartments.filter(
+    (a) => a.slug.trim().length > 0 && a.status !== "inactive" && a.status !== "archived",
+  );
+  const sorted = [...active].sort((a, b) => a.name.localeCompare(b.name));
+  if (!q) return sorted;
+  return sorted.filter(
+    (a) =>
+      a.name.toLowerCase().includes(q) ||
+      (a.city ?? "").toLowerCase().includes(q) ||
+      a.slug.toLowerCase().includes(q),
+  );
+}
+
 /** Hides pre-tenancy owner payments in Tenant mode unless recorded by the current tenant user. */
 export function filterTenantVisiblePayments<
   T extends { flat_id: string; paid_on: string; recorded_by?: string | null },
