@@ -9,6 +9,7 @@ import { Button } from "@/components/ui/button";
 import { PageLoader } from "@/components/page-loader";
 import { loadSocietyDocs, societyCol, societyDocRef } from "@/lib/society-db";
 import { backupAndDelete } from "@/lib/recycle-bin";
+import { triggerPush } from "@/lib/push-client";
 import { useSessionRole } from "@/lib/session";
 import { canSubmitChanges } from "@/lib/permissions";
 
@@ -189,6 +190,13 @@ function Polls() {
         ),
       );
       setCreating(false); setForm({ title: "", description: "", options: ["", ""], deadline: "" });
+      triggerPush({
+        eventType: "poll_published",
+        eventId: pollRef.id,
+        societyId: societyId ?? null,
+        title: "New poll — please vote",
+        body: form.title.trim(),
+      });
       setMsg("Poll created."); refresh();
     } catch (e) {
       setErr(e instanceof Error ? e.message : "Could not create poll.");

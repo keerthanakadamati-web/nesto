@@ -1,6 +1,6 @@
 import { Link } from "@tanstack/react-router";
 import { useEffect, useRef, useState } from "react";
-import { Bell, CheckCheck } from "lucide-react";
+import { Bell, BellRing, CheckCheck } from "lucide-react";
 import { collection, doc, getDoc, getDocs, limit, orderBy, query, where, type Query } from "firebase/firestore";
 
 import { getFirebaseFirestore } from "@/integrations/firebase/client";
@@ -15,7 +15,7 @@ import { maintenanceStatement } from "@/lib/maintenance";
 import { evaluateHouseTaxReminder, normalizePaidCycles } from "@/lib/house-tax";
 import { evaluateMaintenanceReminderWindow } from "@/lib/reminder-window";
 import { monthName } from "@/lib/format";
-import { playNotificationSound, showLocalDeviceNotification, triggerPush } from "@/lib/push-client";
+import { enableThisDevice, isThisDeviceEnabled, playNotificationSound, pushSupport, showLocalDeviceNotification, triggerPush, unlockNotificationAudio } from "@/lib/push-client";
 import { publishAutoReminderAlerts, type AutoReminderBannerItem } from "@/components/reminder-alert";
 import { Button } from "@/components/ui/button";
 import { societyPath, useActiveSocietySlug } from "@/lib/society-url";
@@ -442,8 +442,24 @@ export function NotificationBell({ className }: { className?: string }) {
   const [read, setRead] = useState<string[]>([]);
   const key = `nl-read-${userId}`;
   const [open, setOpen] = useState(false);
+  const [devicePushReady, setDevicePushReady] = useState(false);
+  const [devicePushEnabled, setDevicePushEnabled] = useState(true);
+  const [enablingPush, setEnablingPush] = useState(false);
+  const [pushEnableMsg, setPushEnableMsg] = useState("");
   const box = useRef<HTMLDivElement>(null);
   const seenUnreadIdsRef = useRef<Set<string> | null>(null);
+  const slugRef = useRef(activeSlug);
+  slugRef.current = activeSlug;
+
+  useEffect(() => {
+    if (loading || !userId) return;
+    const support = pushSupport();
+    setDevicePushReady(support === "ready");
+    if (support === "ready") {
+      void isThisDeviceEnabled().then(setDevicePushEnabled).catch(() => {});
+    }
+  }, [loading, userId, open]);
+
   useEffect(() => {
     if (!open) return;
     const close = (e: MouseEvent) => { if (box.current && !box.current.contains(e.target as Node)) setOpen(false); };
@@ -468,9 +484,21 @@ export function NotificationBell({ className }: { className?: string }) {
       } catch {
         // Ignore storage errors.
       }
-      const unreadIds = list.filter((i) => !readSet.has(i.id)).map((i) => i.id);
-      if (seenUnreadIdsRef.current !== null && unreadIds.some((id) => !seenUnreadIdsRef.current!.has(id))) {
+      const unreadItems = list.filter((i) => !readSet.has(i.id));
+      const unreadIds = unreadItems.map((i) => i.id);
+      const newlyArrived = seenUnreadIdsRef.current !== null
+        ? unreadItems.filter((i) => !seenUnreadIdsRef.current!.has(i.id))
+        : [];
+      if (newlyArrived.length > 0) {
         playNotificationSound();
+        for (const item of newlyArrived.slice(0, 2)) {
+          void showLocalDeviceNotification({
+            title: item.title,
+            body: item.detail,
+            url: societyPath(item.to, slugRef.current),
+            tag: item.id,
+          });
+        }
       }
       seenUnreadIdsRef.current = new Set(unreadIds);
       setItems(list);
@@ -480,12 +508,14 @@ export function NotificationBell({ className }: { className?: string }) {
     const timer = window.setInterval(() => { void refresh(true); }, 60000);
     window.addEventListener("registrations-changed", onChanged);
     window.addEventListener("approvals-changed", onChanged);
+    window.addEventListener("complaints-changed", onChanged);
     return () => {
       active = false;
       window.clearTimeout(initialTimer);
       window.clearInterval(timer);
       window.removeEventListener("registrations-changed", onChanged);
       window.removeEventListener("approvals-changed", onChanged);
+      window.removeEventListener("complaints-changed", onChanged);
     };
   }, [loading, userId, role, key]);
 
@@ -504,6 +534,39 @@ export function NotificationBell({ className }: { className?: string }) {
           <p className="font-semibold">Notifications</p>
           {unread > 0 && <Button variant="ghost" size="sm" onClick={() => save(items.map((i) => i.id))}><CheckCheck className="mr-1 size-4" />Mark all read</Button>}
         </div>
+        {devicePushReady && !devicePushEnabled && (
+          <div className="border-b border-border bg-accent/50 px-4 py-2.5 text-xs">
+            <div className="flex items-center justify-between gap-2">
+              <span className="font-medium text-foreground">Get pop-up alerts on this screen</span>
+              <Button
+                type="button"
+                size="sm"
+                variant="outline"
+                disabled={enablingPush}
+                onClick={async () => {
+                  setEnablingPush(true);
+                  setPushEnableMsg("");
+                  unlockNotificationAudio();
+                  try {
+                    await enableThisDevice(userId);
+                    setDevicePushEnabled(true);
+                    playNotificationSound();
+                    setPushEnableMsg("Pop-up alerts turned on for this device.");
+                  } catch (e) {
+                    const why = e instanceof Error ? e.message : "";
+                    setPushEnableMsg(why === "blocked" ? "Notifications are blocked in browser settings." : "Could not enable notifications.");
+                  } finally {
+                    setEnablingPush(false);
+                  }
+                }}
+              >
+                <BellRing className="mr-1 size-3.5" />
+                {enablingPush ? "Turning on…" : "Turn on"}
+              </Button>
+            </div>
+            {pushEnableMsg ? <p className="mt-1 text-muted-foreground">{pushEnableMsg}</p> : null}
+          </div>
+        )}
         <div className="max-h-96 overflow-y-auto">
           {items.length === 0 && <p className="p-6 text-center text-sm text-muted-foreground">No notifications yet.</p>}
           {items.map((i) => {

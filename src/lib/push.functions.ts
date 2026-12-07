@@ -41,6 +41,7 @@ const pushEventSchema = z.object({
     "payment_submitted",
     "payment_decided",
     "announcement_published",
+    "poll_published",
     "complaint_updated",
     "maintenance_reminder",
     "house_tax_reminder",
@@ -260,10 +261,32 @@ export const notifyPushEvent = createServerFn({ method: "POST" })
         );
       }
 
+      if (data.eventType === "poll_published") {
+        if (callerRole === "resident") return { sent: 0, skipped: 0, failed: 0 };
+        const [flats, committeeUsers] = await Promise.all([
+          adminFsListCollection("flats"),
+          usersByRoles(["president", "secretary", "treasurer"], effectiveSoc),
+        ]);
+        const ownerUsers = flats
+          .filter((f) => belongsToSociety(f["society_id"], effectiveSoc) && f["occupancy"] !== "rented")
+          .map((f) => f["resident_user_id"])
+          .filter((v): v is string => typeof v === "string" && v.length > 0 && v !== context.userId);
+        const users = Array.from(new Set([...ownerUsers, ...committeeUsers]));
+        return await sendPushToUsers(
+          users,
+          {
+            title: data.title || "New poll — please vote",
+            body: data.body || "A new society poll is open for voting.",
+            url: "/polls",
+          },
+          { eventType: data.eventType, eventId: data.eventId },
+        );
+      }
+
       if (data.eventType === "complaint_updated") {
         const users = data.recipientId
           ? ((await inSameSociety(data.recipientId)) ? [data.recipientId] : [])
-          : await usersByRoles(["president", "secretary", "treasurer"], effectiveSoc);
+          : await usersByRoles(["president", "secretary", "treasurer", "admin"], effectiveSoc);
         return await sendPushToUsers(
           users.filter((uid) => uid !== context.userId),
           {
