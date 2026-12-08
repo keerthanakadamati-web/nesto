@@ -936,20 +936,20 @@ img {
   color: var(--muted);
 }
 
-/* Pilot & Demo Form */
-.pilot-grid {
+/* Live Demo & Request Form */
+.demo-grid {
   display: grid;
   gap: 2rem;
   align-items: start;
 }
 
 @media (min-width: 900px) {
-  .pilot-grid {
+  .demo-grid {
     grid-template-columns: 1fr 1fr;
   }
 }
 
-.pilot-card {
+.demo-card {
   background: var(--navy);
   color: #ffffff;
   border-radius: var(--radius-lg);
@@ -957,17 +957,17 @@ img {
   box-shadow: var(--shadow-lg);
 }
 
-.pilot-card h3 {
+.demo-card h3 {
   margin: 0.75rem 0 0.65rem;
   font-size: 1.6rem;
 }
 
-.pilot-card p {
+.demo-card p {
   margin: 0 0 1.25rem;
   color: rgba(255, 255, 255, 0.84);
 }
 
-.pilot-checklist {
+.demo-checklist {
   margin: 0 0 1.5rem;
   padding: 0;
   list-style: none;

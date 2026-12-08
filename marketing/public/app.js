@@ -64,7 +64,7 @@ function buildDemoSummary() {
   const contact = document.getElementById("contactPhone")?.value.trim() || "";
   return {
     apt,
-    subject: `SadanCloud Pilot / Demo Request — ${apt || "Apartment Association"}`,
+    subject: `SadanCloud Demo Request — ${apt || "Apartment Association"}`,
     body: [
       `Apartment / Society: ${apt}`,
       `City: ${city}`,
@@ -653,7 +653,7 @@ if (finePointer && !prefersReducedMotion) {
 // 4. 3D Scroll Reveal
 (function initScrollReveal() {
   const targets = document.querySelectorAll(
-    ".compare-card, .feature-card, .step-card, .tower-viewport, .tower-inspector, .pilot-card, .demo-form-card"
+    ".compare-card, .feature-card, .step-card, .tower-viewport, .tower-inspector, .demo-card, .demo-form-card"
   );
   if (!targets.length) return;
 
