@@ -1,0 +1,7 @@
+User-agent: *
+Allow: /
+Allow: /_site/
+Disallow: /_authenticated/
+Disallow: /api/
+
+Sitemap: https://sadan.cloud/sitemap.xml

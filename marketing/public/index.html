@@ -14,23 +14,56 @@
       content="Maintenance billing, UPI verification, President & Treasurer maker-checker approvals, owner portals, complaints, and polls in one cloud app."
     />
     <meta property="og:type" content="website" />
-    <link rel="icon" type="image/png" sizes="128x128" href="/favicon.png?v=2" />
-    <link rel="shortcut icon" type="image/png" href="/favicon.png?v=2" />
-    <link rel="apple-touch-icon" sizes="192x192" href="/icon-192.png?v=2" />
+    <meta property="og:url" content="https://sadan.cloud/" />
+    <meta property="og:site_name" content="SadanCloud" />
+    <meta property="og:image" content="https://sadan.cloud/_site/icon-192.png?v=2" />
+    <meta name="twitter:card" content="summary" />
+    <meta name="robots" content="index, follow" />
+    <link rel="canonical" href="https://sadan.cloud/" />
+    <link rel="icon" type="image/png" sizes="128x128" href="/_site/favicon.png?v=2" />
+    <link rel="shortcut icon" type="image/png" href="/_site/favicon.png?v=2" />
+    <link rel="apple-touch-icon" sizes="192x192" href="/_site/icon-192.png?v=2" />
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link
       href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap"
       rel="stylesheet"
     />
-    <link rel="stylesheet" href="/styles.css" />
+    <link rel="stylesheet" href="/_site/styles.css" />
+    <script type="application/ld+json">
+      {
+        "@context": "https://schema.org",
+        "@graph": [
+          {
+            "@type": "Organization",
+            "name": "SadanCloud",
+            "url": "https://sadan.cloud/",
+            "logo": "https://sadan.cloud/_site/icon-192.png?v=2",
+            "email": "notify@sadan.cloud"
+          },
+          {
+            "@type": "WebSite",
+            "name": "SadanCloud — Your Society's Digital Home",
+            "url": "https://sadan.cloud/"
+          },
+          {
+            "@type": "SoftwareApplication",
+            "name": "SadanCloud",
+            "applicationCategory": "BusinessApplication",
+            "operatingSystem": "Web, Android, iOS",
+            "url": "https://sadan.cloud/",
+            "description": "Apartment & housing society management platform for automated monthly maintenance billing, UPI proof verification, President & Treasurer maker-checker approvals, resident portals, and CA audit reports."
+          }
+        ]
+      }
+    </script>
   </head>
   <body>
     <canvas id="scene3dBg" class="scene-3d-bg" aria-hidden="true"></canvas>
     <header class="site-header">
       <div class="container nav-row">
         <a class="brand-link" href="#top" aria-label="SadanCloud — Your Society's Digital Home">
-          <img src="/sadancloud-mark.png" alt="" class="brand-icon-img" />
+          <img src="/_site/sadancloud-mark.png" alt="" class="brand-icon-img" />
           <span class="brand-text">
             <span class="brand-name">Sadan<span class="brand-name-cloud">Cloud</span></span>
             <span class="brand-tagline">Your Society's Digital Home</span>
@@ -94,11 +127,13 @@
               approvals, and give every flat owner a private portal for dues, PDF receipts, House Tax, and complaints.
             </p>
             <div class="hero-ctas">
-              <a class="btn btn-primary btn-lg" href="https://sadan.cloud/sadan-demo" target="_blank" rel="noopener">
+              <a class="btn btn-primary btn-lg" href="https://sadan.cloud/auth">
+                Society Sign In →
+              </a>
+              <a class="btn btn-accent btn-lg" href="https://sadan.cloud/sadan-demo" target="_blank" rel="noopener">
                 Try Live Demo →
               </a>
-              <a class="btn btn-accent btn-lg" href="#demo-request">Request Guided Demo</a>
-              <a class="btn btn-outline btn-lg" href="https://sadan.cloud/auth">Sign In</a>
+              <a class="btn btn-outline btn-lg" href="#demo-request">Request Guided Demo</a>
             </div>
             <ul class="hero-trust-notes">
               <li><span class="check-dot">✓</span> Zero per-transaction fees</li>
@@ -115,7 +150,7 @@
             <div class="preview-shell" data-tilt-3d="hero" aria-label="Interactive SadanCloud role preview">
             <div class="preview-topbar">
               <span class="preview-brand">
-                <img src="/sadancloud-mark.png" alt="" />
+                <img src="/_site/sadancloud-mark.png" alt="" />
                 sadan.cloud/your-society
               </span>
               <div class="preview-tabs" role="tablist" aria-label="Workspace view">
@@ -758,7 +793,7 @@
         <div class="footer-grid">
           <div>
             <a class="footer-brand" href="#top">
-              <img src="/sadancloud-mark.png" alt="" />
+              <img src="/_site/sadancloud-mark.png" alt="" />
               <span class="footer-brand-name">Sadan<span>Cloud</span></span>
             </a>
             <p style="margin-top: 0.75rem; font-size: 0.9rem; max-width: 32ch;">
@@ -786,11 +821,11 @@
         </div>
         <div class="footer-bottom">
           <span>© 2026 SadanCloud. All rights reserved.</span>
-          <span>Live app: <a href="https://sadan.cloud" style="text-decoration: underline;">sadan.cloud</a></span>
+          <span>Society Portal Sign In: <a href="https://sadan.cloud/auth" style="text-decoration: underline;">sadan.cloud/auth</a></span>
         </div>
       </div>
     </footer>
 
-    <script src="/app.js" defer></script>
+    <script src="/_site/app.js" defer></script>
   </body>
 </html>

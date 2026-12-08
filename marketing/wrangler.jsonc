@@ -6,6 +6,22 @@
     {
       "pattern": "www.sadan.cloud/*",
       "zone_name": "sadan.cloud"
+    },
+    {
+      "pattern": "sadan.cloud/",
+      "zone_name": "sadan.cloud"
+    },
+    {
+      "pattern": "sadan.cloud/_site/*",
+      "zone_name": "sadan.cloud"
+    },
+    {
+      "pattern": "sadan.cloud/robots.txt",
+      "zone_name": "sadan.cloud"
+    },
+    {
+      "pattern": "sadan.cloud/sitemap.xml",
+      "zone_name": "sadan.cloud"
     }
   ],
   "assets": {
