@@ -528,132 +528,136 @@ if (finePointer && !prefersReducedMotion) {
   raf = requestAnimationFrame(tick);
 })();
 
-// 3. Interactive 3D Smart Apartment Building Explorer
-(function init3DApartmentExplorer() {
-  const stage = document.getElementById("apartment3dStage");
-  const tower = document.getElementById("apartment3dTower");
-  const spinToggle = document.getElementById("towerSpinToggle");
-  const resetBtn = document.getElementById("towerResetBtn");
-  const floorBlocks = document.querySelectorAll("[data-floor]");
-  const floorBtns = document.querySelectorAll("[data-floor-btn]");
-  const floorPanels = document.querySelectorAll(".floor-panel");
+// 3. Interactive Real-Scene 3D Society Showcase (Mobile & Desktop Responsive)
+(function initRealSceneShowcase() {
+  const deck = document.getElementById("sceneDeck");
+  const cards = Array.from(document.querySelectorAll("[data-scene-card]"));
+  const pills = Array.from(document.querySelectorAll("[data-scene-btn]"));
+  const panels = Array.from(document.querySelectorAll(".scene-panel"));
+  const prevBtn = document.getElementById("scenePrevBtn");
+  const nextBtn = document.getElementById("sceneNextBtn");
+  const counterEl = document.getElementById("sceneCounter");
 
-  if (!stage || !tower) return;
+  if (!deck || !cards.length) return;
 
-  let rotX = -20;
-  let rotY = -34;
-  let autoSpin = !prefersReducedMotion;
-  let isDragging = false;
-  let dragDistance = 0;
-  let startX = 0;
-  let startY = 0;
-  let startRotX = rotX;
-  let startRotY = rotY;
+  const keys = cards.map((c) => c.getAttribute("data-scene-card"));
+  let activeIdx = 0;
 
-  function applyTransform() {
-    const mobileScale = window.innerWidth <= 520 ? "scale(0.84) " : "";
-    tower.style.transform = `${mobileScale}rotateX(${rotX.toFixed(2)}deg) rotateY(${rotY.toFixed(2)}deg)`;
-  }
+  function renderDeck() {
+    const isDesktop = window.innerWidth >= 768;
+    const total = cards.length;
+    const activeKey = keys[activeIdx];
 
-  function updateSpinButton() {
-    if (!spinToggle) return;
-    spinToggle.setAttribute("aria-pressed", String(autoSpin));
-    spinToggle.textContent = autoSpin ? "Auto-Spin: On" : "Auto-Spin: Off";
-  }
+    cards.forEach((card, i) => {
+      const offset = (i - activeIdx + total) % total;
+      const isActive = offset === 0;
+      card.classList.toggle("is-active", isActive);
+      card.style.zIndex = String(total * 10 - offset);
 
-  function selectFloor(floorKey) {
-    floorBlocks.forEach((el) => {
-      el.classList.toggle("is-active", el.getAttribute("data-floor") === floorKey);
+      if (!isDesktop) {
+        // Mobile: crisp stacked single card focus without horizontal clipping
+        if (isActive) {
+          card.style.transform = "translate3d(0, 0, 0) scale(1)";
+          card.style.opacity = "1";
+          card.style.pointerEvents = "auto";
+        } else {
+          card.style.transform = "translate3d(0, 12px, -40px) scale(0.95)";
+          card.style.opacity = "0";
+          card.style.pointerEvents = "none";
+        }
+      } else {
+        // Desktop: 3D layered card deck fanning gracefully behind
+        if (offset === 0) {
+          card.style.transform = "translate3d(-14px, 0, 50px) rotateY(-4deg) scale(1)";
+          card.style.opacity = "1";
+          card.style.pointerEvents = "auto";
+        } else if (offset === 1) {
+          card.style.transform = "translate3d(34px, 12px, -30px) rotateY(-10deg) scale(0.93)";
+          card.style.opacity = "0.92";
+          card.style.pointerEvents = "auto";
+        } else if (offset === 2) {
+          card.style.transform = "translate3d(72px, 22px, -95px) rotateY(-15deg) scale(0.86)";
+          card.style.opacity = "0.75";
+          card.style.pointerEvents = "auto";
+        } else {
+          card.style.transform = "translate3d(96px, 30px, -145px) rotateY(-18deg) scale(0.8)";
+          card.style.opacity = "0.45";
+          card.style.pointerEvents = "none";
+        }
+      }
     });
-    floorBtns.forEach((btn) => {
-      btn.setAttribute("aria-selected", String(btn.getAttribute("data-floor-btn") === floorKey));
+
+    pills.forEach((pill) => {
+      const match = pill.getAttribute("data-scene-btn") === activeKey;
+      pill.setAttribute("aria-selected", String(match));
+      if (match && window.innerWidth < 760) {
+        pill.scrollIntoView({ behavior: "smooth", inline: "center", block: "nearest" });
+      }
     });
-    floorPanels.forEach((panel) => {
-      panel.hidden = panel.id !== `floor-${floorKey}`;
+
+    panels.forEach((panel) => {
+      panel.hidden = panel.id !== `scene-${activeKey}`;
     });
-  }
 
-  floorBlocks.forEach((el) => {
-    el.addEventListener("click", () => {
-      if (dragDistance > 6) return;
-      selectFloor(el.getAttribute("data-floor"));
-    });
-  });
-
-  floorBtns.forEach((btn) => {
-    btn.addEventListener("click", () => {
-      selectFloor(btn.getAttribute("data-floor-btn"));
-    });
-  });
-
-  stage.addEventListener("pointerdown", (e) => {
-    isDragging = true;
-    dragDistance = 0;
-    startX = e.clientX;
-    startY = e.clientY;
-    startRotX = rotX;
-    startRotY = rotY;
-    tower.style.transition = "none";
-  });
-
-  window.addEventListener("pointermove", (e) => {
-    if (!isDragging) return;
-    const dx = e.clientX - startX;
-    const dy = e.clientY - startY;
-    dragDistance = Math.hypot(dx, dy);
-    if (dragDistance > 4 && autoSpin) {
-      autoSpin = false;
-      updateSpinButton();
-    }
-    rotY = startRotY + dx * 0.45;
-    rotX = Math.max(-38, Math.min(-8, startRotX - dy * 0.25));
-    applyTransform();
-  });
-
-  window.addEventListener("pointerup", () => {
-    if (!isDragging) return;
-    isDragging = false;
-    tower.style.transition = "transform 0.08s linear";
-  });
-
-  if (spinToggle) {
-    spinToggle.addEventListener("click", () => {
-      autoSpin = !autoSpin;
-      updateSpinButton();
-    });
-  }
-
-  if (resetBtn) {
-    resetBtn.addEventListener("click", () => {
-      rotX = -20;
-      rotY = -34;
-      autoSpin = !prefersReducedMotion;
-      updateSpinButton();
-      applyTransform();
-    });
-  }
-
-  window.addEventListener("resize", applyTransform);
-  updateSpinButton();
-  applyTransform();
-
-  let lastFrame = performance.now();
-  function orbitTick(now) {
-    requestAnimationFrame(orbitTick);
-    const dt = Math.min(0.05, (now - lastFrame) / 1000);
-    lastFrame = now;
-    if (autoSpin && !isDragging && !document.hidden) {
-      rotY += dt * 16;
-      applyTransform();
+    if (counterEl) {
+      counterEl.textContent = `${activeIdx + 1} / ${total}`;
     }
   }
-  if (!prefersReducedMotion) requestAnimationFrame(orbitTick);
+
+  cards.forEach((card, i) => {
+    card.addEventListener("click", () => {
+      activeIdx = i === activeIdx ? (activeIdx + 1) % cards.length : i;
+      renderDeck();
+    });
+  });
+
+  pills.forEach((pill) => {
+    pill.addEventListener("click", () => {
+      const key = pill.getAttribute("data-scene-btn");
+      const found = keys.indexOf(key);
+      if (found >= 0) {
+        activeIdx = found;
+        renderDeck();
+      }
+    });
+  });
+
+  if (prevBtn) {
+    prevBtn.addEventListener("click", () => {
+      activeIdx = (activeIdx - 1 + cards.length) % cards.length;
+      renderDeck();
+    });
+  }
+
+  if (nextBtn) {
+    nextBtn.addEventListener("click", () => {
+      activeIdx = (activeIdx + 1) % cards.length;
+      renderDeck();
+    });
+  }
+
+  // Mobile swipe support
+  let swipeX = 0;
+  deck.addEventListener("touchstart", (e) => {
+    if (e.touches[0]) swipeX = e.touches[0].clientX;
+  }, { passive: true });
+  deck.addEventListener("touchend", (e) => {
+    if (!e.changedTouches[0]) return;
+    const dx = e.changedTouches[0].clientX - swipeX;
+    if (Math.abs(dx) > 45) {
+      activeIdx = dx < 0 ? (activeIdx + 1) % cards.length : (activeIdx - 1 + cards.length) % cards.length;
+      renderDeck();
+    }
+  }, { passive: true });
+
+  window.addEventListener("resize", renderDeck);
+  renderDeck();
 })();
 
 // 4. 3D Scroll Reveal
 (function initScrollReveal() {
   const targets = document.querySelectorAll(
-    ".compare-card, .feature-card, .step-card, .tower-viewport, .tower-inspector, .demo-card, .demo-form-card"
+    ".compare-card, .feature-card, .step-card, .scene-deck-viewport, .scene-inspector, .demo-card, .demo-form-card"
   );
   if (!targets.length) return;
 

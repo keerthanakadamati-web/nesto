@@ -71,7 +71,7 @@
         </a>
 
         <nav class="nav-links" aria-label="Primary navigation">
-          <a href="#tower-explorer">3D Society View</a>
+          <a href="#tower-explorer">Society Life</a>
           <a href="#features">Features</a>
           <a href="#roles">For Committees &amp; Owners</a>
           <a href="#how-it-works">Onboarding</a>
@@ -98,7 +98,7 @@
 
       <div id="mobileDrawer" class="mobile-drawer" hidden>
         <div class="mobile-drawer-links">
-          <a href="#tower-explorer">3D Society View</a>
+          <a href="#tower-explorer">Society Life</a>
           <a href="#features">Features</a>
           <a href="#roles">For Committees &amp; Owners</a>
           <a href="#how-it-works">Onboarding</a>
@@ -183,7 +183,7 @@
                     <span class="pill pill-amber">Treasurer Review</span>
                   </div>
                   <div class="preview-item">
-                    <span><strong>Lift AMC Expense</strong> · Proposed by Secretary</span>
+                    <span><strong>Equipment Service Expense</strong> · Proposed by Secretary</span>
                     <span class="pill pill-blue">President Approval</span>
                   </div>
                   <div class="preview-item">
@@ -282,107 +282,82 @@
         </div>
       </section>
 
-      <!-- Interactive 3D Digital Apartment Explorer -->
-      <section id="tower-explorer" class="section tower-section">
+      <!-- Natural Real-Scene 3D Society Showcase -->
+      <section id="tower-explorer" class="section scene-section">
         <div class="container">
           <div class="section-header">
-            <span class="eyebrow">Interactive 3D Architecture</span>
-            <h2 class="section-title">Explore Your Digital Apartment in 3D</h2>
+            <span class="eyebrow">Built for Real Communities</span>
+            <h2 class="section-title">Real Apartments, Real Residents — Everything Connected</h2>
             <p class="section-lead">
-              Drag to spin the 3D tower or tap any floor to see how SadanCloud connects every part of your residential society.
+              Tap any card or category below to explore how SadanCloud serves every part of your residential society—cleanly on both mobile and desktop.
             </p>
           </div>
 
-          <div class="tower-grid">
-            <div class="tower-viewport">
-              <div class="tower-hud-top">
-                <span class="tower-hud-badge">Drag 360° or tap a floor</span>
-                <div class="tower-hud-controls">
-                  <button type="button" id="towerSpinToggle" class="hud-btn" aria-pressed="true">Auto-Spin: On</button>
-                  <button type="button" id="towerResetBtn" class="hud-btn">Reset View</button>
-                </div>
+          <div class="scene-tabs-scroll" role="tablist" aria-label="Explore society workflows">
+            <button type="button" class="floor-pill" data-scene-btn="equipment" aria-selected="true">Equipment &amp; Care</button>
+            <button type="button" class="floor-pill" data-scene-btn="owners" aria-selected="false">Owner Flats &amp; UPI</button>
+            <button type="button" class="floor-pill" data-scene-btn="tenants" aria-selected="false">Tenant Mode &amp; Courtyard</button>
+            <button type="button" class="floor-pill" data-scene-btn="vault" aria-selected="false">Committee &amp; Corpus</button>
+          </div>
+
+          <div class="scene-grid">
+            <div class="scene-deck-viewport" aria-label="Interactive real society photos">
+              <div id="sceneDeck" class="scene-deck">
+                <button type="button" class="scene-card is-active" data-scene-card="equipment" aria-label="View Equipment and Facility Care">
+                  <img src="/_site/scenes/equipment-campus.jpg" alt="Sunlit Indian apartment towers and main gate facility care" loading="lazy" />
+                  <div class="scene-card-caption">
+                    <span class="scene-card-tag">Equipment &amp; Society Care</span>
+                    <strong>Equipment Logs, Vendors &amp; Photo Complaints</strong>
+                  </div>
+                </button>
+
+                <button type="button" class="scene-card" data-scene-card="owners" aria-label="View Owner Flats and UPI Billing">
+                  <img src="/_site/scenes/owners-lobby.jpg" alt="Apartment residents checking maintenance payment on phone in lobby" loading="lazy" />
+                  <div class="scene-card-caption">
+                    <span class="scene-card-tag">Owner Portal &amp; UPI</span>
+                    <strong>Multi-Flat Billing, OCR Scan &amp; PDF Receipts</strong>
+                  </div>
+                </button>
+
+                <button type="button" class="scene-card" data-scene-card="tenants" aria-label="View Tenant Mode and Courtyard Community">
+                  <img src="/_site/scenes/tenants-courtyard.jpg" alt="Smiling apartment residents walking in landscaped residential courtyard" loading="lazy" />
+                  <div class="scene-card-caption">
+                    <span class="scene-card-tag">Tenant Privacy &amp; Community</span>
+                    <strong>Owner-PIN Tenant View &amp; Society Polls</strong>
+                  </div>
+                </button>
+
+                <button type="button" class="scene-card" data-scene-card="vault" aria-label="View Committee Governance and Corpus Fund">
+                  <img src="/_site/scenes/committee-vault.jpg" alt="Society committee members discussing accounts in sunlit apartment lounge" loading="lazy" />
+                  <div class="scene-card-caption">
+                    <span class="scene-card-tag">Committee &amp; Corpus Vault</span>
+                    <strong>President &amp; Treasurer Maker–Checker Control</strong>
+                  </div>
+                </button>
               </div>
 
-              <div id="apartment3dStage" class="tower-stage" role="region" aria-label="Interactive 3D apartment model">
-                <div id="apartment3dTower" class="tower-3d">
-                  <div class="tower-shadow" aria-hidden="true"></div>
-
-                  <!-- Floor 4: Terrace, Lift AMC & Complaints -->
-                  <button type="button" class="floor-3d floor-roof is-active" data-floor="roof" aria-label="Select Terrace, Lift AMC & Complaints layer">
-                    <span class="face f-top">
-                      <span class="solar-panel"></span>
-                      <span class="lift-penthouse">LIFT AMC</span>
-                    </span>
-                    <span class="face f-front">
-                      <span class="floor-tag">ROOF &amp; AMC</span>
-                      <span class="win-row"><i></i><i></i><i></i></span>
-                    </span>
-                    <span class="face f-right"><span class="win-row"><i></i><i></i></span></span>
-                    <span class="face f-back"><span class="win-row"><i></i><i></i><i></i></span></span>
-                    <span class="face f-left"><span class="win-row"><i></i><i></i></span></span>
-                  </button>
-
-                  <!-- Floor 3: Owner Flats & Multi-Flat Switcher -->
-                  <button type="button" class="floor-3d floor-owners" data-floor="owners" aria-label="Select Flat Owners & UPI Billing layer">
-                    <span class="face f-top"></span>
-                    <span class="face f-front">
-                      <span class="floor-tag">OWNER FLATS</span>
-                      <span class="win-row lit"><i></i><i></i><i></i><i></i></span>
-                    </span>
-                    <span class="face f-right"><span class="win-row lit"><i></i><i></i></span></span>
-                    <span class="face f-back"><span class="win-row lit"><i></i><i></i><i></i><i></i></span></span>
-                    <span class="face f-left"><span class="win-row lit"><i></i><i></i></span></span>
-                  </button>
-
-                  <!-- Floor 2: Isolated Tenant Portal & Polls -->
-                  <button type="button" class="floor-3d floor-tenants" data-floor="tenants" aria-label="Select Tenant Mode & Polls layer">
-                    <span class="face f-top"></span>
-                    <span class="face f-front">
-                      <span class="floor-tag">TENANTS &amp; POLLS</span>
-                      <span class="win-row"><i></i><i></i><i></i><i></i></span>
-                    </span>
-                    <span class="face f-right"><span class="win-row"><i></i><i></i></span></span>
-                    <span class="face f-back"><span class="win-row"><i></i><i></i><i></i><i></i></span></span>
-                    <span class="face f-left"><span class="win-row"><i></i><i></i></span></span>
-                  </button>
-
-                  <!-- Floor 1: Ground Gate, Corpus Vault & Maker-Checker -->
-                  <button type="button" class="floor-3d floor-vault" data-floor="vault" aria-label="Select Corpus Vault & Committee Approvals layer">
-                    <span class="face f-top"></span>
-                    <span class="face f-front">
-                      <span class="floor-tag">CORPUS VAULT</span>
-                      <span class="gate-arch"><i></i></span>
-                    </span>
-                    <span class="face f-right"><span class="win-row"><i></i><i></i></span></span>
-                    <span class="face f-back"><span class="win-row"><i></i><i></i><i></i></span></span>
-                    <span class="face f-left"><span class="win-row"><i></i><i></i></span></span>
-                  </button>
-                </div>
-              </div>
-
-              <div class="floor-pill-bar" role="tablist" aria-label="Select apartment floor layer">
-                <button type="button" class="floor-pill" data-floor-btn="roof" aria-selected="true">4F · Terrace &amp; AMC</button>
-                <button type="button" class="floor-pill" data-floor-btn="owners" aria-selected="false">3F · Owner Flats</button>
-                <button type="button" class="floor-pill" data-floor-btn="tenants" aria-selected="false">2F · Tenant Mode</button>
-                <button type="button" class="floor-pill" data-floor-btn="vault" aria-selected="false">1F · Corpus Vault</button>
+              <div class="scene-deck-nav">
+                <button type="button" id="scenePrevBtn" class="scene-nav-btn" aria-label="Previous society scene">← Prev</button>
+                <span id="sceneCounter" class="scene-counter">1 / 4</span>
+                <button type="button" id="sceneNextBtn" class="scene-nav-btn" aria-label="Next society scene">Next →</button>
               </div>
             </div>
 
-            <div class="tower-inspector">
-              <div id="floor-roof" class="floor-panel">
-                <span class="pill pill-blue">Terrace, Equipment &amp; Society Care</span>
-                <h3>Lift AMCs, Water Tanks &amp; Photo Complaints</h3>
+            <div class="scene-inspector">
+              <div id="scene-equipment" class="scene-panel">
+                <span class="pill pill-blue">Equipment &amp; Society Care</span>
+                <h3>Equipment Tracking, Maintenance &amp; Photo Complaints</h3>
                 <p>
-                  Log elevator, generator, and pump AMC renewals, store vendor bills, and track resident photo complaints from submission to committee approval.
+                  Log building equipment, generators, water pumps, and elevator service records with vendor bills, warranty dates, and resident photo complaints.
                 </p>
                 <ul class="inspector-list">
-                  <li><strong>Equipment &amp; AMC Register:</strong> Track warranty &amp; service renewal dates with private receipts.</li>
+                  <li><strong>Equipment Register:</strong> Track warranties, service history, and vendor receipts in one shared record.</li>
                   <li><strong>Photo-Backed Complaints:</strong> Residents snap issues; committee approves repairs cleanly.</li>
                   <li><strong>OS Screen Alerts:</strong> Instant Web Push notifications when complaints are updated.</li>
                 </ul>
               </div>
 
-              <div id="floor-owners" class="floor-panel" hidden>
+              <div id="scene-owners" class="scene-panel" hidden>
                 <span class="pill pill-green">Owner Flats &amp; Maintenance</span>
                 <h3>Multi-Flat Billing, OCR UPI &amp; House Tax</h3>
                 <p>
@@ -395,7 +370,7 @@
                 </ul>
               </div>
 
-              <div id="floor-tenants" class="floor-panel" hidden>
+              <div id="scene-tenants" class="scene-panel" hidden>
                 <span class="pill pill-amber">Tenant Privacy &amp; Community</span>
                 <h3>Owner-PIN Tenant Mode &amp; Apartment Polls</h3>
                 <p>
@@ -408,7 +383,7 @@
                 </ul>
               </div>
 
-              <div id="floor-vault" class="floor-panel" hidden>
+              <div id="scene-vault" class="scene-panel" hidden>
                 <span class="pill pill-blue">Corpus Fund &amp; Governance</span>
                 <h3>President &amp; Treasurer Dual-Control Ledger</h3>
                 <p>
@@ -509,7 +484,7 @@
               <span class="pill pill-blue">Proposal-Backed Operations</span>
             </div>
             <ul class="role-points">
-              <li><strong>Community Operations:</strong> Publishes society or committee notices, polls, and Society Care directory / equipment AMC logs.</li>
+              <li><strong>Community Operations:</strong> Publishes society or committee notices, polls, and Society Care directory &amp; Equipment logs.</li>
               <li><strong>Bounded Proposals:</strong> Flat, rate, or expense updates route cleanly to President approval with before/after diffs.</li>
               <li><strong>Complaints Review:</strong> Reviews incoming resident complaints and serves as backup approver (excluding self-submitted updates).</li>
               <li><strong>Resident Onboarding:</strong> Shares WhatsApp onboarding links so residents submit flat &amp; vehicle details directly.</li>
@@ -570,7 +545,7 @@
             <span class="eyebrow">Complete Platform</span>
             <h2 class="section-title">Everything Your Society Needs Under One Roof</h2>
             <p class="section-lead">
-              Built from real apartment workflows—from rate revisions and lift AMCs to WhatsApp onboarding and instant OS push alerts.
+              Built from real apartment workflows—from rate revisions and society equipment logs to WhatsApp onboarding and instant OS push alerts.
             </p>
           </div>
 
