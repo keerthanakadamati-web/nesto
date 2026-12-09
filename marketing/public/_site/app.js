@@ -194,7 +194,7 @@ if (demoForm) {
   demoForm.addEventListener("submit", (e) => {
     e.preventDefault();
     const { subject, body } = buildDemoSummary();
-    const mailtoUrl = `mailto:notify@sadan.cloud?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`;
+    const mailtoUrl = `mailto:support@sadan.cloud?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`;
     window.location.href = mailtoUrl;
     showFeedback("Opening your email app with your SadanCloud demo request details.");
   });
@@ -650,10 +650,10 @@ if (finePointer && !prefersReducedMotion) {
   if (!video) return;
 
   const chapters = [
-    { start: 0, kicker: "Scene 1 · Society Overview", caption: "Real Apartments. Simple Billing & Dual Approvals." },
-    { start: 5, kicker: "Scene 2 · UPI Receipts", caption: "Scan UPI Screenshot → Official PDF Receipt." },
-    { start: 10, kicker: "Scene 3 · Resident & Tenant Life", caption: "Private Owner & Tenant Portals + Polls." },
-    { start: 15, kicker: "Scene 4 · Equipment & Approvals", caption: "Equipment Logs, Photo Complaints & CA Audits." },
+    { start: 0, kicker: "Scene 1 · Society Overview", caption: "Calm, Paperless Apartment Living." },
+    { start: 5, kicker: "Scene 2 · Billing & Receipts", caption: "Clear Dues & Instant Official Receipts." },
+    { start: 10, kicker: "Scene 3 · Resident Life", caption: "One Private Home for Owners & Families." },
+    { start: 15, kicker: "Scene 4 · Care & Audits", caption: "Equipment Care, Repairs & Clean Audits." },
   ];
 
   function fmt(sec) {
@@ -891,7 +891,7 @@ if (finePointer && !prefersReducedMotion) {
 // 4. 3D Scroll Reveal
 (function initScrollReveal() {
   const targets = document.querySelectorAll(
-    ".flip-tile, .roof-blueprint, .step-card, .video-showcase, .demo-card, .demo-form-card"
+    ".trust-pillar-card, .community-photo-card, .privacy-glass-card, .committee-note-box, .video-showcase, .demo-form-card"
   );
   if (!targets.length) return;
 
