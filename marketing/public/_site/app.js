@@ -819,10 +819,77 @@ if (finePointer && !prefersReducedMotion) {
   }
 })();
 
+// 3C. Interactive House Roof Blueprint ("Under One Roof")
+(function initRoofBlueprint() {
+  const blueprint = document.getElementById("roofBlueprint");
+  const tiles = Array.from(document.querySelectorAll(".room-tile"));
+  const tagEl = document.getElementById("roomTag");
+  const headEl = document.getElementById("roomHead");
+  const pillEl = document.getElementById("roomPill");
+  const progressBar = document.getElementById("roofProgressBar");
+  if (!blueprint || !tiles.length) return;
+
+  const rooms = [
+    ["Room 1 · Maintenance & UPI", "Scan UPI Screenshot → Auto UTR & Instant PDF Receipt", "Zero Gateway Fee"],
+    ["Room 2 · Corpus & Audits", "Live Corpus Balance + 1-Click Locked PDF & CSV Audit Reports", "CA Audit Ready"],
+    ["Room 3 · Governance", "Secretary Proposes → President Approves + Full Recycle Bin", "Maker–Checker"],
+    ["Room 4 · Fast Setup", "Bulk Import Flats via Excel or Share WhatsApp Onboarding Link", "Same-Day Live"],
+    ["Room 5 · Equipment & Alerts", "Equipment Logs, Photo Complaints, Polls & OS Screen Pop-Ups", "Instant Push"],
+    ["Room 6 · Naina Voice AI", "Ask Dues or Raise Complaints by Voice in EN, हिंदी & తెలుగు", "Voice + Chat"],
+  ];
+
+  let active = 0;
+  let hovering = false;
+  let visible = false;
+  let elapsed = 0;
+  const CYCLE_MS = 3200;
+
+  function showRoom(idx) {
+    active = (idx + rooms.length) % rooms.length;
+    tiles.forEach((t, i) => {
+      const match = i === active;
+      t.classList.toggle("is-active", match);
+      t.setAttribute("aria-selected", String(match));
+    });
+    if (tagEl) tagEl.textContent = rooms[active][0];
+    if (headEl) headEl.textContent = rooms[active][1];
+    if (pillEl) pillEl.textContent = rooms[active][2];
+    elapsed = 0;
+    if (progressBar) progressBar.style.width = "0%";
+  }
+
+  tiles.forEach((t) => {
+    t.addEventListener("click", () => showRoom(Number(t.getAttribute("data-room"))));
+  });
+
+  blueprint.addEventListener("pointerenter", () => { hovering = true; });
+  blueprint.addEventListener("pointerleave", () => { hovering = false; });
+
+  if ("IntersectionObserver" in window) {
+    new IntersectionObserver((entries) => {
+      visible = entries[0]?.isIntersecting ?? false;
+    }, { threshold: 0.2 }).observe(blueprint);
+  }
+
+  let lastT = performance.now();
+  function tick(now) {
+    requestAnimationFrame(tick);
+    const dt = Math.min(100, now - lastT);
+    lastT = now;
+    if (hovering || !visible || document.hidden || prefersReducedMotion) return;
+    elapsed += dt;
+    if (progressBar) progressBar.style.width = `${Math.min(100, (elapsed / CYCLE_MS) * 100).toFixed(1)}%`;
+    if (elapsed >= CYCLE_MS) showRoom(active + 1);
+  }
+
+  showRoom(0);
+  if (!prefersReducedMotion) requestAnimationFrame(tick);
+})();
+
 // 4. 3D Scroll Reveal
 (function initScrollReveal() {
   const targets = document.querySelectorAll(
-    ".flip-tile, .feature-card, .step-card, .scene-deck-viewport, .scene-inspector, .demo-card, .demo-form-card"
+    ".flip-tile, .roof-blueprint, .step-card, .scene-deck-viewport, .scene-inspector, .demo-card, .demo-form-card"
   );
   if (!targets.length) return;
 

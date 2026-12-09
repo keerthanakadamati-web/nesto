@@ -659,65 +659,85 @@
         </div>
       </section>
 
-      <!-- Core Features -->
+      <!-- Core Features: Interactive Roof Blueprint ("Under One Roof") -->
       <section id="features" class="section">
         <div class="container">
           <div class="section-header">
             <span class="eyebrow">Complete Platform</span>
             <h2 class="section-title">Everything Your Society Needs Under One Roof</h2>
             <p class="section-lead">
-              Built from real apartment workflows—from rate revisions and society equipment logs to WhatsApp onboarding and instant OS push alerts.
+              Tap any room below to inspect what comes built in.
             </p>
           </div>
 
-          <div class="cards-grid">
-            <article class="feature-card" data-tilt-3d>
-              <div class="feature-icon" aria-hidden="true">₹</div>
-              <h3>Maintenance Billing &amp; UPI Verification</h3>
-              <p>
-                Effective-month maintenance rates, oldest-first dues settlement, advance credits, UPI screenshot OCR scan, and instant printable PDF receipts.
-              </p>
-            </article>
+          <div id="roofBlueprint" class="roof-blueprint">
+            <div class="roof-cap" aria-hidden="true">
+              <svg viewBox="0 0 640 76" preserveAspectRatio="none">
+                <polygon points="320,6 632,74 8,74" fill="#13234a" />
+                <line x1="320" y1="6" x2="8" y2="74" stroke="#38bdf8" stroke-width="3" />
+                <line x1="320" y1="6" x2="632" y2="74" stroke="#38bdf8" stroke-width="3" />
+                <text x="320" y="56" text-anchor="middle" fill="#e0f2fe" font-size="14" font-weight="800" letter-spacing="2" font-family="Inter, sans-serif">SADANCLOUD · ONE ROOF</text>
+              </svg>
+            </div>
 
-            <article class="feature-card" data-tilt-3d>
-              <div class="feature-icon" aria-hidden="true">📊</div>
-              <h3>Corpus Fund &amp; Locked CA Reports</h3>
-              <p>
-                Live Corpus Fund ledger, recurring vendor bill schedules with proof-before-payment checks, and immutable monthly/annual PDF &amp; CSV audit reports.
-              </p>
-            </article>
+            <div class="roof-house-body">
+              <div class="roof-progress-track" aria-hidden="true">
+                <div id="roofProgressBar" class="role-progress-bar"></div>
+              </div>
 
-            <article class="feature-card" data-tilt-3d>
-              <div class="feature-icon" aria-hidden="true">🛡️</div>
-              <h3>Maker–Checker Approvals &amp; Audit</h3>
-              <p>
-                Every administrative proposal records before/after values, routes to the right approver, and appends to an immutable change history with Recycle Bin restore.
-              </p>
-            </article>
+              <div class="roof-rooms-grid" role="tablist" aria-label="Society platform modules">
+                <button type="button" class="room-tile is-active" role="tab" aria-selected="true" data-room="0">
+                  <span class="room-ico" aria-hidden="true">₹</span>
+                  <span class="room-text">
+                    <strong>Billing &amp; OCR</strong>
+                    <span>Instant PDF receipts</span>
+                  </span>
+                </button>
+                <button type="button" class="room-tile" role="tab" aria-selected="false" data-room="1">
+                  <span class="room-ico" aria-hidden="true">📊</span>
+                  <span class="room-text">
+                    <strong>Corpus &amp; Audits</strong>
+                    <span>Locked PDF &amp; CSV</span>
+                  </span>
+                </button>
+                <button type="button" class="room-tile" role="tab" aria-selected="false" data-room="2">
+                  <span class="room-ico" aria-hidden="true">🛡️</span>
+                  <span class="room-text">
+                    <strong>Dual Approvals</strong>
+                    <span>Maker–Checker log</span>
+                  </span>
+                </button>
+                <button type="button" class="room-tile" role="tab" aria-selected="false" data-room="3">
+                  <span class="room-ico" aria-hidden="true">🏠</span>
+                  <span class="room-text">
+                    <strong>WhatsApp &amp; Excel</strong>
+                    <span>Same-day flat setup</span>
+                  </span>
+                </button>
+                <button type="button" class="room-tile" role="tab" aria-selected="false" data-room="4">
+                  <span class="room-ico" aria-hidden="true">🔔</span>
+                  <span class="room-text">
+                    <strong>Complaints &amp; Push</strong>
+                    <span>Equipment &amp; screen alerts</span>
+                  </span>
+                </button>
+                <button type="button" class="room-tile" role="tab" aria-selected="false" data-room="5">
+                  <span class="room-ico" aria-hidden="true">🎙️</span>
+                  <span class="room-text">
+                    <strong>Naina Voice AI</strong>
+                    <span>EN · हिंदी · తెలుగు</span>
+                  </span>
+                </button>
+              </div>
 
-            <article class="feature-card" data-tilt-3d>
-              <div class="feature-icon" aria-hidden="true">🏠</div>
-              <h3>WhatsApp Flat Onboarding &amp; Excel Import</h3>
-              <p>
-                Bulk upload flats via Excel/CSV or share a public WhatsApp onboarding link so owners submit flat, vehicle, and occupancy details themselves.
-              </p>
-            </article>
-
-            <article class="feature-card" data-tilt-3d>
-              <div class="feature-icon" aria-hidden="true">🔔</div>
-              <h3>Complaints, Polls &amp; Push Pop-Ups</h3>
-              <p>
-                Photo-backed complaint workflows, owner-flat polls, society document &amp; legal vaults, emergency contacts, and real Web Push alerts on mobile and desktop.
-              </p>
-            </article>
-
-            <article class="feature-card" data-tilt-3d>
-              <div class="feature-icon" aria-hidden="true">🎙️</div>
-              <h3>Naina Multilingual Assistant</h3>
-              <p>
-                Built-in voice and chat assistant supporting English, Hindi, and Telugu to check dues, open screens, and submit complaints while honoring role permissions.
-              </p>
-            </article>
+              <div id="roofSpotlight" class="roof-spotlight" role="tabpanel">
+                <div class="roof-spotlight-copy">
+                  <span id="roomTag" class="roof-spotlight-tag">Room 1 · Maintenance &amp; UPI</span>
+                  <h3 id="roomHead">Scan UPI Screenshot → Auto UTR &amp; Instant PDF Receipt</h3>
+                </div>
+                <span id="roomPill" class="pill pill-green">Zero Gateway Fee</span>
+              </div>
+            </div>
           </div>
         </div>
       </section>
