@@ -150,8 +150,11 @@ service cloud.firestore {
       ) || (
         isOwner(userId) &&
         resource != null &&
-        request.resource.data.diff(resource.data).affectedKeys().hasOnly(['must_change_password']) &&
-        request.resource.data.must_change_password == false
+        request.resource.data.diff(resource.data).affectedKeys().hasOnly(['must_change_password', 'first_login_date']) &&
+        (!request.resource.data.diff(resource.data).affectedKeys().hasAny(['must_change_password']) ||
+          request.resource.data.must_change_password == false) &&
+        (!request.resource.data.diff(resource.data).affectedKeys().hasAny(['first_login_date']) ||
+          !('first_login_date' in resource.data))
       );
     }
 

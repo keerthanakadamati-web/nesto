@@ -5,7 +5,7 @@ import { requireFirebaseAuth } from "@/integrations/firebase/auth-middleware";
 import { fsGetDoc, fsListCollection, fsQueryEqual } from "@/integrations/firebase/firestore-rest.server";
 import { getCloudPlatformAccessToken } from "@/integrations/firebase/admin-rest.server";
 import { complaintCategories } from "@/lib/complaint-rules";
-import { expenseAccountingMonth, societyDate } from "@/lib/accounting-date";
+import { expenseAccountingMonth, isAnnouncementVisibleSince, societyDate, societyDateFromTimestamp } from "@/lib/accounting-date";
 import { rateForMonth, type MaintenanceBill, type MaintenanceRate } from "@/lib/billing-config";
 import { fyRange, fyStartOf } from "@/lib/format";
 import { evaluateHouseTaxReminder, normalizePaidCycles, summarizeSocietyHouseTax } from "@/lib/house-tax";
@@ -644,7 +644,21 @@ export const askAssistant = createServerFn({ method: "POST" })
       complaints: isTenantView
         ? []
         : (committee ? allComplaints : allComplaints.filter((c) => c["owner_id"] === context.userId)).slice(0, 30),
-      announcements: allAnnouncements.filter((a) => a["published"] === true && (!isTenantView || a["audience"] !== "committee")).slice(0, 10),
+      announcements: allAnnouncements
+        .filter((a) => {
+          if (a["published"] !== true) return false;
+          if (isTenantView && a["audience"] === "committee") return false;
+          if (!anyCommittee) {
+            const sinceDate =
+              societyDateFromTimestamp(typeof roleDoc?.["first_login_date"] === "string" ? roleDoc["first_login_date"] : null) ??
+              societyDateFromTimestamp(typeof roleDoc?.["created_at"] === "string" ? roleDoc["created_at"] : null);
+            if (!isAnnouncementVisibleSince({ created_at: a["created_at"], event_date: a["event_date"] }, sinceDate)) {
+              return false;
+            }
+          }
+          return true;
+        })
+        .slice(0, 10),
       pending_approvals: committee ? allProposals.filter((p) => p["status"] === "pending").slice(0, 30) : [],
       emergency_directory: isTenantView ? [] : directory.slice(0, 100),
     };

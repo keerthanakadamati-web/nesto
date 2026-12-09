@@ -11,6 +11,7 @@ import { isCommittee } from "@/lib/permissions";
 import { PasswordField } from "@/components/password-field";
 import { Button } from "@/components/ui/button";
 import { formatSocietyName } from "@/lib/format";
+import { societyDate, societyDateFromTimestamp } from "@/lib/accounting-date";
 import { clearPilotTermsCache, fetchUserPilotTermsStatus, requiresPilotAcceptance } from "@/lib/pilot-terms";
 import { clearSessionCache, fetchUserRole, loadSessionInfo } from "@/lib/session";
 import { filterApartmentChoices, validateSocietyLogin, type ApartmentChoice } from "@/lib/society-scope";
@@ -235,7 +236,15 @@ function AuthPage() {
           return;
         }
         await updatePassword(user, newPassword);
-        await updateDoc(doc(getFirebaseFirestore(), "user_roles", user.uid), { must_change_password: false });
+        const roleRef = doc(getFirebaseFirestore(), "user_roles", user.uid);
+        const existingRoleSnap = await getDoc(roleRef).catch(() => null);
+        await updateDoc(roleRef, {
+          must_change_password: false,
+          ...(existingRoleSnap?.exists() && !existingRoleSnap.data()["first_login_date"]
+            ? { first_login_date: societyDate() }
+            : {}),
+        });
+        clearSessionCache();
         const pilotTerms = await fetchUserPilotTermsStatus(user.uid);
         if (requiresPilotAcceptance(pilotTerms)) {
           navigate({ to: "/pilot-terms", replace: true });
@@ -310,6 +319,13 @@ function AuthPage() {
         setMode("first_password");
         setOk("Welcome! For your security, please set a new password before continuing.");
         return;
+      }
+      const createdDay = societyDateFromTimestamp(result.user.metadata?.creationTime ?? null);
+      if (roleSnap?.exists() && !roleSnap.data()["first_login_date"] && (!createdDay || createdDay >= "2026-12-09")) {
+        await updateDoc(doc(getFirebaseFirestore(), "user_roles", result.user.uid), {
+          first_login_date: societyDate(),
+        }).catch(() => {});
+        clearSessionCache();
       }
       const pilotTerms = await fetchUserPilotTermsStatus(result.user.uid);
       if (requiresPilotAcceptance(pilotTerms)) {

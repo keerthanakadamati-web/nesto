@@ -115,7 +115,7 @@ export const createResidentLogin = createServerFn({ method: "POST" })
         }
       }
       if (!existingRole) {
-        await fsPatchDoc(context.firebaseToken, `user_roles/${residentId}`, { role: "resident", society_id: flatSocietyId, must_change_password: true });
+        await fsPatchDoc(context.firebaseToken, `user_roles/${residentId}`, { role: "resident", society_id: flatSocietyId, must_change_password: true, created_at: new Date().toISOString() });
         await adminAuthSetCustomClaims(residentId, { role: "resident", society_id: flatSocietyId }).catch(() => {});
       }
       await fsPatchDoc(context.firebaseToken, `flats/${data.flatId}`, {
@@ -334,7 +334,7 @@ export const approveFlatRegistration = createServerFn({ method: "POST" })
       }
     }
     if (!existingRole) {
-      await fsPatchDoc(context.firebaseToken, `user_roles/${userId}`, { role: "resident", society_id: societyId, must_change_password: true });
+      await fsPatchDoc(context.firebaseToken, `user_roles/${userId}`, { role: "resident", society_id: societyId, must_change_password: true, created_at: now });
     }
     await fsPatchDoc(context.firebaseToken, `flats/${flatId}`, { resident_user_id: userId, updated_at: now });
     return { ok: true as const, login: usedExistingPassword ? ("linked-existing" as const) : ("created" as const), email: ownerEmail };
@@ -430,6 +430,7 @@ export const manageTenantLogin = createServerFn({ method: "POST" })
           roles: ["resident"],
           society_id: flatSocietyId,
           must_change_password: data.mustChangePassword ?? true,
+          created_at: now,
         });
         await adminAuthSetCustomClaims(tenantUid, { role: "resident", society_id: flatSocietyId }).catch(() => {});
       }

@@ -37,17 +37,21 @@ import { submitPayment, uploadPaymentProof } from "@/lib/payment-submission";
 import { PaymentProofModal, type PaymentProofTarget } from "@/components/payment-proof-modal";
 
 function LatestAnnouncement() {
-  const { userId } = useSessionRole();
+  const { userId, role, joinedDate } = useSessionRole();
   const [latest, setLatest] = useState<Announcement | null | undefined>(undefined);
   useEffect(() => {
     let active = true;
     (async () => {
       const { societyId } = userId ? await fetchUserRole(userId) : { societyId: null };
-      const rows = await loadAnnouncements(true, 1, societyId, false);
+      const committee = isCommittee(role);
+      const rows = await loadAnnouncements(true, 1, societyId, {
+        isCommittee: committee,
+        sinceDate: committee ? null : joinedDate,
+      });
       if (active) setLatest(rows[0] ?? null);
     })();
     return () => { active = false; };
-  }, [userId]);
+  }, [userId, role, joinedDate]);
   return (
     <Panel className="mt-6">
       <p className="font-display text-xl font-semibold tracking-tight">Latest announcement</p>

@@ -1,7 +1,9 @@
 import { collection, doc, getDoc, getDocs, query, where } from "firebase/firestore";
 import { getFirebaseFirestore } from "@/integrations/firebase/client";
+import { isAnnouncementVisibleSince, isOldAnnouncement } from "@/lib/accounting-date";
 import { shortDate } from "@/lib/format";
 import { loadSocietyDocs } from "@/lib/society-db";
+export { isAnnouncementVisibleSince, isOldAnnouncement };
 
 export const CATEGORIES = [
   "Meetings",
@@ -49,6 +51,7 @@ export type AnnouncementViewer = {
   isCommittee: boolean;
   isElected?: boolean;
   isTenantView?: boolean;
+  sinceDate?: string | null;
 };
 
 export function canViewerSeeAnnouncement(audience: unknown, viewer: AnnouncementViewer): boolean {
@@ -115,6 +118,7 @@ export async function loadAnnouncements(
       const data = d.data();
       if (onlyPublished && !data["published"]) return false;
       if (!canViewerSeeAnnouncement(data["audience"], viewer)) return false;
+      if (!viewer.isCommittee && !isAnnouncementVisibleSince(data, viewer.sinceDate)) return false;
       return true;
     })
     .map((d) => ({ id: d.id, ...d.data() }) as unknown as Announcement)

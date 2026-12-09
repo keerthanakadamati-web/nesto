@@ -3,19 +3,20 @@ import { collection, doc, getDoc, getDocs, query, where } from "firebase/firesto
 import { onAuthStateChanged, signOut } from "firebase/auth";
 
 import { getDocWithFreshAuth, getFirebaseAuth, getFirebaseFirestore, getFirebaseUser } from "@/integrations/firebase/client";
+import { societyDateFromTimestamp } from "@/lib/accounting-date";
 import { primaryRole, type Role } from "@/lib/permissions";
 import { clearPilotTermsCache } from "@/lib/pilot-terms";
 import { clearPortalModeStorage } from "@/lib/portal-mode";
 export type { Role } from "@/lib/permissions";
 
-type SessionInfo = { userId: string | null; email: string | null; role: Role; name: string | null; societyId: string | null; societyName: string | null; societySlug: string | null };
+type SessionInfo = { userId: string | null; email: string | null; role: Role; name: string | null; societyId: string | null; societyName: string | null; societySlug: string | null; joinedDate: string | null };
 
 // One shared lookup per signed-in user, reused across page switches.
 let cached: { key: string | null; promise: Promise<SessionInfo> } | null = null;
 let last: SessionInfo | null = null;
 let lastAuthUid: string | null | undefined = undefined;
 let suppressSessionEvent = false;
-const cachedRoles = new Map<string, Promise<{ role: Role; societyId: string | null }>>();
+const cachedRoles = new Map<string, Promise<{ role: Role; societyId: string | null; firstLoginDate: string | null }>>();
 const cachedSocieties = new Map<string, Promise<{ name: string | null; slug: string | null }>>();
 
 function extractRoles(data: Record<string, unknown> | undefined): { role: string }[] {
@@ -30,7 +31,7 @@ function extractRoles(data: Record<string, unknown> | undefined): { role: string
   return list;
 }
 
-export async function fetchUserRole(userId: string): Promise<{ role: Role; societyId: string | null }> {
+export async function fetchUserRole(userId: string): Promise<{ role: Role; societyId: string | null; firstLoginDate: string | null }> {
   const existing = cachedRoles.get(userId);
   if (existing) return existing;
   const promise = (async () => {
@@ -40,6 +41,7 @@ export async function fetchUserRole(userId: string): Promise<{ role: Role; socie
     return {
       role: primaryRole(extractRoles(data)),
       societyId: typeof data?.["society_id"] === "string" ? data["society_id"] : null,
+      firstLoginDate: societyDateFromTimestamp(typeof data?.["first_login_date"] === "string" ? data["first_login_date"] : null),
     };
   })();
   cachedRoles.set(userId, promise);
@@ -70,12 +72,13 @@ export async function loadTreasurerUserIds(societyId?: string | null): Promise<S
 
 async function fetchInfo(): Promise<SessionInfo> {
   const user = await getFirebaseUser();
-  if (!user) return { userId: null, email: null, role: null, name: null, societyId: null, societyName: null, societySlug: null };
+  if (!user) return { userId: null, email: null, role: null, name: null, societyId: null, societyName: null, societySlug: null, joinedDate: null };
   const db = getFirebaseFirestore();
-  const [{ role, societyId }, profileSnap] = await Promise.all([
+  const [{ role, societyId, firstLoginDate }, profileSnap] = await Promise.all([
     fetchUserRole(user.uid),
     getDoc(doc(db, "profiles", user.uid)),
   ]);
+  const joinedDate = firstLoginDate ?? societyDateFromTimestamp(user.metadata?.creationTime ?? null);
   let societyName: string | null = null;
   let societySlug: string | null = null;
   if (societyId) {
@@ -105,6 +108,7 @@ async function fetchInfo(): Promise<SessionInfo> {
     societyId,
     societyName,
     societySlug,
+    joinedDate,
   };
 }
 
@@ -155,6 +159,7 @@ export function useSessionRole() {
     societyId: info?.societyId ?? null,
     societyName: info?.societyName ?? null,
     societySlug: info?.societySlug ?? null,
+    joinedDate: info?.joinedDate ?? null,
   };
 }
 

@@ -10,7 +10,7 @@ import { belongsToSociety } from "@/lib/society-scope";
 import { loadSocietyDocs } from "@/lib/society-db";
 import { loadBillingConfiguration, loadSocietySettings } from "@/lib/configuration";
 import { getStoredPortalMode, isValidOwnerPin } from "@/lib/portal-mode";
-import { canViewerSeeAnnouncement, isElectedMember } from "@/components/announcements-ui";
+import { canViewerSeeAnnouncement, isAnnouncementVisibleSince, isElectedMember } from "@/components/announcements-ui";
 import { maintenanceStatement } from "@/lib/maintenance";
 import { evaluateHouseTaxReminder, normalizePaidCycles } from "@/lib/house-tax";
 import { evaluateMaintenanceReminderWindow } from "@/lib/reminder-window";
@@ -38,6 +38,7 @@ async function loadItems(
   role: Parameters<typeof isCommittee>[0],
   userId: string,
   societyId?: string | null,
+  joinedDate?: string | null,
 ): Promise<Item[]> {
   const items: Item[] = [];
   const since = new Date(Date.now() - 30 * 86400000).toISOString();
@@ -90,6 +91,7 @@ async function loadItems(
     if (!a["published"]) return;
     if (!belongsToSociety(a["society_id"], scopeSoc)) return;
     if (!canViewerSeeAnnouncement(a["audience"], { isCommittee: isCommittee(role), isElected: elected })) return;
+    if (!isCommittee(role) && !isAnnouncementVisibleSince({ created_at: a["created_at"], event_date: a["event_date"] }, joinedDate)) return;
     const at = String(a["created_at"] ?? "");
     if (at >= since) {
       items.push({
@@ -425,18 +427,18 @@ async function loadItems(
 
 const sharedNotifCache = new Map<string, { at: number; promise: Promise<Item[]> }>();
 
-function loadItemsCached(role: Role, userId: string, scopeSoc: string, force = false): Promise<Item[]> {
-  const k = `${userId}:${role ?? ""}:${scopeSoc}`;
+function loadItemsCached(role: Role, userId: string, scopeSoc: string, force = false, joinedDate?: string | null): Promise<Item[]> {
+  const k = `${userId}:${role ?? ""}:${scopeSoc}:${joinedDate ?? ""}`;
   const hit = sharedNotifCache.get(k);
   if (!force && hit && Date.now() - hit.at < 30_000) return hit.promise;
-  const promise = loadItems(role, userId, scopeSoc);
+  const promise = loadItems(role, userId, scopeSoc, joinedDate);
   sharedNotifCache.set(k, { at: Date.now(), promise });
   promise.catch(() => { sharedNotifCache.delete(k); });
   return promise;
 }
 
 export function NotificationBell({ className }: { className?: string }) {
-  const { role, userId, loading } = useSessionRole();
+  const { role, userId, loading, joinedDate } = useSessionRole();
   const activeSlug = useActiveSocietySlug();
   const [items, setItems] = useState<Item[]>([]);
   const [read, setRead] = useState<string[]>([]);
@@ -476,7 +478,7 @@ export function NotificationBell({ className }: { className?: string }) {
     let active = true;
     const refresh = async (force = false) => {
       const { societyId } = await fetchUserRole(userId);
-      const list = await loadItemsCached(role, userId, societyId ?? "s1", force);
+      const list = await loadItemsCached(role, userId, societyId ?? "s1", force, joinedDate);
       if (!active) return;
       const readSet = new Set(initialRead);
       try {

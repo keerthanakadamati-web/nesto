@@ -2,7 +2,7 @@ import { createFileRoute } from "@tanstack/react-router";
 import { useCallback, useEffect, useState } from "react";
 
 import { addDoc, updateDoc } from "firebase/firestore";
-import { AnnouncementCard, AUDIENCE_OPTIONS, CATEGORIES, isElectedMember, loadAnnouncements, type Announcement, type AnnouncementAudience } from "@/components/announcements-ui";
+import { AnnouncementCard, AUDIENCE_OPTIONS, CATEGORIES, isElectedMember, isOldAnnouncement, loadAnnouncements, type Announcement, type AnnouncementAudience } from "@/components/announcements-ui";
 import { Field, Modal, Notice, Panel, PrimaryButton, QuietButton } from "@/components/app-ui";
 import { societyCol, societyDocRef } from "@/lib/society-db";
 import { backupAndDelete } from "@/lib/recycle-bin";
@@ -27,11 +27,12 @@ export const Route = createFileRoute("/_authenticated/announcements")({
 });
 
 function Announcements() {
-  const { role, loading, userId, societyId } = useSessionRole();
+  const { role, loading, userId, societyId, joinedDate } = useSessionRole();
   const portal = usePortalMode();
   const isAdmin = isCommittee(role);
   const isTenantView = role === "resident" && portal.mode === "tenant";
   const [message, setMessage] = useState("");
+  const [cleaningOld, setCleaningOld] = useState(false);
   const [items, setItems] = useState<Announcement[]>([]);
   const [editing, setEditing] = useState<Announcement | "new" | null>(null);
   const [canSeeCommittee, setCanSeeCommittee] = useState(false);
@@ -43,14 +44,17 @@ function Announcements() {
       isCommittee: isAdmin,
       isElected: elected,
       isTenantView,
+      sinceDate: isAdmin ? null : joinedDate,
     });
     setItems(list);
     setCanSeeCommittee(isCommittee(role));
-  }, [isAdmin, isTenantView, role, userId, societyId]);
+  }, [isAdmin, isTenantView, role, userId, societyId, joinedDate]);
 
   useEffect(() => {
     if (!loading && !portal.loading) refresh();
   }, [loading, portal.loading, refresh]);
+
+  const oldItems = isAdmin ? items.filter((a) => isOldAnnouncement(a)) : [];
 
   async function remove(a: Announcement) {
     if (!window.confirm(`Delete "${a.title}"?`)) return;
@@ -65,6 +69,30 @@ function Announcements() {
     refresh();
   }
 
+  async function removeOld() {
+    if (!oldItems.length || cleaningOld) return;
+    if (!window.confirm(`Delete ${oldItems.length} old announcement${oldItems.length === 1 ? "" : "s"} from before today? They will be backed up in Proposals / History.`)) return;
+    setCleaningOld(true);
+    setMessage("");
+    let deleted = 0;
+    try {
+      for (const a of oldItems) {
+        const res = await saveAdministrativeChange(
+          { module: "announcements", action: "delete", key: a.id, values: {} },
+          async () => {
+            await backupAndDelete({ societyId, collectionName: "announcements", docId: a.id, useSocietySubcol: true, label: a.title });
+            return { error: null };
+          },
+        );
+        if (!res.error) deleted++;
+      }
+      setMessage(`Deleted ${deleted} old announcement${deleted === 1 ? "" : "s"}.`);
+    } finally {
+      setCleaningOld(false);
+      await refresh();
+    }
+  }
+
   const visibleItems = filter === "all_tabs" ? items : items.filter((a) => a.audience === filter);
 
   return (
@@ -72,7 +100,16 @@ function Announcements() {
       <div className="mx-auto max-w-3xl">
         <div className="flex flex-wrap items-center justify-between gap-4">
           <h1 className="font-display text-4xl font-bold tracking-tight">Announcements</h1>
-          {isAdmin ? <PrimaryButton onClick={() => setEditing("new")}>New announcement</PrimaryButton> : null}
+          {isAdmin ? (
+            <div className="flex flex-wrap items-center gap-2">
+              {oldItems.length > 0 ? (
+                <QuietButton disabled={cleaningOld} onClick={removeOld} className="text-destructive">
+                  {cleaningOld ? "Deleting…" : `Delete old (${oldItems.length})`}
+                </QuietButton>
+              ) : null}
+              <PrimaryButton onClick={() => setEditing("new")}>New announcement</PrimaryButton>
+            </div>
+          ) : null}
         </div>
         {canSeeCommittee ? (
           <div className="mt-5 flex flex-wrap gap-2" role="tablist" aria-label="Filter announcements by audience">
@@ -114,7 +151,7 @@ function Announcements() {
               {isAdmin ? (
                 <div className="mt-4 flex gap-2">
                   <QuietButton onClick={() => setEditing(a)}>Edit</QuietButton>
-                  <QuietButton onClick={() => remove(a)}>Delete</QuietButton>
+                  <QuietButton onClick={() => remove(a)} className="text-destructive">Delete</QuietButton>
                 </div>
               ) : null}
             </Panel>
