@@ -115,14 +115,19 @@ describe("society-scope helpers", () => {
     ).toEqual(["p1", "p2", "p3"]);
   });
 
-  it("filters active apartments by name, city, or slug", () => {
+  it("only shows specific apartments matching the typed name or slug", () => {
     const list = [
       { id: "s1", slug: "labanyaenclave", name: "Labanya Enclave", city: "Visakhapatnam", status: "active" },
-      { id: "s2", slug: "hill-view-a", name: "Hill View Residency Block A", city: "Hyderabad", status: "active" },
+      { id: "s2", slug: "hill-view-a", name: "Hill View Residency Block A", city: "Visakhapatnam", status: "active" },
+      { id: "s3", slug: "hill-view-b", name: "Hill View Residency Block B", city: "Visakhapatnam", status: "active" },
       { id: "s9", slug: "old-soc", name: "Archived Apt", city: "Pune", status: "archived" },
     ];
-    expect(filterApartmentChoices(list, "").map((a) => a.slug)).toEqual(["hill-view-a", "labanyaenclave"]);
-    expect(filterApartmentChoices(list, "visakha").map((a) => a.slug)).toEqual(["labanyaenclave"]);
-    expect(filterApartmentChoices(list, "hill-view").map((a) => a.slug)).toEqual(["hill-view-a"]);
+    expect(filterApartmentChoices(list, "")).toEqual([]);
+    expect(filterApartmentChoices(list, "l")).toEqual([]);
+    expect(filterApartmentChoices(list, "visakhapatnam")).toEqual([]);
+    expect(filterApartmentChoices(list, "labanya").map((a) => a.slug)).toEqual(["labanyaenclave"]);
+    expect(filterApartmentChoices(list, "hill view residency block a").map((a) => a.slug)).toEqual(["hill-view-a"]);
+    expect(filterApartmentChoices(list, "hill-view").map((a) => a.slug)).toEqual(["hill-view-a", "hill-view-b"]);
+    expect(filterApartmentChoices(list, "archived")).toEqual([]);
   });
 });

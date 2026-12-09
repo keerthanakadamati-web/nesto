@@ -1,7 +1,7 @@
 import { BrandLogo } from "@/components/brand-logo";
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { useEffect, useRef, useState } from "react";
-import { Building2, ChevronDown, Lock, Mail, X } from "lucide-react";
+import { Building2, Lock, Mail, X } from "lucide-react";
 
 import { Notice, PrimaryButton, QuietButton } from "@/components/app-ui";
 import { getFirebaseAuth, getFirebaseFirestore } from "@/integrations/firebase/client";
@@ -367,10 +367,10 @@ function AuthPage() {
                     <input
                       type="text"
                       value={apartmentOpen ? apartmentSearch : targetSociety ? formatSocietyName(targetSociety.name) : ""}
-                      placeholder={targetSociety ? formatSocietyName(targetSociety.name) : "Find your apartment (or leave blank for Admin)"}
+                      placeholder={targetSociety ? formatSocietyName(targetSociety.name) : "Search your apartment (or leave blank for Admin)"}
                       aria-label="Apartment"
                       role="combobox"
-                      aria-expanded={apartmentOpen}
+                      aria-expanded={apartmentOpen && apartmentSearch.trim().length >= 2}
                       autoComplete="off"
                       onFocus={() => {
                         setApartmentSearch("");
@@ -386,10 +386,10 @@ function AuthPage() {
                           setApartmentSearch("");
                         }
                       }}
-                      className="w-full rounded-lg bg-card py-3 pl-11 pr-16 text-base text-foreground ring-1 ring-input outline-none placeholder:text-sm placeholder:text-muted-foreground focus:ring-2 focus:ring-ring"
+                      className="w-full rounded-lg bg-card py-3 pl-11 pr-11 text-base text-foreground ring-1 ring-input outline-none placeholder:text-sm placeholder:text-muted-foreground focus:ring-2 focus:ring-ring"
                     />
-                    <div className="absolute right-2.5 top-1/2 flex -translate-y-1/2 items-center gap-1">
-                      {targetSociety && (
+                    {targetSociety && (
+                      <div className="absolute right-2.5 top-1/2 flex -translate-y-1/2 items-center">
                         <button
                           type="button"
                           onClick={clearApartment}
@@ -398,27 +398,16 @@ function AuthPage() {
                         >
                           <X className="size-4" />
                         </button>
-                      )}
-                      <button
-                        type="button"
-                        onClick={() => {
-                          if (!apartmentOpen) setApartmentSearch("");
-                          setApartmentOpen((v) => !v);
-                        }}
-                        aria-label="Toggle apartment list"
-                        className="rounded p-1 text-muted-foreground hover:bg-muted hover:text-foreground"
-                      >
-                        <ChevronDown className={`size-4 transition-transform ${apartmentOpen ? "rotate-180" : ""}`} />
-                      </button>
-                    </div>
+                      </div>
+                    )}
                   </div>
                 </label>
-                {apartmentOpen && (
+                {apartmentOpen && apartmentSearch.trim().length >= 2 && (
                   <div className="absolute left-0 right-0 top-full z-20 mt-1.5 max-h-56 overflow-y-auto rounded-lg border border-border bg-card p-1.5 shadow-lg">
                     {(() => {
                       const matches = filterApartmentChoices(apartments, apartmentSearch);
                       if (!apartmentsLoaded) {
-                        return <p className="px-3 py-2.5 text-center text-xs text-muted-foreground">Loading apartments…</p>;
+                        return <p className="px-3 py-2.5 text-center text-xs text-muted-foreground">Searching apartments…</p>;
                       }
                       if (!matches.length) {
                         return <p className="px-3 py-2.5 text-center text-xs text-muted-foreground">No matching apartment found.</p>;
@@ -442,15 +431,6 @@ function AuthPage() {
                         );
                       });
                     })()}
-                    {targetSociety && (
-                      <button
-                        type="button"
-                        onClick={clearApartment}
-                        className="mt-1 w-full border-t border-border px-3 py-2 text-left text-xs font-medium text-muted-foreground hover:bg-muted hover:text-foreground"
-                      >
-                        Sign in as SadanCloud Admin instead
-                      </button>
-                    )}
                   </div>
                 )}
               </div>

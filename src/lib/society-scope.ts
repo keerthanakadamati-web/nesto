@@ -75,20 +75,35 @@ export type ApartmentChoice = {
   status?: string | null;
 };
 
-/** Filters active apartments on `/auth` by name, city, or slug so users can open their apartment login without knowing the URL slug. */
+/** Searches active apartments on `/auth` strictly by typed apartment name or slug without listing all apartments. */
 export function filterApartmentChoices(apartments: ApartmentChoice[], search: string): ApartmentChoice[] {
-  const q = search.trim().toLowerCase();
+  const q = search.trim().toLowerCase().replace(/\s+/g, " ");
+  if (q.length < 2) return [];
+  const qCompact = q.replace(/[^a-z0-9]/g, "");
+  if (qCompact.length < 2) return [];
+
+  const tokens = q.split(" ").filter(Boolean);
   const active = apartments.filter(
     (a) => a.slug.trim().length > 0 && a.status !== "inactive" && a.status !== "archived",
   );
   const sorted = [...active].sort((a, b) => a.name.localeCompare(b.name));
-  if (!q) return sorted;
-  return sorted.filter(
-    (a) =>
-      a.name.toLowerCase().includes(q) ||
-      (a.city ?? "").toLowerCase().includes(q) ||
-      a.slug.toLowerCase().includes(q),
-  );
+
+  const exact = sorted.filter((a) => {
+    const nameNorm = a.name.trim().toLowerCase().replace(/\s+/g, " ");
+    const slugNorm = a.slug.trim().toLowerCase();
+    const nameCompact = nameNorm.replace(/[^a-z0-9]/g, "");
+    const slugCompact = slugNorm.replace(/[^a-z0-9]/g, "");
+    return nameNorm === q || slugNorm === q || nameCompact === qCompact || slugCompact === qCompact;
+  });
+  if (exact.length > 0) return exact;
+
+  return sorted.filter((a) => {
+    const nameNorm = a.name.trim().toLowerCase();
+    const slugNorm = a.slug.trim().toLowerCase();
+    const haystack = `${nameNorm} ${slugNorm}`;
+    const compact = haystack.replace(/[^a-z0-9]/g, "");
+    return tokens.every((tok) => haystack.includes(tok)) || compact.includes(qCompact);
+  });
 }
 
 /** Hides pre-tenancy owner payments in Tenant mode unless recorded by the current tenant user. */
