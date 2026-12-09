@@ -683,28 +683,47 @@ if (finePointer && !prefersReducedMotion) {
     });
   }
 
+  let userPaused = false;
+
+  function syncPlayBtn() {
+    if (playBtn) playBtn.textContent = video.paused ? "▶ Play" : "⏸ Pause";
+  }
+
+  function safePlay() {
+    userPaused = false;
+    const p = video.play();
+    if (p && typeof p.catch === "function") {
+      p.catch(() => {
+        syncPlayBtn();
+      });
+    }
+  }
+
   video.addEventListener("timeupdate", syncUI);
   video.addEventListener("loadedmetadata", syncUI);
+  video.addEventListener("play", syncPlayBtn);
+  video.addEventListener("pause", syncPlayBtn);
+  video.addEventListener("ended", syncPlayBtn);
 
   if (playBtn) {
     playBtn.addEventListener("click", () => {
       if (video.paused) {
-        void video.play();
-        playBtn.textContent = "⏸ Pause";
+        safePlay();
       } else {
+        userPaused = true;
         video.pause();
-        playBtn.textContent = "▶ Play";
       }
+      syncPlayBtn();
     });
   }
 
   if (soundBtn) {
     soundBtn.addEventListener("click", () => {
       video.muted = !video.muted;
-      if (video.paused) void video.play();
+      if (video.paused) safePlay();
       soundBtn.setAttribute("aria-pressed", String(!video.muted));
       soundBtn.textContent = video.muted ? "🔇 Tap for Voice" : "🔊 Voice On";
-      if (playBtn) playBtn.textContent = video.paused ? "▶ Play" : "⏸ Pause";
+      syncPlayBtn();
     });
   }
 
@@ -712,15 +731,37 @@ if (finePointer && !prefersReducedMotion) {
     btn.addEventListener("click", () => {
       const t = Number(btn.getAttribute("data-time") || 0);
       video.currentTime = t;
-      if (video.paused) {
-        void video.play();
-        if (playBtn) playBtn.textContent = "⏸ Pause";
-      }
+      if (video.paused) safePlay();
       syncUI();
+      syncPlayBtn();
     });
   });
 
+  const showcaseEl = document.getElementById("videoShowcase") || video;
+  if ("IntersectionObserver" in window) {
+    const observer = new IntersectionObserver(
+      (entries) => {
+        entries.forEach((entry) => {
+          if (!entry.isIntersecting) {
+            if (!video.paused) video.pause();
+          } else if (!userPaused && !document.hidden && video.paused) {
+            safePlay();
+          }
+        });
+      },
+      { threshold: 0.25 }
+    );
+    observer.observe(showcaseEl);
+  }
+
+  document.addEventListener("visibilitychange", () => {
+    if (document.hidden && !video.paused) {
+      video.pause();
+    }
+  });
+
   syncUI();
+  syncPlayBtn();
 })();
 
 // 3B. Auto-Flipping 3D Comparison Tiles (tap/hover/auto-wave)
