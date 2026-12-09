@@ -255,6 +255,8 @@ if (finePointer && !prefersReducedMotion) {
 
   let width = 0;
   let height = 0;
+  let maxScroll = 1;
+  let scrollY = window.scrollY || 0;
   let dpr = 1;
   let targetMx = 0;
   let targetMy = 0;
@@ -262,14 +264,18 @@ if (finePointer && !prefersReducedMotion) {
   let my = 0;
 
   function resize() {
-    dpr = Math.min(window.devicePixelRatio || 1, 2);
     width = window.innerWidth;
     height = window.innerHeight;
+    dpr = width < 768 ? 1 : Math.min(window.devicePixelRatio || 1, 1.5);
+    maxScroll = Math.max(1, document.documentElement.scrollHeight - height);
     canvas.width = Math.floor(width * dpr);
     canvas.height = Math.floor(height * dpr);
   }
   resize();
-  window.addEventListener("resize", resize);
+  window.addEventListener("resize", resize, { passive: true });
+  window.addEventListener("scroll", () => {
+    scrollY = window.scrollY || 0;
+  }, { passive: true });
 
   if (finePointer) {
     window.addEventListener("pointermove", (e) => {
@@ -325,9 +331,11 @@ if (finePointer && !prefersReducedMotion) {
   }
 
   let lastT = performance.now();
+  let lastDraw = 0;
   function render(now) {
     requestAnimationFrame(render);
-    if (document.hidden) return;
+    if (document.hidden || now - lastDraw < 32) return;
+    lastDraw = now;
     const dt = Math.min(0.05, (now - lastT) / 1000);
     lastT = now;
     const t = now * 0.001;
@@ -335,7 +343,7 @@ if (finePointer && !prefersReducedMotion) {
     mx += (targetMx - mx) * 0.06;
     my += (targetMy - my) * 0.06;
 
-    const scrollRatio = window.scrollY / Math.max(1, document.documentElement.scrollHeight - height);
+    const scrollRatio = Math.min(1, scrollY / maxScroll);
     const fov = Math.min(width, height) * 0.92;
     const cx = width * 0.5 - mx * 26;
     const cy = height * 0.5 - my * 18;
@@ -529,15 +537,22 @@ if (finePointer && !prefersReducedMotion) {
 
   function resize() {
     const rect = canvas.parentElement.getBoundingClientRect();
-    dpr = Math.min(window.devicePixelRatio || 1, 2);
     width = Math.max(300, rect.width);
     height = Math.max(300, rect.height);
+    dpr = width < 768 ? 1 : Math.min(window.devicePixelRatio || 1, 1.5);
     canvas.width = Math.floor(width * dpr);
     canvas.height = Math.floor(height * dpr);
   }
 
   resize();
-  window.addEventListener("resize", resize);
+  window.addEventListener("resize", resize, { passive: true });
+
+  let heroVisible = true;
+  if ("IntersectionObserver" in window && canvas.parentElement) {
+    new IntersectionObserver((entries) => {
+      heroVisible = entries[0]?.isIntersecting ?? true;
+    }, { threshold: 0.05 }).observe(canvas.parentElement);
+  }
 
   if (finePointer) {
     canvas.parentElement.addEventListener("pointermove", (e) => {
@@ -561,10 +576,12 @@ if (finePointer && !prefersReducedMotion) {
 
   let raf = 0;
   let lastT = performance.now();
+  let lastDraw = 0;
 
   function tick(now) {
     raf = requestAnimationFrame(tick);
-    if (document.hidden) return;
+    if (document.hidden || !heroVisible || now - lastDraw < 32) return;
+    lastDraw = now;
     const dt = Math.min(0.05, (now - lastT) / 1000);
     lastT = now;
 

@@ -261,13 +261,13 @@ img {
 }
 
 .btn-accent {
-  background: var(--sky);
+  background: #0369a1;
   color: #ffffff;
   box-shadow: var(--shadow-sm);
 }
 
 .btn-accent:hover {
-  background: #0369a1;
+  background: #075985;
 }
 
 .btn-outline {

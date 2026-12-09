@@ -26,9 +26,17 @@
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link
-      href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap"
+      href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=optional"
       rel="stylesheet"
+      media="print"
+      onload="this.media='all'"
     />
+    <noscript>
+      <link
+        href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=optional"
+        rel="stylesheet"
+      />
+    </noscript>
     <link rel="stylesheet" href="/_site/styles.css" />
     <script type="application/ld+json">
       {
@@ -64,7 +72,7 @@
     <header class="site-header">
       <div class="container nav-row">
         <a class="brand-link" href="#top" aria-label="SadanCloud — Your Society's Digital Home">
-          <img src="/_site/sadancloud-mark.png" alt="" class="brand-icon-img" />
+          <img src="/_site/sadancloud-mark.webp" alt="" width="84" height="50" class="brand-icon-img" decoding="async" />
           <span class="brand-text">
             <span class="brand-name">Sadan<span class="brand-name-cloud">Cloud</span></span>
             <span class="brand-tagline">Your Society's Digital Home</span>
@@ -148,7 +156,7 @@
             <div class="preview-shell" data-tilt-3d="hero" aria-label="SadanCloud platform overview">
               <div class="preview-topbar">
                 <span class="preview-brand">
-                  <img src="/_site/sadancloud-mark.png" alt="" />
+                  <img src="/_site/sadancloud-mark.webp" alt="" width="47" height="28" decoding="async" />
                   sadan.cloud/your-society
                 </span>
                 <span class="pill pill-blue">One Platform</span>
@@ -255,12 +263,13 @@
             <div class="video-frame">
               <video
                 id="walkthroughVideo"
-                autoplay
                 muted
                 loop
                 playsinline
-                preload="metadata"
-                poster="/_site/scenes/committee-vault.jpg"
+                preload="none"
+                width="1280"
+                height="720"
+                poster="/_site/scenes/committee-vault.webp"
                 aria-label="SadanCloud society overview video"
               >
                 <source src="/_site/sadan-walkthrough.mp4" type="video/mp4" />
@@ -289,10 +298,10 @@
 
             <div class="video-controls-bar">
               <div class="video-chapters" role="tablist" aria-label="Video chapters">
-                <button type="button" class="v-chap is-active" data-time="0" aria-selected="true">1. Overview</button>
-                <button type="button" class="v-chap" data-time="5" aria-selected="false">2. Billing &amp; Receipts</button>
-                <button type="button" class="v-chap" data-time="10" aria-selected="false">3. Resident Life</button>
-                <button type="button" class="v-chap" data-time="15" aria-selected="false">4. Care &amp; Audits</button>
+                <button type="button" role="tab" class="v-chap is-active" data-time="0" aria-selected="true">1. Overview</button>
+                <button type="button" role="tab" class="v-chap" data-time="5" aria-selected="false">2. Billing &amp; Receipts</button>
+                <button type="button" role="tab" class="v-chap" data-time="10" aria-selected="false">3. Resident Life</button>
+                <button type="button" role="tab" class="v-chap" data-time="15" aria-selected="false">4. Care &amp; Audits</button>
               </div>
               <div class="video-action-btns">
                 <button type="button" id="vidPlayBtn" class="scene-nav-btn">⏸ Pause</button>
@@ -316,21 +325,21 @@
 
           <div class="community-cards-3d">
             <article class="community-photo-card" data-tilt-3d>
-              <img src="/_site/scenes/committee-vault.jpg" alt="Managing Committees and RWAs" />
+              <img src="/_site/scenes/committee-vault.webp" alt="Managing Committees and RWAs" width="720" height="402" loading="lazy" decoding="async" />
               <div class="community-photo-content">
                 <h3>Managing Committees &amp; RWAs</h3>
                 <p>Clear books, accountable approvals, and effortless annual handovers.</p>
               </div>
             </article>
             <article class="community-photo-card" data-tilt-3d>
-              <img src="/_site/scenes/owners-lobby.jpg" alt="Flat Owners and NRIs" />
+              <img src="/_site/scenes/owners-lobby.webp" alt="Flat Owners and NRIs" width="540" height="968" loading="lazy" decoding="async" />
               <div class="community-photo-content">
                 <h3>Flat Owners &amp; NRIs</h3>
                 <p>Stay connected to receipts, notices, and property records from anywhere.</p>
               </div>
             </article>
             <article class="community-photo-card" data-tilt-3d>
-              <img src="/_site/scenes/tenants-courtyard.jpg" alt="Resident Families and Tenants" />
+              <img src="/_site/scenes/tenants-courtyard.webp" alt="Resident Families and Tenants" width="540" height="968" loading="lazy" decoding="async" />
               <div class="community-photo-content">
                 <h3>Resident Families &amp; Tenants</h3>
                 <p>One official channel for maintenance, alerts, and issue tracking.</p>
@@ -455,7 +464,7 @@
         <div class="footer-grid">
           <div>
             <a class="footer-brand" href="#top">
-              <img src="/_site/sadancloud-mark.png" alt="" />
+              <img src="/_site/sadancloud-mark.webp" alt="" width="74" height="44" loading="lazy" decoding="async" />
               <span class="footer-brand-name">Sadan<span>Cloud</span></span>
             </a>
             <p style="margin-top: 0.75rem; font-size: 0.9rem; max-width: 32ch;">
