@@ -4,7 +4,7 @@ import { z } from "zod";
 import { requireFirebaseAuth } from "@/integrations/firebase/auth-middleware";
 import { lookupFirebaseAuthUser, manageFirebaseAuthUser } from "@/integrations/firebase/auth-admin.server";
 import { adminAuthSetCustomClaims } from "@/integrations/firebase/admin-rest.server";
-import { fsAddDoc, fsGetDoc, fsPatchDoc, fsQueryEqual } from "@/integrations/firebase/firestore-rest.server";
+import { fsAddDoc, fsGetDoc, fsGetTargetUserRole, fsPatchDoc, fsQueryEqual } from "@/integrations/firebase/firestore-rest.server";
 import { belongsToSociety, extractRole } from "@/lib/society-scope";
 
 const schema = z.object({
@@ -97,9 +97,9 @@ export const createResidentLogin = createServerFn({ method: "POST" })
     }
 
     try {
-      const existingRole = await fsGetDoc(context.firebaseToken, `user_roles/${residentId}`);
+      const { roleDoc: existingRole, crossSociety } = await fsGetTargetUserRole(context.firebaseToken, residentId, createdNewAuth);
       const existingSoc = typeof existingRole?.["society_id"] === "string" ? existingRole["society_id"].trim() : "";
-      if (existingSoc && existingSoc !== flatSocietyId) {
+      if (crossSociety || (existingSoc && existingSoc !== flatSocietyId)) {
         return { ok: false as const, error: "This email is already registered under another society." };
       }
       if (!createdNewAuth && (!existingRole || extractRole(existingRole) === "resident")) {
@@ -307,9 +307,9 @@ export const approveFlatRegistration = createServerFn({ method: "POST" })
         };
       }
     }
-    const existingRole = await fsGetDoc(context.firebaseToken, `user_roles/${userId}`);
+    const { roleDoc: existingRole, crossSociety } = await fsGetTargetUserRole(context.firebaseToken, userId, createdNewAuth);
     const existingSoc = typeof existingRole?.["society_id"] === "string" ? existingRole["society_id"].trim() : "";
-    if (existingSoc && existingSoc !== societyId) {
+    if (crossSociety || (existingSoc && existingSoc !== societyId)) {
       return {
         ok: true as const,
         login: "failed" as const,
@@ -404,9 +404,9 @@ export const manageTenantLogin = createServerFn({ method: "POST" })
     }
 
     try {
-      const existingRole = await fsGetDoc(context.firebaseToken, `user_roles/${tenantUid}`);
+      const { roleDoc: existingRole, crossSociety } = await fsGetTargetUserRole(context.firebaseToken, tenantUid, createdNewAuth);
       const existingSoc = typeof existingRole?.["society_id"] === "string" ? existingRole["society_id"].trim() : "";
-      if (existingSoc && existingSoc !== flatSocietyId) {
+      if (crossSociety || (existingSoc && existingSoc !== flatSocietyId)) {
         return { ok: false as const, error: "This email is already registered under another society." };
       }
       if (existingRole && extractRole(existingRole) !== "resident") {

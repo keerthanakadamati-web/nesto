@@ -3,7 +3,7 @@ import { z } from "zod";
 import { requireFirebaseAuth } from "@/integrations/firebase/auth-middleware";
 import { lookupFirebaseAuthUser, manageFirebaseAuthUser } from "@/integrations/firebase/auth-admin.server";
 import { adminAuthSetCustomClaims } from "@/integrations/firebase/admin-rest.server";
-import { fsAddDoc, fsGetDoc, fsPatchDoc } from "@/integrations/firebase/firestore-rest.server";
+import { fsAddDoc, fsGetDoc, fsGetTargetUserRole, fsPatchDoc } from "@/integrations/firebase/firestore-rest.server";
 import { belongsToSociety, extractRole } from "@/lib/society-scope";
 
 // Passwords are supplied only by the President at execution and never stored in proposals.
@@ -67,7 +67,10 @@ export const approveOwnerLogin = createServerFn({ method: "POST" })
 
     const now = new Date().toISOString();
     try {
-      const existingRole = await fsGetDoc(context.firebaseToken, `user_roles/${userId}`);
+      const { roleDoc: existingRole, crossSociety } = await fsGetTargetUserRole(context.firebaseToken, userId, createdNewAuth);
+      if (crossSociety) {
+        return { ok: false, error: "This email already belongs to another society." };
+      }
       if (existingRole) {
         const existingSoc = typeof existingRole["society_id"] === "string" ? existingRole["society_id"].trim() : "";
         if (existingSoc && existingSoc !== targetSocietyId) {

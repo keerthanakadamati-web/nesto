@@ -141,7 +141,7 @@ service cloud.firestore {
     }
 
     match /user_roles/{userId} {
-      allow read: if isOwner(userId) || isAdmin() || (isCommittee() && docMatchesCallerSociety(resource.data));
+      allow read: if isOwner(userId) || isAdmin() || (isCommittee() && (resource == null || docMatchesCallerSociety(resource.data)));
       allow write: if isAdmin() || (
         hasRole('president') &&
         request.resource.data.role == 'resident' &&

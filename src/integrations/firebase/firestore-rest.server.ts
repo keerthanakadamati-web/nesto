@@ -66,6 +66,24 @@ export async function fsGetDoc(token: string, path: string): Promise<Record<stri
   return decodeDoc((await res.json()) as { name?: string; fields?: Record<string, FirestoreValue> });
 }
 
+/** Reads `user_roles/{uid}` during provisioning; skips newly generated UIDs and flags cross-society 403s cleanly. */
+export async function fsGetTargetUserRole(
+  token: string,
+  uid: string,
+  createdNewAuth: boolean,
+): Promise<{ roleDoc: Record<string, unknown> | null; crossSociety: boolean }> {
+  if (createdNewAuth) return { roleDoc: null, crossSociety: false };
+  try {
+    const roleDoc = await fsGetDoc(token, `user_roles/${uid}`);
+    return { roleDoc, crossSociety: false };
+  } catch (err) {
+    if (err instanceof Error && /\(403\)/.test(err.message)) {
+      return { roleDoc: null, crossSociety: true };
+    }
+    throw err;
+  }
+}
+
 export async function fsListCollection(token: string, collection: string): Promise<Record<string, unknown>[]> {
   const out: Record<string, unknown>[] = [];
   let pageToken = "";
