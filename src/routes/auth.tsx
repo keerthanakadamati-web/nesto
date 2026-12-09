@@ -1,10 +1,10 @@
 import { BrandLogo } from "@/components/brand-logo";
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { useEffect, useRef, useState } from "react";
-import { Building2, Lock, Mail, X } from "lucide-react";
+import { Building2, Download, Lock, Mail, X } from "lucide-react";
 
 import { Notice, PrimaryButton, QuietButton } from "@/components/app-ui";
-import { getFirebaseAuth, getFirebaseFirestore } from "@/integrations/firebase/client";
+import { getFirebaseAuth, getFirebaseFirestore, getFirebaseUser } from "@/integrations/firebase/client";
 import { sendPasswordResetEmail, signInWithEmailAndPassword, signOut, updatePassword } from "firebase/auth";
 import { collection, doc, getDoc, getDocs, query, updateDoc, where } from "firebase/firestore";
 import { isCommittee } from "@/lib/permissions";
@@ -19,8 +19,10 @@ import { societyPath } from "@/lib/society-url";
 
 export const Route = createFileRoute("/auth")({
   ssr: false,
-  validateSearch: (s: Record<string, unknown>): { society?: string } =>
-    s["society"] ? { society: String(s["society"]) } : {},
+  validateSearch: (s: Record<string, unknown>): { society?: string; install?: string } => ({
+    ...(s["society"] ? { society: String(s["society"]) } : {}),
+    ...(s["install"] ? { install: String(s["install"]) } : {}),
+  }),
   head: () => ({
     meta: [
       { title: "Sign in — SadanCloud" },
@@ -101,15 +103,21 @@ function SkylineIllustration() {
   );
 }
 
+type InstallPromptEvent = Event & {
+  prompt: () => Promise<void>;
+  userChoice: Promise<{ outcome: "accepted" | "dismissed" }>;
+};
+
 function AuthPage() {
   const navigate = useNavigate();
-  const { society: societySlug } = Route.useSearch();
+  const { society: societySlug, install: installParam } = Route.useSearch();
   const [targetSociety, setTargetSociety] = useState<{ id: string; slug: string; name: string } | null>(null);
   const [apartments, setApartments] = useState<ApartmentChoice[]>([]);
   const [apartmentsLoaded, setApartmentsLoaded] = useState(false);
   const [apartmentSearch, setApartmentSearch] = useState("");
   const [apartmentOpen, setApartmentOpen] = useState(false);
   const apartmentBoxRef = useRef<HTMLDivElement | null>(null);
+  const submittingRef = useRef(false);
   const [mode, setMode] = useState<"signin" | "forgot" | "first_password">("signin");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -119,6 +127,81 @@ function AuthPage() {
   const [error, setError] = useState("");
   const [redirectUrl, setRedirectUrl] = useState<string | null>(null);
   const [ok, setOk] = useState("");
+  const [installPrompt, setInstallPrompt] = useState<InstallPromptEvent | null>(null);
+  const [installedStandalone, setInstalledStandalone] = useState(false);
+  const [installHint, setInstallHint] = useState("");
+
+  useEffect(() => {
+    const standalone =
+      window.matchMedia("(display-mode: standalone)").matches ||
+      Boolean((window.navigator as { standalone?: boolean }).standalone);
+    setInstalledStandalone(standalone);
+    if (standalone) return;
+    const onBeforeInstall = (e: Event) => {
+      e.preventDefault();
+      setInstallPrompt(e as InstallPromptEvent);
+    };
+    const onInstalled = () => {
+      setInstallPrompt(null);
+      setInstalledStandalone(true);
+      setInstallHint("App installed! Open SadanCloud from your home screen anytime to sign in.");
+    };
+    window.addEventListener("beforeinstallprompt", onBeforeInstall);
+    window.addEventListener("appinstalled", onInstalled);
+    return () => {
+      window.removeEventListener("beforeinstallprompt", onBeforeInstall);
+      window.removeEventListener("appinstalled", onInstalled);
+    };
+  }, []);
+
+  useEffect(() => {
+    if ("serviceWorker" in navigator) {
+      navigator.serviceWorker.register("/push-sw.js", { scope: "/" }).catch(() => {});
+    }
+  }, []);
+
+  useEffect(() => {
+    let active = true;
+    getFirebaseUser()
+      .then(async (user) => {
+        if (!active || !user || submittingRef.current) return;
+        const roleSnap = await getDoc(doc(getFirebaseFirestore(), "user_roles", user.uid)).catch(() => null);
+        if (!active || submittingRef.current) return;
+        if (roleSnap?.exists() && roleSnap.data()["must_change_password"] === true) {
+          setMode("first_password");
+          setOk("Welcome! For your security, please set a new password before continuing.");
+          return;
+        }
+        const pilotTerms = await fetchUserPilotTermsStatus(user.uid).catch(() => null);
+        if (!active || submittingRef.current) return;
+        if (pilotTerms && requiresPilotAcceptance(pilotTerms)) {
+          navigate({ to: "/pilot-terms", replace: true });
+          return;
+        }
+        await routeByRole(user.uid, societySlug);
+      })
+      .catch(() => {});
+    return () => { active = false; };
+  }, []);
+
+  async function triggerInstall() {
+    if (installPrompt) {
+      await installPrompt.prompt();
+      const choice = await installPrompt.userChoice.catch(() => ({ outcome: "dismissed" as const }));
+      setInstallPrompt(null);
+      if (choice.outcome === "accepted") {
+        setInstalledStandalone(true);
+        setInstallHint("App installed! Your home-screen icon will open this sign-in page directly.");
+      }
+      return;
+    }
+    const isIos = /iPad|iPhone|iPod/.test(navigator.userAgent) && !(window as unknown as { MSStream?: unknown }).MSStream;
+    setInstallHint(
+      isIos
+        ? "On iPhone/iPad (Safari): tap the Share icon (↑) at the bottom and choose 'Add to Home Screen'."
+        : "In Chrome/Edge: tap the browser menu (⋮) and choose 'Install app' or 'Add to Home screen'.",
+    );
+  }
 
   useEffect(() => {
     let active = true;
@@ -211,6 +294,7 @@ function AuthPage() {
 
   async function submit(e: React.FormEvent) {
     e.preventDefault();
+    submittingRef.current = true;
     setBusy(true);
     setError("");
     setRedirectUrl(null);
@@ -517,6 +601,21 @@ function AuthPage() {
                 ? "Residents: sign in with your registered email and temporary password (your mobile number if you self-onboarded, or the password from your committee). You will be asked to change your password on first login."
                 : "Administrators: sign in with your SadanCloud admin email and password."}
             </p>
+          )}
+          {!installedStandalone && (installPrompt || installParam === "1") && (
+            <div className="mt-5 rounded-xl border border-border bg-muted/50 p-4">
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <div className="min-w-0 flex-1">
+                  <p className="text-sm font-semibold text-foreground">Install SadanCloud App</p>
+                  <p className="text-xs text-muted-foreground">Opens directly on this sign-in portal, not the website.</p>
+                </div>
+                <QuietButton onClick={() => void triggerInstall()} className="shrink-0">
+                  <Download className="mr-1.5 size-4" />
+                  Install App
+                </QuietButton>
+              </div>
+              {installHint ? <p className="mt-2.5 text-xs font-medium text-primary">{installHint}</p> : null}
+            </div>
           )}
         </div>
       </div>

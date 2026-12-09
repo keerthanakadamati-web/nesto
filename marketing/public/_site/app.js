@@ -1,3 +1,34 @@
+// PWA Service Worker & Direct-to-Login Install Button
+(function initPwaInstall() {
+  if ("serviceWorker" in navigator) {
+    navigator.serviceWorker.register("/push-sw.js", { scope: "/" }).catch(() => {});
+  }
+
+  let deferredPrompt = null;
+  window.addEventListener("beforeinstallprompt", (e) => {
+    e.preventDefault();
+    deferredPrompt = e;
+  });
+
+  window.addEventListener("appinstalled", () => {
+    deferredPrompt = null;
+    window.location.href = "https://sadan.cloud/auth";
+  });
+
+  document.querySelectorAll("[data-install-app]").forEach((btn) => {
+    btn.addEventListener("click", async () => {
+      if (deferredPrompt) {
+        await deferredPrompt.prompt();
+        await deferredPrompt.userChoice.catch(() => null);
+        deferredPrompt = null;
+        window.location.href = "https://sadan.cloud/auth";
+        return;
+      }
+      window.location.href = "https://sadan.cloud/auth?install=1";
+    });
+  });
+})();
+
 // Mobile navigation drawer
 const menuBtn = document.getElementById("mobileMenuBtn");
 const drawer = document.getElementById("mobileDrawer");

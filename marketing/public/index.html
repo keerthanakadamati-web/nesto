@@ -23,6 +23,12 @@
     <link rel="icon" type="image/png" sizes="128x128" href="/_site/favicon.png?v=2" />
     <link rel="shortcut icon" type="image/png" href="/_site/favicon.png?v=2" />
     <link rel="apple-touch-icon" sizes="192x192" href="/_site/icon-192.png?v=2" />
+    <link rel="manifest" href="/manifest.webmanifest?v=6" />
+    <meta name="theme-color" content="#13234a" />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-title" content="SadanCloud" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="default" />
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link
@@ -88,7 +94,7 @@
         </nav>
 
         <div class="nav-actions">
-          <a class="btn btn-outline" href="#demo-request">Book Demo</a>
+          <button type="button" class="btn btn-outline" data-install-app>Install App</button>
           <a class="btn btn-primary" href="https://sadan.cloud/auth">Society Sign In →</a>
         </div>
 
@@ -113,6 +119,7 @@
           <a href="#demo-request">Book Demo</a>
         </div>
         <div class="mobile-drawer-actions">
+          <button type="button" class="btn btn-outline" data-install-app>Install App</button>
           <a class="btn btn-outline" href="#demo-request">Book Demo</a>
           <a class="btn btn-primary" href="https://sadan.cloud/auth">Society Sign In →</a>
         </div>
@@ -138,7 +145,10 @@
               <a class="btn btn-primary btn-lg" href="https://sadan.cloud/auth">
                 Society Sign In →
               </a>
-              <a class="btn btn-accent btn-lg" href="#demo-request">Request Guided Demo</a>
+              <button type="button" class="btn btn-accent btn-lg" data-install-app>
+                Install App →
+              </button>
+              <a class="btn btn-outline btn-lg" href="#demo-request">Request Guided Demo</a>
             </div>
             <ul class="hero-trust-notes">
               <li><span class="check-dot">✓</span> 100% Ad-Free Forever</li>
