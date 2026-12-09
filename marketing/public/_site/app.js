@@ -762,10 +762,67 @@ if (finePointer && !prefersReducedMotion) {
   renderDeck();
 })();
 
+// 3B. Auto-Flipping 3D Comparison Tiles (tap/hover/auto-wave)
+(function initFlipTiles() {
+  const tiles = Array.from(document.querySelectorAll("[data-flip-tile]"));
+  const toggleAllBtn = document.getElementById("flipToggleAllBtn");
+  const grid = document.getElementById("flipGrid");
+  if (!tiles.length) return;
+
+  let manualMode = false;
+  let allFlipped = false;
+  let visible = false;
+  let hovering = false;
+  let step = 0;
+
+  tiles.forEach((tile) => {
+    tile.addEventListener("click", () => {
+      manualMode = true;
+      const flipped = tile.classList.toggle("is-flipped");
+      tile.setAttribute("aria-pressed", String(flipped));
+    });
+  });
+
+  if (toggleAllBtn) {
+    toggleAllBtn.addEventListener("click", () => {
+      manualMode = true;
+      allFlipped = !allFlipped;
+      tiles.forEach((tile) => {
+        tile.classList.toggle("is-flipped", allFlipped);
+        tile.setAttribute("aria-pressed", String(allFlipped));
+      });
+      toggleAllBtn.textContent = allFlipped ? "Show Old Problems ↻" : "Show All Solutions ↻";
+    });
+  }
+
+  if (grid) {
+    grid.addEventListener("pointerenter", () => { hovering = true; });
+    grid.addEventListener("pointerleave", () => { hovering = false; });
+    if ("IntersectionObserver" in window) {
+      new IntersectionObserver((entries) => {
+        visible = entries[0]?.isIntersecting ?? false;
+      }, { threshold: 0.2 }).observe(grid);
+    }
+  }
+
+  if (!prefersReducedMotion) {
+    setInterval(() => {
+      if (manualMode || !visible || hovering || document.hidden) return;
+      const targetIdx = step % tiles.length;
+      tiles.forEach((t, i) => {
+        const flip = i === targetIdx;
+        t.classList.toggle("is-flipped", flip);
+        t.setAttribute("aria-pressed", String(flip));
+      });
+      step++;
+    }, 2200);
+  }
+})();
+
 // 4. 3D Scroll Reveal
 (function initScrollReveal() {
   const targets = document.querySelectorAll(
-    ".compare-card, .feature-card, .step-card, .scene-deck-viewport, .scene-inspector, .demo-card, .demo-form-card"
+    ".flip-tile, .feature-card, .step-card, .scene-deck-viewport, .scene-inspector, .demo-card, .demo-form-card"
   );
   if (!targets.length) return;
 

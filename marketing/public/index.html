@@ -407,37 +407,128 @@
         </div>
       </section>
 
-      <!-- Before vs After -->
+      <!-- Before vs After (3D Visual Flip Tiles) -->
       <section class="section">
         <div class="container">
           <div class="section-header">
             <span class="eyebrow">Why Apartments Switch</span>
-            <h2 class="section-title">Replace Fragmented Tools With One Trusted Record</h2>
+            <h2 class="section-title">From Chat Chaos to 1-Tap Clarity</h2>
             <p class="section-lead">
-              Keep every committee member aligned and every resident informed—without losing payment proofs inside chat histories.
+              Tap or hover any card to flip from old problems to SadanCloud.
             </p>
+            <div class="flip-toolbar">
+              <button type="button" id="flipToggleAllBtn" class="scene-nav-btn">Show All Solutions ↻</button>
+            </div>
           </div>
-          <div class="compare-grid">
-            <article class="compare-card" data-tilt-3d>
-              <h3>Before SadanCloud</h3>
-              <ul class="compare-list">
-                <li>• Payment screenshots lost inside busy WhatsApp groups</li>
-                <li>• Manual spreadsheets break when maintenance rates change</li>
-                <li>• One person holds passwords and edits numbers without an audit trail</li>
-                <li>• Owners with 2 flats or rented flats struggle to separate tenant receipts</li>
-                <li>• Annual audit preparation takes days of reconciling cash &amp; bank entries</li>
-              </ul>
-            </article>
-            <article class="compare-card after" data-tilt-3d>
-              <h3>With SadanCloud</h3>
-              <ul class="compare-list">
-                <li>• Flat-wise dues, oldest-first settlement &amp; advance credits calculated automatically</li>
-                <li>• UPI proof uploads with OCR scan, Treasurer check &amp; instant PDF receipts</li>
-                <li>• Maker–Checker governance logs every proposal, approval, and rejection</li>
-                <li>• Owner-PIN Tenant Mode &amp; isolated per-flat tenant logins protect landlord privacy</li>
-                <li>• One-click monthly, quarterly &amp; annual PDF/CSV financial report snapshots</li>
-              </ul>
-            </article>
+
+          <div id="flipGrid" class="flip-grid">
+            <button type="button" class="flip-tile" data-flip-tile aria-pressed="false" aria-label="WhatsApp Chaos vs OCR and PDF Receipt">
+              <span class="flip-inner">
+                <span class="flip-face flip-front flip-rose">
+                  <span class="flip-top-row">
+                    <span class="flip-ico" aria-hidden="true">💬</span>
+                    <span class="flip-tag tag-rose">OLD WAY</span>
+                  </span>
+                  <span class="flip-main">
+                    <strong>WhatsApp Chaos</strong>
+                    <span>Lost payment screenshots</span>
+                  </span>
+                  <span class="flip-hint">Tap to see fix ↻</span>
+                </span>
+                <span class="flip-face flip-back">
+                  <span class="flip-top-row">
+                    <span class="flip-ico" aria-hidden="true">🧾</span>
+                    <span class="flip-tag tag-green">SADANCLOUD</span>
+                  </span>
+                  <span class="flip-main">
+                    <strong>OCR + PDF Receipt</strong>
+                    <span>Scan proof. Instant receipt.</span>
+                  </span>
+                  <span class="flip-hint-ok">✓ Zero manual typing</span>
+                </span>
+              </span>
+            </button>
+
+            <button type="button" class="flip-tile" data-flip-tile aria-pressed="false" aria-label="Broken Excel vs Auto Billing">
+              <span class="flip-inner">
+                <span class="flip-face flip-front flip-amber">
+                  <span class="flip-top-row">
+                    <span class="flip-ico" aria-hidden="true">📊</span>
+                    <span class="flip-tag tag-amber">OLD WAY</span>
+                  </span>
+                  <span class="flip-main">
+                    <strong>Broken Excel</strong>
+                    <span>Rate &amp; formula errors</span>
+                  </span>
+                  <span class="flip-hint">Tap to see fix ↻</span>
+                </span>
+                <span class="flip-face flip-back">
+                  <span class="flip-top-row">
+                    <span class="flip-ico" aria-hidden="true">₹</span>
+                    <span class="flip-tag tag-green">SADANCLOUD</span>
+                  </span>
+                  <span class="flip-main">
+                    <strong>Auto Flat Billing</strong>
+                    <span>Dues &amp; credits auto-calc</span>
+                  </span>
+                  <span class="flip-hint-ok">✓ Always accurate</span>
+                </span>
+              </span>
+            </button>
+
+            <button type="button" class="flip-tile" data-flip-tile aria-pressed="false" aria-label="Single Person Control vs Maker Checker">
+              <span class="flip-inner">
+                <span class="flip-face flip-front flip-rose">
+                  <span class="flip-top-row">
+                    <span class="flip-ico" aria-hidden="true">🔑</span>
+                    <span class="flip-tag tag-rose">OLD WAY</span>
+                  </span>
+                  <span class="flip-main">
+                    <strong>1-Person Control</strong>
+                    <span>Zero approval trail</span>
+                  </span>
+                  <span class="flip-hint">Tap to see fix ↻</span>
+                </span>
+                <span class="flip-face flip-back">
+                  <span class="flip-top-row">
+                    <span class="flip-ico" aria-hidden="true">🛡️</span>
+                    <span class="flip-tag tag-green">SADANCLOUD</span>
+                  </span>
+                  <span class="flip-main">
+                    <strong>Maker–Checker</strong>
+                    <span>2-person sign-off + CA PDF</span>
+                  </span>
+                  <span class="flip-hint-ok">✓ Tamper-proof ledger</span>
+                </span>
+              </span>
+            </button>
+
+            <button type="button" class="flip-tile" data-flip-tile aria-pressed="false" aria-label="Shared Logins vs Owner PIN Mode">
+              <span class="flip-inner">
+                <span class="flip-face flip-front flip-amber">
+                  <span class="flip-top-row">
+                    <span class="flip-ico" aria-hidden="true">🏠</span>
+                    <span class="flip-tag tag-amber">OLD WAY</span>
+                  </span>
+                  <span class="flip-main">
+                    <strong>Shared Logins</strong>
+                    <span>Tenants see owner data</span>
+                  </span>
+                  <span class="flip-hint">Tap to see fix ↻</span>
+                </span>
+                <span class="flip-face flip-back">
+                  <span class="flip-top-row">
+                    <span class="flip-ico" aria-hidden="true">🔒</span>
+                    <span class="flip-tag tag-green">SADANCLOUD</span>
+                  </span>
+                  <span class="flip-main">
+                    <strong>Owner-PIN Mode</strong>
+                    <span>Multi-flat &amp; scoped tenant</span>
+                  </span>
+                  <span class="flip-hint-ok">✓ Complete owner privacy</span>
+                </span>
+              </span>
+            </button>
           </div>
         </div>
       </section>
