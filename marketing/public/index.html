@@ -282,125 +282,63 @@
         </div>
       </section>
 
-      <!-- Natural Real-Scene 3D Society Showcase -->
+      <!-- Real-Scene Society Walkthrough Video Showcase -->
       <section id="tower-explorer" class="section scene-section">
         <div class="container">
           <div class="section-header">
-            <span class="eyebrow">Built for Real Communities</span>
-            <h2 class="section-title">Real Apartments, Real Residents — Everything Connected</h2>
+            <span class="eyebrow">See SadanCloud in Action</span>
+            <h2 class="section-title">Real Apartments. Effortless Control.</h2>
             <p class="section-lead">
-              Tap any card or category below to explore how SadanCloud serves every part of your residential society—cleanly on both mobile and desktop.
+              Watch our 20-second society walkthrough—tap any chapter or turn on voice anytime.
             </p>
           </div>
 
-          <div class="scene-tabs-scroll" role="tablist" aria-label="Explore society workflows">
-            <button type="button" class="floor-pill" data-scene-btn="equipment" aria-selected="true">Equipment &amp; Care</button>
-            <button type="button" class="floor-pill" data-scene-btn="owners" aria-selected="false">Owner Flats &amp; UPI</button>
-            <button type="button" class="floor-pill" data-scene-btn="tenants" aria-selected="false">Tenant Mode &amp; Courtyard</button>
-            <button type="button" class="floor-pill" data-scene-btn="vault" aria-selected="false">Committee &amp; Corpus</button>
-          </div>
+          <div id="videoShowcase" class="video-showcase">
+            <div class="video-frame">
+              <video
+                id="walkthroughVideo"
+                autoplay
+                muted
+                loop
+                playsinline
+                preload="metadata"
+                poster="/_site/scenes/committee-vault.jpg"
+                aria-label="SadanCloud real apartment and resident walkthrough video"
+              >
+                <source src="/_site/sadan-walkthrough.mp4" type="video/mp4" />
+              </video>
 
-          <div class="scene-grid">
-            <div class="scene-deck-viewport" aria-label="Interactive real society photos">
-              <div id="sceneDeck" class="scene-deck">
-                <button type="button" class="scene-card is-active" data-scene-card="equipment" aria-label="View Equipment and Facility Care">
-                  <img src="/_site/scenes/equipment-campus.jpg" alt="Sunlit Indian apartment towers and main gate facility care" loading="lazy" />
-                  <div class="scene-card-caption">
-                    <span class="scene-card-tag">Equipment &amp; Society Care</span>
-                    <strong>Equipment Logs, Vendors &amp; Photo Complaints</strong>
-                  </div>
-                </button>
-
-                <button type="button" class="scene-card" data-scene-card="owners" aria-label="View Owner Flats and UPI Billing">
-                  <img src="/_site/scenes/owners-lobby.jpg" alt="Apartment residents checking maintenance payment on phone in lobby" loading="lazy" />
-                  <div class="scene-card-caption">
-                    <span class="scene-card-tag">Owner Portal &amp; UPI</span>
-                    <strong>Multi-Flat Billing, OCR Scan &amp; PDF Receipts</strong>
-                  </div>
-                </button>
-
-                <button type="button" class="scene-card" data-scene-card="tenants" aria-label="View Tenant Mode and Courtyard Community">
-                  <img src="/_site/scenes/tenants-courtyard.jpg" alt="Smiling apartment residents walking in landscaped residential courtyard" loading="lazy" />
-                  <div class="scene-card-caption">
-                    <span class="scene-card-tag">Tenant Privacy &amp; Community</span>
-                    <strong>Owner-PIN Tenant View &amp; Society Polls</strong>
-                  </div>
-                </button>
-
-                <button type="button" class="scene-card" data-scene-card="vault" aria-label="View Committee Governance and Corpus Fund">
-                  <img src="/_site/scenes/committee-vault.jpg" alt="Society committee members discussing accounts in sunlit apartment lounge" loading="lazy" />
-                  <div class="scene-card-caption">
-                    <span class="scene-card-tag">Committee &amp; Corpus Vault</span>
-                    <strong>President &amp; Treasurer Maker–Checker Control</strong>
-                  </div>
+              <div class="video-overlay-top">
+                <span class="video-badge">▶ 20s Walkthrough</span>
+                <button type="button" id="vidSoundBtn" class="video-sound-btn" aria-pressed="false">
+                  🔇 Tap for Voice
                 </button>
               </div>
 
-              <div class="scene-deck-nav">
-                <button type="button" id="scenePrevBtn" class="scene-nav-btn" aria-label="Previous society scene">← Prev</button>
-                <span id="sceneCounter" class="scene-counter">1 / 4</span>
-                <button type="button" id="sceneNextBtn" class="scene-nav-btn" aria-label="Next society scene">Next →</button>
+              <div class="video-overlay-bottom">
+                <div class="video-caption-row">
+                  <div>
+                    <span id="vidSceneKicker" class="video-kicker">Scene 1 · Society Overview</span>
+                    <h3 id="vidSceneCaption">Real Apartments. Simple Billing &amp; Dual Approvals.</h3>
+                  </div>
+                  <span id="vidTimeLabel" class="video-time">0:00 / 0:20</span>
+                </div>
+                <div class="video-bar-track" aria-hidden="true">
+                  <div id="vidProgressBar" class="video-bar-fill"></div>
+                </div>
               </div>
             </div>
 
-            <div class="scene-inspector">
-              <div id="scene-equipment" class="scene-panel">
-                <span class="pill pill-blue">Equipment &amp; Society Care</span>
-                <h3>Equipment Tracking, Maintenance &amp; Photo Complaints</h3>
-                <p>
-                  Log building equipment, generators, water pumps, and elevator service records with vendor bills, warranty dates, and resident photo complaints.
-                </p>
-                <ul class="inspector-list">
-                  <li><strong>Equipment Register:</strong> Track warranties, service history, and vendor receipts in one shared record.</li>
-                  <li><strong>Photo-Backed Complaints:</strong> Residents snap issues; committee approves repairs cleanly.</li>
-                  <li><strong>OS Screen Alerts:</strong> Instant Web Push notifications when complaints are updated.</li>
-                </ul>
+            <div class="video-controls-bar">
+              <div class="video-chapters" role="tablist" aria-label="Video chapters">
+                <button type="button" class="v-chap is-active" data-time="0" aria-selected="true">1. Overview</button>
+                <button type="button" class="v-chap" data-time="5" aria-selected="false">2. UPI Receipts</button>
+                <button type="button" class="v-chap" data-time="10" aria-selected="false">3. Resident Life</button>
+                <button type="button" class="v-chap" data-time="15" aria-selected="false">4. Equipment &amp; Gate</button>
               </div>
-
-              <div id="scene-owners" class="scene-panel" hidden>
-                <span class="pill pill-green">Owner Flats &amp; Maintenance</span>
-                <h3>Multi-Flat Billing, OCR UPI &amp; House Tax</h3>
-                <p>
-                  Owners with 1 or multiple flats see exact monthly maintenance, carry-forwards, and advance credits in one unified switcher.
-                </p>
-                <ul class="inspector-list">
-                  <li><strong>UPI Screenshot OCR:</strong> Upload GPay/PhonePe proof to auto-fill UTR &amp; amount in seconds.</li>
-                  <li><strong>Instant PDF Receipts:</strong> Download official association receipts once Treasurer confirms.</li>
-                  <li><strong>Private Trackers:</strong> Municipal House Tax PTIN &amp; Daily Household Expense charts stay owner-only.</li>
-                </ul>
-              </div>
-
-              <div id="scene-tenants" class="scene-panel" hidden>
-                <span class="pill pill-amber">Tenant Privacy &amp; Community</span>
-                <h3>Owner-PIN Tenant Mode &amp; Apartment Polls</h3>
-                <p>
-                  Keep tenants able to pay monthly maintenance and view society notices without ever exposing landlord tax records or historical dues.
-                </p>
-                <ul class="inspector-list">
-                  <li><strong>Strict Tenancy Scope:</strong> Pre-tenancy owner statements &amp; other flats remain invisible.</li>
-                  <li><strong>1-Vote-Per-Flat Polls:</strong> Owner-occupied voting on painting, security &amp; AGM decisions.</li>
-                  <li><strong>Naina Voice &amp; Chat:</strong> Check dues or raise queries in English, Hindi, or Telugu.</li>
-                </ul>
-              </div>
-
-              <div id="scene-vault" class="scene-panel" hidden>
-                <span class="pill pill-blue">Corpus Fund &amp; Governance</span>
-                <h3>President &amp; Treasurer Dual-Control Ledger</h3>
-                <p>
-                  No single person can alter financial books silently. Proposals, proofs, and locked audit reports protect society funds end to end.
-                </p>
-                <ul class="inspector-list">
-                  <li><strong>Maker–Checker Security:</strong> Treasurer verifies resident UPI; President approves vendor payouts.</li>
-                  <li><strong>Immutable Audit Snapshots:</strong> Export monthly, quarterly, and annual PDF/CSV statements for your CA.</li>
-                  <li><strong>WhatsApp Onboarding:</strong> New residents register flats &amp; vehicles via verified society links.</li>
-                </ul>
-              </div>
-
-              <div class="inspector-cta">
-                <a class="btn btn-primary" href="https://sadan.cloud/auth">
-                  Society Sign In →
-                </a>
-                <a class="btn btn-outline" href="#demo-request">Request Guided Demo</a>
+              <div class="video-action-btns">
+                <button type="button" id="vidPlayBtn" class="scene-nav-btn">⏸ Pause</button>
+                <a class="btn btn-primary" href="https://sadan.cloud/auth">Society Sign In →</a>
               </div>
             </div>
           </div>

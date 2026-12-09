@@ -636,130 +636,91 @@ if (finePointer && !prefersReducedMotion) {
   raf = requestAnimationFrame(tick);
 })();
 
-// 3. Interactive Real-Scene 3D Society Showcase (Mobile & Desktop Responsive)
-(function initRealSceneShowcase() {
-  const deck = document.getElementById("sceneDeck");
-  const cards = Array.from(document.querySelectorAll("[data-scene-card]"));
-  const pills = Array.from(document.querySelectorAll("[data-scene-btn]"));
-  const panels = Array.from(document.querySelectorAll(".scene-panel"));
-  const prevBtn = document.getElementById("scenePrevBtn");
-  const nextBtn = document.getElementById("sceneNextBtn");
-  const counterEl = document.getElementById("sceneCounter");
+// 3. Interactive 20s Society Walkthrough Video Player
+(function initWalkthroughVideo() {
+  const video = document.getElementById("walkthroughVideo");
+  const playBtn = document.getElementById("vidPlayBtn");
+  const soundBtn = document.getElementById("vidSoundBtn");
+  const kickerEl = document.getElementById("vidSceneKicker");
+  const captionEl = document.getElementById("vidSceneCaption");
+  const timeEl = document.getElementById("vidTimeLabel");
+  const barEl = document.getElementById("vidProgressBar");
+  const chaps = Array.from(document.querySelectorAll(".v-chap"));
 
-  if (!deck || !cards.length) return;
+  if (!video) return;
 
-  const keys = cards.map((c) => c.getAttribute("data-scene-card"));
-  let activeIdx = 0;
+  const chapters = [
+    { start: 0, kicker: "Scene 1 · Society Overview", caption: "Real Apartments. Simple Billing & Dual Approvals." },
+    { start: 5, kicker: "Scene 2 · UPI Receipts", caption: "Scan UPI Screenshot → Official PDF Receipt." },
+    { start: 10, kicker: "Scene 3 · Resident & Tenant Life", caption: "Private Owner & Tenant Portals + Polls." },
+    { start: 15, kicker: "Scene 4 · Equipment & Approvals", caption: "Equipment Logs, Photo Complaints & CA Audits." },
+  ];
 
-  function renderDeck() {
-    const isDesktop = window.innerWidth >= 768;
-    const total = cards.length;
-    const activeKey = keys[activeIdx];
+  function fmt(sec) {
+    const s = Math.max(0, Math.floor(sec));
+    return `0:${s < 10 ? "0" : ""}${s}`;
+  }
 
-    cards.forEach((card, i) => {
-      const offset = (i - activeIdx + total) % total;
-      const isActive = offset === 0;
-      card.classList.toggle("is-active", isActive);
-      card.style.zIndex = String(total * 10 - offset);
+  function syncUI() {
+    const cur = video.currentTime || 0;
+    const dur = Number.isFinite(video.duration) && video.duration > 0 ? video.duration : 20;
+    if (barEl) barEl.style.width = `${Math.min(100, (cur / dur) * 100).toFixed(1)}%`;
+    if (timeEl) timeEl.textContent = `${fmt(cur)} / ${fmt(dur)}`;
 
-      if (!isDesktop) {
-        // Mobile: crisp stacked single card focus without horizontal clipping
-        if (isActive) {
-          card.style.transform = "translate3d(0, 0, 0) scale(1)";
-          card.style.opacity = "1";
-          card.style.pointerEvents = "auto";
-        } else {
-          card.style.transform = "translate3d(0, 12px, -40px) scale(0.95)";
-          card.style.opacity = "0";
-          card.style.pointerEvents = "none";
-        }
+    let idx = 0;
+    for (let i = chapters.length - 1; i >= 0; i--) {
+      if (cur >= chapters[i].start) {
+        idx = i;
+        break;
+      }
+    }
+    if (kickerEl) kickerEl.textContent = chapters[idx].kicker;
+    if (captionEl) captionEl.textContent = chapters[idx].caption;
+    chaps.forEach((btn, i) => {
+      const active = i === idx;
+      btn.classList.toggle("is-active", active);
+      btn.setAttribute("aria-selected", String(active));
+    });
+  }
+
+  video.addEventListener("timeupdate", syncUI);
+  video.addEventListener("loadedmetadata", syncUI);
+
+  if (playBtn) {
+    playBtn.addEventListener("click", () => {
+      if (video.paused) {
+        void video.play();
+        playBtn.textContent = "⏸ Pause";
       } else {
-        // Desktop: 3D layered card deck fanning gracefully behind
-        if (offset === 0) {
-          card.style.transform = "translate3d(-14px, 0, 50px) rotateY(-4deg) scale(1)";
-          card.style.opacity = "1";
-          card.style.pointerEvents = "auto";
-        } else if (offset === 1) {
-          card.style.transform = "translate3d(34px, 12px, -30px) rotateY(-10deg) scale(0.93)";
-          card.style.opacity = "0.92";
-          card.style.pointerEvents = "auto";
-        } else if (offset === 2) {
-          card.style.transform = "translate3d(72px, 22px, -95px) rotateY(-15deg) scale(0.86)";
-          card.style.opacity = "0.75";
-          card.style.pointerEvents = "auto";
-        } else {
-          card.style.transform = "translate3d(96px, 30px, -145px) rotateY(-18deg) scale(0.8)";
-          card.style.opacity = "0.45";
-          card.style.pointerEvents = "none";
-        }
+        video.pause();
+        playBtn.textContent = "▶ Play";
       }
     });
-
-    pills.forEach((pill) => {
-      const match = pill.getAttribute("data-scene-btn") === activeKey;
-      pill.setAttribute("aria-selected", String(match));
-      if (match && window.innerWidth < 760) {
-        pill.scrollIntoView({ behavior: "smooth", inline: "center", block: "nearest" });
-      }
-    });
-
-    panels.forEach((panel) => {
-      panel.hidden = panel.id !== `scene-${activeKey}`;
-    });
-
-    if (counterEl) {
-      counterEl.textContent = `${activeIdx + 1} / ${total}`;
-    }
   }
 
-  cards.forEach((card, i) => {
-    card.addEventListener("click", () => {
-      activeIdx = i === activeIdx ? (activeIdx + 1) % cards.length : i;
-      renderDeck();
+  if (soundBtn) {
+    soundBtn.addEventListener("click", () => {
+      video.muted = !video.muted;
+      if (video.paused) void video.play();
+      soundBtn.setAttribute("aria-pressed", String(!video.muted));
+      soundBtn.textContent = video.muted ? "🔇 Tap for Voice" : "🔊 Voice On";
+      if (playBtn) playBtn.textContent = video.paused ? "▶ Play" : "⏸ Pause";
+    });
+  }
+
+  chaps.forEach((btn) => {
+    btn.addEventListener("click", () => {
+      const t = Number(btn.getAttribute("data-time") || 0);
+      video.currentTime = t;
+      if (video.paused) {
+        void video.play();
+        if (playBtn) playBtn.textContent = "⏸ Pause";
+      }
+      syncUI();
     });
   });
 
-  pills.forEach((pill) => {
-    pill.addEventListener("click", () => {
-      const key = pill.getAttribute("data-scene-btn");
-      const found = keys.indexOf(key);
-      if (found >= 0) {
-        activeIdx = found;
-        renderDeck();
-      }
-    });
-  });
-
-  if (prevBtn) {
-    prevBtn.addEventListener("click", () => {
-      activeIdx = (activeIdx - 1 + cards.length) % cards.length;
-      renderDeck();
-    });
-  }
-
-  if (nextBtn) {
-    nextBtn.addEventListener("click", () => {
-      activeIdx = (activeIdx + 1) % cards.length;
-      renderDeck();
-    });
-  }
-
-  // Mobile swipe support
-  let swipeX = 0;
-  deck.addEventListener("touchstart", (e) => {
-    if (e.touches[0]) swipeX = e.touches[0].clientX;
-  }, { passive: true });
-  deck.addEventListener("touchend", (e) => {
-    if (!e.changedTouches[0]) return;
-    const dx = e.changedTouches[0].clientX - swipeX;
-    if (Math.abs(dx) > 45) {
-      activeIdx = dx < 0 ? (activeIdx + 1) % cards.length : (activeIdx - 1 + cards.length) % cards.length;
-      renderDeck();
-    }
-  }, { passive: true });
-
-  window.addEventListener("resize", renderDeck);
-  renderDeck();
+  syncUI();
 })();
 
 // 3B. Auto-Flipping 3D Comparison Tiles (tap/hover/auto-wave)
@@ -889,7 +850,7 @@ if (finePointer && !prefersReducedMotion) {
 // 4. 3D Scroll Reveal
 (function initScrollReveal() {
   const targets = document.querySelectorAll(
-    ".flip-tile, .roof-blueprint, .step-card, .scene-deck-viewport, .scene-inspector, .demo-card, .demo-form-card"
+    ".flip-tile, .roof-blueprint, .step-card, .video-showcase, .demo-card, .demo-form-card"
   );
   if (!targets.length) return;
 
