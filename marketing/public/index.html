@@ -461,80 +461,110 @@
             <button class="role-tab" role="tab" aria-selected="false" aria-controls="role-tenant" data-role="role-tenant">Tenant</button>
           </div>
 
-          <article id="role-president" class="role-detail-card" role="tabpanel">
-            <div class="role-detail-top">
-              <div>
-                <h3>President — Final Oversight &amp; Society Control</h3>
-              </div>
-              <span class="pill pill-blue">Full Governance Authority</span>
+          <div id="roleShowcase" class="role-showcase">
+            <div class="role-progress-track" aria-hidden="true">
+              <div id="roleProgressBar" class="role-progress-bar"></div>
             </div>
-            <ul class="role-points">
-              <li><strong>Final Approvals:</strong> Approves Secretary proposals for expenses, rates, flats, owner logins, and role assignments.</li>
-              <li><strong>Dual-Control Safety:</strong> Cannot self-approve own-submitted items; Treasurer confirms resident payments independently.</li>
-              <li><strong>House Tax Compliance:</strong> Track Paid vs. Unpaid municipal House Tax across flats and send WhatsApp/app reminders.</li>
-              <li><strong>Financial Sign-Off:</strong> Explicitly reviews and locks Treasurer-prepared monthly &amp; annual report snapshots.</li>
-            </ul>
-          </article>
 
-          <article id="role-secretary" class="role-detail-card" role="tabpanel" hidden>
-            <div class="role-detail-top">
-              <div>
-                <h3>Secretary — Day-to-Day Operations</h3>
+            <article id="role-president" class="role-detail-card" role="tabpanel">
+              <div class="role-media">
+                <img src="/_site/scenes/committee-vault.jpg" alt="Society committee oversight discussion in apartment lounge" loading="lazy" />
+                <div class="role-media-overlay">
+                  <span class="pill pill-blue">Full Governance Authority</span>
+                  <h3>President — Final Oversight &amp; Society Control</h3>
+                </div>
               </div>
-              <span class="pill pill-blue">Proposal-Backed Operations</span>
-            </div>
-            <ul class="role-points">
-              <li><strong>Community Operations:</strong> Publishes society or committee notices, polls, and Society Care directory &amp; Equipment logs.</li>
-              <li><strong>Bounded Proposals:</strong> Flat, rate, or expense updates route cleanly to President approval with before/after diffs.</li>
-              <li><strong>Complaints Review:</strong> Reviews incoming resident complaints and serves as backup approver (excluding self-submitted updates).</li>
-              <li><strong>Resident Onboarding:</strong> Shares WhatsApp onboarding links so residents submit flat &amp; vehicle details directly.</li>
-            </ul>
-          </article>
+              <div class="role-body">
+                <ul class="role-points">
+                  <li><strong>Final Approvals:</strong> Approves Secretary proposals for expenses, rates, flats, owner logins, and role assignments.</li>
+                  <li><strong>Dual-Control Safety:</strong> Cannot self-approve own-submitted items; Treasurer confirms resident payments independently.</li>
+                  <li><strong>House Tax Compliance:</strong> Track Paid vs. Unpaid municipal House Tax across flats and send WhatsApp/app reminders.</li>
+                  <li><strong>Financial Sign-Off:</strong> Explicitly reviews and locks Treasurer-prepared monthly &amp; annual report snapshots.</li>
+                </ul>
+              </div>
+            </article>
 
-          <article id="role-treasurer" class="role-detail-card" role="tabpanel" hidden>
-            <div class="role-detail-top">
-              <div>
-                <h3>Treasurer — Finance-Only Control</h3>
+            <article id="role-secretary" class="role-detail-card" role="tabpanel" hidden>
+              <div class="role-media">
+                <img src="/_site/scenes/equipment-campus.jpg" alt="Society care operations and resident onboarding" loading="lazy" />
+                <div class="role-media-overlay">
+                  <span class="pill pill-blue">Proposal-Backed Operations</span>
+                  <h3>Secretary — Day-to-Day Operations</h3>
+                </div>
               </div>
-              <span class="pill pill-green">Verified Collections &amp; Ledgers</span>
-            </div>
-            <ul class="role-points">
-              <li><strong>Payment Verification:</strong> Inspects resident UPI screenshots &amp; UTR references to confirm or reject receipts.</li>
-              <li><strong>Corpus &amp; Recurring Bills:</strong> Tracks opening balance + collections − expenses and schedules monthly recurring vendor bills.</li>
-              <li><strong>Protected Independence:</strong> Treasurer's own flat payments route to President confirmation to avoid conflicts of interest.</li>
-              <li><strong>Report Preparation:</strong> Generates immutable monthly, quarterly, and annual PDF/CSV financial snapshots for CA audits.</li>
-            </ul>
-          </article>
+              <div class="role-body">
+                <ul class="role-points">
+                  <li><strong>Community Operations:</strong> Publishes society or committee notices, polls, and Society Care directory &amp; Equipment logs.</li>
+                  <li><strong>Bounded Proposals:</strong> Flat, rate, or expense updates route cleanly to President approval with before/after diffs.</li>
+                  <li><strong>Complaints Review:</strong> Reviews incoming resident complaints and serves as backup approver (excluding self-submitted updates).</li>
+                  <li><strong>Resident Onboarding:</strong> Shares WhatsApp onboarding links so residents submit flat &amp; vehicle details directly.</li>
+                </ul>
+              </div>
+            </article>
 
-          <article id="role-owner" class="role-detail-card" role="tabpanel" hidden>
-            <div class="role-detail-top">
-              <div>
-                <h3>Flat Owner — Private Portal for 1 or Multiple Flats</h3>
+            <article id="role-treasurer" class="role-detail-card" role="tabpanel" hidden>
+              <div class="role-media">
+                <img src="/_site/scenes/committee-vault.jpg" alt="Society treasurer reviewing accounts and audit reports" loading="lazy" />
+                <div class="role-media-overlay">
+                  <span class="pill pill-green">Verified Collections &amp; Ledgers</span>
+                  <h3>Treasurer — Finance-Only Control</h3>
+                </div>
               </div>
-              <span class="pill pill-green">Owner Privacy Protected</span>
-            </div>
-            <ul class="role-points">
-              <li><strong>Unified Multi-Flat Switcher:</strong> View maintenance statements, carry-forwards, and advance credits for every flat you own.</li>
-              <li><strong>Fast UPI Payment + OCR:</strong> Scan UPI payment screenshots to auto-fill amount and UTR, then download official PDF receipts.</li>
-              <li><strong>House Tax &amp; Daily Expenses:</strong> Private PTIN reminders plus personal monthly household budget &amp; pie chart tracker.</li>
-              <li><strong>Vote &amp; Raise Issues:</strong> Cast 1 vote per owner-occupied flat in polls and track complaint resolution with photo proof.</li>
-            </ul>
-          </article>
+              <div class="role-body">
+                <ul class="role-points">
+                  <li><strong>Payment Verification:</strong> Inspects resident UPI screenshots &amp; UTR references to confirm or reject receipts.</li>
+                  <li><strong>Corpus &amp; Recurring Bills:</strong> Tracks opening balance + collections − expenses and schedules monthly recurring vendor bills.</li>
+                  <li><strong>Protected Independence:</strong> Treasurer's own flat payments route to President confirmation to avoid conflicts of interest.</li>
+                  <li><strong>Report Preparation:</strong> Generates immutable monthly, quarterly, and annual PDF/CSV financial snapshots for CA audits.</li>
+                </ul>
+              </div>
+            </article>
 
-          <article id="role-tenant" class="role-detail-card" role="tabpanel" hidden>
-            <div class="role-detail-top">
-              <div>
-                <h3>Tenant — Clean Access Without Seeing Owner Data</h3>
+            <article id="role-owner" class="role-detail-card" role="tabpanel" hidden>
+              <div class="role-media">
+                <img src="/_site/scenes/owners-lobby.jpg" alt="Flat owners checking maintenance receipts in apartment lobby" loading="lazy" />
+                <div class="role-media-overlay">
+                  <span class="pill pill-green">Owner Privacy Protected</span>
+                  <h3>Flat Owner — Private Portal for 1 or Multiple Flats</h3>
+                </div>
               </div>
-              <span class="pill pill-amber">Strictly Scoped Access</span>
+              <div class="role-body">
+                <ul class="role-points">
+                  <li><strong>Unified Multi-Flat Switcher:</strong> View maintenance statements, carry-forwards, and advance credits for every flat you own.</li>
+                  <li><strong>Fast UPI Payment + OCR:</strong> Scan UPI payment screenshots to auto-fill amount and UTR, then download official PDF receipts.</li>
+                  <li><strong>House Tax &amp; Daily Expenses:</strong> Private PTIN reminders plus personal monthly household budget &amp; pie chart tracker.</li>
+                  <li><strong>Vote &amp; Raise Issues:</strong> Cast 1 vote per owner-occupied flat in polls and track complaint resolution with photo proof.</li>
+                </ul>
+              </div>
+            </article>
+
+            <article id="role-tenant" class="role-detail-card" role="tabpanel" hidden>
+              <div class="role-media">
+                <img src="/_site/scenes/tenants-courtyard.jpg" alt="Residents walking in landscaped apartment courtyard" loading="lazy" />
+                <div class="role-media-overlay">
+                  <span class="pill pill-amber">Strictly Scoped Access</span>
+                  <h3>Tenant — Clean Access Without Seeing Owner Data</h3>
+                </div>
+              </div>
+              <div class="role-body">
+                <ul class="role-points">
+                  <li><strong>Two Secure Options:</strong> Use Owner-PIN Tenant Mode on a shared flat login OR an isolated single-flat tenant account.</li>
+                  <li><strong>Tenancy-Date Filtering:</strong> Pre-tenancy owner payment history stays hidden from the tenant's view.</li>
+                  <li><strong>Pay &amp; Download Receipts:</strong> Upload maintenance UPI proof and access receipts during active tenancy.</li>
+                  <li><strong>Protected Modules:</strong> House Tax, Daily Expenses, Polls, Complaints, and owner's other flats stay completely hidden.</li>
+                </ul>
+              </div>
+            </article>
+
+            <div class="role-controls">
+              <div class="role-controls-nav">
+                <button type="button" id="rolePrevBtn" class="scene-nav-btn" aria-label="Previous role">← Prev</button>
+                <span id="roleCounter" class="scene-counter">1 / 5</span>
+                <button type="button" id="roleNextBtn" class="scene-nav-btn" aria-label="Next role">Next →</button>
+              </div>
+              <button type="button" id="roleAutoToggle" class="scene-nav-btn" aria-pressed="true">Auto-Cycle: On</button>
             </div>
-            <ul class="role-points">
-              <li><strong>Two Secure Options:</strong> Use Owner-PIN Tenant Mode on a shared flat login OR an isolated single-flat tenant account.</li>
-              <li><strong>Tenancy-Date Filtering:</strong> Pre-tenancy owner payment history stays hidden from the tenant's view.</li>
-              <li><strong>Pay &amp; Download Receipts:</strong> Upload maintenance UPI proof and access receipts during active tenancy.</li>
-              <li><strong>Protected Modules:</strong> House Tax, Daily Expenses, Polls, Complaints, and owner's other flats stay completely hidden.</li>
-            </ul>
-          </article>
+          </div>
         </div>
       </section>
 

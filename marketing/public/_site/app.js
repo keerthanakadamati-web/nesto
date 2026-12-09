@@ -35,7 +35,115 @@ function bindTabGroup(tabSelector, panelSelector, dataAttr) {
 }
 
 bindTabGroup("[data-preview]", ".preview-panel", "data-preview");
-bindTabGroup("[data-role]", ".role-detail-card", "data-role");
+
+// Auto-cycling & swipeable Role Explorer
+(function initRoleAutoExplorer() {
+  const tabs = Array.from(document.querySelectorAll("[data-role]"));
+  const panels = Array.from(document.querySelectorAll(".role-detail-card"));
+  const showcase = document.getElementById("roleShowcase");
+  const prevBtn = document.getElementById("rolePrevBtn");
+  const nextBtn = document.getElementById("roleNextBtn");
+  const autoBtn = document.getElementById("roleAutoToggle");
+  const counterEl = document.getElementById("roleCounter");
+  const progressBar = document.getElementById("roleProgressBar");
+  const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+  if (!tabs.length || !panels.length) return;
+
+  let activeIdx = 0;
+  let autoPlay = !reducedMotion;
+  let isHovering = false;
+  let elapsed = 0;
+  const CYCLE_MS = 4500;
+
+  function showRole(idx, scrollTab) {
+    activeIdx = (idx + tabs.length) % tabs.length;
+    const targetId = tabs[activeIdx].getAttribute("data-role");
+    tabs.forEach((t, i) => {
+      const sel = i === activeIdx;
+      t.setAttribute("aria-selected", String(sel));
+      if (sel && scrollTab && window.innerWidth < 720) {
+        t.scrollIntoView({ behavior: "smooth", inline: "center", block: "nearest" });
+      }
+    });
+    panels.forEach((p) => {
+      p.hidden = p.id !== targetId;
+    });
+    if (counterEl) {
+      counterEl.textContent = `${activeIdx + 1} / ${tabs.length}`;
+    }
+    elapsed = 0;
+    if (progressBar) progressBar.style.width = "0%";
+  }
+
+  function updateAutoBtn() {
+    if (!autoBtn) return;
+    autoBtn.setAttribute("aria-pressed", String(autoPlay));
+    autoBtn.textContent = autoPlay ? "Auto-Cycle: On" : "Auto-Cycle: Paused";
+  }
+
+  tabs.forEach((tab, i) => {
+    tab.addEventListener("click", () => {
+      showRole(i, true);
+    });
+  });
+
+  if (prevBtn) prevBtn.addEventListener("click", () => showRole(activeIdx - 1, true));
+  if (nextBtn) nextBtn.addEventListener("click", () => showRole(activeIdx + 1, true));
+
+  if (autoBtn) {
+    autoBtn.addEventListener("click", () => {
+      autoPlay = !autoPlay;
+      elapsed = 0;
+      if (progressBar && !autoPlay) progressBar.style.width = "0%";
+      updateAutoBtn();
+    });
+  }
+
+  if (showcase) {
+    showcase.addEventListener("pointerenter", () => { isHovering = true; });
+    showcase.addEventListener("pointerleave", () => { isHovering = false; });
+
+    let swipeX = 0;
+    showcase.addEventListener("touchstart", (e) => {
+      if (e.touches[0]) swipeX = e.touches[0].clientX;
+    }, { passive: true });
+    showcase.addEventListener("touchend", (e) => {
+      if (!e.changedTouches[0]) return;
+      const dx = e.changedTouches[0].clientX - swipeX;
+      if (Math.abs(dx) > 45) {
+        showRole(dx < 0 ? activeIdx + 1 : activeIdx - 1, true);
+      }
+    }, { passive: true });
+  }
+
+  let visible = true;
+  if ("IntersectionObserver" in window && showcase) {
+    const obs = new IntersectionObserver((entries) => {
+      visible = entries[0]?.isIntersecting ?? true;
+    }, { threshold: 0.2 });
+    obs.observe(showcase);
+  }
+
+  let lastT = performance.now();
+  function tick(now) {
+    requestAnimationFrame(tick);
+    const dt = Math.min(100, now - lastT);
+    lastT = now;
+    if (!autoPlay || isHovering || !visible || document.hidden) return;
+    elapsed += dt;
+    if (progressBar) {
+      progressBar.style.width = `${Math.min(100, (elapsed / CYCLE_MS) * 100).toFixed(1)}%`;
+    }
+    if (elapsed >= CYCLE_MS) {
+      showRole(activeIdx + 1, false);
+    }
+  }
+
+  updateAutoBtn();
+  showRole(0, false);
+  if (!reducedMotion) requestAnimationFrame(tick);
+})();
 
 // FAQ accordion
 document.querySelectorAll(".faq-trigger").forEach((btn) => {
