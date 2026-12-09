@@ -246,7 +246,7 @@ if (finePointer && !prefersReducedMotion) {
   });
 }
 
-// 2. Full-Page Fixed 3D Perspective Grid, Rotating Cubes & Skyline Cityscape
+// 2. Full-Page Fixed Option 2: House & Cloud 3D Daylight Skyline
 (function initGlobal3DBackground() {
   const canvas = document.getElementById("scene3dBg");
   if (!canvas || prefersReducedMotion) return;
@@ -284,214 +284,129 @@ if (finePointer && !prefersReducedMotion) {
     });
   }
 
-  // Unit cube edges & quads
-  const cubeVerts = [
-    [-1, -1, -1], [1, -1, -1], [1, 1, -1], [-1, 1, -1],
-    [-1, -1, 1], [1, -1, 1], [1, 1, 1], [-1, 1, 1],
-  ];
-  const cubeEdges = [
-    [0, 1], [1, 2], [2, 3], [3, 0],
-    [4, 5], [5, 6], [6, 7], [7, 4],
-    [0, 4], [1, 5], [2, 6], [3, 7],
-  ];
-  const cubeFaces = [
-    [0, 1, 2, 3],
-    [4, 5, 6, 7],
-    [0, 1, 5, 4],
-    [2, 3, 7, 6],
-  ];
-
-  // Distributed 3D architectural prisms & glass cubes across screen margins and depths
-  const solids = [
-    { bx: -0.44, by: -0.22, bz: 4.1, sx: 0.24, sy: 0.44, sz: 0.24, rx: 0.35, ry: 0.4, speedY: 0.28, speedX: 0.08, hue: "sky" },
-    { bx: 0.46, by: -0.26, bz: 4.5, sx: 0.22, sy: 0.5, sz: 0.22, rx: 0.28, ry: 1.1, speedY: -0.24, speedX: 0.06, hue: "navy" },
-    { bx: -0.38, by: 0.28, bz: 3.7, sx: 0.16, sy: 0.16, sz: 0.16, rx: 0.5, ry: 0.2, speedY: 0.48, speedX: 0.32, hue: "emerald" },
-    { bx: 0.42, by: 0.25, bz: 3.9, sx: 0.18, sy: 0.32, sz: 0.18, rx: 0.32, ry: 2.0, speedY: -0.35, speedX: 0.18, hue: "sky" },
-    { bx: -0.18, by: -0.35, bz: 6.2, sx: 0.26, sy: 0.58, sz: 0.26, rx: 0.22, ry: 0.8, speedY: 0.18, speedX: 0.05, hue: "navy" },
-    { bx: 0.22, by: 0.34, bz: 5.8, sx: 0.15, sy: 0.15, sz: 0.15, rx: 0.65, ry: 1.5, speedY: 0.42, speedX: -0.28, hue: "emerald" },
-    { bx: 0.02, by: -0.1, bz: 7.4, sx: 0.3, sy: 0.68, sz: 0.3, rx: 0.26, ry: 0.3, speedY: -0.15, speedX: 0.04, hue: "sky" },
-  ];
-
-  // Ambient 3D depth particles
-  const particles = Array.from({ length: 28 }, (_, i) => ({
-    x: (((i * 73) % 100) / 100 - 0.5) * 2.1,
-    y: (((i * 41) % 100) / 100 - 0.5) * 1.5,
-    z: 2.5 + ((i * 29) % 55) / 10,
-    phase: i * 0.7,
-    emerald: i % 4 === 0,
-  }));
-
-  function projectPoint(x, y, z, fov, cx, cy) {
-    const scale = fov / Math.max(0.8, z);
-    return {
-      sx: cx + x * scale,
-      sy: cy + y * scale,
-      scale,
-    };
+  function drawCloud(x, y, s, alpha) {
+    ctx.fillStyle = `rgba(255, 255, 255, ${alpha})`;
+    ctx.strokeStyle = "rgba(56, 189, 248, 0.22)";
+    ctx.lineWidth = 1.15;
+    ctx.beginPath();
+    ctx.arc(x, y, 22 * s, Math.PI * 0.5, Math.PI * 1.5);
+    ctx.arc(x + 24 * s, y - 16 * s, 26 * s, Math.PI, Math.PI * 1.9);
+    ctx.arc(x + 56 * s, y - 8 * s, 22 * s, Math.PI * 1.2, Math.PI * 0.3);
+    ctx.arc(x + 68 * s, y + 6 * s, 16 * s, Math.PI * 1.5, Math.PI * 0.5);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
   }
 
-  let lastT = performance.now();
+  const clouds = [
+    { rx: 0.14, ry: 0.18, s: 0.9, speed: 6, depth: 8, alpha: 0.72 },
+    { rx: 0.45, ry: 0.13, s: 0.72, speed: 4.5, depth: 6, alpha: 0.58 },
+    { rx: 0.76, ry: 0.22, s: 1.08, speed: 7.5, depth: 12, alpha: 0.76 },
+    { rx: 0.9, ry: 0.34, s: 0.82, speed: 5.2, depth: 10, alpha: 0.62 },
+  ];
+
+  const residences = [
+    { rx: 0.04, w: 68, h: 120, roof: 22, depth: 6 },
+    { rx: 0.13, w: 84, h: 168, roof: 26, depth: 10 },
+    { rx: 0.73, w: 78, h: 145, roof: 24, depth: 8 },
+    { rx: 0.82, w: 94, h: 192, roof: 28, depth: 12 },
+    { rx: 0.91, w: 76, h: 156, roof: 24, depth: 9 },
+  ];
+
+  const trees = [0.02, 0.1, 0.22, 0.7, 0.8, 0.89, 0.97];
+
   let lastDraw = 0;
   function render(now) {
     requestAnimationFrame(render);
     if (document.hidden || now - lastDraw < 32) return;
     lastDraw = now;
-    const dt = Math.min(0.05, (now - lastT) / 1000);
-    lastT = now;
     const t = now * 0.001;
 
     mx += (targetMx - mx) * 0.06;
     my += (targetMy - my) * 0.06;
 
     const scrollRatio = Math.min(1, scrollY / maxScroll);
-    const fov = Math.min(width, height) * 0.92;
-    const cx = width * 0.5 - mx * 26;
-    const cy = height * 0.5 - my * 18;
-
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     ctx.clearRect(0, 0, width, height);
 
-    // A) Infinite 3D Perspective Floor Grid traveling forward as user scrolls
-    const floorY = 1.05 + my * 0.08;
-    const zNear = 1.8;
-    const zFar = 9.5;
-    const gridScroll = (t * 0.22 + scrollRatio * 4.5) % 0.8;
+    // Subtle sunlit sky halo
+    const sun = ctx.createRadialGradient(width * 0.84, height * 0.18, 20, width * 0.84, height * 0.18, 360);
+    sun.addColorStop(0, "rgba(253, 224, 71, 0.18)");
+    sun.addColorStop(1, "rgba(253, 224, 71, 0)");
+    ctx.fillStyle = sun;
+    ctx.fillRect(0, 0, width, height);
 
-    ctx.lineWidth = 1;
-    // Perspective depth rays
-    for (let gx = -5; gx <= 5; gx++) {
-      const worldX = gx * 0.55 - mx * 0.18;
-      const p1 = projectPoint(worldX, floorY, zNear, fov, cx, cy);
-      const p2 = projectPoint(worldX, floorY, zFar, fov, cx, cy);
-      const grad = ctx.createLinearGradient(p1.sx, p1.sy, p2.sx, p2.sy);
-      grad.addColorStop(0, "rgba(2, 132, 199, 0.14)");
-      grad.addColorStop(1, "rgba(2, 132, 199, 0.0)");
-      ctx.strokeStyle = grad;
-      ctx.beginPath();
-      ctx.moveTo(p1.sx, p1.sy);
-      ctx.lineTo(p2.sx, p2.sy);
-      ctx.stroke();
-    }
-
-    // Horizontal receding grid lines
-    for (let gz = 0; gz < 11; gz++) {
-      const z = zNear + gz * 0.8 - gridScroll;
-      if (z < zNear || z > zFar) continue;
-      const alpha = Math.max(0, (1 - (z - zNear) / (zFar - zNear)) * 0.14);
-      const left = projectPoint(-2.8 - mx * 0.18, floorY, z, fov, cx, cy);
-      const right = projectPoint(2.8 - mx * 0.18, floorY, z, fov, cx, cy);
-      ctx.strokeStyle = `rgba(2, 132, 199, ${alpha.toFixed(3)})`;
-      ctx.beginPath();
-      ctx.moveTo(left.sx, left.sy);
-      ctx.lineTo(right.sx, right.sy);
-      ctx.stroke();
-    }
-
-    // B) Rotating 3D Glass Architectural Prisms & Cubes
-    solids.forEach((s, idx) => {
-      const ay = s.ry + t * s.speedY + scrollRatio * (idx % 2 === 0 ? 1.4 : -1.1) + mx * 0.25;
-      const ax = s.rx + Math.sin(t * 0.4 + idx) * 0.12 + t * s.speedX * 0.35;
-      const sinY = Math.sin(ay);
-      const cosY = Math.cos(ay);
-      const sinX = Math.sin(ax);
-      const cosX = Math.cos(ax);
-
-      const floatY = Math.sin(t * 0.85 + idx * 1.3) * 0.045 + (scrollRatio - 0.5) * (idx % 2 === 0 ? -0.35 : 0.35);
-      const worldCenter = {
-        x: s.bx * (width < 720 ? 0.62 : 1.35) - mx * (0.28 / s.bz),
-        y: s.by * 1.15 + floatY - my * (0.2 / s.bz),
-        z: s.bz,
-      };
-
-      const projected = cubeVerts.map(([vx, vy, vz]) => {
-        const px = vx * s.sx;
-        const py = vy * s.sy;
-        const pz = vz * s.sz;
-        const rx = px * cosY - pz * sinY;
-        const rz1 = px * sinY + pz * cosY;
-        const ry = py * cosX - rz1 * sinX;
-        const rz = py * sinX + rz1 * cosX;
-        return projectPoint(worldCenter.x + rx, worldCenter.y + ry, worldCenter.z + rz, fov, cx, cy);
-      });
-
-      const fillTint =
-        s.hue === "emerald"
-          ? "rgba(16, 185, 129, 0.05)"
-          : s.hue === "navy"
-            ? "rgba(19, 35, 74, 0.045)"
-            : "rgba(56, 189, 248, 0.065)";
-      const strokeTint =
-        s.hue === "emerald"
-          ? "rgba(5, 150, 105, 0.2)"
-          : s.hue === "navy"
-            ? "rgba(19, 35, 74, 0.15)"
-            : "rgba(2, 132, 199, 0.21)";
-
-      ctx.fillStyle = fillTint;
-      cubeFaces.forEach(([a, b, c, d]) => {
-        ctx.beginPath();
-        ctx.moveTo(projected[a].sx, projected[a].sy);
-        ctx.lineTo(projected[b].sx, projected[b].sy);
-        ctx.lineTo(projected[c].sx, projected[c].sy);
-        ctx.lineTo(projected[d].sx, projected[d].sy);
-        ctx.closePath();
-        ctx.fill();
-      });
-
-      ctx.lineWidth = 1.15;
-      ctx.strokeStyle = strokeTint;
-      cubeEdges.forEach(([a, b]) => {
-        ctx.beginPath();
-        ctx.moveTo(projected[a].sx, projected[a].sy);
-        ctx.lineTo(projected[b].sx, projected[b].sy);
-        ctx.stroke();
-      });
-
-      // Corner glowing nodes
-      ctx.fillStyle = strokeTint;
-      projected.forEach((pt) => {
-        ctx.beginPath();
-        ctx.arc(pt.sx, pt.sy, 1.9, 0, Math.PI * 2);
-        ctx.fill();
-      });
+    // Drifting 3D clouds (echoing SadanCloud mark)
+    clouds.forEach((c) => {
+      const span = width + 180;
+      const x = ((width * c.rx + t * c.speed) % span) - 90 - mx * c.depth;
+      const y = height * c.ry - my * (c.depth * 0.5) - scrollRatio * 18;
+      drawCloud(x, y, c.s, c.alpha);
     });
 
-    // C) Connected 3D Floating Constellation Nodes
-    const projNodes = particles.map((p) => {
-      const py = p.y + Math.sin(t * 0.7 + p.phase) * 0.06 - (scrollRatio - 0.5) * (1.2 / p.z);
-      const px = p.x * (width < 720 ? 0.75 : 1.15) - mx * (0.45 / p.z);
-      return {
-        ...projectPoint(px, py, p.z, fov, cx, cy),
-        emerald: p.emerald,
-      };
-    });
+    // Soft residential apartment homes & pitched roofs along bottom skyline
+    const isNarrow = width < 760;
+    residences.forEach((b, i) => {
+      if (isNarrow && (i === 1 || i === 4)) return;
+      const px = width * b.rx - mx * b.depth;
+      const py = height + 8 - my * (b.depth * 0.35) + (1 - scrollRatio) * 10;
+      const bw = isNarrow ? b.w * 0.78 : b.w;
+      const bh = isNarrow ? b.h * 0.75 : b.h;
+      const side = Math.round(bw * 0.22);
 
-    projNodes.forEach((p, idx) => {
-      ctx.fillStyle = p.emerald ? "rgba(5, 150, 105, 0.28)" : "rgba(2, 132, 199, 0.24)";
+      // Front facade
+      ctx.fillStyle = "rgba(19, 35, 74, 0.045)";
+      ctx.strokeStyle = "rgba(19, 35, 74, 0.12)";
+      ctx.lineWidth = 1;
+      ctx.fillRect(px, py - bh, bw, bh);
+      ctx.strokeRect(px, py - bh, bw, bh);
+
+      // 3D depth side wall
+      ctx.fillStyle = "rgba(2, 132, 199, 0.065)";
       ctx.beginPath();
-      ctx.arc(p.sx, p.sy, 2.2, 0, Math.PI * 2);
+      ctx.moveTo(px + bw, py - bh);
+      ctx.lineTo(px + bw + side, py - bh - 10);
+      ctx.lineTo(px + bw + side, py - 10);
+      ctx.lineTo(px + bw, py);
+      ctx.closePath();
       ctx.fill();
+      ctx.stroke();
 
-      for (let j = idx + 1; j < projNodes.length; j++) {
-        const q = projNodes[j];
-        const dist = Math.hypot(p.sx - q.sx, p.sy - q.sy);
-        if (dist < 140) {
-          const lineAlpha = (1 - dist / 140) * 0.11;
-          ctx.strokeStyle = `rgba(2, 132, 199, ${lineAlpha.toFixed(3)})`;
-          ctx.lineWidth = 0.85;
-          ctx.beginPath();
-          ctx.moveTo(p.sx, p.sy);
-          ctx.lineTo(q.sx, q.sy);
-          ctx.stroke();
+      // Pitched house roof
+      ctx.fillStyle = "rgba(2, 132, 199, 0.11)";
+      ctx.beginPath();
+      ctx.moveTo(px - 5, py - bh);
+      ctx.lineTo(px + bw * 0.5, py - bh - b.roof);
+      ctx.lineTo(px + bw + 5, py - bh);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+
+      // Warm lit apartment windows
+      const rows = Math.max(2, Math.floor(bh / 42));
+      for (let r = 0; r < rows; r++) {
+        for (let c = 0; c < 2; c++) {
+          const lit = (r + c + i) % 3 !== 0;
+          ctx.fillStyle = lit ? "rgba(245, 158, 11, 0.22)" : "rgba(56, 189, 248, 0.14)";
+          ctx.fillRect(px + 12 + c * (bw * 0.4), py - bh + 14 + r * 30, bw * 0.24, 14);
         }
       }
+    });
+
+    // Leafy emerald courtyard trees
+    trees.forEach((rx, i) => {
+      if (isNarrow && i % 2 === 1) return;
+      ctx.fillStyle = "rgba(16, 185, 129, 0.13)";
+      ctx.beginPath();
+      ctx.arc(width * rx - mx * 11, height - 12 - (i % 2) * 10 - my * 4, isNarrow ? 20 : 28, 0, Math.PI * 2);
+      ctx.fill();
     });
   }
 
   requestAnimationFrame(render);
 })();
 
-// 3. Hero 3D Architectural Wireframe Canvas
+// 3. Hero Daylight Clouds & Apartment Silhouette Canvas
 (function initHero3DCanvas() {
   const canvas = document.getElementById("hero3dCanvas");
   if (!canvas || prefersReducedMotion) return;
@@ -501,44 +416,16 @@ if (finePointer && !prefersReducedMotion) {
   let width = 0;
   let height = 0;
   let dpr = 1;
-  let yaw = 0.45;
-  let targetTilt = 0;
-  let currentTilt = 0;
-
-  // Build 3D wireframe apartment prism + orbiting smart nodes
-  const nodes = [];
-  const edges = [];
-  const levels = [-1.2, -0.6, 0, 0.6, 1.2];
-  const half = 0.72;
-
-  levels.forEach((y, li) => {
-    const idx = nodes.length;
-    nodes.push(
-      { x: -half, y, z: -half },
-      { x: half, y, z: -half },
-      { x: half, y, z: half },
-      { x: -half, y, z: half }
-    );
-    // Horizontal ring
-    edges.push([idx, idx + 1], [idx + 1, idx + 2], [idx + 2, idx + 3], [idx + 3, idx]);
-    // Vertical pillars
-    if (li > 0) {
-      const prev = idx - 4;
-      edges.push([prev, idx], [prev + 1, idx + 1], [prev + 2, idx + 2], [prev + 3, idx + 3]);
-    }
-  });
-
-  // Orbiting satellites (UPI, Alerts, Vault, Polls)
-  const satellites = [
-    { r: 1.38, y: -0.65, phase: 0.4, speed: 0.55, color: "rgba(5, 150, 105, 0.55)" },
-    { r: 1.52, y: 0.1, phase: 2.3, speed: -0.42, color: "rgba(2, 132, 199, 0.58)" },
-    { r: 1.3, y: 0.75, phase: 4.1, speed: 0.48, color: "rgba(19, 35, 74, 0.45)" },
-  ];
+  let heroRect = null;
+  let targetTiltX = 0;
+  let targetTiltY = 0;
+  let tiltX = 0;
+  let tiltY = 0;
 
   function resize() {
-    const rect = canvas.parentElement.getBoundingClientRect();
-    width = Math.max(300, rect.width);
-    height = Math.max(300, rect.height);
+    heroRect = canvas.parentElement.getBoundingClientRect();
+    width = Math.max(300, heroRect.width);
+    height = Math.max(300, heroRect.height);
     dpr = width < 768 ? 1 : Math.min(window.devicePixelRatio || 1, 1.5);
     canvas.width = Math.floor(width * dpr);
     canvas.height = Math.floor(height * dpr);
@@ -556,101 +443,47 @@ if (finePointer && !prefersReducedMotion) {
 
   if (finePointer) {
     canvas.parentElement.addEventListener("pointermove", (e) => {
-      const rect = canvas.parentElement.getBoundingClientRect();
-      targetTilt = ((e.clientY - rect.top) / rect.height - 0.5) * 0.28;
+      if (!heroRect) return;
+      targetTiltX = ((e.clientX - heroRect.left) / Math.max(1, heroRect.width) - 0.5) * 2;
+      targetTiltY = ((e.clientY - heroRect.top) / Math.max(1, heroRect.height) - 0.5) * 2;
     });
   }
 
-  function project(p, cy, cx, sinY, cosY, sinX, cosX, scale, ox, oy) {
-    const rx = p.x * cosY - p.z * sinY;
-    const rz = p.x * sinY + p.z * cosY;
-    const ry = p.y * cosX - rz * sinX;
-    const finalZ = p.y * sinX + rz * cosX;
-    const persp = 4.2 / (4.2 + finalZ + 1.2);
-    return {
-      sx: ox + rx * scale * persp,
-      sy: oy + ry * scale * persp,
-      z: finalZ,
-    };
+  function drawHeroCloud(x, y, s, alpha) {
+    ctx.fillStyle = `rgba(255, 255, 255, ${alpha})`;
+    ctx.strokeStyle = "rgba(14, 165, 233, 0.2)";
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.arc(x, y, 18 * s, Math.PI * 0.5, Math.PI * 1.5);
+    ctx.arc(x + 20 * s, y - 13 * s, 21 * s, Math.PI, Math.PI * 1.9);
+    ctx.arc(x + 46 * s, y - 6 * s, 18 * s, Math.PI * 1.2, Math.PI * 0.3);
+    ctx.arc(x + 56 * s, y + 5 * s, 13 * s, Math.PI * 1.5, Math.PI * 0.5);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
   }
 
-  let raf = 0;
-  let lastT = performance.now();
   let lastDraw = 0;
-
   function tick(now) {
-    raf = requestAnimationFrame(tick);
+    requestAnimationFrame(tick);
     if (document.hidden || !heroVisible || now - lastDraw < 32) return;
     lastDraw = now;
-    const dt = Math.min(0.05, (now - lastT) / 1000);
-    lastT = now;
+    const t = now * 0.001;
 
-    yaw += dt * 0.22;
-    currentTilt += (targetTilt - currentTilt) * 0.06;
+    tiltX += (targetTiltX - tiltX) * 0.06;
+    tiltY += (targetTiltY - tiltY) * 0.06;
 
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     ctx.clearRect(0, 0, width, height);
 
-    const isWide = width >= 960;
-    const ox = isWide ? width * 0.74 : width * 0.78;
-    const oy = isWide ? height * 0.52 : height * 0.34;
-    const scale = Math.min(width, height) * (isWide ? 0.28 : 0.22);
-
-    const sinY = Math.sin(yaw);
-    const cosY = Math.cos(yaw);
-    const pitch = 0.28 + currentTilt;
-    const sinX = Math.sin(pitch);
-    const cosX = Math.cos(pitch);
-
-    const pts = nodes.map((n) => project(n, yaw, pitch, sinY, cosY, sinX, cosX, scale, ox, oy));
-
-    ctx.lineWidth = 1.35;
-    edges.forEach(([a, b]) => {
-      const p1 = pts[a];
-      const p2 = pts[b];
-      ctx.strokeStyle = "rgba(2, 132, 199, 0.24)";
-      ctx.beginPath();
-      ctx.moveTo(p1.sx, p1.sy);
-      ctx.lineTo(p2.sx, p2.sy);
-      ctx.stroke();
-    });
-
-    pts.forEach((p, i) => {
-      ctx.fillStyle = i % 5 === 0 ? "rgba(5, 150, 105, 0.38)" : "rgba(2, 132, 199, 0.32)";
-      ctx.beginPath();
-      ctx.arc(p.sx, p.sy, 2.8, 0, Math.PI * 2);
-      ctx.fill();
-    });
-
-    const tSec = now * 0.001;
-    satellites.forEach((sat) => {
-      const ang = sat.phase + tSec * sat.speed;
-      const sp = project(
-        { x: Math.cos(ang) * sat.r, y: sat.y, z: Math.sin(ang) * sat.r },
-        yaw,
-        pitch,
-        sinY,
-        cosY,
-        sinX,
-        cosX,
-        scale,
-        ox,
-        oy
-      );
-      ctx.strokeStyle = "rgba(19, 35, 74, 0.08)";
-      ctx.beginPath();
-      ctx.moveTo(ox, oy);
-      ctx.lineTo(sp.sx, sp.sy);
-      ctx.stroke();
-
-      ctx.fillStyle = sat.color;
-      ctx.beginPath();
-      ctx.arc(sp.sx, sp.sy, 4.2, 0, Math.PI * 2);
-      ctx.fill();
-    });
+    const drift1 = Math.sin(t * 0.35) * 16;
+    const drift2 = Math.cos(t * 0.28) * 14;
+    drawHeroCloud(width * 0.56 + drift1 - tiltX * 14, height * 0.16 - tiltY * 8, 1.05, 0.72);
+    drawHeroCloud(width * 0.8 + drift2 - tiltX * 20, height * 0.24 - tiltY * 12, 0.9, 0.62);
+    drawHeroCloud(width * 0.44 - drift2 - tiltX * 9, height * 0.12 - tiltY * 5, 0.7, 0.52);
   }
 
-  raf = requestAnimationFrame(tick);
+  requestAnimationFrame(tick);
 })();
 
 // 3. Interactive 20s Society Walkthrough Video Player
