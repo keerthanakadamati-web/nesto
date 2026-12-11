@@ -517,7 +517,7 @@ if (finePointer && !prefersReducedMotion) {
   requestAnimationFrame(tick);
 })();
 
-// 3. Interactive 20s Society Walkthrough Video Player
+// 3. Interactive 30s Live-Action Society Ad Video Player
 (function initWalkthroughVideo() {
   const video = document.getElementById("walkthroughVideo");
   const playBtn = document.getElementById("vidPlayBtn");
@@ -531,10 +531,10 @@ if (finePointer && !prefersReducedMotion) {
   if (!video) return;
 
   const chapters = [
-    { start: 0, kicker: "Scene 1 · Society Overview", caption: "Calm, Paperless Apartment Living." },
-    { start: 5, kicker: "Scene 2 · Billing & Receipts", caption: "Clear Dues & Instant Official Receipts." },
-    { start: 10, kicker: "Scene 3 · Resident Life", caption: "One Private Home for Owners & Families." },
-    { start: 15, kicker: "Scene 4 · Care & Audits", caption: "Equipment Care, Repairs & Clean Audits." },
+    { start: 0, kicker: "Scene 1 · Committee Alignment", caption: "Bringing Everything Together With SadanCloud." },
+    { start: 7.5, kicker: "Scene 2 · Financial Transparency", caption: "Clear Records & Society-Wide Accountability." },
+    { start: 16, kicker: "Scene 3 · Resident Communication", caption: "Every Family Informed Without Chat Chaos." },
+    { start: 24, kicker: "Scene 4 · Your Society's Digital Home", caption: "Visit sadan.cloud Today." },
   ];
 
   function fmt(sec) {
@@ -544,7 +544,7 @@ if (finePointer && !prefersReducedMotion) {
 
   function syncUI() {
     const cur = video.currentTime || 0;
-    const dur = Number.isFinite(video.duration) && video.duration > 0 ? video.duration : 20;
+    const dur = Number.isFinite(video.duration) && video.duration > 0 ? video.duration : 30;
     if (barEl) barEl.style.width = `${Math.min(100, (cur / dur) * 100).toFixed(1)}%`;
     if (timeEl) timeEl.textContent = `${fmt(cur)} / ${fmt(dur)}`;
 
