@@ -260,7 +260,33 @@ function askOpenSuffix(lang: AssistantLang, label: string): string {
 }
 
 function hasPersonalPronoun(q: string): boolean {
-  return /\bmy\b|(?:^|[\s,?!.])(నా|నాదైన|మే|मेरा|मेरी|मेरे|अपना|अपनी|अपने)(?=$|[\s,?!.।])/u.test(q);
+  if (/\bmy\b|(?:^|[\s,?!.])(నా|నాదైన|మే|मेरा|मेरी|मेरे|अपना|अपनी|अपने)(?=$|[\s,?!.।])/u.test(q)) {
+    return true;
+  }
+  // Telugu "నాకు ఎంత బకాయి/డ్యూ/కట్టాలి" means personal due unless asking about society/multiple people ("ఎంతమంది", "ఎవరు", "ఫ్లాట్లు").
+  return (
+    /(?:^|[\s,?!.])నాకు(?=$|[\s,?!.।])/u.test(q) &&
+    /(బకాయి|డ్యూ|కట్టాలి|బాకీ|మెయింటెనెన్స్|హౌస్)/.test(q) &&
+    !/(ఎంతమంది|ఎవరు|చెప్పండి|ఫ్లాట్|సొసైటీ|మొత్తం)/.test(q)
+  );
+}
+
+const DIRECTORY_ALIAS_MAP: ReadonlyArray<readonly [RegExp, string[]]> = [
+  [/(వాచ్‌మన్|వాచ్‌మెన్|సెక్యూరిటీ|గార్డ్|वॉचमैन|सिक्योरिटी|गार्ड)/, ["watchman", "security", "guard"]],
+  [/(ప్లంబర్|నీళ్ళ|పైప్|प्लंबर)/, ["plumber", "plumbing"]],
+  [/(ఎలక్ట్రీషియన్|కరెంట్|లైట్|इलेक्ट्रीशियन|बिजली)/, ["electrician", "electrical"]],
+  [/(ఆసుపత్రి|హాస్పిటల్|డాక్టర్|अस्पताल|डॉक्टर)/, ["hospital", "clinic", "doctor", "ambulance"]],
+  [/(పోలీస్|पुलिस)/, ["police"]],
+  [/(కార్పెంటర్|बढ़ई)/, ["carpenter"]],
+  [/(లిఫ్ట్|लिफ्ट)/, ["lift", "elevator"]],
+];
+
+function directorySearchTerms(q: string): string[] {
+  const words = q.split(/\s+/).filter((w) => w.length > 2);
+  for (const [re, aliases] of DIRECTORY_ALIAS_MAP) {
+    if (re.test(q)) words.push(...aliases);
+  }
+  return words;
 }
 
 function isClosedComplaint(status: unknown): boolean {
@@ -437,8 +463,8 @@ export function localAssistantReply(
 
   // 4. How SadanCloud features work (Application Q&A)
   if (
-    /((how (to|do i)|how does|steps to|guide|explain).*(pay|upi|receipt|ocr)|ఎలా.*(చెల్లించ|కట్టా)|कैसे.*(भुगतान|पे|भर))/.test(q) &&
-    !/(house tax|property tax|ptin|హౌస్ ట్యాక్స్|హౌస్ టాక్స్|హాస్ టాక్స్|ఇంటి పన్ను|हाउस टैक्स|हाउस टेक्स|मकान कर)/.test(q)
+    /((how (to|do i)|how does|steps to|guide|explain).*(pay|upi|receipt|ocr)|(ఎలా\s*(చెల్లించ|కట్ట|పే)|(చెల్లించ|కట్ట|పే|యూపీఐ).*ఎలా)|कैसे.*(भुगतान|पे|भर))/.test(q) &&
+    !/(house\s*tax|property\s*tax|ptin|హౌస్\s*ట్యాక్స్|హౌస్\s*టాక్స్|హాస్\s*టాక్స్|ఇంటి\s*పన్ను|हाउस\s*टैक्स|हाउस\s*टेक्स|मकान\s*कर)/.test(q)
   ) {
     const upi = facts.maintenance_rate?.upi_id;
     const target = isCommitteeRole && !hasPersonalPronoun(q) ? "/payments" : "/my-payments";
@@ -588,9 +614,9 @@ export function localAssistantReply(
   // 7. Committee Board / Who is President, Secretary, Treasurer
   if (/(who is|committee member|president|secretary|treasurer|office bearer|ప్రెసిడెంట్|సెక్రటరీ|ట్రెజరర్|అధ్యక్షు|కమిటీ|प्रेसिडेंट|सेक्रेटरी|ट्रेज़रर|अध्यक्ष|सचिव|कोषाध्यक्ष|कमेटी)/.test(q) && !isTenant) {
     const members = facts.committee_board?.members ?? [];
+    const target = pick("/my-flat") ? "/my-flat" : pick("/settings") ? "/settings" : "/dashboard";
     if (members.length > 0) {
       const list = members.map((m) => `${m.name} (${m.designation})`).join(", ");
-      const target = pick("/my-flat") ? "/my-flat" : pick("/settings") ? "/settings" : "/dashboard";
       return reply(
         `Your ${facts.society_name} committee members are: ${list}.`,
         `${facts.society_name} కమిటీ సభ్యులు: ${list}.`,
@@ -598,6 +624,12 @@ export function localAssistantReply(
         target,
       );
     }
+    return reply(
+      `Committee board member details for ${facts.society_name} have not been added yet.`,
+      `${facts.society_name} కమిటీ బోర్డు సభ్యుల వివరాలు ఇంకా నమోదు చేయబడలేదు.`,
+      `${facts.society_name} की कमेटी बोर्ड के सदस्यों की जानकारी अभी जोड़ी नहीं गई है।`,
+      target,
+    );
   }
 
   // 8. Technical Support (Admin, President, Secretary)
@@ -655,9 +687,10 @@ export function localAssistantReply(
     !/(flat number|number of flat|number of owner|number of resident|number of tenant|house tax number|vehicle number|receipt number|reference number|upi number)/.test(q) &&
     pick("/directory")
   ) {
+    const dirTerms = directorySearchTerms(q);
     const match = facts.emergency_directory.find((d) => {
       const hay = `${String(d["role"] ?? "")} ${String(d["name"] ?? "")} ${String(d["notes"] ?? "")}`.toLowerCase();
-      return q.split(/\s+/).some((w) => w.length > 2 && hay.includes(w));
+      return dirTerms.some((w) => hay.includes(w));
     });
     if (match) {
       const contact = `${String(match["name"] ?? match["role"] ?? "Contact")}: ${String(match["phone"] ?? "—")}${match["notes"] ? ` (${String(match["notes"])})` : ""}`;
@@ -781,6 +814,12 @@ export function localAssistantReply(
         htTarget,
       );
     }
+    return reply(
+      "House Tax status is tracked per society on the Dashboard (for President and Secretary) or on each owner's flat card.",
+      "హౌస్ ట్యాక్స్ వివరాలను ప్రెసిడెంట్ లేదా సెక్రటరీ డాష్‌బోర్డ్‌లో, మరియు ఓనర్లు తమ ఫ్లాట్ కార్డులో చూడవచ్చు.",
+      "हाउस टैक्स की स्थिति प्रेसिडेंट/सेक्रेटरी के डैशबोर्ड या प्रत्येक ओनर के फ्लैट कार्ड पर देखी जा सकती है।",
+      pick("/dashboard") ? "/dashboard" : null,
+    );
   }
 
   // 16. Unpaid / Paid Maintenance list, Monthly Rate, Dues, Payments, Receipts
@@ -789,7 +828,10 @@ export function localAssistantReply(
     !(/\b(electricity|power|water|vendor|security|cleaning|utility|internet|diesel)\s+bill\b/.test(q) && !/maintenance/.test(q))
   ) {
     const wantsPersonal = hasPersonalPronoun(q) && myFlats.length > 0;
-    const wantsRate = /(rate|monthly amount|how much is monthly|fee|రేటు|నెలవారీ|ఎంత.*నెల|కింత|किराया|मासिक शुल्क|कितना है|कितना लगता)/.test(q) && !wantsPersonal;
+    const wantsRate =
+      /(rate|monthly amount|how much is monthly|fee|రేటు|నెలవారీ|ఎంత.*నెల|నెల.*ఎంత|మెయింటెనెన్స్\s*ఎంత|కింత|किराया|मासिक शुल्क|कितना है|कितना लगता)/.test(
+        q,
+      ) && !wantsPersonal;
     const wantsMaint = /(maintenance|mentenance|due|statement|unpaid|paid|arrears|rate|మెయింటెనెన్స్|మెయింటనెన్స్|మెయింటెనెన్సు|మేంటెనెన్స్|బకాయి|డ్యూ|కట్ట|मेंटीनेंस|मेंटेनेंस|मेंटेनन्स|बकाया|बाकी|भर)/.test(q);
     const target = isCommitteeRole && !wantsPersonal
       ? (wantsMaint ? (pick("/maintenance") ? "/maintenance" : "/dashboard") : (pick("/payments") ? "/payments" : "/dashboard"))
@@ -915,7 +957,7 @@ export function localAssistantReply(
   }
 
   // 19. Documents / Equipment
-  if (/(document|file|report|amc|equipment|lift|generator|pump|gallery|photo|album|డాక్యుమెంట్|ఫైల్|రిపోర్ట్|లిఫ్ట్|గ్యాలరీ|ఫోటో|दस्तावेज़|रिपोर्ट|लिफ्ट|गैलरी|फोटो)/.test(q)) {
+  if (/(document|file|report|amc|equipment|lift|generator|pump|gallery|photo|album|డాక్యుమెంట్|ఫైల్|పత్రాలు|రిపోర్ట్|నివేదిక|ఎక్విప్|లిఫ్ట్|జనరేటర్|మోటార్|పంప్|సర్వీస్|ఏఎంసీ|గ్యాలరీ|ఫోటో|दस्तावेज़|रिपोर्ट|उपकरण|लिफ्ट|जनरेटर|मोटर|पंप|गैलरी|फोटो)/.test(q)) {
     if (/(gallery|photo|album|గ్యాలరీ|ఫోటో|गैलरी|फोटो)/.test(q)) {
       return reply(
         "The society photo gallery tab is not active in this portal. You can check shared society files on Documents or notices on Announcements.",
@@ -924,7 +966,7 @@ export function localAssistantReply(
         pick("/documents") ? "/documents" : pick("/announcements") ? "/announcements" : null,
       );
     }
-    if (/(amc|equipment|generator|motor|lift|pump|లిఫ్ట్|लिफ्ट)/.test(q) && pick("/equipment")) {
+    if (/(amc|equipment|generator|motor|lift|pump|ఎక్విప్|లిఫ్ట్|జనరేటర్|మోటార్|పంప్|సర్వీస్|ఏఎంసీ|उपकरण|लिफ्ट|जनरेटर|मोटर|पंप)/.test(q) && pick("/equipment")) {
       const eq = facts.equipment ?? [];
       const firstEq = eq[0];
       return reply(
@@ -940,12 +982,14 @@ export function localAssistantReply(
         "/equipment",
       );
     }
-    return reply(
-      `There are ${facts.documents_on_documents_page.length} society files and ${facts.financial_reports_on_reports_page.length} financial reports available.`,
-      `${facts.documents_on_documents_page.length} సొసైటీ ఫైళ్ళు మరియు ${facts.financial_reports_on_reports_page.length} ఆర్థిక నివేదికలు అందుబాటులో ఉన్నాయి.`,
-      `${facts.documents_on_documents_page.length} सोसायटी दस्तावेज़ और ${facts.financial_reports_on_reports_page.length} वित्तीय रिपोर्ट उपलब्ध हैं।`,
-      "/documents",
-    );
+    if (pick("/documents")) {
+      return reply(
+        `There are ${facts.documents_on_documents_page.length} society files and ${facts.financial_reports_on_reports_page.length} financial reports available.`,
+        `${facts.documents_on_documents_page.length} సొసైటీ ఫైళ్ళు మరియు ${facts.financial_reports_on_reports_page.length} ఆర్థిక నివేదికలు అందుబాటులో ఉన్నాయి.`,
+        `${facts.documents_on_documents_page.length} सोसायटी दस्तावेज़ और ${facts.financial_reports_on_reports_page.length} वित्तीय रिपोर्ट उपलब्ध हैं।`,
+        "/documents",
+      );
+    }
   }
 
   // 20. Flats / Tenants / Owners / Parking / Vehicles / Floor

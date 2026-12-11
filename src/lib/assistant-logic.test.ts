@@ -371,5 +371,30 @@ describe("Naina flat-specific, committee-specific, and full app Q&A", () => {
     const hiMaint = localAssistantReply("किसने मेंटेनेंस नहीं भरा", "hi-IN", facts, s, facts.own_flats);
     expect(hiMaint.link).toBe("/maintenance");
     expect(hiMaint.answer).toContain("202, 203, 204, 205");
+
+    // Additional Telugu edge cases (directory alias lookup, monthly rate word order, personal due phrasing, UPI guide, equipment, Treasurer house-tax fallback)
+    const teWatchman = localAssistantReply("వాచ్‌మన్ ఫోన్ నంబర్ చెప్పండి", "te-IN", facts, s, facts.own_flats);
+    expect(teWatchman.link).toBe("/directory");
+    expect(teWatchman.answer).toContain("Raju: 9876543210");
+
+    const teRate = localAssistantReply("ఈ నెల మెయింటెనెన్స్ ఎంత", "te-IN", facts, s, facts.own_flats);
+    expect(teRate.link).toBe("/maintenance");
+    expect(teRate.answer).toContain("1,500");
+
+    const tePersonalDue = localAssistantReply("నాకు ఎంత బకాయి ఉంది", "te-IN", facts, s, facts.own_flats);
+    expect(tePersonalDue.link).toBe("/my-maintenance");
+    expect(tePersonalDue.answer).toContain("Flat 105: Paid");
+
+    const teUpiGuide = localAssistantReply("యూపీఐ తో ఎలా పే చేయాలి", "te-IN", facts, s, facts.own_flats);
+    expect(teUpiGuide.link).toBe("/payments");
+    expect(teUpiGuide.answer).toContain("sadan@upi");
+
+    const teEquip = localAssistantReply("లిఫ్ట్ ఎక్విప్‌మెంట్ సర్వీస్", "te-IN", facts, s, facts.own_flats);
+    expect(teEquip.link).toBe("/equipment");
+
+    const treasFacts = makeFacts("treasurer", { hasOwnFlat: false });
+    const teTreasHt = localAssistantReply("హౌస్ టాక్స్ ఎంతమంది కట్టారు", "te-IN", treasFacts, treasFacts.app_sections, []);
+    expect(teTreasHt.link).toBe("/dashboard");
+    expect(teTreasHt.answer).toContain("హౌస్ ట్యాక్స్");
   });
 });
