@@ -258,14 +258,14 @@
         </div>
       </section>
 
-      <!-- 30-Second Live-Action Society Ad Video (Auto-pauses when scrolled out of view) -->
+      <!-- 15-Second SadanCloud Brand Video (Auto-pauses when scrolled out of view) -->
       <section id="tower-explorer" class="section scene-section">
         <div class="container">
           <div class="section-header">
-            <span class="eyebrow">See SadanCloud in 30 Seconds</span>
-            <h2 class="section-title">Calm, Paperless Apartment Living.</h2>
+            <span class="eyebrow">See SadanCloud in 15 Seconds</span>
+            <h2 class="section-title">Your Society's Digital Home.</h2>
             <p class="section-lead">
-              A quick look inside real apartment communities powered by SadanCloud.
+              A quick look at SadanCloud for residential apartments and housing societies.
             </p>
           </div>
 
@@ -274,49 +274,30 @@
               <video
                 id="walkthroughVideo"
                 muted
-                loop
                 playsinline
-                preload="none"
+                preload="metadata"
                 width="1280"
                 height="720"
-                poster="/_site/scenes/committee-vault.webp"
-                aria-label="SadanCloud society overview video"
+                poster="/_site/sadan-video-poster.webp"
+                aria-label="SadanCloud 15-second brand video"
               >
-                <source src="/_site/sadan-walkthrough.mp4" type="video/mp4" />
+                <source src="/_site/sadan-walkthrough.mp4?v=3" type="video/mp4" />
               </video>
 
-              <div class="video-overlay-top">
-                <span class="video-badge">▶ 30s Live Ad</span>
-                <button type="button" id="vidSoundBtn" class="video-sound-btn" aria-pressed="false">
-                  🔇 Tap for Voice
-                </button>
-              </div>
-
-              <div class="video-overlay-bottom">
-                <div class="video-caption-row">
-                  <div>
-                    <span id="vidSceneKicker" class="video-kicker">Scene 1 · Committee Alignment</span>
-                    <h3 id="vidSceneCaption">Bringing Everything Together With SadanCloud.</h3>
-                  </div>
-                  <span id="vidTimeLabel" class="video-time">0:00 / 0:30</span>
-                </div>
-                <div class="video-bar-track" aria-hidden="true">
-                  <div id="vidProgressBar" class="video-bar-fill"></div>
-                </div>
+              <div class="video-progress-edge" aria-hidden="true">
+                <div id="vidProgressBar" class="video-bar-fill"></div>
               </div>
             </div>
 
             <div class="video-controls-bar">
-              <div class="video-chapters" role="tablist" aria-label="Video chapters">
-                <button type="button" role="tab" class="v-chap is-active" data-time="0" aria-selected="true">1. SadanCloud</button>
-                <button type="button" role="tab" class="v-chap" data-time="7.5" aria-selected="false">2. Transparency</button>
-                <button type="button" role="tab" class="v-chap" data-time="16" aria-selected="false">3. Resident Life</button>
-                <button type="button" role="tab" class="v-chap" data-time="24" aria-selected="false">4. Visit sadan.cloud</button>
-              </div>
               <div class="video-action-btns">
-                <button type="button" id="vidPlayBtn" class="scene-nav-btn">⏸ Pause</button>
-                <a class="btn btn-primary" href="https://sadan.cloud/auth">Society Sign In →</a>
+                <button type="button" id="vidPlayBtn" class="scene-nav-btn">▶ Play</button>
+                <button type="button" id="vidSoundBtn" class="video-sound-btn" aria-pressed="false">
+                  🔇 Sound Off
+                </button>
+                <span id="vidTimeLabel" class="video-time">0:00 / 0:15</span>
               </div>
+              <a class="btn btn-primary" href="https://sadan.cloud/auth">Society Sign In →</a>
             </div>
           </div>
         </div>

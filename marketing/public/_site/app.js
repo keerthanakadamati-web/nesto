@@ -517,106 +517,96 @@ if (finePointer && !prefersReducedMotion) {
   requestAnimationFrame(tick);
 })();
 
-// 3. Interactive 30s Live-Action Society Ad Video Player
+// 3. Interactive 15s Brand Video Player
 (function initWalkthroughVideo() {
   const video = document.getElementById("walkthroughVideo");
   const playBtn = document.getElementById("vidPlayBtn");
   const soundBtn = document.getElementById("vidSoundBtn");
-  const kickerEl = document.getElementById("vidSceneKicker");
-  const captionEl = document.getElementById("vidSceneCaption");
   const timeEl = document.getElementById("vidTimeLabel");
   const barEl = document.getElementById("vidProgressBar");
-  const chaps = Array.from(document.querySelectorAll(".v-chap"));
 
   if (!video) return;
 
-  const chapters = [
-    { start: 0, kicker: "Scene 1 · Committee Alignment", caption: "Bringing Everything Together With SadanCloud." },
-    { start: 7.5, kicker: "Scene 2 · Financial Transparency", caption: "Clear Records & Society-Wide Accountability." },
-    { start: 16, kicker: "Scene 3 · Resident Communication", caption: "Every Family Informed Without Chat Chaos." },
-    { start: 24, kicker: "Scene 4 · Your Society's Digital Home", caption: "Visit sadan.cloud Today." },
-  ];
-
   function fmt(sec) {
-    const s = Math.max(0, Math.floor(sec));
+    const s = Math.max(0, Math.round(sec));
     return `0:${s < 10 ? "0" : ""}${s}`;
   }
 
   function syncUI() {
     const cur = video.currentTime || 0;
-    const dur = Number.isFinite(video.duration) && video.duration > 0 ? video.duration : 30;
-    if (barEl) barEl.style.width = `${Math.min(100, (cur / dur) * 100).toFixed(1)}%`;
-    if (timeEl) timeEl.textContent = `${fmt(cur)} / ${fmt(dur)}`;
-
-    let idx = 0;
-    for (let i = chapters.length - 1; i >= 0; i--) {
-      if (cur >= chapters[i].start) {
-        idx = i;
-        break;
-      }
-    }
-    if (kickerEl) kickerEl.textContent = chapters[idx].kicker;
-    if (captionEl) captionEl.textContent = chapters[idx].caption;
-    chaps.forEach((btn, i) => {
-      const active = i === idx;
-      btn.classList.toggle("is-active", active);
-      btn.setAttribute("aria-selected", String(active));
-    });
+    const dur = Number.isFinite(video.duration) && video.duration > 0 ? video.duration : 15;
+    const pct = video.ended ? 100 : Math.min(100, (cur / dur) * 100);
+    if (barEl) barEl.style.width = `${pct.toFixed(1)}%`;
+    if (timeEl) timeEl.textContent = `${fmt(video.ended ? dur : cur)} / ${fmt(dur)}`;
   }
 
   let userPaused = false;
 
   function syncPlayBtn() {
-    if (playBtn) playBtn.textContent = video.paused ? "▶ Play" : "⏸ Pause";
+    if (!playBtn) return;
+    if (video.ended) {
+      playBtn.textContent = "↻ Replay";
+    } else {
+      playBtn.textContent = video.paused ? "▶ Play" : "⏸ Pause";
+    }
+  }
+
+  function syncSoundBtn() {
+    if (!soundBtn) return;
+    soundBtn.setAttribute("aria-pressed", String(!video.muted));
+    soundBtn.textContent = video.muted ? "🔇 Sound Off" : "🔊 Sound On";
   }
 
   function safePlay() {
     userPaused = false;
+    if (video.ended) video.currentTime = 0;
     const p = video.play();
     if (p && typeof p.catch === "function") {
       p.catch(() => {
-        syncPlayBtn();
+        if (!video.muted) {
+          video.muted = true;
+          syncSoundBtn();
+          const retry = video.play();
+          if (retry && typeof retry.catch === "function") retry.catch(() => syncPlayBtn());
+        } else {
+          syncPlayBtn();
+        }
       });
     }
+  }
+
+  function togglePlay() {
+    if (video.paused || video.ended) {
+      safePlay();
+    } else {
+      userPaused = true;
+      video.pause();
+    }
+    syncPlayBtn();
   }
 
   video.addEventListener("timeupdate", syncUI);
   video.addEventListener("loadedmetadata", syncUI);
   video.addEventListener("play", syncPlayBtn);
   video.addEventListener("pause", syncPlayBtn);
-  video.addEventListener("ended", syncPlayBtn);
+  video.addEventListener("ended", () => {
+    syncUI();
+    syncPlayBtn();
+  });
+  video.addEventListener("click", togglePlay);
 
   if (playBtn) {
-    playBtn.addEventListener("click", () => {
-      if (video.paused) {
-        safePlay();
-      } else {
-        userPaused = true;
-        video.pause();
-      }
-      syncPlayBtn();
-    });
+    playBtn.addEventListener("click", togglePlay);
   }
 
   if (soundBtn) {
     soundBtn.addEventListener("click", () => {
       video.muted = !video.muted;
-      if (video.paused) safePlay();
-      soundBtn.setAttribute("aria-pressed", String(!video.muted));
-      soundBtn.textContent = video.muted ? "🔇 Tap for Voice" : "🔊 Voice On";
+      syncSoundBtn();
+      if (video.paused || video.ended) safePlay();
       syncPlayBtn();
     });
   }
-
-  chaps.forEach((btn) => {
-    btn.addEventListener("click", () => {
-      const t = Number(btn.getAttribute("data-time") || 0);
-      video.currentTime = t;
-      if (video.paused) safePlay();
-      syncUI();
-      syncPlayBtn();
-    });
-  });
 
   const showcaseEl = document.getElementById("videoShowcase") || video;
   if ("IntersectionObserver" in window) {
@@ -625,12 +615,12 @@ if (finePointer && !prefersReducedMotion) {
         entries.forEach((entry) => {
           if (!entry.isIntersecting) {
             if (!video.paused) video.pause();
-          } else if (!userPaused && !document.hidden && video.paused) {
+          } else if (!userPaused && !video.ended && !document.hidden && video.paused) {
             safePlay();
           }
         });
       },
-      { threshold: 0.25 }
+      { threshold: 0.1 }
     );
     observer.observe(showcaseEl);
   }
@@ -642,6 +632,7 @@ if (finePointer && !prefersReducedMotion) {
   });
 
   syncUI();
+  syncSoundBtn();
   syncPlayBtn();
 })();
 
