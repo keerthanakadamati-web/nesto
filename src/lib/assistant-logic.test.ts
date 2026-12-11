@@ -453,6 +453,7 @@ describe("Naina flat-specific, committee-specific, and full app Q&A", () => {
     expect(parseExpenseDraftFromText("Groceries 350 rupees", today)).toMatchObject({ amount: 350, category: "Groceries" });
     expect(parseExpenseDraftFromText("Milk 60", today)).toMatchObject({ amount: 60, category: "Milk & Veg" });
     expect(parseExpenseDraftFromText("Paid 250 for lunch", today)).toMatchObject({ amount: 250, category: "Other" });
+    expect(parseExpenseDraftFromText("250 for lunch", today)).toMatchObject({ amount: 250, category: "Other" });
     expect(parseExpenseDraftFromText("పాలు 100 వేయి", today)).toMatchObject({ amount: 100, category: "Milk & Veg" });
     expect(parseExpenseDraftFromText("sabzi 200 kharcha", today)).toMatchObject({ amount: 200, category: "Milk & Veg" });
 

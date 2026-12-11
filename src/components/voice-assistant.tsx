@@ -30,6 +30,9 @@ type Recognition = {
   continuous: boolean;
   start: () => void;
   stop: () => void;
+  onstart?: (() => void) | null;
+  onaudiostart?: (() => void) | null;
+  onsoundstart?: (() => void) | null;
   onresult: ((e: { results: ArrayLike<RecognitionResultItem> }) => void) | null;
   onend: (() => void) | null;
   onerror: ((e: { error?: string }) => void) | null;
@@ -54,6 +57,7 @@ const UI_COPY: Record<
     greeting: (name: string) => string;
     tenantGreeting: (name: string) => string;
     placeholder: string;
+    startingMic: string;
     listening: string;
     recordingHint: string;
     transcribing: string;
@@ -78,7 +82,8 @@ const UI_COPY: Record<
     tenantGreeting: (name) =>
       `Hi${name ? ` ${name}` : ""}! I'm Naina. Ask me about your rented flat's monthly maintenance dues, payment receipts, UPI steps, or latest announcements!`,
     placeholder: "Type or tap the mic…",
-    listening: "Listening…",
+    startingMic: "Starting mic… hold a second",
+    listening: "Listening… speak now",
     recordingHint: "Recording… tap mic to send",
     transcribing: "Understanding voice…",
     thinking: "Naina is thinking…",
@@ -101,7 +106,8 @@ const UI_COPY: Record<
     tenantGreeting: (name) =>
       `నమస్కారం${name ? ` ${name}` : ""}! నేను నైనా. మీ అద్దె ఫ్లాట్ మెయింటెనెన్స్ డ్యూస్, రసీదులు, UPI చెల్లింపు లేదా ప్రకటనల గురించి అడగండి!`,
     placeholder: "టైప్ చేయండి లేదా మైక్ నొక్కండి…",
-    listening: "వింటున్నాను…",
+    startingMic: "మైక్ ఆన్ అవుతోంది… ఒక్క క్షణం",
+    listening: "వింటున్నాను… ఇప్పుడు మాట్లాడండి",
     recordingHint: "రికార్డ్ అవుతోంది… పంపడానికి మైక్ నొక్కండి",
     transcribing: "వాయిస్ అర్థం చేసుకుంటోంది…",
     thinking: "నైనా ఆలోచిస్తోంది…",
@@ -124,7 +130,8 @@ const UI_COPY: Record<
     tenantGreeting: (name) =>
       `नमस्ते${name ? ` ${name}` : ""}! मैं नैना हूँ। अपने किराए के फ्लैट का मेंटेनेंस बकाया, रसीदें, UPI भुगतान या सोसायटी की घोषणाओं के बारे में पूछ सकती हैं!`,
     placeholder: "टाइप करें या माइक दबाएं…",
-    listening: "सुन रही हूँ…",
+    startingMic: "माइक शुरू हो रहा है… एक सेकंड रुकें",
+    listening: "सुन रही हूँ… अब बोलें",
     recordingHint: "रिकॉर्डिंग… भेजने के लिए माइक दबाएं",
     transcribing: "आवाज़ समझ रही हूँ…",
     thinking: "नैना सोच रही है…",
@@ -178,6 +185,7 @@ export function VoiceAssistant() {
   const [text, setText] = useState("");
   const [lang, setLang] = useState<AssistantLang>(readInitialLang);
   const [listening, setListening] = useState(false);
+  const [startingMic, setStartingMic] = useState(false);
   const [recordingAudio, setRecordingAudio] = useState(false);
   const [transcribing, setTranscribing] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -192,6 +200,7 @@ export function VoiceAssistant() {
 
   const rec = useRef<Recognition | null>(null);
   const recTimerRef = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  const startReadyTimerRef = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const retryTimerRef = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const mediaRecorderRef = useRef<MediaRecorder | null>(null);
   const mediaStreamRef = useRef<MediaStream | null>(null);
@@ -218,6 +227,7 @@ export function VoiceAssistant() {
   useEffect(() => {
     return () => {
       clearTimeout(recTimerRef.current);
+      clearTimeout(startReadyTimerRef.current);
       clearTimeout(retryTimerRef.current);
       clearTimeout(mediaStopTimerRef.current);
       try {
@@ -401,11 +411,17 @@ export function VoiceAssistant() {
 
   function stopRecognition() {
     clearTimeout(recTimerRef.current);
+    clearTimeout(startReadyTimerRef.current);
     clearTimeout(retryTimerRef.current);
-    stopMediaCapture(true);
+    if (mediaRecorderRef.current || mediaStreamRef.current) {
+      stopMediaCapture(true);
+    }
     const active = rec.current;
     rec.current = null;
     if (active) {
+      active.onstart = null;
+      active.onaudiostart = null;
+      active.onsoundstart = null;
       active.onresult = null;
       active.onend = null;
       active.onerror = null;
@@ -415,6 +431,7 @@ export function VoiceAssistant() {
         /* ignore */
       }
     }
+    setStartingMic(false);
     setListening(false);
   }
 
@@ -427,12 +444,16 @@ export function VoiceAssistant() {
       return;
     }
     stopSpeaking();
-    unlockAudio();
     if (recordingAudio && mediaRecorderRef.current) {
       stopMediaCapture(false);
       return;
     }
+    if (startingMic) {
+      stopRecognition();
+      return;
+    }
     stopRecognition();
+    setStartingMic(true);
     try {
       const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
       mediaStreamRef.current = stream;
@@ -448,6 +469,11 @@ export function VoiceAssistant() {
           : "";
       const recorder = preferredMime ? new MediaRecorder(stream, { mimeType: preferredMime }) : new MediaRecorder(stream);
       const chunks: BlobPart[] = [];
+      recorder.onstart = () => {
+        setStartingMic(false);
+        setRecordingAudio(true);
+        setListening(true);
+      };
       recorder.ondataavailable = (ev) => {
         if (ev.data && ev.data.size > 0) chunks.push(ev.data);
       };
@@ -456,6 +482,7 @@ export function VoiceAssistant() {
         mediaRecorderRef.current = null;
         stream.getTracks().forEach((t) => t.stop());
         mediaStreamRef.current = null;
+        setStartingMic(false);
         setRecordingAudio(false);
         setListening(false);
         if (!chunks.length) return;
@@ -491,8 +518,6 @@ export function VoiceAssistant() {
         }
       };
       mediaRecorderRef.current = recorder;
-      setRecordingAudio(true);
-      setListening(true);
       recorder.start();
       mediaStopTimerRef.current = setTimeout(() => {
         if (mediaRecorderRef.current === recorder && recorder.state !== "inactive") {
@@ -500,6 +525,7 @@ export function VoiceAssistant() {
         }
       }, 15_000);
     } catch {
+      setStartingMic(false);
       setRecordingAudio(false);
       setListening(false);
       setMsgs((m) => [
@@ -537,7 +563,10 @@ export function VoiceAssistant() {
       }
     }
     stopSpeaking();
-    unlockAudio();
+    if (startingMic && retry === 0) {
+      stopRecognition();
+      return;
+    }
     if (listening && retry === 0) {
       rec.current?.stop();
       return;
@@ -549,16 +578,32 @@ export function VoiceAssistant() {
     r.continuous = !isIOS();
     let said = "";
     let sent = false;
+    let audioReady = false;
+    const markAudioReady = () => {
+      if (audioReady) return;
+      audioReady = true;
+      clearTimeout(startReadyTimerRef.current);
+      setStartingMic(false);
+      setListening(true);
+    };
+    r.onaudiostart = markAudioReady;
+    r.onsoundstart = markAudioReady;
+    r.onstart = () => {
+      clearTimeout(startReadyTimerRef.current);
+      startReadyTimerRef.current = setTimeout(markAudioReady, 200);
+    };
     const finish = () => {
       if (sent) return;
       sent = true;
       clearTimeout(recTimerRef.current);
+      clearTimeout(startReadyTimerRef.current);
       r.onresult = null;
       try {
         r.stop();
       } catch {
         /* ignore */
       }
+      setStartingMic(false);
       setListening(false);
       const finalSaid = said.trim();
       said = "";
@@ -571,6 +616,7 @@ export function VoiceAssistant() {
     };
     r.onresult = (e) => {
       if (sent) return;
+      markAudioReady();
       const finalParts: string[] = [];
       const interimParts: string[] = [];
       let sawIsFinal = false;
@@ -596,16 +642,20 @@ export function VoiceAssistant() {
     let retrying = false;
     r.onend = () => {
       if (retrying) return;
+      clearTimeout(startReadyTimerRef.current);
+      setStartingMic(false);
       setListening(false);
       finish();
     };
     r.onerror = (e) => {
       clearTimeout(recTimerRef.current);
+      clearTimeout(startReadyTimerRef.current);
       const err = e?.error;
       if (!said.trim() && err === "language-not-supported" && canRecord) {
         unsupportedSpeechLangsRef.current[lang] = true;
         retrying = true;
         sent = true;
+        setStartingMic(false);
         void startAudioRecording();
         return;
       }
@@ -616,6 +666,7 @@ export function VoiceAssistant() {
         retryTimerRef.current = setTimeout(() => listen(retry + 1), 400);
         return;
       }
+      setStartingMic(false);
       setListening(false);
       const langName = languages.find(([v]) => v === lang)?.[1] ?? "This language";
       const msg =
@@ -633,10 +684,12 @@ export function VoiceAssistant() {
       if (msg) setMsgs((m) => [...m, { from: "helper", text: msg }]);
     };
     rec.current = r;
-    setListening(true);
+    setStartingMic(true);
     try {
       r.start();
     } catch {
+      clearTimeout(startReadyTimerRef.current);
+      setStartingMic(false);
       setListening(false);
     }
   }
@@ -977,24 +1030,26 @@ export function VoiceAssistant() {
       >
         <Button
           type="button"
-          variant={listening ? "destructive" : "outline"}
+          variant={listening ? "destructive" : startingMic ? "secondary" : "outline"}
           size="icon"
           disabled={transcribing}
-          aria-label={listening ? "Stop listening" : "Speak"}
+          aria-label={listening ? "Stop listening" : startingMic ? "Starting mic" : "Speak"}
           onClick={() => listen()}
         >
-          {listening ? <MicOff className="size-4" /> : <Mic className="size-4" />}
+          {listening ? <MicOff className="size-4" /> : <Mic className={`size-4 ${startingMic ? "animate-pulse text-amber-600" : ""}`} />}
         </Button>
         <input
           className="min-w-0 flex-1 rounded-lg border border-input bg-card px-3 text-sm"
           placeholder={
             transcribing
               ? copy.transcribing
-              : recordingAudio
-                ? copy.recordingHint
-                : listening
-                  ? copy.listening
-                  : copy.placeholder
+              : startingMic
+                ? copy.startingMic
+                : recordingAudio
+                  ? copy.recordingHint
+                  : listening
+                    ? copy.listening
+                    : copy.placeholder
           }
           value={text}
           onChange={(e) => setText(e.target.value)}

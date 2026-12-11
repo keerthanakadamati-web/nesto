@@ -371,8 +371,8 @@ export function parseExpenseDraftFromText(question: string, today = societyDate(
   const hasCurrencyOrHousehold = hasCurrency || category !== "Other" || hasDailyOrHouseholdWord;
   if (!hasCurrencyOrHousehold) return null;
 
-  // Allow either explicit verb ("Add 350 groceries") or clear currency/category entry ("Groceries 350", "₹350 lunch")
-  if (!hasAction && !hasCurrency && category === "Other") return null;
+  // Allow either explicit verb ("Add 350 groceries") or clear currency/category/household entry even if the opening verb was clipped ("350 for groceries", "250 lunch")
+  if (!hasAction && !hasCurrency && category === "Other" && !hasDailyOrHouseholdWord) return null;
 
   const strippedFlats = q.replace(/\bflat\s*#?\s*[a-z0-9-]+\b/gi, " ");
   const currMatch = strippedFlats.match(/(?:₹|rs\.?|inr)\s*([0-9][0-9,]*(?:\.[0-9]{1,2})?)/i);
