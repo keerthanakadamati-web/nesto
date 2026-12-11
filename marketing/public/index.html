@@ -405,39 +405,40 @@
             <form id="demoForm" class="form-grid">
               <div class="form-two">
                 <div class="field">
-                  <label for="aptName">Apartment / Society Name *</label>
-                  <input id="aptName" name="aptName" type="text" required placeholder="e.g. Labanya Enclave" />
+                  <label for="contactPhone">Mobile Number *</label>
+                  <input
+                    id="contactPhone"
+                    name="contactPhone"
+                    type="tel"
+                    inputmode="numeric"
+                    maxlength="15"
+                    required
+                    placeholder="e.g. 9876543210"
+                  />
                 </div>
                 <div class="field">
-                  <label for="aptCity">City *</label>
-                  <input id="aptCity" name="aptCity" type="text" required placeholder="e.g. Visakhapatnam" />
+                  <label for="pinCode">PIN Code *</label>
+                  <input
+                    id="pinCode"
+                    name="pinCode"
+                    type="text"
+                    inputmode="numeric"
+                    pattern="[0-9]{6}"
+                    maxlength="6"
+                    required
+                    placeholder="e.g. 530001"
+                  />
                 </div>
               </div>
-              <div class="form-two">
-                <div class="field">
-                  <label for="flatCount">Total Flats *</label>
-                  <input id="flatCount" name="flatCount" type="number" min="2" max="5000" required placeholder="e.g. 24" />
-                </div>
-                <div class="field">
-                  <label for="senderRole">Your Role *</label>
-                  <select id="senderRole" name="senderRole">
-                    <option value="President">President</option>
-                    <option value="Secretary">Secretary</option>
-                    <option value="Treasurer">Treasurer</option>
-                    <option value="Committee Member">Committee Member</option>
-                    <option value="Flat Owner">Flat Owner</option>
-                  </select>
-                </div>
-              </div>
-              <div class="form-two">
-                <div class="field">
-                  <label for="contactName">Your Name *</label>
-                  <input id="contactName" name="contactName" type="text" required placeholder="Full name" />
-                </div>
-                <div class="field">
-                  <label for="contactPhone">Phone or Email *</label>
-                  <input id="contactPhone" name="contactPhone" type="text" required placeholder="Mobile number or email" />
-                </div>
+              <div class="field">
+                <label for="aptAddress">Address *</label>
+                <textarea
+                  id="aptAddress"
+                  name="aptAddress"
+                  rows="3"
+                  required
+                  placeholder="Apartment / Society name, Street, Area, City"
+                ></textarea>
               </div>
               <div class="form-actions">
                 <button type="submit" class="btn btn-primary">Send Demo Request via Email</button>

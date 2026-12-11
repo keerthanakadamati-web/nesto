@@ -195,22 +195,15 @@ const copyDemoBtn = document.getElementById("copyDemoBtn");
 const demoFeedback = document.getElementById("demoFeedback");
 
 function buildDemoSummary() {
-  const apt = document.getElementById("aptName")?.value.trim() || "";
-  const city = document.getElementById("aptCity")?.value.trim() || "";
-  const flats = document.getElementById("flatCount")?.value.trim() || "";
-  const role = document.getElementById("senderRole")?.value.trim() || "";
-  const name = document.getElementById("contactName")?.value.trim() || "";
-  const contact = document.getElementById("contactPhone")?.value.trim() || "";
+  const mobile = document.getElementById("contactPhone")?.value.trim() || "";
+  const address = document.getElementById("aptAddress")?.value.trim() || "";
+  const pin = document.getElementById("pinCode")?.value.trim() || "";
   return {
-    apt,
-    subject: `SadanCloud Demo Request — ${apt || "Apartment Association"}`,
+    subject: `SadanCloud Demo Request${pin ? ` — PIN ${pin}` : ""}`,
     body: [
-      `Apartment / Society: ${apt}`,
-      `City: ${city}`,
-      `Total Flats: ${flats}`,
-      `Role: ${role}`,
-      `Contact Name: ${name}`,
-      `Phone / Email: ${contact}`,
+      `Mobile Number: ${mobile}`,
+      `Address: ${address}`,
+      `PIN Code: ${pin}`,
     ].join("\n"),
   };
 }
@@ -224,6 +217,7 @@ function showFeedback(text) {
 if (demoForm) {
   demoForm.addEventListener("submit", (e) => {
     e.preventDefault();
+    if (!demoForm.reportValidity()) return;
     const { subject, body } = buildDemoSummary();
     const mailtoUrl = `mailto:support@sadan.cloud?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`;
     window.location.href = mailtoUrl;
@@ -233,6 +227,7 @@ if (demoForm) {
 
 if (copyDemoBtn) {
   copyDemoBtn.addEventListener("click", async () => {
+    if (demoForm && !demoForm.reportValidity()) return;
     const { body } = buildDemoSummary();
     try {
       await navigator.clipboard.writeText(body);

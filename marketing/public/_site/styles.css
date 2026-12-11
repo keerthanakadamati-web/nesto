@@ -1392,7 +1392,8 @@ img {
 }
 
 .field input,
-.field select {
+.field select,
+.field textarea {
   width: 100%;
   padding: 0.72rem 0.85rem;
   border: 1px solid #cbd5e1;
@@ -1403,8 +1404,14 @@ img {
   background: #ffffff;
 }
 
+.field textarea {
+  resize: vertical;
+  min-height: 5.2rem;
+}
+
 .field input:focus,
-.field select:focus {
+.field select:focus,
+.field textarea:focus {
   outline: 2px solid var(--sky);
   outline-offset: 1px;
   border-color: var(--sky);
