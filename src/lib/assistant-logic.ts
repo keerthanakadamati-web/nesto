@@ -259,6 +259,10 @@ function askOpenSuffix(lang: AssistantLang, label: string): string {
   return ` Would you like me to open ${label} for you?`;
 }
 
+function hasPersonalPronoun(q: string): boolean {
+  return /\bmy\b|(?:^|[\s,?!.])(నా|నాదైన|మే|मेरा|मेरी|मेरे|अपना|अपनी|अपने)(?=$|[\s,?!.।])/u.test(q);
+}
+
 function isClosedComplaint(status: unknown): boolean {
   const s = String(status ?? "").trim().toLowerCase();
   return s === "resolved" || s === "closed";
@@ -358,7 +362,7 @@ export function localAssistantReply(
 
   // 1. Tenant Mode strict guard
   if (isTenant) {
-    if (/(complaint|poll|vote|tenant|profile|setting|document|equipment|directory|house tax|property tax|ptin|daily expense|budget|fund|expense|approval|committee|president|secretary|ఫిర్యాదు|పోల్|ప్రొఫైల్|హౌస్ ట్యాక్స్|शिकायत|पोल|प्रोफ़ाइल|हाउस टैक्स)/.test(q)) {
+    if (/(complaint|poll|vote|tenant|profile|setting|document|equipment|directory|house tax|property tax|ptin|daily expense|budget|fund|expense|approval|committee|president|secretary|ఫిర్యాదు|కంప్లైంట్|పోల్|ప్రొఫైల్|హౌస్ ట్యాక్స్|హౌస్ టాక్స్|హాస్ టాక్స్|ఇంటి పన్ను|शिकायत|कंप्लेंट|पोल|प्रोफ़ाइल|हाउस टैक्स|हाउस टेक्स|मकान कर)/.test(q)) {
       return reply(
         "In Tenant Mode, you can view Maintenance & Receipts, My Payments, and Announcements for your rented flat. Ask your flat owner for the 4-digit Owner PIN (if enabled) or contact the owner for owner-only details.",
         "టెనెంట్ మోడ్‌లో మీరు మీ అద్దె ఫ్లాట్ మెయింటెనెన్స్, రసీదులు మరియు ప్రకటనలు మాత్రమే చూడగలరు. ఇతర వివరాల కోసం మీ ఫ్లాట్ ఓనర్‌ను సంప్రదించండి.",
@@ -433,11 +437,11 @@ export function localAssistantReply(
 
   // 4. How SadanCloud features work (Application Q&A)
   if (
-    /(how (to|do i)|how does|steps to|guide|explain).*(pay|upi|receipt|ocr|చెల్లించా|कैसे.*(भुगतान|पे))/.test(q) &&
-    !/(house tax|property tax|ptin|హౌస్ ట్యాక్స్|हाउस टैक्स)/.test(q)
+    /((how (to|do i)|how does|steps to|guide|explain).*(pay|upi|receipt|ocr)|ఎలా.*(చెల్లించ|కట్టా)|कैसे.*(भुगतान|पे|भर))/.test(q) &&
+    !/(house tax|property tax|ptin|హౌస్ ట్యాక్స్|హౌస్ టాక్స్|హాస్ టాక్స్|ఇంటి పన్ను|हाउस टैक्स|हाउस टेक्स|मकान कर)/.test(q)
   ) {
     const upi = facts.maintenance_rate?.upi_id;
-    const target = isCommitteeRole && !/(my|నా|मेरा)/.test(q) ? "/payments" : "/my-payments";
+    const target = isCommitteeRole && !hasPersonalPronoun(q) ? "/payments" : "/my-payments";
     return reply(
       `To pay maintenance: open Maintenance & Payments, tap Pay Maintenance, send via UPI${upi ? ` to ${upi}` : ""}, enter the UPI transaction reference (or scan your receipt screenshot), and submit. Once the Treasurer confirms it, your PDF receipt is generated automatically.`,
       `మెయింటెనెన్స్ చెల్లించడానికి: My Maintenance లేదా My Payments లో Pay Maintenance నొక్కి${upi ? ` ${upi} కు` : ""} UPI ద్వారా చెల్లించి రిఫరెన్స్ నంబర్ (లేదా స్క్రీన్‌షాట్) సబ్మిట్ చేయండి. ట్రెజరర్ నిర్ధారించిన వెంటనే PDF రసీదు వస్తుంది.`,
@@ -565,7 +569,7 @@ export function localAssistantReply(
   }
 
   // If Resident asks about a flat number they do NOT own (strict privacy isolation)
-  const explicitFlatMatch = q.match(/\bflat\s*#?\s*([a-z]?\d{2,4}[a-z]?)\b/)?.[1];
+  const explicitFlatMatch = q.match(/(?:\bflat|ఫ్లాట్|फ्लैट)\s*#?\s*([a-z]?\d{2,4}[a-z]?)\b/i)?.[1];
   const bareFlatMatch = !explicitFlatMatch
     ? q.match(/\b(?:for|of|in|about|has|is)\s+([a-z]?\d{2,4}[a-z]?)\b/)?.[1]
     : undefined;
@@ -582,7 +586,7 @@ export function localAssistantReply(
   }
 
   // 7. Committee Board / Who is President, Secretary, Treasurer
-  if (/(who is|committee member|president|secretary|treasurer|office bearer|ప్రెసిడెంట్|సెక్రటరీ|ట్రెజరర్|కమిటీ|प्रेसिडेंट|सेक्रेटरी|ट्रेज़रर|कमेटी कौन)/.test(q) && !isTenant) {
+  if (/(who is|committee member|president|secretary|treasurer|office bearer|ప్రెసిడెంట్|సెక్రటరీ|ట్రెజరర్|అధ్యక్షు|కమిటీ|प्रेसिडेंट|सेक्रेटरी|ट्रेज़रर|अध्यक्ष|सचिव|कोषाध्यक्ष|कमेटी)/.test(q) && !isTenant) {
     const members = facts.committee_board?.members ?? [];
     if (members.length > 0) {
       const list = members.map((m) => `${m.name} (${m.designation})`).join(", ");
@@ -647,7 +651,7 @@ export function localAssistantReply(
 
   // 10. Emergency directory
   if (
-    /(\bphone\b|phone number|contact number|mobile number|emergency number|\bnumbers\b|\bcontact|\bwatchman|\bsecurity\b|\bplumber|\belectrician|\bhospital|\bpolice|\bcarpenter|\bdirectory|\bemergency|ఫోన్|నంబర్|వాచ్‌మన్|ప్లంబర్|ఎలక్ట్రీషియన్|फोन|नंबर|वॉचमैन|प्लंबर|इलेक्ट्रीशियन|इमरजेंसी)/.test(q) &&
+    /(\bphone\b|phone number|contact number|mobile number|emergency number|\bnumbers\b|\bcontact|\bwatchman|\bsecurity\b|\bplumber|\belectrician|\bhospital|\bpolice|\bcarpenter|\bdirectory|\bemergency|ఫోన్|మొబైల్|కాంటాక్ట్|నంబర్|వాచ్‌మన్|సెక్యూరిటీ|ప్లంబర్|ఎలక్ట్రీషియన్|ఆసుపత్రి|ఎమర్జెన్సీ|फोन|मोबाइल|कॉन्टैक्ट|नंबर|वॉचमैन|सिक्योरिटी|प्लंबर|इलेक्ट्रीशियन|अस्पताल|पुलिस|इमरजेंसी)/.test(q) &&
     !/(flat number|number of flat|number of owner|number of resident|number of tenant|house tax number|vehicle number|receipt number|reference number|upi number)/.test(q) &&
     pick("/directory")
   ) {
@@ -670,7 +674,7 @@ export function localAssistantReply(
   }
 
   // 11. Approvals
-  if (/(approval|approve|proposal|pending.*request|pending.*change|ఆమోద|ప్రతిపాదన|अनुमोदन|अप्रूवल|प्रस्ताव)/.test(q) && pick("/approvals")) {
+  if (/(approval|approve|proposal|pending.*request|pending.*change|అప్రూవల్|పెండింగ్|ఆమోద|ప్రతిపాదన|अनुमोदन|अप्रूवल|मंजूरी|पेंडिंग|प्रस्ताव)/.test(q) && pick("/approvals")) {
     const count = facts.pending_approvals.length;
     return reply(
       count ? `There ${count === 1 ? "is 1 pending approval" : `are ${count} pending approvals`} waiting for review.` : "There are no pending approvals right now.",
@@ -681,9 +685,9 @@ export function localAssistantReply(
   }
 
   // 12. Complaints
-  if (/(complaint|issue|problem|leak|broken|repair|water problem|flickering|ఫిర్యాదు|సమస్య|లీక్|రిపేర్|शिकायत|समस्या|लीक|मरम्मत)/.test(q) && pick("/complaints")) {
+  if (/(complaint|issue|problem|leak|broken|repair|water problem|flickering|ఫిర్యాదు|కంప్లైంట్|కంప్లయింట్|సమస్య|ప్రాబ్లం|లీక్|రిపేర్|शिकायत|कंप्लेंट|समस्या|दिक्कत|परेशानी|लीक|खराब|टूटा|मरम्मत)/.test(q) && pick("/complaints")) {
     const open = facts.complaints.filter((c) => !isClosedComplaint(c["status"])).length;
-    if (/(report|raise|new|submit|file|create|lodge|నమోదు|కొత్త|दर्ज|नई)/.test(q) && myFlats[0]) {
+    if (/(report|raise|new|submit|file|create|lodge|నమోదు|కొత్త|చేయాలి|పెట్టాలి|రాయాలి|ఇవ్వాలి|दर्ज|नई|करनी|लिखनी|डालनी|लगानी)/.test(q) && myFlats[0]) {
       const ans =
         lang === "te-IN"
           ? `ఫ్లాట్ ${myFlats[0].flat_number} కోసం ఫిర్యాదు డ్రాఫ్ట్ సిద్ధం చేశాను. దయచేసి క్రింద తనిఖీ చేసి సబ్మిట్ చేయండి.`
@@ -714,7 +718,7 @@ export function localAssistantReply(
   }
 
   // 13. Announcements
-  if (/(announce|notice|meeting|event|circular|ప్రకటన|నోటీస్|మీటింగ్|घोषणा|नोटिस|मीटिंग)/.test(q) && pick("/announcements")) {
+  if (/(announce|notice|meeting|event|circular|ప్రకటన|అనౌన్స్|నోటీస్|మీటింగ్|సమావేశం|घोषणा|सूचना|नोटिस|मीटिंग|बैठक)/.test(q) && pick("/announcements")) {
     const latest = facts.announcements[0];
     const title = latest ? String(latest["title"] ?? "Notice") : "";
     const count = facts.announcements.length;
@@ -727,7 +731,7 @@ export function localAssistantReply(
   }
 
   // 14. Polls
-  if (/(poll|vote|election|పోల్|ఓటు|पोल|वोट)/.test(q) && pick("/polls")) {
+  if (/(poll|vote|election|పోల్|ఓట|ఎన్నిక|पोल|वोट|चुनाव)/.test(q) && pick("/polls")) {
     const activePolls = (facts.polls ?? []).filter((p) => p.status === "active");
     const firstTitle = activePolls[0]?.title;
     return reply(
@@ -745,8 +749,8 @@ export function localAssistantReply(
   }
 
   // 15. House tax reminders (must run before Maintenance so "Who hasn't paid house tax?" matches House Tax)
-  if (/(house tax|property tax|ptin|municipal tax|మున్సిపల్|హౌస్ ట్యాక్స్|हाउस टैक्स|प्रॉपर्टी टैक्स)/.test(q)) {
-    const wantsPersonal = /(^|\s)(my|నా|मेरा|मेरी|मेरे)\b/.test(q) && myFlats.length > 0;
+  if (/(house\s*tax|property\s*tax|ptin|municipal\s*tax|intipannu|inti\s*pannu|మున్సిపల్|మునిసిపల్|హౌస్\s*ట్యాక్స్|హౌస్\s*టాక్స్|హాస్\s*టాక్స్|హౌజ్\s*టాక్స్|ఇంటి\s*పన్ను|हाउस\s*टैक्स|हाउस\s*टेक्स|प्रॉपर्टी\s*टैक्स|मकान\s*(कर|टैक्स)|संपत्ति\s*कर|नगर\s*निगम)/.test(q)) {
+    const wantsPersonal = hasPersonalPronoun(q) && myFlats.length > 0;
     const fin = facts.society_finance_summary;
     if ((facts.role === "president" || facts.role === "secretary" || facts.role === "admin") && !wantsPersonal && fin?.house_tax_unpaid_flats) {
       const paidCnt = fin.house_tax_paid_count ?? 0;
@@ -781,12 +785,12 @@ export function localAssistantReply(
 
   // 16. Unpaid / Paid Maintenance list, Monthly Rate, Dues, Payments, Receipts
   if (
-    /(pay|upi|receipt|maintenance|due|bill|unpaid|paid|arrears|collection|monthly.*amount|monthly.*rate|బిల్|మెయింటెనెన్స్|చెల్లింపు|రసీదు|డ్యూ|కట్టని|కట్టిన|भुगतान|रसीद|मेंटेनेंस|बकाया|बिल|बाकी)/.test(q) &&
+    /(pay|upi|receipt|maintenance|mentenance|due|bill|unpaid|paid|arrears|collection|monthly.*amount|monthly.*rate|బిల్|మెయింటెనెన్స్|మెయింటనెన్స్|మెయింటెనెన్సు|మేంటెనెన్స్|చెల్లిం|రసీదు|డ్యూ|కట్ట|డబ్బు|బకాయి|రుసుము|యూపీఐ|भुगतान|पेमेंट|रसीद|मेंटेनेंस|मेंटेनन्स|मेंटीनेंस|बकाया|बिल|बाकी|भर|पैस|यूपीआई)/.test(q) &&
     !(/\b(electricity|power|water|vendor|security|cleaning|utility|internet|diesel)\s+bill\b/.test(q) && !/maintenance/.test(q))
   ) {
-    const wantsPersonal = /(^|\s)(my|నా|मेरा|मेरी|मेरे)\b/.test(q) && myFlats.length > 0;
-    const wantsRate = /(rate|monthly amount|how much is monthly|fee|రేటు|నెలవారీ|किराया|मासिक शुल्क|कितना है)/.test(q) && !wantsPersonal;
-    const wantsMaint = /(maintenance|due|statement|unpaid|paid|arrears|rate|మెయింటెనెన్స్|డ్యూ|కట్టని|కట్టిన|मेंटेनेंस|बकाया|बाकी)/.test(q);
+    const wantsPersonal = hasPersonalPronoun(q) && myFlats.length > 0;
+    const wantsRate = /(rate|monthly amount|how much is monthly|fee|రేటు|నెలవారీ|ఎంత.*నెల|కింత|किराया|मासिक शुल्क|कितना है|कितना लगता)/.test(q) && !wantsPersonal;
+    const wantsMaint = /(maintenance|mentenance|due|statement|unpaid|paid|arrears|rate|మెయింటెనెన్స్|మెయింటనెన్స్|మెయింటెనెన్సు|మేంటెనెన్స్|బకాయి|డ్యూ|కట్ట|मेंटीनेंस|मेंटेनेंस|मेंटेनन्स|बकाया|बाकी|भर)/.test(q);
     const target = isCommitteeRole && !wantsPersonal
       ? (wantsMaint ? (pick("/maintenance") ? "/maintenance" : "/dashboard") : (pick("/payments") ? "/payments" : "/dashboard"))
       : (wantsMaint ? (pick("/my-maintenance") ? "/my-maintenance" : "/maintenance") : (pick("/my-payments") ? "/my-payments" : "/payments"));
@@ -856,7 +860,7 @@ export function localAssistantReply(
   }
 
   // 17. Personal Daily Expenses
-  if (/(daily expense|personal expense|personal spend|food expense|my food|household|budget|grocer|maid|రోజువారీ ఖర్చు|బడ్జెట్|दैनिक खर्च|घरेलू खर्च|बजट)/.test(q) && pick("/daily-expenses")) {
+  if (/(daily expense|personal expense|personal spend|food expense|my food|household|budget|grocer|maid|రోజువారీ|డైలీ\s*ఖర్చు|ఇంటి\s*ఖర్చు|నా\s*ఖర్చు|బడ్జెట్|दैनिक खर्च|घर का खर्च|मेरा खर्च|रोज़ का खर्च|घरेलू खर्च|बजट)/.test(q) && pick("/daily-expenses")) {
     const pe = facts.personal_expenses_summary;
     if (pe) {
       const budText = pe.budget
@@ -878,8 +882,8 @@ export function localAssistantReply(
   }
 
   // 18. Society Expenses / Recurring Bills / Corpus Fund
-  if (/(expense|spend|fund|corpus|recurring|(electricity|power|water|vendor|security|cleaning|utility|internet|diesel)\s*bill|balance|ఖర్చు|ఫండ్|కార్పస్|खर्च|फंड|कॉर्पस|बैलेंस)/.test(q)) {
-    const wantsFund = /(fund|corpus|balance|ఫండ్|కార్పస్|फंड|कॉर्पस|बैलेंस)/.test(q);
+  if (/(expense|spend|fund|corpus|recurring|(electricity|power|water|vendor|security|cleaning|utility|internet|diesel)\s*bill|balance|ఖర్చు|ఖర్చ|నిధ|ఫండ్|కార్పస్|బ్యాలెన్స్|కరెంట్ బిల్|నీళ్ళ బిల్|खर्च|फंड|कॉर्पस|बैलेंस|पूंजी|राशि|बिजली.*बिल|पानी.*बिल)/.test(q)) {
+    const wantsFund = /(fund|corpus|balance|నిధ|ఫండ్|కార్పస్|బ్యాలెన్స్|फंड|कॉर्पस|बैलेंस|पूंजी)/.test(q);
     const target = wantsFund && pick("/fund") ? "/fund" : pick("/expenses") ? "/expenses" : pick("/dashboard") ? "/dashboard" : pick("/documents") ? "/documents" : null;
     const fin = facts.society_finance_summary;
     if (isCommitteeRole && fin) {
@@ -945,9 +949,9 @@ export function localAssistantReply(
   }
 
   // 20. Flats / Tenants / Owners / Parking / Vehicles / Floor
-  if (/(flat|resident|tenant|owner|parking|vehicle|car|bike|floor|ఫ్లాట్|అద్దె|టెనెంట్|పార్కింగ్|వాహనం|ओनर|फ्लैट|किराएदार|पार्किंग|गाड़ी)/.test(q)) {
-    const wantsTenants = /(tenant|rented|\brent\b|అద్దె|టెనెంట్|किराएदार|किराया)/.test(q);
-    const wantsPersonal = /(^|\s)(my|నా|मेरा|मेरी|मेरे)\b/.test(q) && myFlats.length > 0;
+  if (/(flat|resident|tenant|owner|parking|vehicle|car|bike|floor|ఫ్లాట్|నివాస|యజమాని|ఓనర్|అద్దె|కిరాయి|టెనెంట్|పార్కింగ్|వాహనం|బైక్|కారు|ओनर|फ्लैट|निवासी|मकान मालिक|किराएदार|किरायेदार|पार्किंग|गाड़ी|बाइक|कार)/.test(q)) {
+    const wantsTenants = /(tenant|rented|\brent\b|అద్దె|కిరాయి|టెనెంట్|किराएदार|किरायेदार|किराया)/.test(q);
+    const wantsPersonal = hasPersonalPronoun(q) && myFlats.length > 0;
     const target =
       wantsTenants && pick("/my-tenants")
         ? "/my-tenants"
@@ -975,7 +979,7 @@ export function localAssistantReply(
     }
 
     const allSummaries = facts.flat_accounts.map(normalizeFlatRow);
-    const wantsListOrNames = /(list|all|name|who|how many|count|number of|rented|occupied|చూపించు|పేర్లు|ఎన్ని|लिस्ट|नाम|कितने)/.test(q);
+    const wantsListOrNames = /(list|all|name|who|how many|count|number of|rented|occupied|చూపించు|పేర్లు|పేరు|ఎవరు|ఎన్ని|ఎంతమంది|లిస్ట్|మొత్తం|लिस्ट|नाम|कितने|कौन|सभी)/.test(q);
 
     if (isCommitteeRole && wantsTenants) {
       const rented = allSummaries.filter((f) => f.occupancy === "rented");
@@ -1030,9 +1034,9 @@ export function localAssistantReply(
       null,
     );
   }
-  if (/(setting|reminder|profile|password|pin|account|push|notification|install|pwa|language|సెట్టింగ్|ప్రొఫైల్|పాస్‌వర్డ్|అకౌంట్|నోటిఫికేషన్|सेटिंग|प्रोफ़ाइल|पासवर्ड|अकाउंट|नोटिफिकेशन)/.test(q)) {
+  if (/(setting|reminder|profile|password|pin|account|push|notification|install|pwa|language|సెట్టింగ్|ప్రొఫైల్|పాస్‌వర్డ్|అకౌంట్|పిన్|నోటిఫికేషన్|పుష్|सेटिंग|प्रोफ़ाइल|पासवर्ड|अकाउंट|पिन|नोटिफिकेशन|पुश)/.test(q)) {
     const target = pick("/settings") ? "/settings" : pick("/profile") ? "/profile" : null;
-    if (/(push|notification|alert|నోటిఫికేషన్|नोटिफिकेशन)/.test(q)) {
+    if (/(push|notification|alert|నోటిఫికేషన్|పుష్|नोटिफिकेशन|पुश)/.test(q)) {
       return reply(
         "You can enable or test browser Web Push notifications for dues, approvals, and announcements from your Profile / Settings page.",
         "మీ ప్రొఫైల్ లేదా సెట్టింగ్స్ పేజీలో వెబ్ పుష్ నోటిఫికేషన్‌లను ఆన్ చేయవచ్చు.",

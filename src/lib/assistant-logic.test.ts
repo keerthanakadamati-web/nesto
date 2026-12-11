@@ -342,5 +342,34 @@ describe("Naina flat-specific, committee-specific, and full app Q&A", () => {
     const cmpDraft = localAssistantReply("File a complaint about water leak in bathroom pipe", "en-IN", resFacts, resFacts.app_sections, resFacts.own_flats);
     expect(cmpDraft.complaint).toMatchObject({ flatId: "f105", category: "Water" });
     expect(cmpDraft.complaint?.title).toMatch(/^Water leak/i);
+
+    // Real Telugu & Hindi STT variants (including exact screenshot queries & non-ASCII pronoun boundary)
+    const teHt1 = localAssistantReply("నాకు హౌస్ టాక్స్ ఎంతమంది కట్టారో చెప్పండి", "te-IN", facts, s, facts.own_flats);
+    expect(teHt1.link).toBe("/dashboard");
+    expect(teHt1.answer).toContain("1 ఫ్లాట్లు కట్టాయి, 3 ఫ్లాట్లు ఇంకా కట్టలేదు");
+
+    const teHt2 = localAssistantReply("హౌస్ టాక్స్ ఎంతమంది కట్టారు", "te-IN", facts, s, facts.own_flats);
+    expect(teHt2.link).toBe("/dashboard");
+    expect(teHt2.answer).toContain("1 ఫ్లాట్లు కట్టాయి");
+
+    const teMyMaint = localAssistantReply("నా మెయింటెనెన్స్", "te-IN", facts, s, facts.own_flats);
+    expect(teMyMaint.link).toBe("/my-maintenance");
+    expect(teMyMaint.answer).toContain("105");
+
+    const teFund = localAssistantReply("కార్పస్ ఫండ్ బ్యాలెన్స్ ఎంత", "te-IN", facts, s, facts.own_flats);
+    expect(teFund.link).toBe("/fund");
+    expect(teFund.answer).toContain("86,500");
+
+    const hiHt = localAssistantReply("हाउस टेक्स कितने लोगों ने भरा", "hi-IN", facts, s, facts.own_flats);
+    expect(hiHt.link).toBe("/dashboard");
+    expect(hiHt.answer).toContain("1 फ्लैट्स का टैक्स भरा गया है");
+
+    const hiMyMaint = localAssistantReply("मेरा मेंटेनेंस", "hi-IN", facts, s, facts.own_flats);
+    expect(hiMyMaint.link).toBe("/my-maintenance");
+    expect(hiMyMaint.answer).toContain("105");
+
+    const hiMaint = localAssistantReply("किसने मेंटेनेंस नहीं भरा", "hi-IN", facts, s, facts.own_flats);
+    expect(hiMaint.link).toBe("/maintenance");
+    expect(hiMaint.answer).toContain("202, 203, 204, 205");
   });
 });
