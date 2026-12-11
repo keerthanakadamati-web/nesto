@@ -65,7 +65,7 @@ const transcribeInput = z.object({
 
 export type TranscribeReply =
   | { ok: true; text: string; provider: "gateway" | "gemini" }
-  | { ok: false };
+  | { ok: false; reason?: "no_key" | "empty" | "failed" };
 
 function bytesToBase64(bytes: Uint8Array): string {
   let binary = "";
@@ -244,7 +244,7 @@ export const transcribeNainaSpeech = createServerFn({ method: "POST" })
   .inputValidator((data: unknown) => transcribeInput.parse(data))
   .handler(async ({ data }): Promise<TranscribeReply> => {
     const base64Clean = data.audioBase64.includes(",") ? (data.audioBase64.split(",").pop() ?? "") : data.audioBase64;
-    if (!base64Clean) return { ok: false };
+    if (!base64Clean) return { ok: false, reason: "empty" };
     const cleanMime = data.mimeType.split(";")[0]?.trim() || "audio/webm";
     const isoLang = data.lang === "te-IN" ? "te" : data.lang === "hi-IN" ? "hi" : "en";
 
@@ -300,9 +300,10 @@ export const transcribeNainaSpeech = createServerFn({ method: "POST" })
       } catch (e) {
         console.error("Gemini audio transcription error:", e);
       }
+      return { ok: false, reason: "failed" };
     }
 
-    return { ok: false };
+    return { ok: false, reason: "no_key" };
   });
 
 // Read-only helper: every lookup runs as the signed-in user with society_id filtering, so database rules enforce isolation.

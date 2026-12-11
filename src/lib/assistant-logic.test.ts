@@ -438,5 +438,26 @@ describe("Naina flat-specific, committee-specific, and full app Q&A", () => {
     const tenantFacts = richFacts("resident", "tenant");
     const tenantTry = localAssistantReply("Add ₹350 for groceries", "en-IN", tenantFacts, tenantFacts.app_sections, tenantFacts.own_flats, today);
     expect(tenantTry.expense ?? null).toBeNull();
+
+    // Committee members without a linked flat AND Admin in society context (s0) can also log personal expenses
+    for (const committeeRole of ["president", "secretary", "treasurer"] as const) {
+      const cf = makeFacts(committeeRole, { hasOwnFlat: false });
+      const res = localAssistantReply("Add ₹350 for groceries", "en-IN", cf, cf.app_sections, [], today);
+      expect(res.expense).toMatchObject({ amount: 350, category: "Groceries", expenseDate: today });
+    }
+    const adminSocFacts = makeFacts("admin", { hasOwnFlat: false, inSocietyContext: true });
+    const adminTry = localAssistantReply("Add ₹350 for groceries", "en-IN", adminSocFacts, adminSocFacts.app_sections, [], today);
+    expect(adminTry.expense).toMatchObject({ amount: 350, category: "Groceries", expenseDate: today });
+
+    // Natural spoken & multilingual phrases without symbols or verbs
+    expect(parseExpenseDraftFromText("Groceries 350 rupees", today)).toMatchObject({ amount: 350, category: "Groceries" });
+    expect(parseExpenseDraftFromText("Milk 60", today)).toMatchObject({ amount: 60, category: "Milk & Veg" });
+    expect(parseExpenseDraftFromText("Paid 250 for lunch", today)).toMatchObject({ amount: 250, category: "Other" });
+    expect(parseExpenseDraftFromText("పాలు 100 వేయి", today)).toMatchObject({ amount: 100, category: "Milk & Veg" });
+    expect(parseExpenseDraftFromText("sabzi 200 kharcha", today)).toMatchObject({ amount: 200, category: "Milk & Veg" });
+
+    // Questions about daily expenses must NOT create an expense draft
+    const askTotal = localAssistantReply("How much is my daily expense?", "en-IN", resFacts, s, resFacts.own_flats, today);
+    expect(askTotal.expense ?? null).toBeNull();
   });
 });

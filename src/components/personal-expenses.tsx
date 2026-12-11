@@ -11,6 +11,7 @@ import { clampAccountingMonth, MIN_ACCOUNTING_MONTH, societyDate } from "@/lib/a
 import { monthName, rupees, shortDate } from "@/lib/format";
 import { downloadReport } from "@/lib/report-downloads";
 import { useSessionRole } from "@/lib/session";
+import { useActiveSocietySlug } from "@/lib/society-url";
 import {
   buildDemoPersonalExpenses,
   DEMO_MONTHLY_BUDGET,
@@ -42,7 +43,10 @@ function categoryColor(category: string, idx: number): string {
 }
 
 export function PersonalExpensesPage() {
-  const { userId, societyId, loading, societyName } = useSessionRole();
+  const { userId, societyId: roleSocietyId, loading, societyName } = useSessionRole();
+  const activeSlug = useActiveSocietySlug();
+  const [slugSocietyId, setSlugSocietyId] = useState<string | null>(null);
+  const societyId = roleSocietyId ?? slugSocietyId;
   const today = societyDate();
   const maxMonth = clampAccountingMonth(today.slice(0, 7));
   const [month, setMonth] = useState(maxMonth);
@@ -157,12 +161,32 @@ export function PersonalExpensesPage() {
   }, [loading, userId, load]);
 
   useEffect(() => {
-    const onChanged = () => {
+    if (roleSocietyId || !activeSlug) {
+      setSlugSocietyId(null);
+      return;
+    }
+    let active = true;
+    void getDocs(query(collection(getFirebaseFirestore(), "societies"), where("slug", "==", activeSlug)))
+      .then((snap) => {
+        if (active) setSlugSocietyId(snap.docs[0]?.id ?? null);
+      })
+      .catch(() => undefined);
+    return () => {
+      active = false;
+    };
+  }, [roleSocietyId, activeSlug]);
+
+  useEffect(() => {
+    const onChanged = (ev: Event) => {
+      const detail = (ev as CustomEvent<{ month?: string }>).detail;
+      if (detail?.month && detail.month >= MIN_ACCOUNTING_MONTH && detail.month <= maxMonth) {
+        setMonth(detail.month);
+      }
       if (!loading && userId) void load();
     };
     window.addEventListener("personal-expenses-changed", onChanged);
     return () => window.removeEventListener("personal-expenses-changed", onChanged);
-  }, [loading, userId, load]);
+  }, [loading, userId, load, maxMonth]);
 
   useEffect(() => {
     if (!ready || !userId || societyId !== "s0" || month !== maxMonth) return;

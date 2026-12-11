@@ -148,6 +148,7 @@ export function sectionsForRole(opts: {
     if (!inSocietyContext) return adminBase;
     return [
       ...adminBase,
+      { path: "/daily-expenses", label: "My Daily Expenses", about: "your private monthly household daily expense tracker and budget" },
       { path: "/flats", label: "Flats & Residents", about: "all flats, owners, tenants and logins in the active society" },
       { path: "/maintenance", label: "Maintenance", about: "maintenance billing and dues of all flats" },
       { path: "/payments", label: "Payments", about: "confirm payments and UPI setup" },
@@ -166,12 +167,12 @@ export function sectionsForRole(opts: {
   if (role === "treasurer") {
     return [
       { path: "/dashboard", label: "Dashboard", about: "overview of dues, collections, fund balance, and reports" },
+      { path: "/daily-expenses", label: "My Daily Expenses", about: "your private monthly household daily expense tracker and budget" },
       ...(hasOwnFlat
         ? [
             { path: "/my-flat", label: "My Flat", about: "your own flat details and house tax reminders" },
             { path: "/my-maintenance", label: "My Maintenance", about: "your own flat monthly dues" },
             { path: "/my-payments", label: "My Payments", about: "your own payments and receipts" },
-            { path: "/daily-expenses", label: "My Daily Expenses", about: "your private monthly household expense tracker" },
           ]
         : []),
       { path: "/flats", label: "Flats & Residents", about: "society flats list" },
@@ -193,12 +194,12 @@ export function sectionsForRole(opts: {
   if (role === "president" || role === "secretary") {
     return [
       { path: "/dashboard", label: "Dashboard", about: "overview of dues, collections, financial reports, and flat onboarding" },
+      { path: "/daily-expenses", label: "My Daily Expenses", about: "your private monthly household daily expense tracker and budget" },
       ...(hasOwnFlat
         ? [
             { path: "/my-flat", label: "My Flat", about: "your own flat details and house tax reminders" },
             { path: "/my-maintenance", label: "My Maintenance", about: "your own flat monthly dues" },
             { path: "/my-payments", label: "My Payments", about: "your own payments and receipts" },
-            { path: "/daily-expenses", label: "My Daily Expenses", about: "your private monthly household expense tracker" },
             { path: "/my-tenants", label: "My Tenants", about: "your own tenant details" },
           ]
         : []),
@@ -295,10 +296,10 @@ function shiftIsoDate(ymd: string, deltaDays: number): string {
 }
 
 function inferPersonalExpenseCategory(q: string): PersonalExpenseCategory {
-  if (/(milk|curd|paneer|veg|vegetable|tomato|onion|fruit|doodh|sabzi|palu|paalu|kooragaya|పాలు|కూరగాయ|పండ్లు|दूध|सब्जी|फल)/.test(q)) {
+  if (/(milk|curd|paneer|butter|ghee|eggs?|bread|veg|vegetable|tomato|onion|fruit|doodh|sabzi|palu|paalu|kooragaya|పాలు|కూరగాయ|పండ్లు|दूध|सब्जी|फल)/.test(q)) {
     return "Milk & Veg";
   }
-  if (/(grocer|rice|dal|ration|supermarket|dmart|bigbasket|blinkit|zepto|kirana|sarukulu|సరుకులు|కిరాణా|రాషన్|राशन|किराना)/.test(q)) {
+  if (/(grocer|rice|dal|ration|supermarket|dmart|bigbasket|blinkit|zepto|kirana|provision|sugar|salt|flour|atta|oil|tea|coffee|snack|biscuit|samaan|sarukulu|సరుకులు|కిరాణా|రాషన్|राशन|किराना)/.test(q)) {
     return "Groceries";
   }
   if (/(maid|cook|servant|helper|househelp|panimanishi|vanta|bai|kamwali|పనిమనిషి|వంట|बाई|मेड|रसोइया)/.test(q)) {
@@ -325,10 +326,11 @@ function inferPersonalExpenseCategory(q: string): PersonalExpenseCategory {
 function cleanExpenseNote(raw: string, category: PersonalExpenseCategory): string {
   const cleaned = raw
     .trim()
-    .replace(/^(please\s+)?(add|log|record|save|note|enter)\s+/i, "")
+    .replace(/^(please\s+)?(can you\s+|could you\s+)?(add|log|record|save|note|enter)\s+/i, "")
     .replace(/(?:₹|rs\.?|inr)\s*[0-9,]+(?:\.[0-9]{1,2})?/gi, " ")
-    .replace(/\b[0-9,]+(?:\.[0-9]{1,2})?\s*(?:rupees?|rs\.?|inr)?\b/gi, " ")
-    .replace(/\b(today|yesterday|for|to|on|via|by|in|cash|upi|card|paid|spent|bought|expense|daily|monthly)\b/gi, " ")
+    .replace(/\b[0-9,]+(?:\.[0-9]{1,2})?\s*(?:rupees?|rs\.?|inr|bucks|రూపాయ(?:లు)?|रुपये|रुपया|रुपए)?\b/gi, " ")
+    .replace(/\b(today|yesterday|for|to|on|via|by|in|cash|upi|card|paid|spent|bought|added|logged|saved|expense|daily|monthly|veyyi|veyyandi|vesa|vesanu|kharcha|kharch|kharche|karchu|diye|diya|bhara|jodo|likho|daalo)\b/gi, " ")
+    .replace(/(వేయ్|వేయి|వేయండి|యాడ్|జోడించండి|జోడించు|కొన్నా|ఖర్చు|చెల్లించా|రాసుకో|పెట్టా|రూపాయలు|రూపాయ|निजी|राशि|जोड़ो|जोड़ें|लिखो|डालो|खर्च|खर्चा|दिया|खरीदा|रुपये)/g, " ")
     .replace(/\s+/g, " ")
     .trim();
   if (cleaned.length >= 2) {
@@ -337,24 +339,40 @@ function cleanExpenseNote(raw: string, category: PersonalExpenseCategory): strin
   return category;
 }
 
-/** Parses natural voice commands like "Add ₹350 for groceries" or "Paid 1500 to maid" into a Personal Expense draft. */
+/** Parses natural voice commands like "Add ₹350 for groceries", "Paid 1500 to maid", or "Groceries 350 rupees" into a Personal Expense draft. */
 export function parseExpenseDraftFromText(question: string, today = societyDate()): AssistantExpenseDraft | null {
   const q = question.trim().toLowerCase();
-  const hasAction =
-    /\b(add|log|record|save|spent|spend|paid|pay|bought|buy|kharch|kharche|diya|bhara|vesa|karchu)\b|(వేయ్|జోడించు|కొన్నా|ఖర్చు|చెల్లించా|राशि|जोड़ो|लिखो|खर्च|दिया|खरीद)/.test(
-      q,
-    );
-  if (!hasAction) return null;
+  if (!q) return null;
   if (/(maintenance|house\s*tax|property\s*tax|ptin|corpus|society\s+expense|flat\s*[0-9]|మెయింటెనెన్స్|హౌస్\s*టాక్స్|హౌస్\s*ట్యాక్స్|కార్పస్|मेंटेनेंस|हाउस\s*टैक्स|कॉर्पस)/.test(q)) {
     return null;
   }
 
-  // Require either currency marker OR explicit household category/daily word so plain numbers aren't misread
-  const hasCurrencyOrHousehold =
-    /(?:₹|rs\.?|inr|rupees?|\bpaisa\b|రూపాయ|रुपये)/.test(q) ||
-    inferPersonalExpenseCategory(q) !== "Other" ||
-    /(daily|household|personal|expense|kharch|kharche|రోజువారీ|ఇంటి ఖర్చు|दैनिक)/.test(q);
+  const isQuestion =
+    /(\?|^(what|how|when|where|which|who|why|did|do|does|is|are|was|were)\b|\b(how much|how many|total|budget|remaining|summary|list|entha|kitn[ae])\b|ఎంత|ఎవరు|ఏంటి|कितन|क्या|कब|कौन)/.test(
+      q,
+    ) && !/^(please\s+|can you\s+|could you\s+)?(add|log|record|save)\b/.test(q);
+  if (isQuestion) return null;
+
+  const hasAction =
+    /\b(add|log|record|save|note|enter|spent|spend|paid|pay|bought|buy|deduct|kharch[aeu]?|karchu|diy[ae]|bhara|ves[ai](?:nu)?|veyy(?:i|andi)?|pett(?:u|a|anu)?|konna(?:nu)?|jod[eo]|likh[eo]?|daal[eo]?|lag[ae](?:ya)?)\b|(వేయ్|వేయి|వేయండి|యాడ్|జోడించ|రాసుకో|కొన్నా|పెట్ట|కట్ట|ఖర్చు|నమోదు|సేవ్|చెల్లించా|राशि|जोड़|लिख|डाल|खर्च|दिया|दिए|खरीद|लगा|लगे|भरा|सेव|एड)/.test(
+      q,
+    );
+
+  const category = inferPersonalExpenseCategory(q);
+  if (!(PERSONAL_EXPENSE_CATEGORIES as readonly string[]).includes(category)) return null;
+
+  const hasCurrency = /(?:₹|rs\.?|inr|rupees?|\bpaisa\b|\bbucks\b|రూపాయ|रुपये|रुपया|रुपए)/.test(q);
+  const hasDailyOrHouseholdWord =
+    /(daily|household|personal|expense|kharch|kharche|kharcha|karchu|food|lunch|dinner|breakfast|tiffin|biryani|hotel|restaurant|swiggy|zomato|laundry|ironing|shopping|clothes|gift|water can|రోజువారీ|ఇంటి ఖర్చు|భోజనం|టిఫిన్|दैनिक|नाश्ता|खाना|कपड़े)/.test(
+      q,
+    );
+
+  // Require either currency marker OR explicit household/category word so plain numbers aren't misread
+  const hasCurrencyOrHousehold = hasCurrency || category !== "Other" || hasDailyOrHouseholdWord;
   if (!hasCurrencyOrHousehold) return null;
+
+  // Allow either explicit verb ("Add 350 groceries") or clear currency/category entry ("Groceries 350", "₹350 lunch")
+  if (!hasAction && !hasCurrency && category === "Other") return null;
 
   const strippedFlats = q.replace(/\bflat\s*#?\s*[a-z0-9-]+\b/gi, " ");
   const currMatch = strippedFlats.match(/(?:₹|rs\.?|inr)\s*([0-9][0-9,]*(?:\.[0-9]{1,2})?)/i);
@@ -362,9 +380,6 @@ export function parseExpenseDraftFromText(question: string, today = societyDate(
   if (!numMatch?.[1]) return null;
   const amount = Number(numMatch[1].replace(/,/g, ""));
   if (!Number.isFinite(amount) || amount <= 0 || amount > 1_000_000) return null;
-
-  const category = inferPersonalExpenseCategory(q);
-  if (!(PERSONAL_EXPENSE_CATEGORIES as readonly string[]).includes(category)) return null;
 
   const method: PersonalExpenseMode = /(cash|నగదు|कैश|नकद)/.test(q)
     ? "cash"

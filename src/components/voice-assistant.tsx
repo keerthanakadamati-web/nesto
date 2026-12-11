@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { Mic, MicOff, Send, Sparkles, Volume2, VolumeX, X } from "lucide-react";
-import { addDoc, collection, doc, getDoc } from "firebase/firestore";
+import { addDoc, collection, doc, getDoc, getDocs, query, where } from "firebase/firestore";
 import { Button } from "@/components/ui/button";
 import { getFirebaseFirestore, getFirebaseUser } from "@/integrations/firebase/client";
 import {
@@ -90,8 +90,8 @@ const UI_COPY: Record<
     genericError: "Sorry, I couldn't answer just now. Please try again.",
     chips: {
       admin: ["Open Societies", "Admin Dashboard", "Technical Support", "Website Renewal"],
-      committee: ["Open Dashboard", "Open Maintenance", "Open Payments", "Pending approvals"],
-      resident: ["Open Dashboard", "My maintenance dues", "My complaints", "Emergency numbers"],
+      committee: ["Open Dashboard", "Add ₹350 for groceries", "Open Payments", "Pending approvals"],
+      resident: ["Open Dashboard", "Add ₹350 for groceries", "My maintenance dues", "Emergency numbers"],
       tenant: ["My maintenance dues", "Announcements"],
     },
   },
@@ -474,7 +474,10 @@ export function VoiceAssistant() {
               ...m,
               {
                 from: "helper",
-                text: "Could not transcribe voice audio cleanly. Please try speaking again or type your question.",
+                text:
+                  !tr.ok && tr.reason === "no_key"
+                    ? "Recorded voice audio needs the free Google AI Studio key (GEMINI_API_KEY) on the server, or you can use your phone keyboard's mic button or type below."
+                    : "Could not transcribe voice audio cleanly. Please try speaking again or type your question.",
               },
             ]);
           }
@@ -490,7 +493,7 @@ export function VoiceAssistant() {
       mediaRecorderRef.current = recorder;
       setRecordingAudio(true);
       setListening(true);
-      recorder.start(250);
+      recorder.start();
       mediaStopTimerRef.current = setTimeout(() => {
         if (mediaRecorderRef.current === recorder && recorder.state !== "inactive") {
           stopMediaCapture(false);
@@ -767,10 +770,17 @@ export function VoiceAssistant() {
     try {
       const user = await getFirebaseUser();
       if (!user) throw new Error("Please sign in again.");
+      const db = getFirebaseFirestore();
       const { societyId } = await fetchUserRole(user.uid);
-      const effectiveSocietyId = societyId ?? "s1";
+      let effectiveSocietyId = societyId;
+      if (!effectiveSocietyId && slug) {
+        const socSnap = await getDocs(query(collection(db, "societies"), where("slug", "==", slug))).catch(() => null);
+        const matchedId = socSnap?.docs[0]?.id;
+        if (matchedId) effectiveSocietyId = matchedId;
+      }
+      effectiveSocietyId = effectiveSocietyId || "s1";
       const now = new Date().toISOString();
-      await addDoc(collection(getFirebaseFirestore(), "personal_expenses"), {
+      await addDoc(collection(db, "personal_expenses"), {
         user_id: user.uid,
         society_id: effectiveSocietyId,
         expense_date: ex.expenseDate,
@@ -800,7 +810,7 @@ export function VoiceAssistant() {
           }),
       );
       void speak(savedMsg, lang);
-      window.dispatchEvent(new Event("personal-expenses-changed"));
+      window.dispatchEvent(new CustomEvent("personal-expenses-changed", { detail: { month: ex.expenseDate.slice(0, 7) } }));
     } catch (e) {
       setMsgs((m) =>
         m.concat({
