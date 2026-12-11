@@ -126,7 +126,6 @@ export function sectionsForRole(opts: {
       { path: "/societies", label: "Societies", about: "add, edit, upload Excel flats, manage committee, Recycle Bin, and open societies" },
       { path: "/support", label: "Technical Support", about: "all society support tickets and replies" },
       { path: "/license", label: "Website Renewal", about: "society licenses, renewals, and billing" },
-      { path: "/storage", label: "Gallery Storage", about: "application storage usage and budget" },
       { path: "/pilot-terms", label: "Pilot Terms", about: "pilot program terms and acknowledgments" },
       { path: "/settings", label: "Settings", about: "platform and society settings" },
     ];
@@ -145,7 +144,6 @@ export function sectionsForRole(opts: {
       { path: "/directory", label: "Emergency Directory", about: "watchman, plumber, electrician, hospital phone numbers" },
       { path: "/documents", label: "Documents", about: "society files and financial reports" },
       { path: "/equipment", label: "Equipment & AMC", about: "lift, motor, generator service log and AMC dates" },
-      { path: "/gallery", label: "Gallery", about: "society event photo albums" },
     ];
   }
 
@@ -200,7 +198,6 @@ export function sectionsForRole(opts: {
       { path: "/directory", label: "Emergency Directory", about: "watchman, plumber, electrician, hospital phone numbers" },
       { path: "/documents", label: "Documents", about: "society files, agreements, bills, and financial reports" },
       { path: "/equipment", label: "Equipment & AMC", about: "lift, motor, generator service log and AMC dates" },
-      { path: "/gallery", label: "Gallery", about: "society event photos" },
       { path: "/support", label: "Technical Support", about: "raise or track technical support tickets" },
       { path: "/settings", label: "Settings", about: "maintenance rate, reminders, committee roles, and profile" },
     ];
@@ -219,7 +216,6 @@ export function sectionsForRole(opts: {
     { path: "/directory", label: "Emergency Directory", about: "watchman, plumber, electrician, hospital phone numbers" },
     { path: "/documents", label: "Documents", about: "society files and shared documents" },
     { path: "/equipment", label: "Equipment & AMC", about: "lift, motor, generator service log" },
-    { path: "/gallery", label: "Gallery", about: "society event photo albums" },
     { path: "/profile", label: "Profile & Settings", about: "your name, password, Owner PIN, and notifications" },
   ];
 }
@@ -237,8 +233,17 @@ export function isAffirmative(q: string): boolean {
 }
 
 export function isDirectNavigateIntent(q: string): boolean {
-  return /(open|go to|take me|navigate|\bshow\b|visit|launch|switch to|ఓపెన్|చూపించు|వెళ్ళు|తీసుకెళ్ళు|खोलो|खोलें|दिखाओ|दिखाएं|ले चलो|जाओ|kholo|dikhao|open cheyi|chupinchu)/i.test(
-    q,
+  const s = q.trim();
+  const navShow =
+    !/^(does|do|did|is|are|was|were|will|would|what|why|when|where|which|how)\b/i.test(s) &&
+    /\bshow\s+(me\s+)?(the\s+)?(my\s+)?(admin\s+)?(dashboard|societies|flats|house tax|maintenance|payments|expenses|corpus|fund|approvals|proposals|complaints|announcements|polls|directory|documents|equipment|settings|profile|technical support|support|website renewal|license|daily expenses|tenants)\b/i.test(
+      s,
+    );
+  return (
+    navShow ||
+    /(\b(open|go to|take me( to)?|navigate( to)?|launch|switch to)\b|ఓపెన్|చూపించు|వెళ్ళు|తీసుకెళ్ళు|खोलो|खोलें|दिखाओ|दिखाएं|ले चलो|जाओ|kholo|dikhao|open cheyi|chupinchu)/i.test(
+      s,
+    )
   );
 }
 
@@ -252,6 +257,29 @@ function askOpenSuffix(lang: AssistantLang, label: string): string {
   if (lang === "te-IN") return ` నేను మీ కోసం ${label} పేజీని ఓపెన్ చేయాలా?`;
   if (lang === "hi-IN") return ` क्या मैं आपके लिए ${label} पेज खोल दूँ?`;
   return ` Would you like me to open ${label} for you?`;
+}
+
+function isClosedComplaint(status: unknown): boolean {
+  const s = String(status ?? "").trim().toLowerCase();
+  return s === "resolved" || s === "closed";
+}
+
+function inferComplaintCategory(q: string): (typeof complaintCategories)[number] {
+  if (/(water|leak|pipe|tap|plumb|tank|drain|borewell|sewage|నీరు|పైప్|पानी|लीक|नल)/.test(q)) return "Water";
+  if (/(electric|power|light|bulb|wire|switch|fuse|voltage|short circuit|కరెంట్|లైట్|बिजली|लाइट)/.test(q)) return "Electricity";
+  if (/(clean|garbage|sweeping|dust|smell|waste|corridor|trash|చెత్త|శుభ్రం|सफाई|कचरा)/.test(q)) return "Cleanliness";
+  if (/(security|gate|watchman|cctv|guard|intercom|stranger|సెక్యూరిటీ|గేటు|सुरक्षा|गेट)/.test(q)) return "Security";
+  if (/(lift|elevator|motor|pump|repair|broken|crack|door|paint|gym|మెట్లు|లిఫ్ట్|రిపేర్|लिफ्ट|मरम्मत)/.test(q)) return "Maintenance & Repairs";
+  return "Other";
+}
+
+function cleanComplaintTitle(raw: string): string {
+  const stripped = raw
+    .trim()
+    .replace(/^(please\s+)?(raise|file|submit|create|report|log|lodge)\s+(a\s+)?(new\s+)?(complaint|issue|problem)\s*(about|for|regarding|that)?\s*/i, "")
+    .trim();
+  const title = stripped || raw.trim();
+  return title.charAt(0).toUpperCase() + title.slice(1, 80);
 }
 
 function fmtRupees(val: unknown): string {
@@ -483,14 +511,6 @@ export function localAssistantReply(
         "/license",
       );
     }
-    if (/(storage|quota|స్టోరేజ్|स्टोरेज)/.test(q) && pick("/storage")) {
-      return reply(
-        "You can monitor gallery storage usage and limits on Gallery Storage.",
-        "గ్యాలరీ స్టోరేజ్ వినియోగాన్ని Gallery Storage లో చూడవచ్చు.",
-        "आप Gallery Storage पेज पर स्टोरेज उपयोग देख सकते हैं।",
-        "/storage",
-      );
-    }
     if (/(pilot|terms|పైలట్|पायलट)/.test(q) && pick("/pilot-terms")) {
       return reply(
         "You can view and manage pilot program terms and acknowledgments on Pilot Terms.",
@@ -545,7 +565,12 @@ export function localAssistantReply(
   }
 
   // If Resident asks about a flat number they do NOT own (strict privacy isolation)
-  const foreignFlatToken = q.match(/\bflat\s*#?\s*([a-z]?\d{2,4}[a-z]?)\b/)?.[1];
+  const explicitFlatMatch = q.match(/\bflat\s*#?\s*([a-z]?\d{2,4}[a-z]?)\b/)?.[1];
+  const bareFlatMatch = !explicitFlatMatch
+    ? q.match(/\b(?:for|of|in|about|has|is)\s+([a-z]?\d{2,4}[a-z]?)\b/)?.[1]
+    : undefined;
+  const foreignFlatToken =
+    explicitFlatMatch ?? (bareFlatMatch && !/^20[23]\d$/.test(bareFlatMatch) ? bareFlatMatch : undefined);
   if (facts.role === "resident" && foreignFlatToken && !myFlats.some((f) => f.flat_number.toLowerCase() === foreignFlatToken)) {
     const ownedList = myFlats.map((f) => f.flat_number).join(", ");
     return reply(
@@ -601,7 +626,7 @@ export function localAssistantReply(
         dashPath,
       );
     }
-    const openCmp = facts.complaints.filter((c) => c["status"] !== "resolved" && c["status"] !== "closed" && c["status"] !== "Resolved").length;
+    const openCmp = facts.complaints.filter((c) => !isClosedComplaint(c["status"])).length;
     const fin = facts.society_finance_summary;
     if (isCommitteeRole && fin) {
       return reply(
@@ -657,7 +682,7 @@ export function localAssistantReply(
 
   // 12. Complaints
   if (/(complaint|issue|problem|leak|broken|repair|water problem|flickering|ఫిర్యాదు|సమస్య|లీక్|రిపేర్|शिकायत|समस्या|लीक|मरम्मत)/.test(q) && pick("/complaints")) {
-    const open = facts.complaints.filter((c) => c["status"] !== "resolved" && c["status"] !== "closed" && c["status"] !== "Resolved").length;
+    const open = facts.complaints.filter((c) => !isClosedComplaint(c["status"])).length;
     if (/(report|raise|new|submit|file|create|lodge|నమోదు|కొత్త|दर्ज|नई)/.test(q) && myFlats[0]) {
       const ans =
         lang === "te-IN"
@@ -672,16 +697,16 @@ export function localAssistantReply(
         autoNavigate: false,
         complaint: {
           flatId: myFlats[0].id,
-          title: question.slice(0, 80),
-          description: question,
-          category: "Other",
+          title: cleanComplaintTitle(question),
+          description: question.trim(),
+          category: inferComplaintCategory(q),
         },
       };
     }
     const latest = facts.complaints[0];
     const latestTitle = latest ? String(latest["title"] ?? "Complaint") : "";
     return reply(
-      `There ${open === 1 ? "is 1 open complaint" : `are ${open} open complaints`}${latestTitle ? `. Latest: "${latestTitle}" (${String(latest["status"] ?? "Open")})` : ""}.`,
+      `There ${open === 1 ? "is 1 open complaint" : `are ${open} open complaints`}${latestTitle ? `. Latest: "${latestTitle}" (${String(latest?.["status"] ?? "Submitted")})` : ""}.`,
       `ప్రస్తుతం ${open} ఓపెన్ ఫిర్యాదులు ఉన్నాయి${latestTitle ? `. తాజా ఫిర్యాదు: "${latestTitle}"` : ""}.`,
       `अभी ${open} खुली शिकायतें हैं${latestTitle ? `। नवीनतम: "${latestTitle}"` : ""}।`,
       "/complaints",
@@ -755,7 +780,10 @@ export function localAssistantReply(
   }
 
   // 16. Unpaid / Paid Maintenance list, Monthly Rate, Dues, Payments, Receipts
-  if (/(pay|upi|receipt|maintenance|due|bill|unpaid|paid|arrears|collection|monthly.*amount|monthly.*rate|బిల్|మెయింటెనెన్స్|చెల్లింపు|రసీదు|డ్యూ|కట్టని|కట్టిన|भुगतान|रसीद|मेंटेनेंस|बकाया|बिल|बाकी)/.test(q)) {
+  if (
+    /(pay|upi|receipt|maintenance|due|bill|unpaid|paid|arrears|collection|monthly.*amount|monthly.*rate|బిల్|మెయింటెనెన్స్|చెల్లింపు|రసీదు|డ్యూ|కట్టని|కట్టిన|भुगतान|रसीद|मेंटेनेंस|बकाया|बिल|बाकी)/.test(q) &&
+    !(/\b(electricity|power|water|vendor|security|cleaning|utility|internet|diesel)\s+bill\b/.test(q) && !/maintenance/.test(q))
+  ) {
     const wantsPersonal = /(^|\s)(my|నా|मेरा|मेरी|मेरे)\b/.test(q) && myFlats.length > 0;
     const wantsRate = /(rate|monthly amount|how much is monthly|fee|రేటు|నెలవారీ|किराया|मासिक शुल्क|कितना है)/.test(q) && !wantsPersonal;
     const wantsMaint = /(maintenance|due|statement|unpaid|paid|arrears|rate|మెయింటెనెన్స్|డ్యూ|కట్టని|కట్టిన|मेंटेनेंस|बकाया|बाकी)/.test(q);
@@ -828,7 +856,7 @@ export function localAssistantReply(
   }
 
   // 17. Personal Daily Expenses
-  if (/(daily expense|personal expense|household|budget|groceries|maid|రోజువారీ ఖర్చు|బడ్జెట్|दैनिक खर्च|घरेलू खर्च|बजट)/.test(q) && pick("/daily-expenses")) {
+  if (/(daily expense|personal expense|personal spend|food expense|my food|household|budget|grocer|maid|రోజువారీ ఖర్చు|బడ్జెట్|दैनिक खर्च|घरेलू खर्च|बजट)/.test(q) && pick("/daily-expenses")) {
     const pe = facts.personal_expenses_summary;
     if (pe) {
       const budText = pe.budget
@@ -850,7 +878,7 @@ export function localAssistantReply(
   }
 
   // 18. Society Expenses / Recurring Bills / Corpus Fund
-  if (/(expense|spend|fund|corpus|recurring|security.*bill|balance|ఖర్చు|ఫండ్|కార్పస్|खर्च|फंड|कॉर्पस|बैलेंस)/.test(q)) {
+  if (/(expense|spend|fund|corpus|recurring|(electricity|power|water|vendor|security|cleaning|utility|internet|diesel)\s*bill|balance|ఖర్చు|ఫండ్|కార్పస్|खर्च|फंड|कॉर्पस|बैलेंस)/.test(q)) {
     const wantsFund = /(fund|corpus|balance|ఫండ్|కార్పస్|फंड|कॉर्पस|बैलेंस)/.test(q);
     const target = wantsFund && pick("/fund") ? "/fund" : pick("/expenses") ? "/expenses" : pick("/dashboard") ? "/dashboard" : pick("/documents") ? "/documents" : null;
     const fin = facts.society_finance_summary;
@@ -882,14 +910,14 @@ export function localAssistantReply(
     );
   }
 
-  // 19. Documents / Equipment / Gallery
+  // 19. Documents / Equipment
   if (/(document|file|report|amc|equipment|lift|generator|pump|gallery|photo|album|డాక్యుమెంట్|ఫైల్|రిపోర్ట్|లిఫ్ట్|గ్యాలరీ|ఫోటో|दस्तावेज़|रिपोर्ट|लिफ्ट|गैलरी|फोटो)/.test(q)) {
-    if (/(gallery|photo|album|గ్యాలరీ|ఫోటో|गैलरी|फोटो)/.test(q) && pick("/gallery")) {
+    if (/(gallery|photo|album|గ్యాలరీ|ఫోటో|गैलरी|फोटो)/.test(q)) {
       return reply(
-        "You can browse society event photo albums in Gallery.",
-        "సొసైటీ ఈవెంట్ ఫోటోలను గ్యాలరీలో చూడవచ్చు.",
-        "आप गैलरी में सोसायटी के इवेंट फोटो एल्बम देख सकते हैं।",
-        "/gallery",
+        "The society photo gallery tab is not active in this portal. You can check shared society files on Documents or notices on Announcements.",
+        "సొసైటీ ఫోటో గ్యాలరీ ప్రస్తుతం అందుబాటులో లేదు. మీరు Documents లేదా Announcements లో వివరాలు చూడవచ్చు.",
+        "सोसायटी फोटो गैलरी अभी सक्रिय नहीं है। आप Documents या Announcements देख सकते हैं।",
+        pick("/documents") ? "/documents" : pick("/announcements") ? "/announcements" : null,
       );
     }
     if (/(amc|equipment|generator|motor|lift|pump|లిఫ్ట్|लिफ्ट)/.test(q) && pick("/equipment")) {
@@ -966,7 +994,7 @@ export function localAssistantReply(
           rented.length
             ? `${facts.society_name} में ${rented.length} किराए के फ्लैट हैं: ${rentedDetails}।`
             : `${facts.society_name} के सभी फ्लैट ओनर-ऑक्यूपाइड हैं।`,
-          pick("/tenants") ? "/tenants" : target,
+          target,
         );
       }
     }
@@ -993,8 +1021,16 @@ export function localAssistantReply(
     );
   }
 
-  // 21. Profile / Settings / Password / PIN / Notifications / Language / Install app
-  if (/(setting|reminder|profile|password|pin|account|push|notification|install|pwa|language|telugu|hindi|సెట్టింగ్|ప్రొఫైల్|పాస్‌వర్డ్|అకౌంట్|నోటిఫికేషన్|सेटिंग|प्रोफ़ाइल|पासवर्ड|अकाउंट|नोटिफिकेशन)/.test(q)) {
+  // 21. Voice Language vs Profile / Settings / Password / PIN / Notifications
+  if (/((speak|talk|reply|switch|change|use).*(language|telugu|hindi|english)|తెలుగులో|हिन्दी में|हिंदी में)/.test(q)) {
+    return reply(
+      "You can switch my voice and reply language anytime using the English / తెలుగు / हिन्दी dropdown at the top right of this Naina chat window.",
+      "మీరు ఈ నైనా చాట్ పైభాగంలో ఉన్న English / తెలుగు / हिन्दी మెనూ ద్వారా భాషను ఎప్పుడైనా మార్చుకోవచ్చు.",
+      "आप इस नैना चैट विंडो के ऊपर दाईं ओर दिए English / తెలుగు / हिन्दी मेनू से कभी भी मेरी भाषा बदल सकती हैं।",
+      null,
+    );
+  }
+  if (/(setting|reminder|profile|password|pin|account|push|notification|install|pwa|language|సెట్టింగ్|ప్రొఫైల్|పాస్‌వర్డ్|అకౌంట్|నోటిఫికేషన్|सेटिंग|प्रोफ़ाइल|पासवर्ड|अकाउंट|नोटिफिकेशन)/.test(q)) {
     const target = pick("/settings") ? "/settings" : pick("/profile") ? "/profile" : null;
     if (/(push|notification|alert|నోటిఫికేషన్|नोटिफिकेशन)/.test(q)) {
       return reply(

@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { Mic, MicOff, Send, Sparkles, Volume2, VolumeX, X } from "lucide-react";
-import { addDoc, collection } from "firebase/firestore";
+import { addDoc, collection, doc, getDoc } from "firebase/firestore";
 import { Button } from "@/components/ui/button";
 import { getFirebaseFirestore, getFirebaseUser } from "@/integrations/firebase/client";
 import {
@@ -11,18 +11,25 @@ import {
   type AssistantReply,
 } from "@/lib/assistant.functions";
 import { resolveAssistantDestination } from "@/lib/assistant-logic";
+import { triggerPush } from "@/lib/push-client";
 import { fetchUserRole, useSessionRole } from "@/lib/session";
 import { usePortalMode } from "@/lib/portal-mode";
 import { useActiveSocietySlug } from "@/lib/society-url";
 
-type Msg = { from: "you" | "helper"; text: string; reply?: AssistantReply | undefined };
+type Msg = {
+  from: "you" | "helper";
+  text: string;
+  reply?: AssistantReply | undefined;
+  skipPendingNav?: boolean;
+};
+type RecognitionResultItem = ArrayLike<{ transcript: string }> & { isFinal?: boolean };
 type Recognition = {
   lang: string;
   interimResults: boolean;
   continuous: boolean;
   start: () => void;
   stop: () => void;
-  onresult: ((e: { results: ArrayLike<ArrayLike<{ transcript: string }>> }) => void) | null;
+  onresult: ((e: { results: ArrayLike<RecognitionResultItem> }) => void) | null;
   onend: (() => void) | null;
   onerror: ((e: { error?: string }) => void) | null;
 };
@@ -34,6 +41,7 @@ const languages: ReadonlyArray<readonly [AssistantLang, string]> = [
 ];
 
 const LANG_STORAGE_KEY = "sadan.naina.lang";
+const VOICE_STORAGE_KEY = "sadan.naina.voice";
 
 // Minimal 1-sample silent WAV used to unlock HTMLAudioElement playback on iOS Safari during a user tap.
 const SILENT_WAV_DATA_URI =
@@ -43,6 +51,7 @@ const UI_COPY: Record<
   AssistantLang,
   {
     greeting: (name: string) => string;
+    tenantGreeting: (name: string) => string;
     placeholder: string;
     listening: string;
     thinking: string;
@@ -61,6 +70,8 @@ const UI_COPY: Record<
   "en-IN": {
     greeting: (name) =>
       `Hi${name ? ` ${name}` : ""}! I'm Naina, your friendly society assistant. Ask about your dashboard, dues, payments, complaints, or say "open Dashboard" and I'll take you right there!`,
+    tenantGreeting: (name) =>
+      `Hi${name ? ` ${name}` : ""}! I'm Naina. Ask me about your rented flat's monthly maintenance dues, payment receipts, UPI steps, or latest announcements!`,
     placeholder: "Type or tap the mic…",
     listening: "Listening…",
     thinking: "Naina is thinking…",
@@ -78,6 +89,8 @@ const UI_COPY: Record<
   "te-IN": {
     greeting: (name) =>
       `నమస్కారం${name ? ` ${name}` : ""}! నేను నైనా, మీ సొసైటీ అసిస్టెంట్. మీ డాష్‌బోర్డ్, మెయింటెనెన్స్, చెల్లింపులు లేదా ఫిర్యాదుల గురించి అడగండి — లేదా "డాష్‌బోర్డ్ ఓపెన్ చేయి" అని చెప్పండి!`,
+    tenantGreeting: (name) =>
+      `నమస్కారం${name ? ` ${name}` : ""}! నేను నైనా. మీ అద్దె ఫ్లాట్ మెయింటెనెన్స్ డ్యూస్, రసీదులు, UPI చెల్లింపు లేదా ప్రకటనల గురించి అడగండి!`,
     placeholder: "టైప్ చేయండి లేదా మైక్ నొక్కండి…",
     listening: "వింటున్నాను…",
     thinking: "నైనా ఆలోచిస్తోంది…",
@@ -95,6 +108,8 @@ const UI_COPY: Record<
   "hi-IN": {
     greeting: (name) =>
       `नमस्ते${name ? ` ${name}` : ""}! मैं नैना हूँ, आपकी सोसायटी असिस्टेंट। मुझसे अपने डैशबोर्ड, मेंटेनेंस, भुगतान या शिकायतों के बारे में पूछें — या बस बोलें "डैशबोर्ड खोलो"!`,
+    tenantGreeting: (name) =>
+      `नमस्ते${name ? ` ${name}` : ""}! मैं नैना हूँ। अपने किराए के फ्लैट का मेंटेनेंस बकाया, रसीदें, UPI भुगतान या सोसायटी की घोषणाओं के बारे में पूछ सकती हैं!`,
     placeholder: "टाइप करें या माइक दबाएं…",
     listening: "सुन रही हूँ…",
     thinking: "नैना सोच रही है…",
@@ -117,6 +132,11 @@ function readInitialLang(): AssistantLang {
   return saved === "te-IN" || saved === "hi-IN" || saved === "en-IN" ? saved : "en-IN";
 }
 
+function readInitialVoiceOn(): boolean {
+  if (typeof window === "undefined") return true;
+  return window.localStorage.getItem(VOICE_STORAGE_KEY) !== "false";
+}
+
 export function VoiceAssistant() {
   const navigate = useNavigate();
   const slug = useActiveSocietySlug();
@@ -130,24 +150,59 @@ export function VoiceAssistant() {
   const [lang, setLang] = useState<AssistantLang>(readInitialLang);
   const [listening, setListening] = useState(false);
   const [busy, setBusy] = useState(false);
-  const [voiceOn, setVoiceOn] = useState(true);
-  const [msgs, setMsgs] = useState<Msg[]>(() => [{ from: "helper", text: UI_COPY[readInitialLang()].greeting("") }]);
+  const [voiceOn, setVoiceOn] = useState<boolean>(readInitialVoiceOn);
+  const [msgs, setMsgs] = useState<Msg[]>(() => [
+    {
+      from: "helper",
+      text: isTenantView ? UI_COPY[readInitialLang()].tenantGreeting("") : UI_COPY[readInitialLang()].greeting(""),
+    },
+  ]);
   const [voices, setVoices] = useState<SpeechSynthesisVoice[]>([]);
 
   const rec = useRef<Recognition | null>(null);
+  const recTimerRef = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  const retryTimerRef = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const audioRef = useRef<HTMLAudioElement | null>(null);
   const speechVersion = useRef(0);
   const scrollEndRef = useRef<HTMLDivElement | null>(null);
+  const busyRef = useRef(false);
+  busyRef.current = busy;
 
-  // Update the initial welcome message with the user's first name or newly selected language if no conversation has started yet.
+  // Update the initial welcome message with the user's first name, portal mode, or selected language if no conversation has started yet.
   useEffect(() => {
     setMsgs((prev) => {
       if (prev.length === 1 && prev[0]?.from === "helper" && !prev[0].reply) {
-        return [{ from: "helper", text: UI_COPY[lang].greeting(firstName) }];
+        const welcome = isTenantView ? UI_COPY[lang].tenantGreeting(firstName) : UI_COPY[lang].greeting(firstName);
+        return [{ from: "helper", text: welcome }];
       }
       return prev;
     });
-  }, [lang, firstName]);
+  }, [lang, firstName, isTenantView]);
+
+  // Stop active voice recognition and speech synthesis cleanly if VoiceAssistant unmounts.
+  useEffect(() => {
+    return () => {
+      clearTimeout(recTimerRef.current);
+      clearTimeout(retryTimerRef.current);
+      try {
+        rec.current?.stop();
+      } catch {
+        /* ignore */
+      }
+      rec.current = null;
+      speechVersion.current += 1;
+      if (audioRef.current) {
+        try {
+          audioRef.current.pause();
+        } catch {
+          /* ignore */
+        }
+      }
+      if (typeof window !== "undefined" && "speechSynthesis" in window) {
+        window.speechSynthesis.cancel();
+      }
+    };
+  }, []);
 
   useEffect(() => {
     scrollEndRef.current?.scrollIntoView({ behavior: "smooth" });
@@ -278,6 +333,24 @@ export function VoiceAssistant() {
     }
   }
 
+  function stopRecognition() {
+    clearTimeout(recTimerRef.current);
+    clearTimeout(retryTimerRef.current);
+    const active = rec.current;
+    rec.current = null;
+    if (active) {
+      active.onresult = null;
+      active.onend = null;
+      active.onerror = null;
+      try {
+        active.stop();
+      } catch {
+        /* ignore */
+      }
+    }
+    setListening(false);
+  }
+
   function listen(retry = 0) {
     const w = window as unknown as {
       SpeechRecognition?: new () => Recognition;
@@ -297,47 +370,56 @@ export function VoiceAssistant() {
       rec.current?.stop();
       return;
     }
-    try {
-      rec.current?.stop();
-    } catch {
-      /* ignore */
-    }
+    stopRecognition();
     const r = new Ctor();
     r.lang = lang;
     r.interimResults = true;
     r.continuous = !isIOS();
     let said = "";
     let sent = false;
-    let timer: ReturnType<typeof setTimeout> | undefined;
     const finish = () => {
       if (sent) return;
       sent = true;
+      clearTimeout(recTimerRef.current);
       r.onresult = null;
-      clearTimeout(timer);
       try {
         r.stop();
       } catch {
         /* ignore */
       }
+      setListening(false);
       const finalSaid = said.trim();
       said = "";
-      if (finalSaid) void send(finalSaid);
+      if (!finalSaid) return;
+      if (busyRef.current) {
+        setText(finalSaid);
+        return;
+      }
+      void send(finalSaid);
     };
     r.onresult = (e) => {
       if (sent) return;
-      const parts: string[] = [];
+      const finalParts: string[] = [];
+      const interimParts: string[] = [];
+      let sawIsFinal = false;
       for (const x of Array.from(e.results)) {
         const t = (x[0]?.transcript ?? "").trim();
         if (!t) continue;
-        const last = parts[parts.length - 1];
-        if (last && t.toLowerCase().startsWith(last.toLowerCase())) parts[parts.length - 1] = t;
-        else if (last && last.toLowerCase().startsWith(t.toLowerCase())) continue;
-        else parts.push(t);
+        if (typeof x.isFinal === "boolean") {
+          sawIsFinal = true;
+          if (x.isFinal) finalParts.push(t);
+          else interimParts.push(t);
+        } else {
+          const last = interimParts[interimParts.length - 1];
+          if (last && t.toLowerCase().startsWith(last.toLowerCase())) interimParts[interimParts.length - 1] = t;
+          else if (last && last.toLowerCase().startsWith(t.toLowerCase())) continue;
+          else interimParts.push(t);
+        }
       }
-      said = parts.join(" ");
+      said = sawIsFinal ? [...finalParts, ...interimParts].join(" ") : interimParts.join(" ");
       setText(said);
-      clearTimeout(timer);
-      timer = setTimeout(finish, 1800);
+      clearTimeout(recTimerRef.current);
+      recTimerRef.current = setTimeout(finish, 2200);
     };
     let retrying = false;
     r.onend = () => {
@@ -346,12 +428,13 @@ export function VoiceAssistant() {
       finish();
     };
     r.onerror = (e) => {
-      clearTimeout(timer);
+      clearTimeout(recTimerRef.current);
       const err = e?.error;
       if (!said.trim() && retry < 1 && (err === "network" || err === "audio-capture" || err === "no-speech")) {
         retrying = true;
         sent = true;
-        setTimeout(() => listen(retry + 1), 400);
+        clearTimeout(retryTimerRef.current);
+        retryTimerRef.current = setTimeout(() => listen(retry + 1), 400);
         return;
       }
       setListening(false);
@@ -381,13 +464,7 @@ export function VoiceAssistant() {
 
   function changeLang(v: string) {
     const next: AssistantLang = v === "te-IN" || v === "hi-IN" ? v : "en-IN";
-    try {
-      rec.current?.stop();
-    } catch {
-      /* ignore */
-    }
-    rec.current = null;
-    setListening(false);
+    stopRecognition();
     stopSpeaking();
     setLang(next);
     if (typeof window !== "undefined") {
@@ -401,8 +478,11 @@ export function VoiceAssistant() {
     setText("");
     setBusy(true);
     const lastHelper = [...msgs].reverse().find((m) => m.from === "helper");
-    const pendingLink = lastHelper?.reply?.link ?? null;
-    const pendingLinkLabel = lastHelper?.reply?.linkLabel ?? null;
+    const pendingLink =
+      lastHelper?.reply?.link && !lastHelper.reply.autoNavigate && !lastHelper.skipPendingNav
+        ? lastHelper.reply.link
+        : null;
+    const pendingLinkLabel = pendingLink ? (lastHelper?.reply?.linkLabel ?? null) : null;
     const history = msgs.slice(-6).map((m) => ({ from: m.from, text: m.text.slice(0, 500) }));
 
     setMsgs((m) => [...m, { from: "you", text: trimmed }]);
@@ -413,6 +493,7 @@ export function VoiceAssistant() {
           lang,
           portalMode: isTenantView ? "tenant" : "owner",
           inSocietyContext: Boolean(slug),
+          societySlug: slug,
           history,
           pendingLink,
           pendingLinkLabel,
@@ -443,27 +524,40 @@ export function VoiceAssistant() {
     try {
       const user = await getFirebaseUser();
       const { societyId } = user ? await fetchUserRole(user.uid) : { societyId: null };
-      const now = new Date().toISOString();
       const db = getFirebaseFirestore();
+      let effectiveSocietyId = societyId;
+      if (!effectiveSocietyId && c.flatId) {
+        const flatSnap = await getDoc(doc(db, "flats", c.flatId)).catch(() => null);
+        const flatSoc = flatSnap?.data()?.["society_id"];
+        if (typeof flatSoc === "string" && flatSoc.trim()) effectiveSocietyId = flatSoc.trim();
+      }
+      const now = new Date().toISOString();
       const ref = await addDoc(collection(db, "complaints"), {
-        ...(societyId ? { society_id: societyId } : {}),
+        ...(effectiveSocietyId ? { society_id: effectiveSocietyId } : {}),
         flat_id: c.flatId,
         owner_id: user?.uid ?? null,
         title: c.title,
         description: c.description,
         category: c.category,
         priority: "Normal",
-        status: "Open",
+        status: "Submitted",
         submitted_at: now,
         updated_at: now,
       });
       await addDoc(collection(db, "complaint_events"), {
-        ...(societyId ? { society_id: societyId } : {}),
+        ...(effectiveSocietyId ? { society_id: effectiveSocietyId } : {}),
         complaint_id: ref.id,
         event: "submitted",
         actor_id: user?.uid ?? "",
         occurred_at: now,
         comment: null,
+      });
+      triggerPush({
+        eventType: "complaint_updated",
+        eventId: ref.id,
+        societyId: effectiveSocietyId ?? null,
+        title: "New complaint",
+        body: c.title,
       });
       const submittedMsg = UI_COPY[lang].complaintSubmitted;
       setMsgs((m) =>
@@ -472,6 +566,7 @@ export function VoiceAssistant() {
           .concat({
             from: "helper",
             text: submittedMsg,
+            skipPendingNav: true,
             reply: { answer: submittedMsg, link: "/complaints", linkLabel: "Complaints", complaint: null },
           }),
       );
@@ -531,9 +626,13 @@ export function VoiceAssistant() {
             size="icon"
             aria-label={voiceOn ? "Mute voice replies" : "Turn on voice replies"}
             onClick={() => {
-              if (voiceOn) stopSpeaking();
+              const nextVoice = !voiceOn;
+              if (!nextVoice) stopSpeaking();
               else unlockAudio();
-              setVoiceOn(!voiceOn);
+              setVoiceOn(nextVoice);
+              if (typeof window !== "undefined") {
+                window.localStorage.setItem(VOICE_STORAGE_KEY, String(nextVoice));
+              }
             }}
           >
             {voiceOn ? <Volume2 className="size-4" /> : <VolumeX className="size-4" />}

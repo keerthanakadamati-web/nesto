@@ -298,4 +298,49 @@ describe("Naina flat-specific, committee-specific, and full app Q&A", () => {
     expect(rentedList.answer).toContain("Karthik Verma");
     expect(rentedList.answer).toContain("Sneha Gupta");
   });
+
+  it("excludes retired gallery/storage routes, avoids false auto-navigate, routes utility/food bills accurately, and infers complaint category", () => {
+    const adminFacts = makeFacts("admin", { hasOwnFlat: false, inSocietyContext: true });
+    expect(adminFacts.app_sections.some((x) => x.path === "/gallery" || x.path === "/storage")).toBe(false);
+
+    const facts = richFacts("president");
+    const s = facts.app_sections;
+    expect(s.some((x) => x.path === "/gallery")).toBe(false);
+
+    // Informational "show" or "visit" should NOT trigger autoNavigate
+    const infoShow = localAssistantReply("Does the dashboard show corpus fund balance?", "en-IN", facts, s, facts.own_flats);
+    expect(infoShow.autoNavigate).toBe(false);
+
+    const plumberVisit = localAssistantReply("When is the plumber visiting?", "en-IN", facts, s, facts.own_flats);
+    expect(plumberVisit.autoNavigate).toBe(false);
+
+    // Utility bill routes to Society Expenses, not Flat Maintenance
+    const elecBill = localAssistantReply("How much was the electricity bill this month?", "en-IN", facts, s, facts.own_flats);
+    expect(elecBill.link).toBe("/expenses");
+
+    // Food expenses route to personal My Daily Expenses
+    const foodExp = localAssistantReply("What are my food expenses this month?", "en-IN", facts, s, facts.own_flats);
+    expect(foodExp.link).toBe("/daily-expenses");
+    expect(foodExp.answer).toContain("12,000");
+
+    // Voice language request guides to chat dropdown instead of Settings
+    const langHelp = localAssistantReply("Can you speak in Telugu?", "en-IN", facts, s, facts.own_flats);
+    expect(langHelp.link).toBeNull();
+    expect(langHelp.answer).toMatch(/dropdown/i);
+
+    // Gallery query safely directs to Documents instead of redirecting /gallery -> Dashboard
+    const galleryAsk = localAssistantReply("Open photo gallery", "en-IN", facts, s, facts.own_flats);
+    expect(galleryAsk.link).toBe("/documents");
+    expect(galleryAsk.answer).toMatch(/not active/i);
+
+    // Bare flat privacy guard catches "for 203" without the word "flat"
+    const resFacts = richFacts("resident", "owner");
+    const bareForeign = localAssistantReply("Has 203 paid maintenance?", "en-IN", resFacts, resFacts.app_sections, resFacts.own_flats);
+    expect(bareForeign.answer).toMatch(/privacy|only view your own/i);
+
+    // Complaint draft infers Water category cleanly
+    const cmpDraft = localAssistantReply("File a complaint about water leak in bathroom pipe", "en-IN", resFacts, resFacts.app_sections, resFacts.own_flats);
+    expect(cmpDraft.complaint).toMatchObject({ flatId: "f105", category: "Water" });
+    expect(cmpDraft.complaint?.title).toMatch(/^Water leak/i);
+  });
 });

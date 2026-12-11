@@ -275,7 +275,7 @@ export function AppSidebarLayout({ children }: { children: ReactNode }) {
           <HelpTabs />
           {children}
         </LicenseGate>
-        {!isTenantView && <VoiceAssistant />}
+        <VoiceAssistant />
       </div>
     </SidebarProvider>
   );

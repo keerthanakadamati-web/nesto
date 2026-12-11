@@ -31,6 +31,7 @@ const input = z.object({
   lang: langSchema.optional(),
   portalMode: z.enum(["owner", "tenant"]).optional(),
   inSocietyContext: z.boolean().optional(),
+  societySlug: z.string().trim().max(120).nullable().optional(),
   history: z
     .array(z.object({ from: z.enum(["you", "helper"]), text: z.string().max(600) }))
     .max(8)
@@ -132,7 +133,7 @@ async function tryCloudTts(text: string, lang: AssistantLang): Promise<TtsReply 
             ? { audioEncoding: "MP3", speakingRate: 0.98 }
             : { audioEncoding: "MP3", speakingRate: 0.98, pitch: 0.5 },
         }),
-        signal: AbortSignal.timeout(7_000),
+        signal: AbortSignal.timeout(3_500),
       });
       if (res.ok) {
         const json = (await res.json()) as { audioContent?: string };
@@ -178,7 +179,7 @@ async function tryGeminiTts(text: string, lang: AssistantLang): Promise<TtsReply
             },
           },
         }),
-        signal: AbortSignal.timeout(12_000),
+        signal: AbortSignal.timeout(4_500),
       },
     );
     if (!res.ok) return null;
@@ -231,97 +232,127 @@ export const askAssistant = createServerFn({ method: "POST" })
     const role = extractRole(roleDoc);
     const committee = ["admin", "president", "secretary"].includes(role);
     const anyCommittee = role !== "resident";
-    const societyId = typeof roleDoc?.["society_id"] === "string" ? roleDoc["society_id"].trim() : null;
-    const inSocietyContext = role === "admin" ? Boolean(data.inSocietyContext && societyId) : true;
+    let societyId = typeof roleDoc?.["society_id"] === "string" ? roleDoc["society_id"].trim() : null;
+    const requestedSlug = typeof data.societySlug === "string" ? data.societySlug.trim().replace(/^\/+|\/+$/g, "") : "";
+    let slugSocietyDoc: Record<string, unknown> | null = null;
+    if (role === "admin" && requestedSlug) {
+      const slugMatches = await fsQueryEqual(token, "societies", "slug", requestedSlug, 1).catch(() => []);
+      if (slugMatches[0] && typeof slugMatches[0]["id"] === "string") {
+        slugSocietyDoc = slugMatches[0];
+        societyId = slugMatches[0]["id"];
+      }
+    }
+    const inSocietyContext = role === "admin" ? Boolean((data.inSocietyContext || slugSocietyDoc) && societyId) : true;
 
     const today = societyDate();
     const currentMonth = today.slice(0, 7);
 
-    const scoped = (col: string) =>
-      societyId ? fsQueryEqual(token, col, "society_id", societyId).catch(() => []) : Promise.resolve([]);
+    const mergeById = (
+      rootDocs: Array<Record<string, unknown>>,
+      subDocs: Array<Record<string, unknown>>,
+    ): Array<Record<string, unknown>> => {
+      const byId = new Map<string, Record<string, unknown>>();
+      for (const d of rootDocs) {
+        if (belongsToSociety(d["society_id"], societyId)) {
+          byId.set(String(d["id"] ?? ""), d);
+        }
+      }
+      for (const d of subDocs) {
+        const sid = d["society_id"];
+        if (sid === undefined || sid === null || sid === "" || belongsToSociety(sid, societyId)) {
+          byId.set(String(d["id"] ?? ""), d);
+        }
+      }
+      return Array.from(byId.values());
+    };
 
-    const scopedSubcol = async (col: string): Promise<Array<Record<string, unknown>>> => {
+    // Mirrors client `loadSocietyDocs`: reads both societies/{id}/{col} and root {col} so neither legacy s1 nor new docs drop.
+    const loadMerged = async (col: string): Promise<Array<Record<string, unknown>>> => {
       if (!societyId) return [];
-      const subDocs = await fsListCollection(token, `societies/${societyId}/${col}`).catch(() => []);
-      if (subDocs.length > 0 || societyId !== "s1") return subDocs;
-      return fsQueryEqual(token, col, "society_id", societyId).catch(() => []);
+      const [subDocs, rootDocs] = await Promise.all([
+        fsListCollection(token, `societies/${societyId}/${col}`).catch(() => []),
+        role === "admin" && societyId === "s1"
+          ? fsListCollection(token, col).catch(() => [])
+          : fsQueryEqual(token, col, "society_id", societyId).catch(() => []),
+      ]);
+      return mergeById(rootDocs, subDocs);
+    };
+
+    const loadBoardDoc = async (): Promise<Record<string, unknown> | null> => {
+      if (!societyId) return null;
+      const rootBoard = await fsGetDoc(token, `society_board/${societyId}`).catch(() => null);
+      if (rootBoard) return rootBoard;
+      const subBoard = await fsGetDoc(token, `societies/${societyId}/board/current`).catch(() => null);
+      if (subBoard) return subBoard;
+      return fsGetDoc(token, `societies/${societyId}/committee_board/current`).catch(() => null);
+    };
+
+    const loadSettingsDoc = async (): Promise<Record<string, unknown> | null> => {
+      if (!societyId) return null;
+      const sub = await fsGetDoc(token, `societies/${societyId}/settings/current`).catch(() => null);
+      if (sub) return sub;
+      return societyId === "s1" ? fsGetDoc(token, "society_settings/current").catch(() => null) : null;
     };
 
     const [
-      rawFlats,
-      rawPayments,
+      allFlats,
+      allPayments,
       rawBills,
-      rawComplaints,
-      rawAnnouncements,
-      rawProposals,
-      rawRegistrations,
+      allComplaints,
+      allAnnouncements,
+      allProposals,
+      allRegistrations,
       societyDoc,
       settingsDoc,
       rawRates,
-      rawDirectory,
-      rawFiles,
-      rawReports,
-      rawPolls,
-      rawEquipment,
+      directory,
+      files,
+      reports,
+      polls,
+      equipmentList,
       committeeBoardDoc,
-      rawExpenses,
-      rawRecurring,
+      allExpenses,
+      allRecurring,
       rawSocieties,
       rawSupportTickets,
       rawPersonalExpenses,
       personalBudgetDoc,
     ] = await Promise.all([
-      scoped("flats"),
-      scoped("payments"),
-      scoped("maintenance_bills"),
-      scoped("complaints"),
-      scopedSubcol("announcements"),
-      committee ? scoped("change_proposals") : Promise.resolve([]),
-      committee ? scoped("flat_registrations") : Promise.resolve([]),
-      societyId ? fsGetDoc(token, `societies/${societyId}`).catch(() => null) : Promise.resolve(null),
-      societyId
-        ? fsGetDoc(token, `societies/${societyId}/settings/current`).catch(async () =>
-            societyId === "s1" ? fsGetDoc(token, "society_settings/current").catch(() => null) : null,
-          )
-        : Promise.resolve(null),
-      scopedSubcol("maintenance_rates"),
-      scopedSubcol("society_directory"),
-      scopedSubcol("society_files"),
-      anyCommittee ? scopedSubcol("financial_reports") : Promise.resolve([]),
-      scopedSubcol("society_polls"),
-      scopedSubcol("society_equipment"),
-      societyId
-        ? fsGetDoc(token, `societies/${societyId}/committee_board/current`).catch(() => null)
-        : Promise.resolve(null),
-      anyCommittee ? scoped("expenses") : Promise.resolve([]),
-      anyCommittee ? scoped("recurring_expenses") : Promise.resolve([]),
+      loadMerged("flats"),
+      loadMerged("payments"),
+      loadMerged("maintenance_bills"),
+      loadMerged("complaints"),
+      loadMerged("announcements"),
+      committee ? loadMerged("change_proposals") : Promise.resolve([]),
+      committee ? loadMerged("flat_registrations") : Promise.resolve([]),
+      slugSocietyDoc
+        ? Promise.resolve(slugSocietyDoc)
+        : societyId
+          ? fsGetDoc(token, `societies/${societyId}`).catch(() => null)
+          : Promise.resolve(null),
+      loadSettingsDoc(),
+      loadMerged("maintenance_rates"),
+      loadMerged("society_directory"),
+      loadMerged("society_files"),
+      anyCommittee ? loadMerged("financial_reports") : Promise.resolve([]),
+      loadMerged("society_polls"),
+      loadMerged("society_equipment"),
+      loadBoardDoc(),
+      anyCommittee ? loadMerged("expenses") : Promise.resolve([]),
+      anyCommittee ? loadMerged("recurring_expenses") : Promise.resolve([]),
       role === "admin" ? fsListCollection(token, "societies").catch(() => []) : Promise.resolve([]),
       role === "admin" ? fsListCollection(token, "support_tickets").catch(() => []) : Promise.resolve([]),
       fsQueryEqual(token, "personal_expenses", "user_id", context.userId).catch(() => []),
       fsGetDoc(token, `personal_expense_budgets/${context.userId}_${currentMonth}`).catch(() => null),
     ]);
 
-    const allFlats = rawFlats.filter((f) => belongsToSociety(f["society_id"], societyId));
-    const allPayments = rawPayments.filter((p) => belongsToSociety(p["society_id"], societyId));
     const allBills: MaintenanceBill[] = rawBills
-      .filter((b) => belongsToSociety(b["society_id"], societyId))
       .map((b) => ({
         flat_id: String(b["flat_id"] ?? ""),
         bill_month: String(b["bill_month"] ?? ""),
         amount: Number(b["amount"] ?? 0),
         due_date: String(b["due_date"] ?? ""),
       }));
-    const allComplaints = rawComplaints.filter((c) => belongsToSociety(c["society_id"], societyId));
-    const allAnnouncements = rawAnnouncements.filter((a) => belongsToSociety(a["society_id"], societyId));
-    const allProposals = rawProposals.filter((p) => belongsToSociety(p["society_id"], societyId));
-    const allRegistrations = rawRegistrations.filter((r) => belongsToSociety(r["society_id"], societyId));
-    const directory = rawDirectory.filter((d) => belongsToSociety(d["society_id"], societyId));
-    const files = rawFiles.filter((f) => belongsToSociety(f["society_id"], societyId));
-    const reports = rawReports.filter((r) => belongsToSociety(r["society_id"], societyId));
-    const polls = rawPolls.filter((p) => belongsToSociety(p["society_id"], societyId));
-    const equipmentList = rawEquipment.filter((e) => belongsToSociety(e["society_id"], societyId));
-    const allExpenses = rawExpenses.filter((e) => belongsToSociety(e["society_id"], societyId));
-    const allRecurring = rawRecurring.filter((r) => belongsToSociety(r["society_id"], societyId));
 
     const isDedicatedTenant =
       role === "resident" &&
@@ -352,9 +383,8 @@ export const askAssistant = createServerFn({ method: "POST" })
     const fy = fyStartOf(new Date(`${today}T00:00:00Z`), fyStartMonth);
     const fundYearDoc =
       anyCommittee && societyId
-        ? await fsGetDoc(token, `societies/${societyId}/fund_years/${fy}`).catch(async () =>
-            societyId === "s1" ? fsGetDoc(token, `fund_years/${fy}`).catch(() => null) : null,
-          )
+        ? (await fsGetDoc(token, `societies/${societyId}/fund_years/${fy}`).catch(() => null)) ??
+          (societyId === "s1" ? await fsGetDoc(token, `fund_years/${fy}`).catch(() => null) : null)
         : null;
 
     const billingPayments: BillingPayment[] = allPayments.map((p) => ({
@@ -689,7 +719,11 @@ FACTS: ${JSON.stringify(facts)}`;
 
     const parseJsonReply = (raw: string): AssistantReply => {
       const cleaned = raw.trim().replace(/^```(?:json)?\s*/i, "").replace(/\s*```$/i, "");
-      return JSON.parse(cleaned) as AssistantReply;
+      const parsed = JSON.parse(cleaned) as AssistantReply;
+      if (!parsed || typeof parsed.answer !== "string" || !parsed.answer.trim()) {
+        throw new Error("Assistant reply missing answer text");
+      }
+      return parsed;
     };
 
     const finalize = (parsed: AssistantReply): AssistantReply => {
@@ -736,10 +770,16 @@ FACTS: ${JSON.stringify(facts)}`;
 
     if (process.env["LOVABLE_API_KEY"]) {
       const { generateResponse, GatewayError } = await import("@lovable.dev/ai-gateway");
+      const historyBlock = (data.history ?? []).length
+        ? `\nRECENT CONVERSATION:\n${(data.history ?? [])
+            .slice(-6)
+            .map((m) => `${m.from === "you" ? "User" : "Naina"}: ${m.text}`)
+            .join("\n")}`
+        : "";
       try {
         const res = await generateResponse({
           model: "openai/gpt-6-astra",
-          instructions: systemPrompt,
+          instructions: `${systemPrompt}${historyBlock}`,
           input: data.question,
           text: {
             format: {
