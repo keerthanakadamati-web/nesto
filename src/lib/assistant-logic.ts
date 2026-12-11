@@ -1,5 +1,11 @@
 import type { Role } from "@/lib/permissions";
 import type { complaintCategories } from "@/lib/complaint-rules";
+import { societyDate } from "@/lib/accounting-date";
+import {
+  PERSONAL_EXPENSE_CATEGORIES,
+  type PersonalExpenseCategory,
+  type PersonalExpenseMode,
+} from "@/lib/personal-expenses";
 import { societyPath } from "@/lib/society-url";
 
 export type AssistantLang = "en-IN" | "te-IN" | "hi-IN";
@@ -8,6 +14,15 @@ export type AssistantSection = {
   path: string;
   label: string;
   about: string;
+};
+
+export type AssistantExpenseDraft = {
+  amount: number;
+  category: PersonalExpenseCategory;
+  expenseDate: string;
+  method: PersonalExpenseMode;
+  note: string;
+  isRecurring: boolean;
 };
 
 export type AssistantReply = {
@@ -21,6 +36,7 @@ export type AssistantReply = {
     description: string;
     category: (typeof complaintCategories)[number];
   } | null;
+  expense?: AssistantExpenseDraft | null;
 };
 
 export type FlatStatementSummary = {
@@ -260,7 +276,7 @@ function askOpenSuffix(lang: AssistantLang, label: string): string {
 }
 
 function hasPersonalPronoun(q: string): boolean {
-  if (/\bmy\b|(?:^|[\s,?!.])(నా|నాదైన|మే|मेरा|मेरी|मेरे|अपना|अपनी|अपने)(?=$|[\s,?!.।])/u.test(q)) {
+  if (/\b(my|naa|mera|meri|mere|apna)\b|(?:^|[\s,?!.])(నా|నాదైన|మే|मेरा|मेरी|मेरे|अपना|अपनी|अपने)(?=$|[\s,?!.।])/u.test(q)) {
     return true;
   }
   // Telugu "నాకు ఎంత బకాయి/డ్యూ/కట్టాలి" means personal due unless asking about society/multiple people ("ఎంతమంది", "ఎవరు", "ఫ్లాట్లు").
@@ -269,6 +285,104 @@ function hasPersonalPronoun(q: string): boolean {
     /(బకాయి|డ్యూ|కట్టాలి|బాకీ|మెయింటెనెన్స్|హౌస్)/.test(q) &&
     !/(ఎంతమంది|ఎవరు|చెప్పండి|ఫ్లాట్|సొసైటీ|మొత్తం)/.test(q)
   );
+}
+
+function shiftIsoDate(ymd: string, deltaDays: number): string {
+  const d = new Date(`${ymd}T00:00:00Z`);
+  if (Number.isNaN(d.getTime())) return ymd;
+  d.setUTCDate(d.getUTCDate() + deltaDays);
+  return d.toISOString().slice(0, 10);
+}
+
+function inferPersonalExpenseCategory(q: string): PersonalExpenseCategory {
+  if (/(milk|curd|paneer|veg|vegetable|tomato|onion|fruit|doodh|sabzi|palu|paalu|kooragaya|పాలు|కూరగాయ|పండ్లు|दूध|सब्जी|फल)/.test(q)) {
+    return "Milk & Veg";
+  }
+  if (/(grocer|rice|dal|ration|supermarket|dmart|bigbasket|blinkit|zepto|kirana|sarukulu|సరుకులు|కిరాణా|రాషన్|राशन|किराना)/.test(q)) {
+    return "Groceries";
+  }
+  if (/(maid|cook|servant|helper|househelp|panimanishi|vanta|bai|kamwali|పనిమనిషి|వంట|बाई|मेड|रसोइया)/.test(q)) {
+    return "Maid & Cook";
+  }
+  if (/(electricity|power|gas|cylinder|water bill|current|bescom|bijli|కరెంట్|గ్యాస్|బిల్|बिजली|गैस)/.test(q)) {
+    return "Utilities & Bills";
+  }
+  if (/(wifi|broadband|internet|mobile|recharge|jio|airtel|act|రీఛార్జ్|వైఫై|रीचार्ज|इंटरनेट|मोबाइल)/.test(q)) {
+    return "Internet & Mobile";
+  }
+  if (/(petrol|diesel|fuel|auto|cab|uber|ola|metro|bus|rickshaw|పెట్రోల్|ఆటో|క్యాబ్|पेट्रोल|ऑटो|कैब)/.test(q)) {
+    return "Transport";
+  }
+  if (/(medicine|pharmacy|doctor|clinic|hospital|tablet|medical|dabba|dawai|మందు|డాక్టర్|ఆసుపత్రి|दवाई|डॉक्टर)/.test(q)) {
+    return "Medical";
+  }
+  if (/(plumber|electrician|repair|carpenter|bulb|paint|sink|tap|రిపేర్|मरम्मत)/.test(q)) {
+    return "Flat Repairs";
+  }
+  return "Other";
+}
+
+function cleanExpenseNote(raw: string, category: PersonalExpenseCategory): string {
+  const cleaned = raw
+    .trim()
+    .replace(/^(please\s+)?(add|log|record|save|note|enter)\s+/i, "")
+    .replace(/(?:₹|rs\.?|inr)\s*[0-9,]+(?:\.[0-9]{1,2})?/gi, " ")
+    .replace(/\b[0-9,]+(?:\.[0-9]{1,2})?\s*(?:rupees?|rs\.?|inr)?\b/gi, " ")
+    .replace(/\b(today|yesterday|for|to|on|via|by|in|cash|upi|card|paid|spent|bought|expense|daily|monthly)\b/gi, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+  if (cleaned.length >= 2) {
+    return cleaned.charAt(0).toUpperCase() + cleaned.slice(1, 70);
+  }
+  return category;
+}
+
+/** Parses natural voice commands like "Add ₹350 for groceries" or "Paid 1500 to maid" into a Personal Expense draft. */
+export function parseExpenseDraftFromText(question: string, today = societyDate()): AssistantExpenseDraft | null {
+  const q = question.trim().toLowerCase();
+  const hasAction =
+    /\b(add|log|record|save|spent|spend|paid|pay|bought|buy|kharch|kharche|diya|bhara|vesa|karchu)\b|(వేయ్|జోడించు|కొన్నా|ఖర్చు|చెల్లించా|राशि|जोड़ो|लिखो|खर्च|दिया|खरीद)/.test(
+      q,
+    );
+  if (!hasAction) return null;
+  if (/(maintenance|house\s*tax|property\s*tax|ptin|corpus|society\s+expense|flat\s*[0-9]|మెయింటెనెన్స్|హౌస్\s*టాక్స్|హౌస్\s*ట్యాక్స్|కార్పస్|मेंटेनेंस|हाउस\s*टैक्स|कॉर्पस)/.test(q)) {
+    return null;
+  }
+
+  // Require either currency marker OR explicit household category/daily word so plain numbers aren't misread
+  const hasCurrencyOrHousehold =
+    /(?:₹|rs\.?|inr|rupees?|\bpaisa\b|రూపాయ|रुपये)/.test(q) ||
+    inferPersonalExpenseCategory(q) !== "Other" ||
+    /(daily|household|personal|expense|kharch|kharche|రోజువారీ|ఇంటి ఖర్చు|दैनिक)/.test(q);
+  if (!hasCurrencyOrHousehold) return null;
+
+  const strippedFlats = q.replace(/\bflat\s*#?\s*[a-z0-9-]+\b/gi, " ");
+  const currMatch = strippedFlats.match(/(?:₹|rs\.?|inr)\s*([0-9][0-9,]*(?:\.[0-9]{1,2})?)/i);
+  const numMatch = currMatch ?? strippedFlats.match(/\b([0-9][0-9,]*(?:\.[0-9]{1,2})?)\b/);
+  if (!numMatch?.[1]) return null;
+  const amount = Number(numMatch[1].replace(/,/g, ""));
+  if (!Number.isFinite(amount) || amount <= 0 || amount > 1_000_000) return null;
+
+  const category = inferPersonalExpenseCategory(q);
+  if (!(PERSONAL_EXPENSE_CATEGORIES as readonly string[]).includes(category)) return null;
+
+  const method: PersonalExpenseMode = /(cash|నగదు|कैश|नकद)/.test(q)
+    ? "cash"
+    : /(card|క్రెడిట్|డెబిట్|कार्ड)/.test(q)
+      ? "card"
+      : "upi";
+  const expenseDate = /(yesterday|నిన్న|कल)/.test(q) ? shiftIsoDate(today, -1) : today;
+  const isRecurring = /(every month|monthly|recurring|prati nela|ప్రతి నెల|हर महीने)/.test(q);
+  const note = cleanExpenseNote(question, category);
+
+  return {
+    amount,
+    category,
+    expenseDate,
+    method,
+    note,
+    isRecurring,
+  };
 }
 
 const DIRECTORY_ALIAS_MAP: ReadonlyArray<readonly [RegExp, string[]]> = [
@@ -362,6 +476,7 @@ export function localAssistantReply(
   facts: AssistantFacts,
   sections: AssistantSection[],
   myFlats: FlatStatementSummary[],
+  today = societyDate(),
 ): AssistantReply {
   const q = question.trim().toLowerCase();
   const autoNav = isDirectNavigateIntent(q);
@@ -383,6 +498,7 @@ export function localAssistantReply(
       linkLabel: sec ? sec.label : null,
       autoNavigate: Boolean(sec && autoNav),
       complaint: null,
+      expense: null,
     };
   };
 
@@ -433,6 +549,28 @@ export function localAssistantReply(
       "ठीक है, कोई बात नहीं! बताइए, और क्या जानना चाहती हैं?",
       null,
     );
+  }
+
+  // 2c. Voice-to-Log Personal Daily Expense ("Add ₹350 for groceries", "Paid ₹1,500 to maid")
+  if (!isTenant && pick("/daily-expenses")) {
+    const expenseDraft = parseExpenseDraftFromText(question, today);
+    if (expenseDraft) {
+      const amt = fmtRupees(expenseDraft.amount);
+      const ans =
+        lang === "te-IN"
+          ? `${expenseDraft.expenseDate} తేదీకి ${amt} (${expenseDraft.category}) వ్యక్తిగత ఖర్చును సిద్ధం చేశాను. సేవ్ చేయడానికి క్రింద నొక్కండి.`
+          : lang === "hi-IN"
+            ? `मैंने ${expenseDraft.expenseDate} के लिए ${amt} (${expenseDraft.category}) का निजी खर्च तैयार कर दिया है। सेव करने के लिए नीचे बटन दबाएं।`
+            : `I've prepared a ${amt} ${expenseDraft.category} expense entry for ${expenseDraft.expenseDate}. Review and tap Save Expense below.`;
+      return {
+        answer: ans,
+        link: "/daily-expenses",
+        linkLabel: "My Daily Expenses",
+        autoNavigate: false,
+        complaint: null,
+        expense: expenseDraft,
+      };
+    }
   }
 
   // 3. Help / What can you do / Who are you / App overview
@@ -611,8 +749,8 @@ export function localAssistantReply(
     );
   }
 
-  // 7. Committee Board / Who is President, Secretary, Treasurer
-  if (/(who is|committee member|president|secretary|treasurer|office bearer|ప్రెసిడెంట్|సెక్రటరీ|ట్రెజరర్|అధ్యక్షు|కమిటీ|प्रेसिडेंट|सेक्रेटरी|ट्रेज़रर|अध्यक्ष|सचिव|कोषाध्यक्ष|कमेटी)/.test(q) && !isTenant) {
+  // 7. Committee Board / Who is President, Secretary, Treasurer (includes Tenglish/Hinglish)
+  if (/(who is|committee member|president|secretary|treasurer|office bearer|evaru president|kaun hai president|ప్రెసిడెంట్|సెక్రటరీ|ట్రెజరర్|అధ్యక్షు|కమిటీ|प्रेसिडेंट|सेक्रेटरी|ट्रेज़रर|अध्यक्ष|सचिव|कोषाध्यक्ष|कमेटी)/.test(q) && !isTenant) {
     const members = facts.committee_board?.members ?? [];
     const target = pick("/my-flat") ? "/my-flat" : pick("/settings") ? "/settings" : "/dashboard";
     if (members.length > 0) {
@@ -681,9 +819,9 @@ export function localAssistantReply(
     );
   }
 
-  // 10. Emergency directory
+  // 10. Emergency directory (supports Tenglish/Hinglish like "watchman number cheppandi", "plumber ka number")
   if (
-    /(\bphone\b|phone number|contact number|mobile number|emergency number|\bnumbers\b|\bcontact|\bwatchman|\bsecurity\b|\bplumber|\belectrician|\bhospital|\bpolice|\bcarpenter|\bdirectory|\bemergency|ఫోన్|మొబైల్|కాంటాక్ట్|నంబర్|వాచ్‌మన్|సెక్యూరిటీ|ప్లంబర్|ఎలక్ట్రీషియన్|ఆసుపత్రి|ఎమర్జెన్సీ|फोन|मोबाइल|कॉन्टैक्ट|नंबर|वॉचमैन|सिक्योरिटी|प्लंबर|इलेक्ट्रीशियन|अस्पताल|पुलिस|इमरजेंसी)/.test(q) &&
+    /(\bphone\b|phone number|contact number|mobile number|emergency number|\bnumbers\b|\bnumber\b|\bcontact|\bwatchman|\bsecurity\b|\bplumber|\belectrician|\bhospital|\bpolice|\bcarpenter|\bdirectory|\bemergency|ఫోన్|మొబైల్|కాంటాక్ట్|నంబర్|వాచ్‌మన్|సెక్యూరిటీ|ప్లంబర్|ఎలక్ట్రీషియన్|ఆసుపత్రి|ఎమర్జెన్సీ|फोन|मोबाइल|कॉन्टैक्ट|नंबर|वॉचमैन|सिक्योरिटी|प्लंबर|इलेक्ट्रीशियन|अस्पताल|पुलिस|इमरजेंसी)/.test(q) &&
     !/(flat number|number of flat|number of owner|number of resident|number of tenant|house tax number|vehicle number|receipt number|reference number|upi number)/.test(q) &&
     pick("/directory")
   ) {
@@ -717,10 +855,10 @@ export function localAssistantReply(
     );
   }
 
-  // 12. Complaints
-  if (/(complaint|issue|problem|leak|broken|repair|water problem|flickering|ఫిర్యాదు|కంప్లైంట్|కంప్లయింట్|సమస్య|ప్రాబ్లం|లీక్|రిపేర్|शिकायत|कंप्लेंट|समस्या|दिक्कत|परेशानी|लीक|खराब|टूटा|मरम्मत)/.test(q) && pick("/complaints")) {
+  // 12. Complaints (includes Tenglish/Hinglish: "water problem undi", "paani nahi aa raha", "complaint pettali")
+  if (/(complaint|issue|problem|leak|broken|repair|water problem|flickering|paani nahi|pani nahi|bijli nahi|lift band|ఫిర్యాదు|కంప్లైంట్|కంప్లయింట్|సమస్య|ప్రాబ్లం|లీక్|రిపేర్|शिकायत|कंप्लेंट|समस्या|दिक्कत|परेशानी|लीक|खराब|टूटा|मरम्मत)/.test(q) && pick("/complaints")) {
     const open = facts.complaints.filter((c) => !isClosedComplaint(c["status"])).length;
-    if (/(report|raise|new|submit|file|create|lodge|నమోదు|కొత్త|చేయాలి|పెట్టాలి|రాయాలి|ఇవ్వాలి|दर्ज|नई|करनी|लिखनी|डालनी|लगानी)/.test(q) && myFlats[0]) {
+    if (/(report|raise|new|submit|file|create|lodge|pettali|pettu|rayali|daalni|karna hai|karani hai|undi|nahi aa|band hai|నమోదు|కొత్త|చేయాలి|పెట్టాలి|రాయాలి|ఇవ్వాలి|दर्ज|नई|करनी|लिखनी|डालनी|लगानी)/.test(q) && myFlats[0]) {
       const ans =
         lang === "te-IN"
           ? `ఫ్లాట్ ${myFlats[0].flat_number} కోసం ఫిర్యాదు డ్రాఫ్ట్ సిద్ధం చేశాను. దయచేసి క్రింద తనిఖీ చేసి సబ్మిట్ చేయండి.`
@@ -822,17 +960,17 @@ export function localAssistantReply(
     );
   }
 
-  // 16. Unpaid / Paid Maintenance list, Monthly Rate, Dues, Payments, Receipts
+  // 16. Unpaid / Paid Maintenance list, Monthly Rate, Dues, Payments, Receipts (includes Tenglish/Hinglish)
   if (
-    /(pay|upi|receipt|maintenance|mentenance|due|bill|unpaid|paid|arrears|collection|monthly.*amount|monthly.*rate|బిల్|మెయింటెనెన్స్|మెయింటనెన్స్|మెయింటెనెన్సు|మేంటెనెన్స్|చెల్లిం|రసీదు|డ్యూ|కట్ట|డబ్బు|బకాయి|రుసుము|యూపీఐ|भुगतान|पेमेंट|रसीद|मेंटेनेंस|मेंटेनन्स|मेंटीनेंस|बकाया|बिल|बाकी|भर|पैस|यूपीआई)/.test(q) &&
+    /(pay|upi|receipt|maintenance|mentenance|mentanance|due|dues|bill|unpaid|paid|arrears|collection|kattaru|kattaledu|entha.*month|ee month|bhara|kitna.*hai|baaki|baki|monthly.*amount|monthly.*rate|బిల్|మెయింటెనెన్స్|మెయింటనెన్స్|మెయింటెనెన్సు|మేంటెనెన్స్|చెల్లిం|రసీదు|డ్యూ|కట్ట|డబ్బు|బకాయి|రుసుము|యూపీఐ|भुगतान|पेमेंट|रसीद|मेंटेनेंस|मेंटेनन्स|मेंटीनेंस|बकाया|बिल|बाकी|भर|पैस|यूपीआई)/.test(q) &&
     !(/\b(electricity|power|water|vendor|security|cleaning|utility|internet|diesel)\s+bill\b/.test(q) && !/maintenance/.test(q))
   ) {
     const wantsPersonal = hasPersonalPronoun(q) && myFlats.length > 0;
     const wantsRate =
-      /(rate|monthly amount|how much is monthly|fee|రేటు|నెలవారీ|ఎంత.*నెల|నెల.*ఎంత|మెయింటెనెన్స్\s*ఎంత|కింత|किराया|मासिक शुल्क|कितना है|कितना लगता)/.test(
+      /(rate|monthly amount|how much is monthly|fee|ee month.*entha|month.*maintenance.*entha|kitna hai|kinta|రేటు|నెలవారీ|ఎంత.*నెల|నెల.*ఎంత|మెయింటెనెన్స్\s*ఎంత|కింత|किराया|मासिक शुल्क|कितना है|कितना लगता)/.test(
         q,
       ) && !wantsPersonal;
-    const wantsMaint = /(maintenance|mentenance|due|statement|unpaid|paid|arrears|rate|మెయింటెనెన్స్|మెయింటనెన్స్|మెయింటెనెన్సు|మేంటెనెన్స్|బకాయి|డ్యూ|కట్ట|मेंटीनेंस|मेंटेनेंस|मेंटेनन्स|बकाया|बाकी|भर)/.test(q);
+    const wantsMaint = /(maintenance|mentenance|mentanance|due|dues|statement|unpaid|paid|arrears|rate|kattaru|kattaledu|bhara|baaki|baki|మెయింటెనెన్స్|మెయింటనెన్స్|మెయింటెనెన్సు|మేంటెనెన్స్|బకాయి|డ్యూ|కట్ట|मेंटीनेंस|मेंटेनेंस|मेंटेनन्स|बकाया|बाकी|भर)/.test(q);
     const target = isCommitteeRole && !wantsPersonal
       ? (wantsMaint ? (pick("/maintenance") ? "/maintenance" : "/dashboard") : (pick("/payments") ? "/payments" : "/dashboard"))
       : (wantsMaint ? (pick("/my-maintenance") ? "/my-maintenance" : "/maintenance") : (pick("/my-payments") ? "/my-payments" : "/payments"));
@@ -923,8 +1061,8 @@ export function localAssistantReply(
     );
   }
 
-  // 18. Society Expenses / Recurring Bills / Corpus Fund
-  if (/(expense|spend|fund|corpus|recurring|(electricity|power|water|vendor|security|cleaning|utility|internet|diesel)\s*bill|balance|ఖర్చు|ఖర్చ|నిధ|ఫండ్|కార్పస్|బ్యాలెన్స్|కరెంట్ బిల్|నీళ్ళ బిల్|खर्च|फंड|कॉर्पस|बैलेंस|पूंजी|राशि|बिजली.*बिल|पानी.*बिल)/.test(q)) {
+  // 18. Society Expenses / Recurring Bills / Corpus Fund (includes Tenglish/Hinglish)
+  if (/(expense|spend|fund|corpus|recurring|kharch|kharchulu|kharcha|(electricity|power|water|vendor|security|cleaning|utility|internet|diesel)\s*bill|balance|entha undi|ఖర్చు|ఖర్చ|నిధ|ఫండ్|కార్పస్|బ్యాలెన్స్|కరెంట్ బిల్|నీళ్ళ బిల్|खर्च|फंड|कॉर्पस|बैलेंस|पूंजी|राशि|बिजली.*बिल|पानी.*बिल)/.test(q)) {
     const wantsFund = /(fund|corpus|balance|నిధ|ఫండ్|కార్పస్|బ్యాలెన్స్|फंड|कॉर्पस|बैलेंस|पूंजी)/.test(q);
     const target = wantsFund && pick("/fund") ? "/fund" : pick("/expenses") ? "/expenses" : pick("/dashboard") ? "/dashboard" : pick("/documents") ? "/documents" : null;
     const fin = facts.society_finance_summary;

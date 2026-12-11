@@ -5,7 +5,15 @@ import { requireFirebaseAuth } from "@/integrations/firebase/auth-middleware";
 import { fsGetDoc, fsListCollection, fsQueryEqual } from "@/integrations/firebase/firestore-rest.server";
 import { getCloudPlatformAccessToken } from "@/integrations/firebase/admin-rest.server";
 import { complaintCategories } from "@/lib/complaint-rules";
-import { expenseAccountingMonth, isAnnouncementVisibleSince, societyDate, societyDateFromTimestamp } from "@/lib/accounting-date";
+import {
+  clampAccountingMonth,
+  expenseAccountingMonth,
+  isAnnouncementVisibleSince,
+  MIN_ACCOUNTING_MONTH,
+  societyDate,
+  societyDateFromTimestamp,
+} from "@/lib/accounting-date";
+import { PERSONAL_EXPENSE_CATEGORIES, type PersonalExpenseCategory, type PersonalExpenseMode } from "@/lib/personal-expenses";
 import { rateForMonth, type MaintenanceBill, type MaintenanceRate } from "@/lib/billing-config";
 import { fyRange, fyStartOf } from "@/lib/format";
 import { evaluateHouseTaxReminder, normalizePaidCycles, summarizeSocietyHouseTax } from "@/lib/house-tax";
@@ -47,6 +55,16 @@ const ttsInput = z.object({
 
 export type TtsReply =
   | { ok: true; mimeType: "audio/mpeg" | "audio/wav"; audioBase64: string; provider: "cloud-tts" | "gemini-tts" }
+  | { ok: false };
+
+const transcribeInput = z.object({
+  audioBase64: z.string().min(8).max(4_500_000),
+  mimeType: z.string().trim().min(3).max(100),
+  lang: langSchema.default("en-IN"),
+});
+
+export type TranscribeReply =
+  | { ok: true; text: string; provider: "gateway" | "gemini" }
   | { ok: false };
 
 function bytesToBase64(bytes: Uint8Array): string {
@@ -214,6 +232,76 @@ export const synthesizeNainaSpeech = createServerFn({ method: "POST" })
     if (cloud) return cloud;
     const gemini = await tryGeminiTts(clean, data.lang);
     if (gemini) return gemini;
+    return { ok: false };
+  });
+
+/**
+ * Transcribes recorded voice audio (including mixed Tenglish / Hinglish / Indian English and iOS Safari audio)
+ * using the configured transcription gateway model or Gemini multimodal audio fallback.
+ */
+export const transcribeNainaSpeech = createServerFn({ method: "POST" })
+  .middleware([requireFirebaseAuth])
+  .inputValidator((data: unknown) => transcribeInput.parse(data))
+  .handler(async ({ data }): Promise<TranscribeReply> => {
+    const base64Clean = data.audioBase64.includes(",") ? (data.audioBase64.split(",").pop() ?? "") : data.audioBase64;
+    if (!base64Clean) return { ok: false };
+    const cleanMime = data.mimeType.split(";")[0]?.trim() || "audio/webm";
+    const isoLang = data.lang === "te-IN" ? "te" : data.lang === "hi-IN" ? "hi" : "en";
+
+    if (process.env["LOVABLE_API_KEY"]) {
+      try {
+        const { transcribeAudio } = await import("@lovable.dev/ai-gateway");
+        const bytes = base64ToBytes(base64Clean);
+        const audioBlob = new Blob([Uint8Array.from(bytes)], { type: cleanMime });
+        const res = await transcribeAudio({
+          model: "google/gemini-3.5-transcribe",
+          file: audioBlob,
+          language: isoLang,
+          response_format: "json",
+        });
+        const text = typeof (res as { text?: unknown }).text === "string" ? (res as { text: string }).text.trim() : "";
+        if (text) return { ok: true, text, provider: "gateway" };
+      } catch (e) {
+        console.error("Gateway audio transcription error:", e);
+      }
+    }
+
+    const geminiKey = process.env["GEMINI_API_KEY"];
+    if (geminiKey) {
+      const langLabel = data.lang === "te-IN" ? "Telugu or Tenglish" : data.lang === "hi-IN" ? "Hindi or Hinglish" : "Indian English";
+      try {
+        const res = await fetch(
+          `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${encodeURIComponent(geminiKey)}`,
+          {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              contents: [
+                {
+                  parts: [
+                    {
+                      text: `Transcribe the spoken ${langLabel} user query accurately and concisely with no commentary or quotes. Preserve apartment terms like flat numbers, house tax, PTIN, maintenance, corpus fund, UPI, and ₹ amounts.`,
+                    },
+                    { inlineData: { mimeType: cleanMime, data: base64Clean } },
+                  ],
+                },
+              ],
+            }),
+            signal: AbortSignal.timeout(12_000),
+          },
+        );
+        if (res.ok) {
+          const json = (await res.json()) as {
+            candidates?: Array<{ content?: { parts?: Array<{ text?: string }> } }>;
+          };
+          const text = (json.candidates?.[0]?.content?.parts?.[0]?.text ?? "").trim();
+          if (text) return { ok: true, text, provider: "gemini" };
+        }
+      } catch (e) {
+        console.error("Gemini audio transcription error:", e);
+      }
+    }
+
     return { ok: false };
   });
 
@@ -709,12 +797,14 @@ SadanCloud App Knowledge:
 - Maker-Checker Governance: Secretary changes create proposals in Approvals; Treasurer confirms payments and Corpus Fund; President gives final approval on expenses, settings, roles, and financial report snapshots.
 - Multi-flat & Tenant modes: Owners with 2+ flats share one login linking all owned flats. Rented flats support either 4-digit Owner PIN Tenant Mode or Isolated Per-Flat Tenant Logins (set in Flats & Residents -> Manage login) restricted strictly to that rented flat.
 - Owner tools (hidden in Tenant Mode): House Tax PTIN reminders (President/Secretary can track Paid vs Unpaid flats on Dashboard), Private My Daily Expenses tracker with monthly budget & interactive Pie Chart, Polls, Complaints, Emergency Directory, Documents, and WhatsApp Flat Onboarding (/onboard/<slug>).
-Return valid JSON matching: {"answer": string, "link": string | null, "autoNavigate": boolean, "complaint": null | {"flatId": string, "title": string, "description": string, "category": string}}.
-Navigation rules:
+Return valid JSON matching: {"answer": string, "link": string | null, "autoNavigate": boolean, "complaint": null | {"flatId": string, "title": string, "description": string, "category": string}, "expense": null | {"amount": number, "category": string, "expenseDate": string, "method": "upi" | "cash" | "card", "note": string, "isRecurring": boolean}}.
+Today's date is ${today}.
+Navigation & action rules:
 - The user's role is "${role}" (portal_mode: "${effectivePortalMode}"). ONLY choose "link" from app_sections in FACTS.
-- If the user explicitly asks to open / go to / navigate / show a page, set "autoNavigate": true and warmly confirm you are opening it now.
+- If the user explicitly asks to open / go to / navigate to a page, set "autoNavigate": true and warmly confirm you are opening it now.
 - Otherwise, FIRST give the concrete facts answering their question, set "autoNavigate": false, and warmly ask if they would like you to open that page.
 - If the user wants to report a new problem and has own_flats and /complaints is in app_sections, fill "complaint" with flatId from own_flats, a short title, description, and category from: ${complaintCategories.join(", ")}. Otherwise complaint is null.
+- If the user asks to log/add/record a personal household expense (e.g. "Add ₹350 for groceries", "Paid 1500 to maid") AND /daily-expenses is in app_sections (not Tenant mode), fill "expense" with amount (>0), category from [${PERSONAL_EXPENSE_CATEGORIES.join(", ")}], expenseDate (YYYY-MM-DD, default ${today}), method ("upi" | "cash" | "card"), concise note, and isRecurring boolean, and set "link": "/daily-expenses", "autoNavigate": false. Otherwise expense is null.
 FACTS: ${JSON.stringify(facts)}`;
 
     const parseJsonReply = (raw: string): AssistantReply => {
@@ -729,6 +819,39 @@ FACTS: ${JSON.stringify(facts)}`;
     const finalize = (parsed: AssistantReply): AssistantReply => {
       if (parsed.complaint && (!myFlats.some((f) => f.id === parsed.complaint?.flatId) || !sections.some((s) => s.path === "/complaints"))) {
         parsed.complaint = null;
+      }
+      if (parsed.expense) {
+        const canPersonalExpense = !isTenantView && sections.some((s) => s.path === "/daily-expenses");
+        const amt = Number(parsed.expense.amount);
+        if (!canPersonalExpense || !Number.isFinite(amt) || amt <= 0 || amt > 1_000_000) {
+          parsed.expense = null;
+        } else {
+          const validCat = (PERSONAL_EXPENSE_CATEGORIES as readonly string[]).includes(parsed.expense.category)
+            ? (parsed.expense.category as PersonalExpenseCategory)
+            : ("Other" as PersonalExpenseCategory);
+          const rawDate = typeof parsed.expense.expenseDate === "string" && /^\d{4}-\d{2}-\d{2}$/.test(parsed.expense.expenseDate)
+            ? parsed.expense.expenseDate
+            : today;
+          const clampedMonth = clampAccountingMonth(rawDate.slice(0, 7));
+          const safeDate =
+            rawDate.slice(0, 7) < MIN_ACCOUNTING_MONTH || rawDate > today
+              ? `${clampedMonth}${rawDate.slice(7)}` > today
+                ? today
+                : `${clampedMonth}-01`
+              : rawDate;
+          const method: PersonalExpenseMode =
+            parsed.expense.method === "cash" || parsed.expense.method === "card" ? parsed.expense.method : "upi";
+          parsed.expense = {
+            amount: amt,
+            category: validCat,
+            expenseDate: safeDate,
+            method,
+            note: String(parsed.expense.note || validCat).trim().slice(0, 80) || validCat,
+            isRecurring: Boolean(parsed.expense.isRecurring),
+          };
+        }
+      } else {
+        parsed.expense = null;
       }
       const sec = sections.find((x) => x.path === parsed.link);
       parsed.link = sec ? sec.path : null;
@@ -789,7 +912,7 @@ FACTS: ${JSON.stringify(facts)}`;
               schema: {
                 type: "object",
                 additionalProperties: false,
-                required: ["answer", "link", "autoNavigate", "complaint"],
+                required: ["answer", "link", "autoNavigate", "complaint", "expense"],
                 properties: {
                   answer: { type: "string" },
                   link: { type: ["string", "null"] },
@@ -810,6 +933,24 @@ FACTS: ${JSON.stringify(facts)}`;
                       },
                     ],
                   },
+                  expense: {
+                    anyOf: [
+                      { type: "null" },
+                      {
+                        type: "object",
+                        additionalProperties: false,
+                        required: ["amount", "category", "expenseDate", "method", "note", "isRecurring"],
+                        properties: {
+                          amount: { type: "number" },
+                          category: { type: "string", enum: [...PERSONAL_EXPENSE_CATEGORIES] },
+                          expenseDate: { type: "string" },
+                          method: { type: "string", enum: ["upi", "cash", "card"] },
+                          note: { type: "string" },
+                          isRecurring: { type: "boolean" },
+                        },
+                      },
+                    ],
+                  },
                 },
               },
             },
@@ -826,5 +967,5 @@ FACTS: ${JSON.stringify(facts)}`;
       }
     }
 
-    return localAssistantReply(data.question, lang, facts, sections, myFlats);
+    return localAssistantReply(data.question, lang, facts, sections, myFlats, today);
   });

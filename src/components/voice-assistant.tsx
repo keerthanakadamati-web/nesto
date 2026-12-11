@@ -7,6 +7,7 @@ import { getFirebaseFirestore, getFirebaseUser } from "@/integrations/firebase/c
 import {
   askAssistant,
   synthesizeNainaSpeech,
+  transcribeNainaSpeech,
   type AssistantLang,
   type AssistantReply,
 } from "@/lib/assistant.functions";
@@ -54,10 +55,14 @@ const UI_COPY: Record<
     tenantGreeting: (name: string) => string;
     placeholder: string;
     listening: string;
+    recordingHint: string;
+    transcribing: string;
     thinking: string;
     openLabel: (label: string) => string;
     submitComplaint: string;
     complaintSubmitted: string;
+    saveExpense: string;
+    expenseSaved: string;
     genericError: string;
     chips: {
       admin: readonly string[];
@@ -74,10 +79,14 @@ const UI_COPY: Record<
       `Hi${name ? ` ${name}` : ""}! I'm Naina. Ask me about your rented flat's monthly maintenance dues, payment receipts, UPI steps, or latest announcements!`,
     placeholder: "Type or tap the mic…",
     listening: "Listening…",
+    recordingHint: "Recording… tap mic to send",
+    transcribing: "Understanding voice…",
     thinking: "Naina is thinking…",
     openLabel: (label) => `Open ${label} →`,
     submitComplaint: "Submit complaint",
     complaintSubmitted: "Your complaint has been submitted! The committee has been notified.",
+    saveExpense: "Save expense",
+    expenseSaved: "Saved to My Daily Expenses!",
     genericError: "Sorry, I couldn't answer just now. Please try again.",
     chips: {
       admin: ["Open Societies", "Admin Dashboard", "Technical Support", "Website Renewal"],
@@ -93,10 +102,14 @@ const UI_COPY: Record<
       `నమస్కారం${name ? ` ${name}` : ""}! నేను నైనా. మీ అద్దె ఫ్లాట్ మెయింటెనెన్స్ డ్యూస్, రసీదులు, UPI చెల్లింపు లేదా ప్రకటనల గురించి అడగండి!`,
     placeholder: "టైప్ చేయండి లేదా మైక్ నొక్కండి…",
     listening: "వింటున్నాను…",
+    recordingHint: "రికార్డ్ అవుతోంది… పంపడానికి మైక్ నొక్కండి",
+    transcribing: "వాయిస్ అర్థం చేసుకుంటోంది…",
     thinking: "నైనా ఆలోచిస్తోంది…",
     openLabel: (label) => `${label} ఓపెన్ చేయి →`,
     submitComplaint: "ఫిర్యాదు సబ్మిట్ చేయండి",
     complaintSubmitted: "మీ ఫిర్యాదు నమోదైంది! కమిటీకి తెలియజేశాము.",
+    saveExpense: "ఖర్చు సేవ్ చేయండి",
+    expenseSaved: "మీ డైలీ ఖర్చులలో సేవ్ చేయబడింది!",
     genericError: "క్షమించండి, ఇప్పుడే సమాధానం ఇవ్వలేకపోయాను. మళ్ళీ ప్రయత్నించండి.",
     chips: {
       admin: ["సొసైటీలు ఓపెన్ చేయి", "డాష్‌బోర్డ్ ఓపెన్ చేయి", "టెక్నికల్ సపోర్ట్", "లైసెన్స్ రెన్యూవల్"],
@@ -112,10 +125,14 @@ const UI_COPY: Record<
       `नमस्ते${name ? ` ${name}` : ""}! मैं नैना हूँ। अपने किराए के फ्लैट का मेंटेनेंस बकाया, रसीदें, UPI भुगतान या सोसायटी की घोषणाओं के बारे में पूछ सकती हैं!`,
     placeholder: "टाइप करें या माइक दबाएं…",
     listening: "सुन रही हूँ…",
+    recordingHint: "रिकॉर्डिंग… भेजने के लिए माइक दबाएं",
+    transcribing: "आवाज़ समझ रही हूँ…",
     thinking: "नैना सोच रही है…",
     openLabel: (label) => `${label} खोलें →`,
     submitComplaint: "शिकायत सबमिट करें",
     complaintSubmitted: "आपकी शिकायत दर्ज हो गई है! कमेटी को सूचित कर दिया गया है।",
+    saveExpense: "खर्च सेव करें",
+    expenseSaved: "आपके दैनिक खर्च में सेव हो गया!",
     genericError: "माफ़ कीजिए, अभी जवाब नहीं दे सकी। कृपया फिर से कोशिश करें।",
     chips: {
       admin: ["सोसायटीज़ खोलो", "डैशबोर्ड खोलो", "टेक्निकल सपोर्ट", "लाइसेंस नवीनीकरण"],
@@ -137,6 +154,18 @@ function readInitialVoiceOn(): boolean {
   return window.localStorage.getItem(VOICE_STORAGE_KEY) !== "false";
 }
 
+function blobToBase64(blob: Blob): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onloadend = () => {
+      const res = typeof reader.result === "string" ? reader.result : "";
+      resolve(res.includes(",") ? (res.split(",").pop() ?? "") : res);
+    };
+    reader.onerror = () => reject(new Error("Could not read audio recording"));
+    reader.readAsDataURL(blob);
+  });
+}
+
 export function VoiceAssistant() {
   const navigate = useNavigate();
   const slug = useActiveSocietySlug();
@@ -149,6 +178,8 @@ export function VoiceAssistant() {
   const [text, setText] = useState("");
   const [lang, setLang] = useState<AssistantLang>(readInitialLang);
   const [listening, setListening] = useState(false);
+  const [recordingAudio, setRecordingAudio] = useState(false);
+  const [transcribing, setTranscribing] = useState(false);
   const [busy, setBusy] = useState(false);
   const [voiceOn, setVoiceOn] = useState<boolean>(readInitialVoiceOn);
   const [msgs, setMsgs] = useState<Msg[]>(() => [
@@ -162,6 +193,10 @@ export function VoiceAssistant() {
   const rec = useRef<Recognition | null>(null);
   const recTimerRef = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const retryTimerRef = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  const mediaRecorderRef = useRef<MediaRecorder | null>(null);
+  const mediaStreamRef = useRef<MediaStream | null>(null);
+  const mediaStopTimerRef = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  const unsupportedSpeechLangsRef = useRef<Record<string, boolean>>({});
   const audioRef = useRef<HTMLAudioElement | null>(null);
   const speechVersion = useRef(0);
   const scrollEndRef = useRef<HTMLDivElement | null>(null);
@@ -179,17 +214,29 @@ export function VoiceAssistant() {
     });
   }, [lang, firstName, isTenantView]);
 
-  // Stop active voice recognition and speech synthesis cleanly if VoiceAssistant unmounts.
+  // Stop active voice recognition, MediaRecorder streams, and speech synthesis cleanly if VoiceAssistant unmounts.
   useEffect(() => {
     return () => {
       clearTimeout(recTimerRef.current);
       clearTimeout(retryTimerRef.current);
+      clearTimeout(mediaStopTimerRef.current);
       try {
         rec.current?.stop();
       } catch {
         /* ignore */
       }
       rec.current = null;
+      try {
+        if (mediaRecorderRef.current && mediaRecorderRef.current.state !== "inactive") {
+          mediaRecorderRef.current.onstop = null;
+          mediaRecorderRef.current.stop();
+        }
+      } catch {
+        /* ignore */
+      }
+      mediaRecorderRef.current = null;
+      mediaStreamRef.current?.getTracks().forEach((t) => t.stop());
+      mediaStreamRef.current = null;
       speechVersion.current += 1;
       if (audioRef.current) {
         try {
@@ -333,9 +380,29 @@ export function VoiceAssistant() {
     }
   }
 
+  function stopMediaCapture(discard = false) {
+    clearTimeout(mediaStopTimerRef.current);
+    const mr = mediaRecorderRef.current;
+    mediaRecorderRef.current = null;
+    if (mr) {
+      if (discard) mr.onstop = null;
+      try {
+        if (mr.state !== "inactive") mr.stop();
+      } catch {
+        /* ignore */
+      }
+    }
+    if (discard) {
+      mediaStreamRef.current?.getTracks().forEach((t) => t.stop());
+      mediaStreamRef.current = null;
+    }
+    setRecordingAudio(false);
+  }
+
   function stopRecognition() {
     clearTimeout(recTimerRef.current);
     clearTimeout(retryTimerRef.current);
+    stopMediaCapture(true);
     const active = rec.current;
     rec.current = null;
     if (active) {
@@ -351,18 +418,120 @@ export function VoiceAssistant() {
     setListening(false);
   }
 
+  async function startAudioRecording() {
+    if (typeof navigator === "undefined" || !navigator.mediaDevices?.getUserMedia || typeof MediaRecorder === "undefined") {
+      setMsgs((m) => [
+        ...m,
+        { from: "helper", text: "Voice recording is not supported on this browser. Please type your question instead." },
+      ]);
+      return;
+    }
+    stopSpeaking();
+    unlockAudio();
+    if (recordingAudio && mediaRecorderRef.current) {
+      stopMediaCapture(false);
+      return;
+    }
+    stopRecognition();
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      mediaStreamRef.current = stream;
+      const preferredMime =
+        typeof MediaRecorder.isTypeSupported === "function"
+          ? MediaRecorder.isTypeSupported("audio/mp4")
+            ? "audio/mp4"
+            : MediaRecorder.isTypeSupported("audio/webm;codecs=opus")
+              ? "audio/webm;codecs=opus"
+              : MediaRecorder.isTypeSupported("audio/webm")
+                ? "audio/webm"
+                : ""
+          : "";
+      const recorder = preferredMime ? new MediaRecorder(stream, { mimeType: preferredMime }) : new MediaRecorder(stream);
+      const chunks: BlobPart[] = [];
+      recorder.ondataavailable = (ev) => {
+        if (ev.data && ev.data.size > 0) chunks.push(ev.data);
+      };
+      recorder.onstop = async () => {
+        clearTimeout(mediaStopTimerRef.current);
+        mediaRecorderRef.current = null;
+        stream.getTracks().forEach((t) => t.stop());
+        mediaStreamRef.current = null;
+        setRecordingAudio(false);
+        setListening(false);
+        if (!chunks.length) return;
+        const mimeType = recorder.mimeType || preferredMime || "audio/webm";
+        const blob = new Blob(chunks, { type: mimeType });
+        if (blob.size < 400) return;
+        setTranscribing(true);
+        try {
+          const audioBase64 = await blobToBase64(blob);
+          const tr = await transcribeNainaSpeech({ data: { audioBase64, mimeType, lang } });
+          if (tr.ok && tr.text) {
+            if (busyRef.current) setText(tr.text);
+            else void send(tr.text);
+          } else {
+            setMsgs((m) => [
+              ...m,
+              {
+                from: "helper",
+                text: "Could not transcribe voice audio cleanly. Please try speaking again or type your question.",
+              },
+            ]);
+          }
+        } catch {
+          setMsgs((m) => [
+            ...m,
+            { from: "helper", text: "Could not process voice audio right now. Please type your question instead." },
+          ]);
+        } finally {
+          setTranscribing(false);
+        }
+      };
+      mediaRecorderRef.current = recorder;
+      setRecordingAudio(true);
+      setListening(true);
+      recorder.start(250);
+      mediaStopTimerRef.current = setTimeout(() => {
+        if (mediaRecorderRef.current === recorder && recorder.state !== "inactive") {
+          stopMediaCapture(false);
+        }
+      }, 15_000);
+    } catch {
+      setRecordingAudio(false);
+      setListening(false);
+      setMsgs((m) => [
+        ...m,
+        {
+          from: "helper",
+          text: "Microphone is blocked. Please allow microphone access for this site in your browser settings.",
+        },
+      ]);
+    }
+  }
+
   function listen(retry = 0) {
+    if (recordingAudio) {
+      stopMediaCapture(false);
+      return;
+    }
     const w = window as unknown as {
       SpeechRecognition?: new () => Recognition;
       webkitSpeechRecognition?: new () => Recognition;
     };
     const Ctor = w.SpeechRecognition ?? w.webkitSpeechRecognition;
-    if (!Ctor) {
-      setMsgs((m) => [
-        ...m,
-        { from: "helper", text: "Voice input is not supported on this browser. Please type your question instead." },
-      ]);
-      return;
+    const canRecord = typeof navigator !== "undefined" && Boolean(navigator.mediaDevices?.getUserMedia) && typeof MediaRecorder !== "undefined";
+    if (!Ctor || isIOS() || unsupportedSpeechLangsRef.current[lang]) {
+      if (canRecord) {
+        void startAudioRecording();
+        return;
+      }
+      if (!Ctor) {
+        setMsgs((m) => [
+          ...m,
+          { from: "helper", text: "Voice input is not supported on this browser. Please type your question instead." },
+        ]);
+        return;
+      }
     }
     stopSpeaking();
     unlockAudio();
@@ -371,7 +540,7 @@ export function VoiceAssistant() {
       return;
     }
     stopRecognition();
-    const r = new Ctor();
+    const r = new Ctor!();
     r.lang = lang;
     r.interimResults = true;
     r.continuous = !isIOS();
@@ -430,6 +599,13 @@ export function VoiceAssistant() {
     r.onerror = (e) => {
       clearTimeout(recTimerRef.current);
       const err = e?.error;
+      if (!said.trim() && err === "language-not-supported" && canRecord) {
+        unsupportedSpeechLangsRef.current[lang] = true;
+        retrying = true;
+        sent = true;
+        void startAudioRecording();
+        return;
+      }
       if (!said.trim() && retry < 1 && (err === "network" || err === "audio-capture" || err === "no-speech")) {
         retrying = true;
         sent = true;
@@ -584,6 +760,59 @@ export function VoiceAssistant() {
     }
   }
 
+  async function saveExpense(i: number) {
+    const ex = msgs[i]?.reply?.expense;
+    if (!ex) return;
+    setBusy(true);
+    try {
+      const user = await getFirebaseUser();
+      if (!user) throw new Error("Please sign in again.");
+      const { societyId } = await fetchUserRole(user.uid);
+      const effectiveSocietyId = societyId ?? "s1";
+      const now = new Date().toISOString();
+      await addDoc(collection(getFirebaseFirestore(), "personal_expenses"), {
+        user_id: user.uid,
+        society_id: effectiveSocietyId,
+        expense_date: ex.expenseDate,
+        expense_month: ex.expenseDate.slice(0, 7),
+        category: ex.category,
+        amount: ex.amount,
+        method: ex.method,
+        note: ex.note.trim() || null,
+        is_recurring: ex.isRecurring,
+        created_at: now,
+      });
+      const savedMsg = UI_COPY[lang].expenseSaved;
+      setMsgs((m) =>
+        m
+          .map((x, j) => (j === i ? { ...x, reply: { ...x.reply!, expense: null } } : x))
+          .concat({
+            from: "helper",
+            text: savedMsg,
+            skipPendingNav: true,
+            reply: {
+              answer: savedMsg,
+              link: "/daily-expenses",
+              linkLabel: "My Daily Expenses",
+              complaint: null,
+              expense: null,
+            },
+          }),
+      );
+      void speak(savedMsg, lang);
+      window.dispatchEvent(new Event("personal-expenses-changed"));
+    } catch (e) {
+      setMsgs((m) =>
+        m.concat({
+          from: "helper",
+          text: `Could not save expense: ${e instanceof Error ? e.message : "Please try again."}`,
+        }),
+      );
+    } finally {
+      setBusy(false);
+    }
+  }
+
   const copy = UI_COPY[lang];
 
   if (!open) {
@@ -679,6 +908,23 @@ export function VoiceAssistant() {
                 </Button>
               </div>
             )}
+            {m.reply?.expense && (
+              <div className="mt-2 rounded-md border border-border bg-card p-2.5">
+                <div className="flex items-center justify-between gap-2">
+                  <p className="font-semibold">₹{m.reply.expense.amount.toLocaleString("en-IN")}</p>
+                  <span className="rounded-full bg-muted px-2 py-0.5 text-[11px] font-medium">
+                    {m.reply.expense.category}
+                  </span>
+                </div>
+                <p className="mt-1 text-xs text-muted-foreground">
+                  {m.reply.expense.note} · {m.reply.expense.expenseDate} · {m.reply.expense.method.toUpperCase()}
+                  {m.reply.expense.isRecurring ? " · Monthly" : ""}
+                </p>
+                <Button size="sm" className="mt-2" disabled={busy} onClick={() => saveExpense(i)}>
+                  {copy.saveExpense}
+                </Button>
+              </div>
+            )}
           </div>
         ))}
 
@@ -723,6 +969,7 @@ export function VoiceAssistant() {
           type="button"
           variant={listening ? "destructive" : "outline"}
           size="icon"
+          disabled={transcribing}
           aria-label={listening ? "Stop listening" : "Speak"}
           onClick={() => listen()}
         >
@@ -730,7 +977,15 @@ export function VoiceAssistant() {
         </Button>
         <input
           className="min-w-0 flex-1 rounded-lg border border-input bg-card px-3 text-sm"
-          placeholder={listening ? copy.listening : copy.placeholder}
+          placeholder={
+            transcribing
+              ? copy.transcribing
+              : recordingAudio
+                ? copy.recordingHint
+                : listening
+                  ? copy.listening
+                  : copy.placeholder
+          }
           value={text}
           onChange={(e) => setText(e.target.value)}
           maxLength={1000}

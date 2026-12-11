@@ -157,6 +157,14 @@ export function PersonalExpensesPage() {
   }, [loading, userId, load]);
 
   useEffect(() => {
+    const onChanged = () => {
+      if (!loading && userId) void load();
+    };
+    window.addEventListener("personal-expenses-changed", onChanged);
+    return () => window.removeEventListener("personal-expenses-changed", onChanged);
+  }, [loading, userId, load]);
+
+  useEffect(() => {
     if (!ready || !userId || societyId !== "s0" || month !== maxMonth) return;
     if (budget !== null) return;
     const hasMonthItems = items.some((it) => (it.expense_month || it.expense_date.slice(0, 7)) === month);

@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   isAffirmative,
   localAssistantReply,
+  parseExpenseDraftFromText,
   resolveAssistantDestination,
   sectionsForRole,
   type AssistantFacts,
@@ -396,5 +397,46 @@ describe("Naina flat-specific, committee-specific, and full app Q&A", () => {
     const teTreasHt = localAssistantReply("హౌస్ టాక్స్ ఎంతమంది కట్టారు", "te-IN", treasFacts, treasFacts.app_sections, []);
     expect(teTreasHt.link).toBe("/dashboard");
     expect(teTreasHt.answer).toContain("హౌస్ ట్యాక్స్");
+
+    // Natural Tenglish & Hinglish queries
+    const tenglishRate = localAssistantReply("Ee month maintenance entha?", "te-IN", facts, s, facts.own_flats);
+    expect(tenglishRate.link).toBe("/maintenance");
+    expect(tenglishRate.answer).toContain("1,500");
+
+    const hinglishHt = localAssistantReply("House tax kitne logon ne bhara?", "hi-IN", facts, s, facts.own_flats);
+    expect(hinglishHt.link).toBe("/dashboard");
+    expect(hinglishHt.answer).toContain("1 फ्लैट्स का टैक्स");
+
+    const tenglishFund = localAssistantReply("Corpus fund entha undi?", "te-IN", facts, s, facts.own_flats);
+    expect(tenglishFund.link).toBe("/fund");
+    expect(tenglishFund.answer).toContain("86,500");
+
+    const tenglishCmp = localAssistantReply("Water problem undi complaint pettali", "en-IN", resFacts, resFacts.app_sections, resFacts.own_flats);
+    expect(tenglishCmp.complaint).toMatchObject({ flatId: "f105", category: "Water" });
+  });
+
+  it("parses Voice-to-Log daily household expenses cleanly and excludes society maintenance/tenant mode", () => {
+    const resFacts = richFacts("resident", "owner");
+    const s = resFacts.app_sections;
+    const today = "2026-12-11";
+
+    const groc = localAssistantReply("Add ₹350 for groceries", "en-IN", resFacts, s, resFacts.own_flats, today);
+    expect(groc.expense).toMatchObject({ amount: 350, category: "Groceries", expenseDate: today, method: "upi" });
+    expect(groc.link).toBe("/daily-expenses");
+    expect(groc.autoNavigate).toBe(false);
+
+    const maid = localAssistantReply("Paid 1500 to maid in cash yesterday", "en-IN", resFacts, s, resFacts.own_flats, today);
+    expect(maid.expense).toMatchObject({ amount: 1500, category: "Maid & Cook", expenseDate: "2026-12-10", method: "cash" });
+
+    const teMilk = localAssistantReply("₹200 పాలు ఖర్చు వేయ్", "te-IN", resFacts, s, resFacts.own_flats, today);
+    expect(teMilk.expense).toMatchObject({ amount: 200, category: "Milk & Veg", expenseDate: today });
+
+    // Society maintenance payment must NOT turn into a personal expense draft
+    expect(parseExpenseDraftFromText("Paid 1500 for monthly maintenance", today)).toBeNull();
+
+    // Tenant Mode must not allow personal expense logging
+    const tenantFacts = richFacts("resident", "tenant");
+    const tenantTry = localAssistantReply("Add ₹350 for groceries", "en-IN", tenantFacts, tenantFacts.app_sections, tenantFacts.own_flats, today);
+    expect(tenantTry.expense ?? null).toBeNull();
   });
 });
