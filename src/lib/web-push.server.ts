@@ -131,20 +131,19 @@ async function deliver(logId: string, sub: Sub, payload: PushPayload, attempts: 
   return outcome;
 }
 
-/**
- * Sends one notification to every enabled device of the given users.
- * The (event, device) unique key means repeated calls never notify a device twice.
- * "accepted" means the push service took the message; it does not prove the phone showed it.
- */
-export async function sendPushToUsers(userIds: string[], payload: PushPayload, event: PushEvent) {
-  const ids = [...new Set(userIds)].filter(Boolean);
-  const result = { accepted: 0, failed: 0, expired: 0, skipped: 0 };
-  if (!ids.length) return result;
-  const idSet = new Set(ids);
-  const tagged = { ...payload, tag: payload.tag ?? `${event.eventType}-${event.eventId}` };
+export type StoredPushSubscription = {
+  id: string;
+  user_id: string;
+  endpoint: string;
+  p256dh: string;
+  auth: string;
+};
+
+/** Lists all currently enabled device push subscriptions once for batch dispatch. */
+export async function listEnabledPushSubscriptions(): Promise<StoredPushSubscription[]> {
   const allSubs = await adminFsListCollection("push_subscriptions");
-  const subs = allSubs
-    .filter((d) => idSet.has(String(d["user_id"] ?? "")) && Boolean(d["enabled"]))
+  return allSubs
+    .filter((d) => Boolean(d["enabled"]) && typeof d["endpoint"] === "string" && typeof d["p256dh"] === "string" && typeof d["auth"] === "string")
     .map((d) => ({
       id: String(d["id"] ?? ""),
       user_id: String(d["user_id"] ?? ""),
@@ -152,6 +151,26 @@ export async function sendPushToUsers(userIds: string[], payload: PushPayload, e
       p256dh: String(d["p256dh"] ?? ""),
       auth: String(d["auth"] ?? ""),
     }));
+}
+
+/**
+ * Sends one notification to every enabled device of the given users.
+ * The (event, device) unique key means repeated calls never notify a device twice.
+ * "accepted" means the push service took the message; it does not prove the phone showed it.
+ */
+export async function sendPushToUsers(
+  userIds: string[],
+  payload: PushPayload,
+  event: PushEvent,
+  preloadedSubs?: StoredPushSubscription[],
+) {
+  const ids = [...new Set(userIds)].filter(Boolean);
+  const result = { accepted: 0, failed: 0, expired: 0, skipped: 0 };
+  if (!ids.length) return result;
+  const idSet = new Set(ids);
+  const tagged = { ...payload, tag: payload.tag ?? `${event.eventType}-${event.eventId}` };
+  const allSubs = preloadedSubs ?? (await listEnabledPushSubscriptions());
+  const subs = allSubs.filter((d) => idSet.has(d.user_id));
   for (const sub of subs) {
     const endpointHash = await sha256Hex(sub.endpoint);
     const logId = `${event.eventType}__${event.eventId}__${sub.id}`;

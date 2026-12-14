@@ -32,6 +32,7 @@ import { PilotAcknowledgments } from "@/components/pilot-acknowledgments";
 import { settingsSections } from "@/lib/settings-access";
 import { triggerPush } from "@/lib/push-client";
 import { backupAndDelete } from "@/lib/recycle-bin";
+import { useActiveSocietySlug } from "@/lib/society-url";
 
 type Page = "owners" | "flats" | "tenants" | "maintenance" | "payments" | "settings";
 type Flat = Account & {
@@ -73,7 +74,10 @@ function statementPdf(flat: Flat, payments: Payment[], month: string, rates: Mai
 
 export function AdministrativePage({ page }: { page: Page }) {
   const navigate = useNavigate();
-  const { role, loading, name, userId, email, societyName, societyId } = useSessionRole();
+  const activeSlug = useActiveSocietySlug();
+  const { role, loading, name, userId, email, societyName, societyId: roleSocietyId } = useSessionRole();
+  const [resolvedSocId, setResolvedSocId] = useState<string | null>(null);
+  const societyId = roleSocietyId ?? resolvedSocId;
   const writable = canSubmitChanges(role);
   const finance = page === "maintenance" || page === "payments";
   const [ready, setReady] = useState(false);
@@ -102,7 +106,13 @@ export function AdministrativePage({ page }: { page: Page }) {
     setError("");
     try {
       const db = getFirebaseFirestore();
-      const { societyId } = userId ? await fetchUserRole(userId) : { societyId: null };
+      const { societyId: roleSocId } = userId ? await fetchUserRole(userId) : { societyId: null };
+      let societyId = roleSocId;
+      if (!societyId && activeSlug) {
+        const socSnap = await getDocs(query(collection(db, "societies"), where("slug", "==", activeSlug))).catch(() => null);
+        societyId = socSnap?.docs[0]?.id ?? null;
+      }
+      setResolvedSocId(societyId);
       const [configuration, flatsSnap, paymentsSnap, loadedSettings, loadedTreasurerIds] = await Promise.all([
         page === "settings" ? Promise.resolve({ rates: [], bills: [] }) : loadBillingConfiguration(societyId),
         page === "settings" || !societyId ? Promise.resolve(null) : getDocs(query(collection(db, "flats"), where("society_id", "==", societyId))),
@@ -138,7 +148,7 @@ export function AdministrativePage({ page }: { page: Page }) {
     } catch {
       setError("Could not load these records. Please try again.");
     }
-  }, [page, role, finance]);
+  }, [page, role, finance, activeSlug, userId]);
   useEffect(() => {
     let active = true;
     if (loading) return;

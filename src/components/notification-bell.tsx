@@ -511,6 +511,7 @@ export function NotificationBell({ className }: { className?: string }) {
     window.addEventListener("registrations-changed", onChanged);
     window.addEventListener("approvals-changed", onChanged);
     window.addEventListener("complaints-changed", onChanged);
+    window.addEventListener("reminders-settings-changed", onChanged);
     return () => {
       active = false;
       window.clearTimeout(initialTimer);
@@ -518,6 +519,7 @@ export function NotificationBell({ className }: { className?: string }) {
       window.removeEventListener("registrations-changed", onChanged);
       window.removeEventListener("approvals-changed", onChanged);
       window.removeEventListener("complaints-changed", onChanged);
+      window.removeEventListener("reminders-settings-changed", onChanged);
     };
   }, [loading, userId, role, key]);
 

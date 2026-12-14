@@ -1,12 +1,13 @@
 import { useEffect, useState } from "react";
-import { doc, setDoc } from "firebase/firestore";
+import { collection, getDocs, query, where } from "firebase/firestore";
 import { Button } from "@/components/ui/button";
 import { Switch } from "@/components/ui/switch";
 import { Field, Notice } from "@/components/app-ui";
-import { getFirebaseUser } from "@/integrations/firebase/client";
+import { getFirebaseFirestore, getFirebaseUser } from "@/integrations/firebase/client";
 import { saveAdministrativeChange } from "@/lib/approval";
 import { type SocietyConfiguration, saveSocietySettings, upsertMaintenanceRate } from "@/lib/configuration";
 import { fetchUserRole } from "@/lib/session";
+import { useActiveSocietySlug } from "@/lib/society-url";
 import { type MaintenanceRate } from "@/lib/billing-config";
 import { monthName, rupees } from "@/lib/format";
 
@@ -27,6 +28,7 @@ function normalizeSettings(settings: SocietyConfiguration, fallbackMonth: string
   };
 }
 export function MaintenanceSettings({ settings, rates, writable, onSaved }: { settings: SocietyConfiguration; rates: MaintenanceRate[]; writable: boolean; onSaved: () => Promise<void> }) {
+  const activeSlug = useActiveSocietySlug();
   const currentMonth = new Date().toLocaleDateString("en-CA", { timeZone: "Asia/Kolkata", year: "numeric", month: "2-digit" }).slice(0, 7);
   const minMonth = currentMonth;
   const safeSettings = normalizeSettings(settings, minMonth);
@@ -92,7 +94,12 @@ export function MaintenanceSettings({ settings, rates, writable, onSaved }: { se
         async () => {
           const user = await getFirebaseUser();
           const { societyId } = user ? await fetchUserRole(user.uid) : { societyId: null };
-          await saveSocietySettings(values, societyId);
+          let effectiveSocietyId = societyId;
+          if (!effectiveSocietyId && activeSlug) {
+            const socSnap = await getDocs(query(collection(getFirebaseFirestore(), "societies"), where("slug", "==", activeSlug))).catch(() => null);
+            effectiveSocietyId = socSnap?.docs[0]?.id ?? null;
+          }
+          await saveSocietySettings(values, effectiveSocietyId);
           if (section === "maintenance") {
             await upsertMaintenanceRate(
               draft.effective_month,
@@ -101,13 +108,14 @@ export function MaintenanceSettings({ settings, rates, writable, onSaved }: { se
                 due_day: draft.due_day,
                 fy_start_month: draft.fy_start_month,
               },
-              societyId,
+              effectiveSocietyId,
             );
           }
           return { error: null };
         },
       );
       if (result.error) { setError(result.error.message); return; }
+      if (typeof window !== "undefined") window.dispatchEvent(new Event("reminders-settings-changed"));
       await onSaved(); setMessage(result.pending ? "Submitted for President approval. Saved settings remain unchanged until approval." : "Settings saved.");
     } catch { setError("Could not save these settings. Please try again."); }
     finally { setBusy(false); }
