@@ -23,6 +23,7 @@ import {
   isDirectNavigateIntent,
   localAssistantReply,
   localizedOpeningMessage,
+  normalizeVoiceTranscript,
   sectionsForRole,
   type AssistantFacts,
   type AssistantLang,
@@ -865,7 +866,7 @@ FACTS: ${JSON.stringify(facts)}`;
       const sec = sections.find((x) => x.path === parsed.link);
       parsed.link = sec ? sec.path : null;
       parsed.linkLabel = sec ? sec.label : null;
-      parsed.autoNavigate = Boolean(sec && (parsed.autoNavigate || isDirectNavigateIntent(data.question)));
+      parsed.autoNavigate = Boolean(sec && (parsed.autoNavigate || isDirectNavigateIntent(normalizeVoiceTranscript(data.question))));
       return parsed;
     };
 

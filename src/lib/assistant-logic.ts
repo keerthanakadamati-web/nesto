@@ -243,8 +243,8 @@ export function resolveAssistantDestination(link: string, slug?: string | null):
 }
 
 export function isAffirmative(q: string): boolean {
-  const s = q.trim().toLowerCase().replace(/[.!?,।]/g, "");
-  return /^(yes|yeah|yep|yup|sure|ok|okay|please|go ahead|open|open it|take me|take me there|do it|haan|ha|han|ji|ji haan|theek hai|thik hai|kholo|khol do|हाँ|हां|जी|जी हाँ|ठीक है|खोलो|खोल दो|అవును|సరే|ఓపెన్|ఓపెన్ చేయి|చూపించు|avunu|sare|open cheyi|yes please)$/.test(
+  const s = q.trim().toLowerCase().replace(/[.!?,।]/g, "").replace(/\s+/g, " ");
+  return /^(yes|yeah|yep|yup|sure|ok|okay|please|yes please|go ahead|open|open it|take me|take me there|do it|haan|ha|han|ji|ji haan|theek hai|thik hai|kholo|khol do|karo|kar do|dikhao|हाँ|हां|जी|जी हाँ|ठीक है|ठीक|खोलो|खोल दो|खोलें|खोलिए|करो|कर दो|करें|करिए|दिखाओ|दिखाएं|అవును|సరే|ఓకే|యస్|ఎస్|ఓపెన్|ఓపెన్ చేయ్|ఓపెన్ చేయి|ఓపెన్ చెయ్యి|ఓపెన్ చేయూ|ఓపెన్ చేయండి|చేయ్|చేయి|చెయ్యి|చేయూ|చేయండి|చూపించు|చూపించండి|తప్పకుండా|avunu|sare|chey|cheyi|cheyyi|cheyandi|open chey|open cheyi|open cheyyi|open cheyandi|chupinchu)$/.test(
     s,
   );
 }
@@ -258,7 +258,7 @@ export function isDirectNavigateIntent(q: string): boolean {
     );
   return (
     navShow ||
-    /(\b(open|go to|take me( to)?|navigate( to)?|launch|switch to)\b|ఓపెన్|చూపించు|వెళ్ళు|తీసుకెళ్ళు|खोलो|खोलें|दिखाओ|दिखाएं|ले चलो|जाओ|kholo|dikhao|open cheyi|chupinchu)/i.test(
+    /(\b(open|go to|take me( to)?|navigate( to)?|launch|switch to)\b|ఓపెన్|చూపించు|వెళ్ళు|తీసుకెళ్ళు|खोलो|खोलें|खोलिए|दिखाओ|दिखाएं|ले चलो|जाओ|kholo|dikhao|open chey|open cheyi|open cheyyi|chupinchu)/i.test(
       s,
     )
   );
@@ -296,7 +296,7 @@ function shiftIsoDate(ymd: string, deltaDays: number): string {
 }
 
 const DOMAIN_TERM_HINT_RE =
-  /(house\s*tax|maintenance|corpus|fund|flat|expense|daily\s*expense|groceries|complaint|approval|payment|receipt|announcement|watchman|plumber|electrician|president|secretary|treasurer|upi|ptin|హౌస్|హాస్|మెయింటెనెన్స్|మైంటెనెన్స్|కార్పస్|ఫ్లాట్|ఖర్చు|ఫిర్యాదు|అప్రూవల్|ప్రకటన|हाउस|मेंटेनेंस|कॉर्पस|फ्लैट|शिकायत|अप्रूवल|दैनिक\s*खर्च|राशन|सब्जी|पेमेंट|रसीद|ट्रेज़रर|सेक्रेटरी|प्रेसिडेंट)/i;
+  /(house\s*tax|maintenance|corpus|fund|flat|expense|daily\s*expense|groceries|complaint|approval|payment|receipt|announcement|watchman|plumber|electrician|president|secretary|treasurer|upi|ptin|హౌస్|హాస్|మెయింటెనెన్స్|మైంటెనెన్స్|కార్పస్|ఫ్లాట్|ఖర్చు|ఎక్స్‌?పెన్సెస్?|డాష్‌?బోర్డ్|పేమెంట్స్?|అనౌన్స్‌?మెంట్స్?|కంప్లైంట్స్?|ఫిర్యాదు|అప్రూవల్|ప్రకటన|हाउस|मेंटेनेंस|कॉर्पस|फ्लैट|शिकायत|अप्रूवल|दैनिक\s*खर्च|राशन|सब्जी|पेमेंट|रसीद|ट्रेज़रर|सेक्रेटरी|प्रेसिडेंट|एक्सपेंसेस?|डैशबोर्ड|अनाउंसमेंट)/i;
 
 /** Picks the speech recognition alternative most likely to match an apartment/society domain query. */
 export function pickBestRecognitionAlternative(alternatives: readonly string[]): string {
@@ -348,6 +348,21 @@ export function normalizeVoiceTranscript(raw: string): string {
     .replace(/(?:గ్రోసరీస్|గ్రోసరీ|గ్రోసరి)/g, "groceries")
     .replace(/(?:మిల్క్)/g, "milk")
     .replace(/(?:యూపీయై|యూపిఐ)/g, "యూపీఐ")
+    // Telugu-script transliterations of SadanCloud page names
+    .replace(/(?:ఎక్స్‌?పెన్సెస్?|ఎక్సపెన్సెస్?|ఎక్స్‌?పెన్స్)/g, "expenses")
+    .replace(/(?:డాష్‌?\s*బోర్డ్|డ్యాష్‌?\s*బోర్డ్|డాష్‌?\s*బోర్డు)/g, "dashboard")
+    .replace(/(?:అనౌన్స్‌?\s*మెంట్స్?|అనౌన్స్‌?\s*మెంట్)/g, "announcements")
+    .replace(/(?:కంప్లైంట్స్?|కంప్లయింట్స్?|కంప్లేంట్స్?)/g, "complaints")
+    .replace(/(?:పేమెంట్స్?|పేమెంట్సు?|పేమెంట్)/g, "payments")
+    .replace(/(?:అప్రూవల్స్?|అప్రువల్స్?|అప్రూవల్|ప్రపోజల్స్?)/g, "approvals")
+    .replace(/(?:డాక్యుమెంట్స్?|డాక్యుమెంట్లు|డాక్యుమెంట్)/g, "documents")
+    .replace(/(?:ఎక్విప్‌?\s*మెంట్)/g, "equipment")
+    .replace(/(?:డైరెక్టరీ)/g, "directory")
+    .replace(/(?:సొసైటీస్)/g, "societies")
+    .replace(/(?:సపోర్ట్)/g, "support")
+    .replace(/(?:ప్రొఫైల్)/g, "profile")
+    .replace(/(?:సెట్టింగ్స్?|సెట్టింగ్)/g, "settings")
+    .replace(/(?:టెనెంట్స్?)/g, "tenants")
     // Hindi STT mishearings
     .replace(/(?:हाऊस\s*टेक्स|हाऊस\s*टैक्स|हॉउस\s*टैक्स|होस्ट\s*टैक्स|हाउस\s*टेक्स्ट|हाउस\s*टैग|हाउस\s*टेक|हाउस\s*टैक्स|हाउस\s*टेक्स)/g, "हाउस टैक्स")
     .replace(/(?:मेंनटेनेंस|मेंटिनेंस|मैन्टेनेंस|मैंटेनेंस|मेनटेनेंस|मेंटेनेन्स|मेंनटेंनेस|मेंटीनेंस|मैन्टेनेन्स|मेन्टेनेंस)/g, "मेंटेनेंस")
@@ -360,7 +375,19 @@ export function normalizeVoiceTranscript(raw: string): string {
     .replace(/(?:पेमेन्ट|पेमेंट्स)/g, "पेमेंट")
     .replace(/(?:ट्रेजरर|ट्रेज़रर|खजांची)/g, "ट्रेज़रर")
     .replace(/(?:सैक्रेटरी|सेकरेटरी)/g, "सेक्रेटरी")
-    .replace(/(?:प्रेजिडेंट|प्रेसीडेंट)/g, "प्रेसिडेंट");
+    .replace(/(?:प्रेजिडेंट|प्रेसीडेंट)/g, "प्रेसिडेंट")
+    // Hindi-script transliterations of SadanCloud page names
+    .replace(/(?:एक्सपेंसेस?|एक्सपेंस)/g, "expenses")
+    .replace(/(?:डैश\s*बोर्ड|देशबोर्ड)/g, "dashboard")
+    .replace(/(?:अनाउंसमेंट्स?|अनाउंसमेंट)/g, "announcements")
+    .replace(/(?:डॉक्यूमेंट्स?|डॉक्यूमेंट)/g, "documents")
+    .replace(/(?:इक्विपमेंट)/g, "equipment")
+    .replace(/(?:डायरेक्टरी)/g, "directory")
+    .replace(/(?:सोसायटीज|सोसायटीज़)/g, "societies")
+    .replace(/(?:सपोर्ट)/g, "support")
+    .replace(/(?:प्रोफाइल)/g, "profile")
+    .replace(/(?:सेटिंग्स?|सेटिंग)/g, "settings")
+    .replace(/(?:टेनेंट्स?)/g, "tenants");
 }
 
 function inferPersonalExpenseCategory(q: string): PersonalExpenseCategory {

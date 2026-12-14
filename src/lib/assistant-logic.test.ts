@@ -507,5 +507,25 @@ describe("Naina flat-specific, committee-specific, and full app Q&A", () => {
       amount: 200,
       category: "Milk & Veg",
     });
+
+    // Exact screenshot regressions: spoken confirmations & Telugu/Hindi transliterated page names
+    expect(isAffirmative("చేయూ.")).toBe(true);
+    expect(isAffirmative("చెయ్యి")).toBe(true);
+    expect(isAffirmative("ఓపెన్ చెయ్యి.")).toBe(true);
+    expect(isAffirmative("करो।")).toBe(true);
+    expect(isAffirmative("खोलिए")).toBe(true);
+
+    expect(localAssistantReply("ఎక్స్పెన్సెస్ ఓపెన్ చెయ్యి.", "te-IN", facts, s, facts.own_flats, today)).toMatchObject({
+      link: "/expenses",
+      autoNavigate: true,
+    });
+    expect(localAssistantReply("డాష్ బోర్డు ఓపెన్ చెయ్యి", "te-IN", facts, s, facts.own_flats, today)).toMatchObject({
+      link: "/dashboard",
+      autoNavigate: true,
+    });
+    expect(localAssistantReply("एक्सपेंसेस खोलो", "hi-IN", facts, s, facts.own_flats, today)).toMatchObject({
+      link: "/expenses",
+      autoNavigate: true,
+    });
   });
 });
