@@ -6,12 +6,13 @@ import { Button } from "@/components/ui/button";
 import { getFirebaseFirestore, getFirebaseUser } from "@/integrations/firebase/client";
 import {
   askAssistant,
+  getVoiceConfig,
   synthesizeNainaSpeech,
   transcribeNainaSpeech,
   type AssistantLang,
   type AssistantReply,
 } from "@/lib/assistant.functions";
-import { resolveAssistantDestination } from "@/lib/assistant-logic";
+import { pickBestRecognitionAlternative, resolveAssistantDestination } from "@/lib/assistant-logic";
 import { triggerPush } from "@/lib/push-client";
 import { fetchUserRole, useSessionRole } from "@/lib/session";
 import { usePortalMode } from "@/lib/portal-mode";
@@ -23,11 +24,12 @@ type Msg = {
   reply?: AssistantReply | undefined;
   skipPendingNav?: boolean;
 };
-type RecognitionResultItem = ArrayLike<{ transcript: string }> & { isFinal?: boolean };
+type RecognitionResultItem = ArrayLike<{ transcript: string; confidence?: number }> & { isFinal?: boolean };
 type Recognition = {
   lang: string;
   interimResults: boolean;
   continuous: boolean;
+  maxAlternatives?: number;
   start: () => void;
   stop: () => void;
   onstart?: (() => void) | null;
@@ -206,6 +208,7 @@ export function VoiceAssistant() {
   const mediaStreamRef = useRef<MediaStream | null>(null);
   const mediaStopTimerRef = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const unsupportedSpeechLangsRef = useRef<Record<string, boolean>>({});
+  const serverAudioReadyRef = useRef(false);
   const audioRef = useRef<HTMLAudioElement | null>(null);
   const speechVersion = useRef(0);
   const scrollEndRef = useRef<HTMLDivElement | null>(null);
@@ -260,6 +263,19 @@ export function VoiceAssistant() {
       }
     };
   }, []);
+
+  useEffect(() => {
+    if (!open) return;
+    let active = true;
+    void getVoiceConfig()
+      .then((cfg) => {
+        if (active) serverAudioReadyRef.current = Boolean(cfg.serverAudioTranscription);
+      })
+      .catch(() => undefined);
+    return () => {
+      active = false;
+    };
+  }, [open]);
 
   useEffect(() => {
     scrollEndRef.current?.scrollIntoView({ behavior: "smooth" });
@@ -549,7 +565,8 @@ export function VoiceAssistant() {
     };
     const Ctor = w.SpeechRecognition ?? w.webkitSpeechRecognition;
     const canRecord = typeof navigator !== "undefined" && Boolean(navigator.mediaDevices?.getUserMedia) && typeof MediaRecorder !== "undefined";
-    if (!Ctor || isIOS() || unsupportedSpeechLangsRef.current[lang]) {
+    const preferServerAudioForLang = (lang === "te-IN" || lang === "hi-IN") && serverAudioReadyRef.current && canRecord;
+    if (!Ctor || isIOS() || unsupportedSpeechLangsRef.current[lang] || preferServerAudioForLang) {
       if (canRecord) {
         void startAudioRecording();
         return;
@@ -576,6 +593,7 @@ export function VoiceAssistant() {
     r.lang = lang;
     r.interimResults = true;
     r.continuous = !isIOS();
+    r.maxAlternatives = 3;
     let said = "";
     let sent = false;
     let audioReady = false;
@@ -621,7 +639,12 @@ export function VoiceAssistant() {
       const interimParts: string[] = [];
       let sawIsFinal = false;
       for (const x of Array.from(e.results)) {
-        const t = (x[0]?.transcript ?? "").trim();
+        const alts: string[] = [];
+        for (let k = 0; k < x.length; k++) {
+          const cand = (x[k]?.transcript ?? "").trim();
+          if (cand) alts.push(cand);
+        }
+        const t = pickBestRecognitionAlternative(alts);
         if (!t) continue;
         if (typeof x.isFinal === "boolean") {
           sawIsFinal = true;

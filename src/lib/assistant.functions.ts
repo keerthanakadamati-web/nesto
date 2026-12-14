@@ -235,6 +235,14 @@ export const synthesizeNainaSpeech = createServerFn({ method: "POST" })
     return { ok: false };
   });
 
+export const getVoiceConfig = createServerFn({ method: "GET" })
+  .middleware([requireFirebaseAuth])
+  .handler(async (): Promise<{ serverAudioTranscription: boolean }> => {
+    return {
+      serverAudioTranscription: Boolean(process.env["LOVABLE_API_KEY"] || process.env["GEMINI_API_KEY"]),
+    };
+  });
+
 /**
  * Transcribes recorded voice audio (including mixed Tenglish / Hinglish / Indian English and iOS Safari audio)
  * using the configured transcription gateway model or Gemini multimodal audio fallback.
@@ -280,7 +288,7 @@ export const transcribeNainaSpeech = createServerFn({ method: "POST" })
                 {
                   parts: [
                     {
-                      text: `Transcribe the spoken ${langLabel} user query accurately and concisely with no commentary or quotes. Preserve apartment terms like flat numbers, house tax, PTIN, maintenance, corpus fund, UPI, and ₹ amounts.`,
+                      text: `Transcribe the spoken ${langLabel} user query for an apartment society app (SadanCloud) accurately and concisely with no commentary or quotes. Understand mixed English + regional words naturally and preserve exact numbers, flat numbers (like 101, 205), ₹ amounts, and terms like house tax (హౌస్ ట్యాక్స్ / हाउस टैक्स), PTIN, maintenance (మెయింటెనెన్స్ / मेंटेनेंस), corpus fund (కార్పస్ ఫండ్ / कॉर्पस फंड), UPI (యూపీఐ), complaint (ఫిర్యాదు / शिकायत), approval (అప్రూవల్), receipt, daily expense, groceries, milk, vegetables, and maid.`,
                     },
                     { inlineData: { mimeType: cleanMime, data: base64Clean } },
                   ],

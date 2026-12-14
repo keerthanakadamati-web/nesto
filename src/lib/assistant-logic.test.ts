@@ -2,7 +2,9 @@ import { describe, expect, it } from "vitest";
 import {
   isAffirmative,
   localAssistantReply,
+  normalizeVoiceTranscript,
   parseExpenseDraftFromText,
+  pickBestRecognitionAlternative,
   resolveAssistantDestination,
   sectionsForRole,
   type AssistantFacts,
@@ -460,5 +462,25 @@ describe("Naina flat-specific, committee-specific, and full app Q&A", () => {
     // Questions about daily expenses must NOT create an expense draft
     const askTotal = localAssistantReply("How much is my daily expense?", "en-IN", resFacts, s, resFacts.own_flats, today);
     expect(askTotal.expense ?? null).toBeNull();
+  });
+
+  it("recovers from common Chrome te-IN / hi-IN voice-to-text mishearings and picks domain alternatives", () => {
+    const facts = richFacts("president", "owner");
+    const s = facts.app_sections;
+    const today = "2026-12-14";
+
+    expect(normalizeVoiceTranscript("హౌస్ టెక్స్ట్ ఎంతమంది కట్టారు")).toContain("హౌస్ టాక్స్");
+    expect(localAssistantReply("హౌస్ టెక్స్ట్ ఎంతమంది కట్టారు", "te-IN", facts, s, facts.own_flats, today).link).toBe("/dashboard");
+    expect(localAssistantReply("మైంటెనెన్స్ ఎంత", "te-IN", facts, s, facts.own_flats, today).answer).toContain("1,500");
+    expect(localAssistantReply("కార్పస్ ఫోన్ బ్యాలెన్స్ ఎంత", "te-IN", facts, s, facts.own_flats, today).answer).toContain("86,500");
+    expect(localAssistantReply("ప్లాట్ 105 డ్యూ ఎంత", "te-IN", facts, s, facts.own_flats, today).answer).toContain("105");
+    expect(localAssistantReply("350 గ్రోసరీస్ వేయండి", "te-IN", facts, s, facts.own_flats, today).expense).toMatchObject({
+      amount: 350,
+      category: "Groceries",
+    });
+    expect(localAssistantReply("हाउस टेक्स्ट कितने लोगों ने भरा", "hi-IN", facts, s, facts.own_flats, today).link).toBe("/dashboard");
+
+    expect(pickBestRecognitionAlternative(["హౌజ్ టక్", "house tax ఎంతమంది కట్టారు"])).toBe("house tax ఎంతమంది కట్టారు");
+    expect(pickBestRecognitionAlternative(["good morning", "hello"])).toBe("good morning");
   });
 });

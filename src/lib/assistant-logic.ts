@@ -295,6 +295,46 @@ function shiftIsoDate(ymd: string, deltaDays: number): string {
   return d.toISOString().slice(0, 10);
 }
 
+const DOMAIN_TERM_HINT_RE =
+  /(house\s*tax|maintenance|corpus|fund|flat|expense|groceries|complaint|approval|payment|receipt|announcement|watchman|plumber|electrician|president|secretary|treasurer|హౌస్|హాస్|మెయింటెనెన్స్|మైంటెనెన్స్|కార్పస్|ఫ్లాట్|ఖర్చు|ఫిర్యాదు|అప్రూవల్|ప్రకటన|हाउस|मेंटेनेंस|कॉर्पस|फ्लैट|शिकायत|अप्रूवल)/i;
+
+/** Picks the speech recognition alternative most likely to match an apartment/society domain query. */
+export function pickBestRecognitionAlternative(alternatives: readonly string[]): string {
+  for (const alt of alternatives) {
+    const trimmed = alt.trim();
+    if (trimmed && DOMAIN_TERM_HINT_RE.test(trimmed)) return trimmed;
+  }
+  return (alternatives[0] ?? "").trim();
+}
+
+/** Normalizes common Telugu/Hindi Speech-to-Text phonetic mishearings of apartment terms before intent matching. */
+export function normalizeVoiceTranscript(raw: string): string {
+  return raw
+    .trim()
+    .replace(
+      /(?:హౌస్\s*టెక్స్ట్|హౌజ్\s*టెక్స్ట్|హౌజ్\s*ట్యాక్స్|హౌజ్\s*టాక్స్|హౌస్\s*తాక్స్|హౌస్టాక్స్|హౌజ్\s*టాక్|హోస్ట్\s*టాక్స్|హోస్ట్\s*యాక్స్|హోస్\s*టాక్స్|అవస్\s*టాక్స్|అవస్థాక్స్)/g,
+      "హౌస్ టాక్స్",
+    )
+    .replace(
+      /(?:మెయింటెనన్స్|మైంటెనెన్స్|మైంటెనన్స్|మెయింటనెన్స్|మెయిన్టెనెన్స్|మేంటెనెన్స్|మెంటెనెన్స్|మెయింట్\s*నెస్|మెయింట్నెన్స్|మైంటైన్\s*నెస్)/g,
+      "మెయింటెనెన్స్",
+    )
+    .replace(
+      /(?:కార్పస్\s*ఫోన్|కార్పస్\s*పాండ్|కార్పస్\s*ఫాండ్|కార్పస్\s*పండ్|కార్పస్\s*ఫండ్స్|కార్పొరేట్\s*ఫండ్)/g,
+      "కార్పస్ ఫండ్",
+    )
+    .replace(/ప్లాట్(\s*(?:#?\d+|నంబర్|డ్యూ|బకాయి|ఓనర్|వివరాలు))/g, "ఫ్లాట్$1")
+    .replace(/ప్లాట్లు/g, "ఫ్లాట్లు")
+    .replace(/(?:డైలీ\s*ఎక్స్‌?పెన్సెస్?|రోజువారి\s*ఖర్చు)/g, "రోజువారీ ఖర్చు")
+    .replace(/(?:గ్రోసరీస్|గ్రోసరీ|గ్రోసరి)/g, "groceries")
+    .replace(/(?:మిల్క్)/g, "milk")
+    .replace(/(?:యూపీయై|యూపిఐ)/g, "యూపీఐ")
+    .replace(/(?:హాస్\s*టాక్స్|हाउस\s*टेक्स्ट|हाउस\s*टैग|हाउस\s*टेक्स|हाउस\s*टेक)/g, "हाउस टैक्स")
+    .replace(/(?:मेंनटेनेंस|मेंटिनेंस|मैन्टेनेंस|मैंटेनेंस)/g, "मेंटेनेंस")
+    .replace(/(?:कॉर्पस\s*फोन|कॉर्पस\s*फण्ड)/g, "कॉर्पस फंड")
+    .replace(/प्लाट(\s*#?\d+)/g, "फ्लैट$1");
+}
+
 function inferPersonalExpenseCategory(q: string): PersonalExpenseCategory {
   if (/(milk|curd|paneer|butter|ghee|eggs?|bread|veg|vegetable|tomato|onion|fruit|doodh|sabzi|palu|paalu|kooragaya|పాలు|కూరగాయ|పండ్లు|दूध|सब्जी|फल)/.test(q)) {
     return "Milk & Veg";
@@ -341,7 +381,8 @@ function cleanExpenseNote(raw: string, category: PersonalExpenseCategory): strin
 
 /** Parses natural voice commands like "Add ₹350 for groceries", "Paid 1500 to maid", or "Groceries 350 rupees" into a Personal Expense draft. */
 export function parseExpenseDraftFromText(question: string, today = societyDate()): AssistantExpenseDraft | null {
-  const q = question.trim().toLowerCase();
+  const normalized = normalizeVoiceTranscript(question);
+  const q = normalized.trim().toLowerCase();
   if (!q) return null;
   if (/(maintenance|house\s*tax|property\s*tax|ptin|corpus|society\s+expense|flat\s*[0-9]|మెయింటెనెన్స్|హౌస్\s*టాక్స్|హౌస్\s*ట్యాక్స్|కార్పస్|मेंटेनेंस|हाउस\s*टैक्स|कॉर्पस)/.test(q)) {
     return null;
@@ -467,7 +508,7 @@ function normalizeFlatRow(raw: Record<string, unknown>): FlatStatementSummary {
 }
 
 function findMentionedFlat(question: string, pool: FlatStatementSummary[]): FlatStatementSummary | null {
-  const qLower = question.toLowerCase();
+  const qLower = normalizeVoiceTranscript(question).toLowerCase();
   const explicitMatch = qLower.match(/\bflat\s*#?\s*([a-z0-9-]{1,10})\b/);
   if (explicitMatch?.[1]) {
     const token = explicitMatch[1].trim();
@@ -493,7 +534,8 @@ export function localAssistantReply(
   myFlats: FlatStatementSummary[],
   today = societyDate(),
 ): AssistantReply {
-  const q = question.trim().toLowerCase();
+  const normalizedQuestion = normalizeVoiceTranscript(question);
+  const q = normalizedQuestion.trim().toLowerCase();
   const autoNav = isDirectNavigateIntent(q);
   const pick = (path: string) => sections.find((s) => s.path === path) ?? null;
   const isCommitteeRole = facts.role !== "resident";
@@ -568,7 +610,7 @@ export function localAssistantReply(
 
   // 2c. Voice-to-Log Personal Daily Expense ("Add ₹350 for groceries", "Paid ₹1,500 to maid")
   if (!isTenant && pick("/daily-expenses")) {
-    const expenseDraft = parseExpenseDraftFromText(question, today);
+    const expenseDraft = parseExpenseDraftFromText(normalizedQuestion, today);
     if (expenseDraft) {
       const amt = fmtRupees(expenseDraft.amount);
       const ans =
