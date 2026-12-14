@@ -288,7 +288,7 @@ export const transcribeNainaSpeech = createServerFn({ method: "POST" })
                 {
                   parts: [
                     {
-                      text: `Transcribe the spoken ${langLabel} user query for an apartment society app (SadanCloud) accurately and concisely with no commentary or quotes. Understand mixed English + regional words naturally and preserve exact numbers, flat numbers (like 101, 205), ₹ amounts, and terms like house tax (హౌస్ ట్యాక్స్ / हाउस टैक्स), PTIN, maintenance (మెయింటెనెన్స్ / मेंटेनेंस), corpus fund (కార్పస్ ఫండ్ / कॉर्पस फंड), UPI (యూపీఐ), complaint (ఫిర్యాదు / शिकायत), approval (అప్రూవల్), receipt, daily expense, groceries, milk, vegetables, and maid.`,
+                      text: `Transcribe the spoken ${langLabel} user query for an apartment society app (SadanCloud) accurately and concisely with no commentary or quotes. Handle Indian accents, mixed English + Hindi/Hinglish or Telugu/Tenglish naturally, and preserve exact numbers, flat numbers (like 101, 205), ₹ amounts, and terms like house tax (హౌస్ ట్యాక్స్ / हाउस टैक्स), PTIN, maintenance (మెయింటెనెన్స్ / मेंटेनेंस), corpus fund (కార్పస్ ఫండ్ / कॉर्पस फंड), UPI (యూపీఐ / यूपीआई), complaint (ఫిర్యాదు / शिकायत), approval (అప్రూవల్ / अप्रूवल), treasurer, secretary, president, receipt, daily expense (రోజువారీ ఖర్చు / दैनिक खर्च), groceries, milk, vegetables, and maid.`,
                     },
                     { inlineData: { mimeType: cleanMime, data: base64Clean } },
                   ],

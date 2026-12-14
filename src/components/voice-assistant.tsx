@@ -565,8 +565,8 @@ export function VoiceAssistant() {
     };
     const Ctor = w.SpeechRecognition ?? w.webkitSpeechRecognition;
     const canRecord = typeof navigator !== "undefined" && Boolean(navigator.mediaDevices?.getUserMedia) && typeof MediaRecorder !== "undefined";
-    const preferServerAudioForLang = (lang === "te-IN" || lang === "hi-IN") && serverAudioReadyRef.current && canRecord;
-    if (!Ctor || isIOS() || unsupportedSpeechLangsRef.current[lang] || preferServerAudioForLang) {
+    const preferServerAudio = serverAudioReadyRef.current && canRecord;
+    if (!Ctor || isIOS() || unsupportedSpeechLangsRef.current[lang] || preferServerAudio) {
       if (canRecord) {
         void startAudioRecording();
         return;

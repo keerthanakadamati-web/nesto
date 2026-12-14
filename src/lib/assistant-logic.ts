@@ -296,7 +296,7 @@ function shiftIsoDate(ymd: string, deltaDays: number): string {
 }
 
 const DOMAIN_TERM_HINT_RE =
-  /(house\s*tax|maintenance|corpus|fund|flat|expense|groceries|complaint|approval|payment|receipt|announcement|watchman|plumber|electrician|president|secretary|treasurer|హౌస్|హాస్|మెయింటెనెన్స్|మైంటెనెన్స్|కార్పస్|ఫ్లాట్|ఖర్చు|ఫిర్యాదు|అప్రూవల్|ప్రకటన|हाउस|मेंटेनेंस|कॉर्पस|फ्लैट|शिकायत|अप्रूवल)/i;
+  /(house\s*tax|maintenance|corpus|fund|flat|expense|daily\s*expense|groceries|complaint|approval|payment|receipt|announcement|watchman|plumber|electrician|president|secretary|treasurer|upi|ptin|హౌస్|హాస్|మెయింటెనెన్స్|మైంటెనెన్స్|కార్పస్|ఫ్లాట్|ఖర్చు|ఫిర్యాదు|అప్రూవల్|ప్రకటన|हाउस|मेंटेनेंस|कॉर्पस|फ्लैट|शिकायत|अप्रूवल|दैनिक\s*खर्च|राशन|सब्जी|पेमेंट|रसीद|ट्रेज़रर|सेक्रेटरी|प्रेसिडेंट)/i;
 
 /** Picks the speech recognition alternative most likely to match an apartment/society domain query. */
 export function pickBestRecognitionAlternative(alternatives: readonly string[]): string {
@@ -307,10 +307,29 @@ export function pickBestRecognitionAlternative(alternatives: readonly string[]):
   return (alternatives[0] ?? "").trim();
 }
 
-/** Normalizes common Telugu/Hindi Speech-to-Text phonetic mishearings of apartment terms before intent matching. */
+/** Normalizes common English, Hindi, and Telugu Speech-to-Text phonetic mishearings of apartment terms before intent matching. */
 export function normalizeVoiceTranscript(raw: string): string {
   return raw
     .trim()
+    // Normalize common Devanagari nukta variations so STT outputs match standard keywords cleanly
+    .replace(/क़/g, "क")
+    .replace(/ख़/g, "ख")
+    .replace(/ग़/g, "ग")
+    .replace(/ज़/g, "ज")
+    .replace(/फ़/g, "फ")
+    // Indian English STT mishearings
+    .replace(/\b(?:how\s*stack|how\s*stacks|house\s*stacks|house\s*tack|house\s*tag|house\s*tags|how['’]?s\s*tax|house\s*text|house\s*tech|property\s*text)\b/gi, "house tax")
+    .replace(/\b(?:maintanence|maintainance|maintance|maintaince|maintenence|main\s+tenance)\b/gi, "maintenance")
+    .replace(/\b(?:corpse\s*fund|carpus\s*fund|corps\s*fund|car\s*bus\s*fund|campus\s*fund|copus\s*fund|car\s*pass\s*fund|carpets\s*fund|core\s*pass\s*fund|corpus\s*found|corpus\s*phone)\b/gi, "corpus fund")
+    .replace(/\b(?:p\s*tin|p\.t\.i\.n|peat\s*in)\b/gi, "ptin")
+    .replace(/\b(?:gross\s*series|gross\s*list)\b/gi, "groceries")
+    .replace(/\b(?:daily\s*expensive|daily\s*expanse)\b/gi, "daily expense")
+    .replace(/\b(?:personal\s*expensive|personal\s*expanse)\b/gi, "personal expense")
+    .replace(/\b(?:secretory|secratory)\b/gi, "secretary")
+    .replace(/\b(?:who\s+is\s+treasure|society\s+treasure)\b/gi, (m) => m.replace(/treasure$/i, "treasurer"))
+    .replace(/\b(?:u\s*p\s*i|you\s*pe\s*eye)\b/gi, "upi")
+    .replace(/\b(?:pl[ao]t|flatt)(\s*#?\s*[a-z]?\d{2,4}[a-z]?)\b/gi, "flat$1")
+    // Telugu STT mishearings
     .replace(
       /(?:హౌస్\s*టెక్స్ట్|హౌజ్\s*టెక్స్ట్|హౌజ్\s*ట్యాక్స్|హౌజ్\s*టాక్స్|హౌస్\s*తాక్స్|హౌస్టాక్స్|హౌజ్\s*టాక్|హోస్ట్\s*టాక్స్|హోస్ట్\s*యాక్స్|హోస్\s*టాక్స్|అవస్\s*టాక్స్|అవస్థాక్స్)/g,
       "హౌస్ టాక్స్",
@@ -329,10 +348,19 @@ export function normalizeVoiceTranscript(raw: string): string {
     .replace(/(?:గ్రోసరీస్|గ్రోసరీ|గ్రోసరి)/g, "groceries")
     .replace(/(?:మిల్క్)/g, "milk")
     .replace(/(?:యూపీయై|యూపిఐ)/g, "యూపీఐ")
-    .replace(/(?:హాస్\s*టాక్స్|हाउस\s*टेक्स्ट|हाउस\s*टैग|हाउस\s*टेक्स|हाउस\s*टेक)/g, "हाउस टैक्स")
-    .replace(/(?:मेंनटेनेंस|मेंटिनेंस|मैन्टेनेंस|मैंटेनेंस)/g, "मेंटेनेंस")
-    .replace(/(?:कॉर्पस\s*फोन|कॉर्पस\s*फण्ड)/g, "कॉर्पस फंड")
-    .replace(/प्लाट(\s*#?\d+)/g, "फ्लैट$1");
+    // Hindi STT mishearings
+    .replace(/(?:हाऊस\s*टेक्स|हाऊस\s*टैक्स|हॉउस\s*टैक्स|होस्ट\s*टैक्स|हाउस\s*टेक्स्ट|हाउस\s*टैग|हाउस\s*टेक|हाउस\s*टैक्स|हाउस\s*टेक्स)/g, "हाउस टैक्स")
+    .replace(/(?:मेंनटेनेंस|मेंटिनेंस|मैन्टेनेंस|मैंटेनेंस|मेनटेनेंस|मेंटेनेन्स|मेंनटेंनेस|मेंटीनेंस|मैन्टेनेन्स|मेन्टेनेंस)/g, "मेंटेनेंस")
+    .replace(/(?:कॉर्पस\s*फोन|कॉर्पस\s*फण्ड|कार्पस\s*फंड|कार्पस\s*फोन|कॉपस\s*फंड|कॉर्पोरेट\s*फंड|कॉर्पस\s*पांड)/g, "कॉर्पस फंड")
+    .replace(/(?:प्लाट|प्लॉट|फ्लॉट|फ्लेट)(\s*(?:#?\d+|नंबर|का|की|में|कितने|ड्यू))/g, "फ्लैट$1")
+    .replace(/(?:डेली\s*एक्सपेंसेस?|डेली\s*खर्च|रोजाना\s*खर्च|रोज\s*का\s*खर्चा)/g, "दैनिक खर्च")
+    .replace(/(?:ग्रॉसरी|ग्रोसरीज|ग्रोसरी)/g, "राशन")
+    .replace(/(?:कम्प्लेंट|कमप्लेन|कंप्लेन)/g, "शिकायत")
+    .replace(/(?:अपरूवल|अप्रूवल्स)/g, "अप्रूवल")
+    .replace(/(?:पेमेन्ट|पेमेंट्स)/g, "पेमेंट")
+    .replace(/(?:ट्रेजरर|ट्रेज़रर|खजांची)/g, "ट्रेज़रर")
+    .replace(/(?:सैक्रेटरी|सेकरेटरी)/g, "सेक्रेटरी")
+    .replace(/(?:प्रेजिडेंट|प्रेसीडेंट)/g, "प्रेसिडेंट");
 }
 
 function inferPersonalExpenseCategory(q: string): PersonalExpenseCategory {
@@ -1024,9 +1052,11 @@ export function localAssistantReply(
   ) {
     const wantsPersonal = hasPersonalPronoun(q) && myFlats.length > 0;
     const wantsRate =
-      /(rate|monthly amount|how much is monthly|fee|ee month.*entha|month.*maintenance.*entha|kitna hai|kinta|రేటు|నెలవారీ|ఎంత.*నెల|నెల.*ఎంత|మెయింటెనెన్స్\s*ఎంత|కింత|किराया|मासिक शुल्क|कितना है|कितना लगता)/.test(
+      (/(rate|monthly amount|how much is monthly|monthly\s+(?:maintenance|fee|charge)|fee|ee month.*entha|month.*maintenance.*entha|kitna hai|kinta|రేటు|నెలవారీ|ఎంత.*నెల|నెల.*ఎంత|మెయింటెనెన్స్\s*ఎంత|కింత|किराया|मासिक शुल्क|कितना है|कितना लगता)/.test(
         q,
-      ) && !wantsPersonal;
+      ) &&
+        !/(unpaid|paid|who|list|pending|outstanding)/.test(q)) &&
+      !wantsPersonal;
     const wantsMaint = /(maintenance|mentenance|mentanance|due|dues|statement|unpaid|paid|arrears|rate|kattaru|kattaledu|bhara|baaki|baki|మెయింటెనెన్స్|మెయింటనెన్స్|మెయింటెనెన్సు|మేంటెనెన్స్|బకాయి|డ్యూ|కట్ట|मेंटीनेंस|मेंटेनेंस|मेंटेनन्स|बकाया|बाकी|भर)/.test(q);
     const target = isCommitteeRole && !wantsPersonal
       ? (wantsMaint ? (pick("/maintenance") ? "/maintenance" : "/dashboard") : (pick("/payments") ? "/payments" : "/dashboard"))

@@ -483,4 +483,29 @@ describe("Naina flat-specific, committee-specific, and full app Q&A", () => {
     expect(pickBestRecognitionAlternative(["హౌజ్ టక్", "house tax ఎంతమంది కట్టారు"])).toBe("house tax ఎంతమంది కట్టారు");
     expect(pickBestRecognitionAlternative(["good morning", "hello"])).toBe("good morning");
   });
+
+  it("recovers from common Indian English and Hindi voice-to-text mishearings", () => {
+    const facts = richFacts("president", "owner");
+    const s = facts.app_sections;
+    const today = "2026-12-14";
+
+    // English STT mishearings
+    expect(localAssistantReply("How much is corpse fund balance?", "en-IN", facts, s, facts.own_flats, today).answer).toContain("86,500");
+    expect(localAssistantReply("How many paid how stacks?", "en-IN", facts, s, facts.own_flats, today).link).toBe("/dashboard");
+    expect(localAssistantReply("What is monthly maintanence?", "en-IN", facts, s, facts.own_flats, today).answer).toContain("1,500");
+    expect(localAssistantReply("Check plot 105 due", "en-IN", facts, s, facts.own_flats, today).answer).toContain("105");
+    expect(localAssistantReply("Add 350 for gross series", "en-IN", facts, s, facts.own_flats, today).expense).toMatchObject({
+      amount: 350,
+      category: "Groceries",
+    });
+
+    // Hindi STT & nukta mishearings
+    expect(localAssistantReply("कॉर्पस फोन बैलेंस कितना है", "hi-IN", facts, s, facts.own_flats, today).answer).toContain("86,500");
+    expect(localAssistantReply("मैंटेनेंस कितना है", "hi-IN", facts, s, facts.own_flats, today).answer).toContain("1,500");
+    expect(localAssistantReply("प्लॉट 105 का स्टेटस", "hi-IN", facts, s, facts.own_flats, today).answer).toContain("105");
+    expect(localAssistantReply("सब्ज़ी 200 जोड़ो", "hi-IN", facts, s, facts.own_flats, today).expense).toMatchObject({
+      amount: 200,
+      category: "Milk & Veg",
+    });
+  });
 });
