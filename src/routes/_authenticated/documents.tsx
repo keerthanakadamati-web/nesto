@@ -1,4 +1,5 @@
 import { createFileRoute } from "@tanstack/react-router";
+import { PageHero } from "@/components/app-ui";
 import { SocietyDocuments } from "@/components/society-documents";
 import { LegalDocuments, legalDocumentsQuery } from "@/components/legal-documents";
 import { useSessionRole } from "@/lib/session";
@@ -13,5 +14,5 @@ export const Route = createFileRoute("/_authenticated/documents")({
 });
 function DocumentsPage() {
   const { societyName } = useSessionRole();
-  return <main className="min-h-screen px-4 py-8 md:px-10"><div className="mx-auto max-w-6xl"><p className="text-sm uppercase text-muted-foreground">{societyName || "Your apartment"}</p><h1 className="mt-1 text-4xl font-bold">Documents</h1><SocietyDocuments /><LegalDocuments /></div></main>;
+  return <main className="min-h-screen px-3 py-4 md:px-10 md:py-8"><div className="mx-auto max-w-6xl space-y-5"><PageHero eyebrow={societyName || "Your apartment"} title="Documents" subtitle="Society records, service warranties & official bylaws." /><SocietyDocuments /><LegalDocuments /></div></main>;
 }

@@ -7,6 +7,7 @@ import {
   Eyebrow,
   Field,
   Notice,
+  PageHero,
   Panel,
   QuietButton,
   Tile,
@@ -186,28 +187,36 @@ function FundPage() {
   }
 
   return (
-    <main className="min-h-screen px-4 py-8 md:px-10">
-      <div className="mx-auto max-w-4xl">
-        <header className="flex flex-wrap items-end justify-between gap-4">
-          <div>
-            <Eyebrow>Committee</Eyebrow>
-            <h1 className="font-display text-4xl font-bold tracking-tight">Corpus Fund</h1>
-          </div>
-          <Link to="/dashboard">
-            <QuietButton>Back to dashboard</QuietButton>
-          </Link>
-        </header>
+    <main className="min-h-screen px-3 py-4 md:px-10 md:py-8">
+      <div className="mx-auto max-w-5xl space-y-5">
+        <PageHero
+          eyebrow="Finances"
+          title="Corpus Fund"
+          subtitle={`${fyLabel(fy)} · ${shortDate(fyRange(fy, fyMonth).from)} to ${shortDate(new Date(new Date(`${fyRange(fy, fyMonth).to}T12:00:00Z`).getTime() - 86400000).toISOString().slice(0, 10))}`}
+          actions={
+            <div className="flex items-center gap-1 rounded-full border border-white/20 bg-white/10 p-1">
+              <button
+                type="button"
+                disabled={fy <= minFy}
+                onClick={() => setYearOffset((y) => y - 1)}
+                className="rounded-full px-2.5 py-1 text-xs font-bold text-white hover:bg-white/15 disabled:opacity-40"
+              >
+                ‹ Prev
+              </button>
+              <span className="px-2 text-xs font-bold text-white">{fyLabel(fy)}</span>
+              <button
+                type="button"
+                disabled={fy >= currentFy}
+                onClick={() => setYearOffset((y) => Math.min(0, y + 1))}
+                className="rounded-full px-2.5 py-1 text-xs font-bold text-white hover:bg-white/15 disabled:opacity-40"
+              >
+                Next ›
+              </button>
+            </div>
+          }
+        />
 
-        <div className="mt-6 flex flex-wrap items-center gap-3">
-          <QuietButton disabled={fy <= minFy} onClick={() => setYearOffset((y) => y - 1)}>‹ Previous year</QuietButton>
-          <p className="font-display text-xl font-semibold">{fyLabel(fy)}</p>
-          <QuietButton disabled={fy >= currentFy} onClick={() => setYearOffset((y) => Math.min(0, y + 1))}>Next year ›</QuietButton>
-        </div>
-        <p className="mt-1 text-sm text-muted-foreground">
-          {shortDate(fyRange(fy, fyMonth).from)} to {shortDate(new Date(new Date(`${fyRange(fy, fyMonth).to}T12:00:00Z`).getTime() - 86400000).toISOString().slice(0, 10))}
-        </p>
-
-        <div className="mt-4 grid grid-cols-2 gap-4 lg:grid-cols-4">
+        <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
           <Tile label="Opening balance" value={fund.openingRecorded ? rupees(fund.opening) : "Not recorded"} />
           <Tile label="Money received" value={rupees(fund.received)} tone="sage" />
           <Tile label="Money spent" value={rupees(fund.spent)} tone="clay" />

@@ -3,7 +3,8 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { Phone, MessageCircle, Search } from "lucide-react";
 
 import { addDoc, updateDoc } from "firebase/firestore";
-import { Field, Modal, Notice, Panel, PrimaryButton, QuietButton } from "@/components/app-ui";
+import { Field, Modal, Notice, PageHero, Panel, PrimaryButton, QuietButton } from "@/components/app-ui";
+import { Button } from "@/components/ui/button";
 import { loadSocietyDocs, societyCol, societyDocRef } from "@/lib/society-db";
 import { backupAndDelete } from "@/lib/recycle-bin";
 import { useSessionRole } from "@/lib/session";
@@ -94,18 +95,28 @@ function Directory() {
   const wa = (p: string) => { const d = p.replace(/\D/g, ""); return `https://wa.me/${d.length === 10 ? "91" + d : d}`; };
 
   return (
-    <main className="mx-auto max-w-5xl space-y-5 p-4 md:p-8">
-      <div className="flex flex-wrap items-end justify-between gap-3">
-        <div>
-          <h1 className="font-display text-3xl font-bold tracking-tight">Emergency & Vendor Directory</h1>
-          <p className="text-muted-foreground">Tap a number to call.</p>
-        </div>
-        {canEdit && <PrimaryButton onClick={() => setEditing({ ...empty })}>Add contact</PrimaryButton>}
-      </div>
+    <main className="mx-auto max-w-5xl space-y-5 px-3 py-4 md:px-10 md:py-6">
+      <PageHero
+        eyebrow="Society Care"
+        title="Emergency & Vendor Directory"
+        subtitle="Tap any saved service or emergency number to call directly."
+        actions={
+          canEdit ? (
+            <Button
+              type="button"
+              size="sm"
+              onClick={() => setEditing({ ...empty })}
+              className="rounded-xl bg-amber-400 px-3.5 text-xs font-extrabold text-slate-950 hover:bg-amber-300"
+            >
+              + Add contact
+            </Button>
+          ) : null
+        }
+      />
       <Notice tone={msg === "Saved." || msg === "Removed." ? "ok" : "error"}>{msg}</Notice>
-      <div className="flex flex-wrap gap-2">
+      <div className="flex flex-wrap gap-1.5 rounded-2xl border border-slate-200/90 bg-white p-1.5 shadow-sm">
         {[["all", "All"], ...Object.entries(CATS)].map(([k, l]) => (
-          <QuietButton key={k} onClick={() => setTab(k ?? "all")} className={tab === k ? "border border-sidebar-border bg-sidebar-accent text-sidebar-accent-foreground hover:bg-accent hover:text-sidebar-accent-foreground" : ""}>{l}</QuietButton>
+          <button key={k} type="button" onClick={() => setTab(k ?? "all")} className={`rounded-xl px-3 py-1.5 text-xs font-bold transition ${tab === k ? "bg-[#13234a] text-white shadow-sm" : "text-slate-600 hover:bg-slate-50 hover:text-[#13234a]"}`}>{l}</button>
         ))}
       </div>
       <label className="relative block">

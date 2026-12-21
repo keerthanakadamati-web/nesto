@@ -69,52 +69,52 @@
 }
 
 :root {
-  --radius: 0.625rem;
+  --radius: 0.875rem;
 
-  /* brand accents: sage = paid/good (emerald), clay = due/attention (red) */
-  --sage: oklch(0.93 0.05 163);
-  --sage-deep: oklch(0.55 0.13 163);
-  --clay: oklch(0.93 0.033 25);
-  --clay-deep: oklch(0.577 0.21 27);
+  /* brand accents: sage = paid/good (emerald), clay = due/attention (amber/rose) */
+  --sage: oklch(0.95 0.04 163);
+  --sage-deep: oklch(0.49 0.13 163);
+  --clay: oklch(0.95 0.045 65);
+  --clay-deep: oklch(0.54 0.16 55);
 
-  /* kept for compatibility with older class names */
-  --cream: oklch(0.973 0.005 250);
+  /* PhonePe clean cool-slate canvas + deep navy brand primary */
+  --cream: oklch(0.96 0.008 248);
   --paper: oklch(1 0 0);
-  --ink: oklch(0.26 0.045 256);
-  --ash: oklch(0.55 0.02 255);
+  --ink: oklch(0.21 0.05 258);
+  --ash: oklch(0.51 0.025 255);
 
-  --background: oklch(0.982 0.004 255);
+  --background: oklch(0.96 0.008 248);
   --foreground: var(--ink);
   --card: oklch(1 0 0);
   --card-foreground: var(--ink);
   --popover: oklch(1 0 0);
   --popover-foreground: var(--ink);
-  /* deep navy primary */
-  --primary: oklch(0.33 0.08 256);
-  --primary-foreground: oklch(0.98 0 0);
-  --secondary: oklch(0.955 0.015 255);
-  --secondary-foreground: oklch(0.33 0.08 256);
-  --muted: oklch(0.961 0.005 250);
+  /* deep PhonePe navy primary (#13234a) */
+  --primary: oklch(0.26 0.075 262);
+  --primary-foreground: oklch(0.99 0 0);
+  --secondary: oklch(0.945 0.02 238);
+  --secondary-foreground: oklch(0.26 0.075 262);
+  --muted: oklch(0.95 0.009 248);
   --muted-foreground: var(--ash);
-  --accent: oklch(0.83 0.04 256);
-  --accent-foreground: oklch(0.20 0.09 256);
+  --accent: oklch(0.92 0.035 235);
+  --accent-foreground: oklch(0.24 0.075 262);
   --destructive: oklch(0.577 0.21 27);
   --destructive-foreground: oklch(1 0 0);
-  --border: oklch(0.55 0.02 255 / 0.13);
-  --input: oklch(0.55 0.02 255 / 0.22);
-  --ring: var(--primary);
+  --border: oklch(0.89 0.014 248);
+  --input: oklch(0.84 0.018 248);
+  --ring: oklch(0.58 0.15 235);
 
-  /* white sidebar with navy blue section names */
+  /* white sidebar with crisp navy accents */
   --sidebar: oklch(1 0 0);
-  --sidebar-foreground: oklch(0.26 0.085 256);
-  --sidebar-primary: oklch(0.33 0.085 256);
-  --sidebar-primary-foreground: oklch(0.98 0 0);
-  --sidebar-accent: oklch(0.88 0.032 256);
-  --sidebar-accent-foreground: oklch(0.20 0.09 256);
-  --sidebar-active: oklch(0.33 0.085 256);
-  --sidebar-active-foreground: oklch(0.98 0 0);
-  --sidebar-border: oklch(0.45 0.05 256 / 0.28);
-  --sidebar-ring: oklch(0.33 0.085 256);
+  --sidebar-foreground: oklch(0.24 0.075 262);
+  --sidebar-primary: oklch(0.26 0.075 262);
+  --sidebar-primary-foreground: oklch(0.99 0 0);
+  --sidebar-accent: oklch(0.93 0.03 236);
+  --sidebar-accent-foreground: oklch(0.22 0.075 262);
+  --sidebar-active: oklch(0.26 0.075 262);
+  --sidebar-active-foreground: oklch(0.99 0 0);
+  --sidebar-border: oklch(0.88 0.016 248);
+  --sidebar-ring: oklch(0.58 0.15 235);
 }
 
 @layer base {
@@ -258,6 +258,29 @@
   transform-style: preserve-3d;
   animation: sadan-3d-open 0.85s cubic-bezier(0.22, 1, 0.36, 1) forwards, sadan-3d-float 4.2s ease-in-out 0.9s infinite;
   filter: drop-shadow(0 10px 20px rgba(19, 35, 74, 0.16));
+}
+
+@keyframes hi-five-hand {
+  0% { transform: scale(0.75) rotate(-14deg); }
+  25% { transform: scale(1.22) rotate(16deg); }
+  45% { transform: scale(0.95) rotate(-10deg); }
+  65% { transform: scale(1.16) rotate(12deg); }
+  82% { transform: scale(1) rotate(-4deg); }
+  100% { transform: scale(1) rotate(0deg); }
+}
+
+@keyframes hi-five-idle {
+  0%, 100% { transform: rotate(0deg); }
+  15% { transform: rotate(15deg) scale(1.08); }
+  30% { transform: rotate(-9deg) scale(1.06); }
+  45% { transform: rotate(12deg) scale(1.04); }
+  60% { transform: rotate(0deg); }
+}
+
+.animate-hi-five {
+  display: inline-flex;
+  transform-origin: 70% 80%;
+  animation: hi-five-hand 1.15s cubic-bezier(0.22, 1, 0.36, 1) 1, hi-five-idle 4s ease-in-out 1.4s infinite;
 }
 
 @media print {

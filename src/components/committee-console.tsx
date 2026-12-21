@@ -4,7 +4,7 @@ import { DashboardReports } from "@/components/dashboard-reports";
 import { CommitteeBoard } from "@/components/committee-board";
 import { FlatRegistrations } from "@/components/flat-registrations";
 import { PageLoader } from "@/components/page-loader";
-import { BellRing, ChevronLeft, ChevronRight } from "lucide-react";
+import { BarChart3, BellRing, ChevronDown, ChevronLeft, ChevronRight, ChevronUp, FileSpreadsheet, Landmark, Users } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Bar, BarChart, CartesianGrid, XAxis, YAxis } from "recharts";
 
@@ -14,11 +14,11 @@ import {
   Field,
   Modal,
   Notice,
+  PageHero,
   Panel,
   PrimaryButton,
   QuietButton,
   StatusPill,
-  Tile,
 } from "@/components/app-ui";
 import { ChartContainer, ChartTooltip, ChartTooltipContent } from "@/components/ui/chart";
 import { Button } from "@/components/ui/button";
@@ -118,6 +118,21 @@ export function CommitteeConsole({ view }: { view: "overview" | "flats" | "owner
   const [spent, setSpent] = useState(0);
   const [trend, setTrend] = useState<{ label: string; collected: number; expenses: number }[]>([]);
   const [annual, setAnnual] = useState(false);
+  const [openOverviewSections, setOpenOverviewSections] = useState<{
+    confirm: boolean;
+    unpaid: boolean;
+    trend: boolean;
+    reports: boolean;
+    board: boolean;
+  }>({
+    confirm: true,
+    unpaid: true,
+    trend: false,
+    reports: false,
+    board: false,
+  });
+  const toggleOverviewSection = (key: "confirm" | "unpaid" | "trend" | "reports" | "board") =>
+    setOpenOverviewSections((prev) => ({ ...prev, [key]: !prev[key] }));
   const shownTrend = annual ? trend : trend.slice(-6);
   const [rates, setRates] = useState<MaintenanceRate[]>([]);
   const [bills, setBills] = useState<MaintenanceBill[]>([]);
@@ -313,6 +328,8 @@ export function CommitteeConsole({ view }: { view: "overview" | "flats" | "owner
   const unpaidAccounts = monthAccounts.filter((a) => a.currentOutstanding > 0);
   const priorArrears = Math.max(0, totalOutstanding - monthOutstanding);
   const corpusNet = fund ? fund.balance - fund.opening : 0;
+  const totalAdvanceCredit = monthAccounts.reduce((sum, a) => sum + a.credit, 0);
+  const collectionPct = totalFlats > 0 ? Math.min(100, Math.round((paidCount / totalFlats) * 100)) : 0;
 
   const visiblePending = pending.filter((p) => {
     const flat = accounts.find((a) => a.id === p.flat_id);
@@ -462,122 +479,230 @@ export function CommitteeConsole({ view }: { view: "overview" | "flats" | "owner
   );
 
   return (
-    <main className="min-h-screen px-4 py-8 md:px-10">
+    <main className={`min-h-screen ${view === "overview" ? "bg-[#f1f5f9] px-3 py-4 md:bg-transparent md:px-10 md:py-8" : "px-4 py-8 md:px-10"}`}>
       <div className="mx-auto max-w-6xl">
-        <header className="flex flex-wrap items-end justify-between gap-4">
-          <div>
-            {role === "admin" ? <a href="/dashboard" className="mb-2 inline-block text-sm font-medium text-primary underline">← Back to Admin home</a> : null}
-            <Eyebrow>{view === "overview" ? "Dashboard" : view[0]?.toUpperCase() + view.slice(1)}</Eyebrow>
-            <h1 className="font-display text-2xl font-semibold sm:text-3xl">
-              {displaySocietyName.toUpperCase()}
-            </h1>
-            {!roleLoading && (
-              <p className="mt-2 text-sm text-muted-foreground">
-                Welcome, {name ?? "Name not set"} · {roleLabel(role)}
-              </p>
-            )}
-          </div>
-          {view === "flats" ? null : null}
-        </header>
+        {view !== "overview" ? (
+          <PageHero
+            eyebrow={role === "admin" ? <><a href="/dashboard" className="mr-2 underline">← Admin home</a> · {view}</> : view}
+            title={displaySocietyName.toUpperCase()}
+            subtitle={!roleLoading ? `Welcome, ${name ?? "Name not set"} · ${roleLabel(role)}` : undefined}
+            className="mb-5"
+          />
+        ) : null}
         {actionError ? <Notice tone="error">{actionError}</Notice> : null}
         {changeMessage ? <Notice tone="ok">{changeMessage}</Notice> : null}
 
-        {view === "overview" ? <section className="mt-8 space-y-6">
-          <FlatRegistrations mode="approvals" onApproved={() => load(ym)} />
-          <div className="flex flex-wrap items-center gap-3">
-            <Eyebrow>
-              {monthName(ym)} · {fyLabel(fyStartOf(new Date(selY ?? 2026, (selM ?? 1) - 1, 1), fyMonth))}
-            </Eyebrow>
-            <div className="flex items-center gap-2">
-              <QuietButton aria-label="Previous month" disabled={ym <= MIN_ACCOUNTING_MONTH} onClick={() => shiftMonth(-1)}>
-                <ChevronLeft className="h-4 w-4" />
-              </QuietButton>
-              <input
-                type="month"
-                aria-label="Select month and year"
-                value={ym}
-                min={MIN_ACCOUNTING_MONTH}
-                max={maxYm}
-                onChange={(e) => {
-                  if (e.target.value) setYm(clampAccountingMonth(e.target.value, maxYm));
-                }}
-                className="rounded-xl border border-border bg-card px-3 py-2 text-sm shadow-sm"
-              />
-              <QuietButton aria-label="Next month" disabled={ym >= maxYm} onClick={() => shiftMonth(1)}>
-                <ChevronRight className="h-4 w-4" />
-              </QuietButton>
-            </div>
-          </div>
-
-          <div>
-            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
-              <Tile
-                label="Collection Status"
-                value={`${paidCount} / ${totalFlats} Flats Paid`}
-                badge={
-                  <span
-                    className={`inline-block rounded-md px-2 py-0.5 text-xs font-semibold ${
-                      pendingCount > 0 ? "bg-clay text-clay-deep" : "bg-sage text-sage-deep"
-                    }`}
-                  >
-                    {pendingCount} Pending
-                  </span>
-                }
-                progress={{ value: paidCount, max: totalFlats }}
-              />
-              <Tile
-                label="Maintenance Collected"
-                value={rupees(collected)}
-                tone="sage"
-                subtitle={`For ${monthName(ym)}`}
-              />
-              <Tile
-                label="Total Outstanding"
-                value={rupees(totalOutstanding)}
-                tone={totalOutstanding > 0 ? "clay" : "sage"}
-                subtitle={`This month: ${rupees(monthOutstanding)} · Prior arrears: ${rupees(priorArrears)}`}
-              />
-              <Tile
-                label="Corpus Fund Balance"
-                value={rupees(fund?.balance ?? 0)}
-                tone="sage"
-                subtitle={
-                  fund?.openingRecorded
-                    ? `Opening: ${rupees(fund.opening)} (${corpusNet >= 0 ? "+" : "-"}${rupees(Math.abs(corpusNet))} net)`
-                    : "Opening balance not recorded"
-                }
-              />
-            </div>
-
-            <div className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-2 text-sm text-muted-foreground">
-              <span>As of {shortDate(periodCutoff(ym))}</span>
-              <span className="inline-flex items-center gap-2 rounded-md bg-muted px-2.5 py-0.5 text-xs font-medium text-foreground">
-                <span className="size-2 rounded-full bg-muted-foreground/60" aria-hidden="true" />
-                Expenses this month: {rupees(spent)}
-              </span>
-              <span>Advance credit {rupees(monthAccounts.reduce((sum, a) => sum + a.credit, 0))}</span>
-            </div>
-          </div>
-
-          <div className={`grid grid-cols-1 gap-4 ${canConfirmPayments(role) ? "lg:grid-cols-2" : ""}`}>
-            {canConfirmPayments(role) ? <Panel>{paymentsToConfirmContent}</Panel> : null}
-
-            <Panel>
-              <div className="flex flex-wrap items-start justify-between gap-3">
-                <div>
-                  <p className="font-display text-xl font-semibold tracking-tight">
-                    Pending Maintenance
+        {view === "overview" ? <section className="space-y-3.5 md:space-y-5">
+          {/* PhonePe Compact Navy Dashboard Header */}
+          <div className="rounded-3xl bg-gradient-to-br from-[#13234a] via-[#193168] to-[#122854] p-4 text-white shadow-md sm:p-5">
+            {role === "admin" ? (
+              <a href="/dashboard" className="mb-2 inline-block text-xs font-semibold text-sky-200 underline">
+                ← Back to Admin home
+              </a>
+            ) : null}
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div className="min-w-0">
+                <p className="text-[11px] font-bold uppercase tracking-wider text-sky-200">
+                  {displaySocietyName} · {fyLabel(fyStartOf(new Date(selY ?? 2026, (selM ?? 1) - 1, 1), fyMonth))}
+                </p>
+                <h1 className="mt-0.5 text-lg font-extrabold tracking-tight text-white sm:text-2xl">
+                  Monthly Summary
+                </h1>
+                {!roleLoading && (
+                  <p className="mt-0.5 text-xs text-sky-100/85">
+                    {name ?? "Committee"} · {roleLabel(role)}
                   </p>
-                  <p className="mt-1 text-sm text-muted-foreground">
-                    Unpaid flats for {monthName(ym)}
+                )}
+              </div>
+
+              <div className="flex items-center gap-1 rounded-full border border-white/20 bg-white/10 p-1 backdrop-blur-sm">
+                <button
+                  type="button"
+                  aria-label="Previous month"
+                  disabled={ym <= MIN_ACCOUNTING_MONTH}
+                  onClick={() => shiftMonth(-1)}
+                  className="flex size-8 items-center justify-center rounded-full text-white transition hover:bg-white/15 disabled:opacity-40"
+                >
+                  <ChevronLeft className="size-4" />
+                </button>
+                <input
+                  type="month"
+                  aria-label="Select month and year"
+                  value={ym}
+                  min={MIN_ACCOUNTING_MONTH}
+                  max={maxYm}
+                  onChange={(e) => {
+                    if (e.target.value) setYm(clampAccountingMonth(e.target.value, maxYm));
+                  }}
+                  className="bg-transparent px-1.5 py-1 text-xs font-bold text-white outline-none [color-scheme:dark] sm:text-sm"
+                />
+                <button
+                  type="button"
+                  aria-label="Next month"
+                  disabled={ym >= maxYm}
+                  onClick={() => shiftMonth(1)}
+                  className="flex size-8 items-center justify-center rounded-full text-white transition hover:bg-white/15 disabled:opacity-40"
+                >
+                  <ChevronRight className="size-4" />
+                </button>
+              </div>
+            </div>
+          </div>
+
+          {/* Pulse Donut Ring Summary Card */}
+          <div className="rounded-2xl border border-slate-200/90 bg-white p-4 shadow-sm sm:p-5">
+            <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:gap-6">
+              <div className="flex items-center gap-4">
+                <div
+                  className="flex size-24 shrink-0 items-center justify-center rounded-full shadow-inner"
+                  style={{
+                    background: `conic-gradient(#10b981 0% ${collectionPct}%, #e2e8f0 ${collectionPct}% 100%)`,
+                  }}
+                  aria-label={`${collectionPct}% flats paid`}
+                >
+                  <div className="flex size-[68px] flex-col items-center justify-center rounded-full bg-white text-center shadow-sm">
+                    <span className="text-base font-extrabold leading-none text-[#13234a]">
+                      {collectionPct}%
+                    </span>
+                    <span className="mt-1 text-[10px] font-semibold leading-none text-slate-500">
+                      {paidCount}/{totalFlats} Paid
+                    </span>
+                  </div>
+                </div>
+
+                <div className="min-w-0 flex-1 space-y-1.5 sm:hidden">
+                  <div className="flex items-center justify-between gap-2 text-xs">
+                    <span className="text-slate-500">Collected</span>
+                    <strong className="text-emerald-700">{rupees(collected)}</strong>
+                  </div>
+                  <div className="flex items-center justify-between gap-2 text-xs">
+                    <span className="text-slate-500">Pending Due</span>
+                    <strong className={totalOutstanding > 0 ? "text-amber-700" : "text-emerald-700"}>
+                      {rupees(totalOutstanding)}
+                    </strong>
+                  </div>
+                  <div className="flex items-center justify-between gap-2 text-xs">
+                    <span className="text-slate-500">Month Spent</span>
+                    <strong className="text-slate-900">{rupees(spent)}</strong>
+                  </div>
+                  <div className="flex items-center justify-between gap-2 border-t border-slate-100 pt-1.5 text-xs">
+                    <span className="font-medium text-slate-600">Corpus Fund</span>
+                    <strong className="font-extrabold text-[#13234a]">{rupees(fund?.balance ?? 0)}</strong>
+                  </div>
+                </div>
+              </div>
+
+              <div className="hidden flex-1 grid-cols-2 gap-3 sm:grid lg:grid-cols-4">
+                <div className="rounded-xl bg-emerald-50/70 p-3 ring-1 ring-emerald-100">
+                  <p className="text-xs font-medium text-emerald-800">Collected ({monthName(ym).split(" ")[0]})</p>
+                  <p className="mt-1 text-lg font-extrabold text-emerald-900">{rupees(collected)}</p>
+                </div>
+                <div className={`rounded-xl p-3 ring-1 ${totalOutstanding > 0 ? "bg-amber-50/80 ring-amber-200" : "bg-emerald-50/70 ring-emerald-100"}`}>
+                  <p className={`text-xs font-medium ${totalOutstanding > 0 ? "text-amber-900" : "text-emerald-800"}`}>Total Outstanding</p>
+                  <p className={`mt-1 text-lg font-extrabold ${totalOutstanding > 0 ? "text-amber-900" : "text-emerald-900"}`}>{rupees(totalOutstanding)}</p>
+                </div>
+                <div className="rounded-xl bg-slate-50 p-3 ring-1 ring-slate-200/80">
+                  <p className="text-xs font-medium text-slate-600">Expenses This Month</p>
+                  <p className="mt-1 text-lg font-extrabold text-slate-900">{rupees(spent)}</p>
+                </div>
+                <div className="rounded-xl bg-sky-50/80 p-3 ring-1 ring-sky-200">
+                  <p className="text-xs font-medium text-[#13234a]">Corpus Fund Balance</p>
+                  <p className="mt-1 text-lg font-extrabold text-[#13234a]">{rupees(fund?.balance ?? 0)}</p>
+                </div>
+              </div>
+            </div>
+
+            <div className="mt-3 flex flex-wrap items-center gap-x-3 gap-y-1 border-t border-slate-100 pt-2.5 text-[11px] text-slate-500">
+              <span>As of {shortDate(periodCutoff(ym))}</span>
+              <span>·</span>
+              <span>This month due: <strong className="text-slate-700">{rupees(monthOutstanding)}</strong></span>
+              <span>·</span>
+              <span>Prior arrears: <strong className="text-slate-700">{rupees(priorArrears)}</strong></span>
+              <span>·</span>
+              <span>Advance credit: <strong className="text-slate-700">{rupees(totalAdvanceCredit)}</strong></span>
+              {fund?.openingRecorded ? (
+                <>
+                  <span>·</span>
+                  <span>
+                    Net corpus:{" "}
+                    <strong className={corpusNet >= 0 ? "text-emerald-700" : "text-amber-700"}>
+                      {corpusNet >= 0 ? "+" : "-"}{rupees(Math.abs(corpusNet))}
+                    </strong>
+                  </span>
+                </>
+              ) : null}
+            </div>
+          </div>
+
+          <FlatRegistrations mode="approvals" onApproved={() => load(ym)} />
+
+          {/* Accordion 1 (Treasurer / Admin): Payments to Confirm */}
+          {canConfirmPayments(role) ? (
+            <div className="overflow-hidden rounded-2xl border border-slate-200/90 bg-white shadow-sm">
+              <button
+                type="button"
+                aria-expanded={openOverviewSections.confirm}
+                onClick={() => toggleOverviewSection("confirm")}
+                className="flex w-full items-center justify-between gap-3 px-4 py-3.5 text-left transition hover:bg-slate-50"
+              >
+                <div className="flex min-w-0 items-center gap-3">
+                  <div className="flex size-10 shrink-0 items-center justify-center rounded-full bg-sky-50 text-sky-700">
+                    <Landmark className="size-5" />
+                  </div>
+                  <div className="min-w-0">
+                    <p className="text-sm font-bold text-[#13234a]">
+                      Payments to Confirm ({visiblePending.length})
+                    </p>
+                    <p className="truncate text-xs text-slate-500">
+                      {visiblePending.length > 0
+                        ? `${visiblePending.length} ${visiblePending.length === 1 ? "payment" : "payments"} waiting verification`
+                        : "All submitted payments confirmed"}
+                    </p>
+                  </div>
+                </div>
+                {openOverviewSections.confirm ? (
+                  <ChevronUp className="size-4 shrink-0 text-slate-400" />
+                ) : (
+                  <ChevronDown className="size-4 shrink-0 text-slate-400" />
+                )}
+              </button>
+              {openOverviewSections.confirm ? (
+                <div className="border-t border-slate-100 p-4">{paymentsToConfirmContent}</div>
+              ) : null}
+            </div>
+          ) : null}
+
+          {/* Accordion 2: Pending Maintenance */}
+          <div className="overflow-hidden rounded-2xl border border-slate-200/90 bg-white shadow-sm">
+            <div className="flex items-center justify-between gap-2 px-4 py-3.5">
+              <button
+                type="button"
+                aria-expanded={openOverviewSections.unpaid}
+                onClick={() => toggleOverviewSection("unpaid")}
+                className="flex min-w-0 flex-1 items-center gap-3 text-left"
+              >
+                <div className="flex size-10 shrink-0 items-center justify-center rounded-full bg-amber-50 text-amber-600">
+                  <BellRing className="size-5" />
+                </div>
+                <div className="min-w-0">
+                  <p className="text-sm font-bold text-[#13234a]">
+                    Pending Maintenance ({unpaidAccounts.length} {unpaidAccounts.length === 1 ? "Flat" : "Flats"})
+                  </p>
+                  <p className="truncate text-xs text-slate-500">
+                    {unpaidAccounts.length > 0
+                      ? `${rupees(monthOutstanding)} unpaid · Tap to notify owners`
+                      : `All flats paid for ${monthName(ym)}`}
                   </p>
                 </div>
+              </button>
+
+              <div className="flex shrink-0 items-center gap-2">
                 {unpaidAccounts.some((a) => Boolean(a.resident_user_id)) ? (
                   <Button
                     type="button"
                     size="sm"
                     disabled={notifying !== null}
-                    className="gap-1.5"
+                    className="h-8 gap-1 rounded-xl bg-[#13234a] px-2.5 text-xs font-bold text-white hover:bg-[#193168]"
                     onClick={async () => {
                       const targets = unpaidAccounts.filter((a) => a.resident_user_id);
                       if (targets.length === 0) return;
@@ -607,155 +732,286 @@ export function CommitteeConsole({ view }: { view: "overview" | "flats" | "owner
                       }
                     }}
                   >
-                    <BellRing className="size-4" />
+                    <BellRing className="size-3.5" />
                     {notifying === "all" ? "Notifying…" : "Notify All"}
                   </Button>
                 ) : null}
-              </div>
-
-              {unpaidAccounts.length > 0 ? (
-                <ul className="mt-4 max-h-80 divide-y divide-border overflow-y-auto pr-1">
-                  {unpaidAccounts.map((a) => {
-                    const lastReminder = reminders.find((r) => r.flat_id === a.id);
-                    return (
-                      <li key={a.id} className="flex flex-wrap items-center justify-between gap-3 py-2.5">
-                        <div className="min-w-0">
-                          <div className="flex flex-wrap items-center gap-2">
-                            <p className="font-semibold">
-                              {a.resident_name ? `${a.flat_number} · ${a.resident_name}` : `Flat ${a.flat_number}`}
-                            </p>
-                            {lastReminder ? (
-                              <span
-                                className={`rounded-md px-2 py-0.5 text-[11px] font-semibold ${
-                                  lastReminder.read_at
-                                    ? "bg-sage text-sage-deep"
-                                    : "bg-muted text-muted-foreground"
-                                }`}
-                              >
-                                {lastReminder.read_at ? "Seen" : "Notified"}
-                              </span>
-                            ) : null}
-                          </div>
-                          <p className="text-xs font-medium text-clay-deep">
-                            Due {rupees(a.currentOutstanding)}
-                          </p>
-                        </div>
-                        {a.resident_user_id ? (
-                          <Button
-                            type="button"
-                            size="sm"
-                            variant="outline"
-                            disabled={notifying !== null}
-                            className="gap-1.5"
-                            onClick={async () => {
-                              if (!a.resident_user_id) return;
-                              setNotifying(a.id);
-                              try {
-                                await sendMaintenanceReminderMessage({
-                                  societyId: activeSocietyId,
-                                  flatId: a.id,
-                                  flatNumber: a.flat_number,
-                                  recipientUserId: a.resident_user_id,
-                                  month: ym,
-                                  amount: a.currentOutstanding,
-                                  senderName: name,
-                                  senderRole: role,
-                                });
-                                setChangeMessage(`Reminder sent to Flat ${a.flat_number} via SadanCloud.`);
-                                await load(ym);
-                              } catch {
-                                setChangeMessage("Could not send reminder. Please try again.");
-                              } finally {
-                                setNotifying(null);
-                              }
-                            }}
-                          >
-                            <BellRing className="size-3.5" />
-                            {notifying === a.id ? "Sending…" : lastReminder ? "Notify again" : "Notify"}
-                          </Button>
-                        ) : (
-                          <span className="text-xs text-muted-foreground">No portal login</span>
-                        )}
-                      </li>
-                    );
-                  })}
-                </ul>
-              ) : totalFlats === 0 ? (
-                <p className="mt-4 rounded-xl bg-muted px-4 py-5 text-center text-sm text-muted-foreground">
-                  No flats added yet.
-                </p>
-              ) : (
-                <p className="mt-4 rounded-xl bg-sage/40 px-4 py-5 text-center text-sm font-medium text-sage-deep">
-                  All flats are paid for {monthName(ym)}.
-                </p>
-              )}
-
-              {reminders.length > 0 ? (
-                <details className="mt-4 border-t border-border pt-3">
-                  <summary className="cursor-pointer text-xs font-semibold text-muted-foreground hover:text-foreground">
-                    Committee messages sent ({reminders.length})
-                  </summary>
-                  <ul className="mt-2 max-h-40 space-y-1.5 overflow-y-auto text-xs text-muted-foreground">
-                    {reminders.map((r) => (
-                      <li key={r.id} className="flex items-center justify-between gap-2">
-                        <span className="truncate">
-                          Flat {r.flat_number} · {rupees(r.amount)} · by {r.sent_by_name}
-                        </span>
-                        <span className="shrink-0">
-                          {shortDate(r.sent_at)} · {r.read_at ? "Seen" : "Unread"}
-                        </span>
-                      </li>
-                    ))}
-                  </ul>
-                </details>
-              ) : null}
-            </Panel>
-          </div>
-
-          <Panel>
-            <div className="flex flex-wrap items-start justify-between gap-3">
-              <div>
-                <p className="font-display text-xl font-semibold tracking-tight">{annual ? "Annual trend" : "Six-month trend"}</p>
-                <p className="mt-1 text-sm text-muted-foreground">
-                  Maintenance collected and expenses
-                </p>
-              </div>
-              <div className="flex gap-1 rounded-full bg-muted p-1" role="group" aria-label="Graph period">
-                <Button size="sm" variant={annual ? "ghost" : "default"} className="rounded-full" onClick={() => setAnnual(false)}>6 Months</Button>
-                <Button size="sm" variant={annual ? "default" : "ghost"} className="rounded-full" onClick={() => setAnnual(true)}>Annual</Button>
+                <button
+                  type="button"
+                  aria-label={openOverviewSections.unpaid ? "Collapse Pending Maintenance" : "Expand Pending Maintenance"}
+                  onClick={() => toggleOverviewSection("unpaid")}
+                  className="flex size-8 items-center justify-center rounded-full text-slate-400 hover:bg-slate-100"
+                >
+                  {openOverviewSections.unpaid ? <ChevronUp className="size-4" /> : <ChevronDown className="size-4" />}
+                </button>
               </div>
             </div>
-            {shownTrend.some((t) => t.collected > 0 || t.expenses > 0) ? (
-              <ChartContainer
-                config={{
-                  collected: { label: "Collected", color: "var(--color-sage-deep)" },
-                  expenses: { label: "Expenses", color: "var(--color-primary)" },
-                }}
-                className="mt-4 h-64 w-full"
-              >
-                <BarChart data={shownTrend} margin={{ left: 8, right: 8, top: 8 }}>
-                  <CartesianGrid vertical={false} />
-                  <XAxis dataKey="label" tickLine={false} axisLine={false} />
-                  <YAxis
-                    tickLine={false}
-                    axisLine={false}
-                    width={48}
-                    tickFormatter={(v) => `₹${Math.round(Number(v) / 1000)}k`}
-                  />
-                  <ChartTooltip content={<ChartTooltipContent />} />
-                  <Bar dataKey="collected" fill="var(--color-collected)" radius={[6, 6, 0, 0]} />
-                  <Bar dataKey="expenses" fill="var(--color-expenses)" radius={[6, 6, 0, 0]} />
-                </BarChart>
-              </ChartContainer>
-            ) : (
-              <p className="mt-4 rounded-2xl bg-muted px-4 py-6 text-center text-sm text-muted-foreground">
-                No payments or expenses recorded in this period yet.
-              </p>
-            )}
-            <DashboardReports mode={annual ? "yearly" : "monthly"} />
-          </Panel>
 
-          <CommitteeBoard />
+            {openOverviewSections.unpaid ? (
+              <div className="border-t border-slate-100 px-4 pb-4 pt-2">
+                {unpaidAccounts.length > 0 ? (
+                  <ul className="max-h-80 divide-y divide-slate-100 overflow-y-auto pr-1">
+                    {unpaidAccounts.map((a) => {
+                      const lastReminder = reminders.find((r) => r.flat_id === a.id);
+                      return (
+                        <li key={a.id} className="flex flex-wrap items-center justify-between gap-3 py-2.5">
+                          <div className="flex min-w-0 items-center gap-2.5">
+                            <div className="flex size-8 shrink-0 items-center justify-center rounded-lg bg-amber-50 text-xs font-extrabold text-amber-800">
+                              {a.flat_number}
+                            </div>
+                            <div className="min-w-0">
+                              <div className="flex flex-wrap items-center gap-1.5">
+                                <p className="truncate text-sm font-semibold text-slate-800">
+                                  {a.resident_name || `Flat ${a.flat_number}`}
+                                </p>
+                                {lastReminder ? (
+                                  <span
+                                    className={`rounded-md px-1.5 py-0.5 text-[10px] font-semibold ${
+                                      lastReminder.read_at
+                                        ? "bg-emerald-50 text-emerald-700"
+                                        : "bg-slate-100 text-slate-600"
+                                    }`}
+                                  >
+                                    {lastReminder.read_at ? "Seen" : "Notified"}
+                                  </span>
+                                ) : null}
+                              </div>
+                              <p className="text-xs font-semibold text-amber-700">
+                                Due {rupees(a.currentOutstanding)}
+                              </p>
+                            </div>
+                          </div>
+                          {a.resident_user_id ? (
+                            <Button
+                              type="button"
+                              size="sm"
+                              variant="outline"
+                              disabled={notifying !== null}
+                              className="h-8 gap-1 rounded-xl border-sky-200 bg-sky-50/70 px-2.5 text-xs font-semibold text-sky-800 hover:bg-sky-100"
+                              onClick={async () => {
+                                if (!a.resident_user_id) return;
+                                setNotifying(a.id);
+                                try {
+                                  await sendMaintenanceReminderMessage({
+                                    societyId: activeSocietyId,
+                                    flatId: a.id,
+                                    flatNumber: a.flat_number,
+                                    recipientUserId: a.resident_user_id,
+                                    month: ym,
+                                    amount: a.currentOutstanding,
+                                    senderName: name,
+                                    senderRole: role,
+                                  });
+                                  setChangeMessage(`Reminder sent to Flat ${a.flat_number} via SadanCloud.`);
+                                  await load(ym);
+                                } catch {
+                                  setChangeMessage("Could not send reminder. Please try again.");
+                                } finally {
+                                  setNotifying(null);
+                                }
+                              }}
+                            >
+                              <BellRing className="size-3.5" />
+                              {notifying === a.id ? "Sending…" : lastReminder ? "Notify again" : "Notify"}
+                            </Button>
+                          ) : (
+                            <span className="text-xs text-slate-400">No login</span>
+                          )}
+                        </li>
+                      );
+                    })}
+                  </ul>
+                ) : totalFlats === 0 ? (
+                  <p className="rounded-xl bg-slate-50 px-4 py-4 text-center text-sm text-slate-500">
+                    No flats added yet.
+                  </p>
+                ) : (
+                  <p className="rounded-xl bg-emerald-50 px-4 py-4 text-center text-sm font-medium text-emerald-800">
+                    All flats are paid for {monthName(ym)}.
+                  </p>
+                )}
+
+                {reminders.length > 0 ? (
+                  <details className="mt-3 border-t border-slate-100 pt-2.5">
+                    <summary className="cursor-pointer text-xs font-semibold text-slate-500 hover:text-slate-800">
+                      Committee messages sent ({reminders.length})
+                    </summary>
+                    <ul className="mt-2 max-h-40 space-y-1.5 overflow-y-auto text-xs text-slate-500">
+                      {reminders.map((r) => (
+                        <li key={r.id} className="flex items-center justify-between gap-2">
+                          <span className="truncate">
+                            Flat {r.flat_number} · {rupees(r.amount)} · by {r.sent_by_name}
+                          </span>
+                          <span className="shrink-0">
+                            {shortDate(r.sent_at)} · {r.read_at ? "Seen" : "Unread"}
+                          </span>
+                        </li>
+                      ))}
+                    </ul>
+                  </details>
+                ) : null}
+              </div>
+            ) : null}
+          </div>
+
+          {/* Accordion 3: 6-Month & Annual Trend */}
+          <div className="overflow-hidden rounded-2xl border border-slate-200/90 bg-white shadow-sm">
+            <div className="flex items-center justify-between gap-2 px-4 py-3.5">
+              <button
+                type="button"
+                aria-expanded={openOverviewSections.trend}
+                onClick={() => toggleOverviewSection("trend")}
+                className="flex min-w-0 flex-1 items-center gap-3 text-left"
+              >
+                <div className="flex size-10 shrink-0 items-center justify-center rounded-full bg-sky-50 text-sky-600">
+                  <BarChart3 className="size-5" />
+                </div>
+                <div className="min-w-0">
+                  <p className="text-sm font-bold text-[#13234a]">
+                    {annual ? "Annual Trend" : "6-Month Trend"}
+                  </p>
+                  <p className="truncate text-xs text-slate-500">
+                    Collected vs expenses bar graph
+                  </p>
+                </div>
+              </button>
+
+              <div className="flex shrink-0 items-center gap-1.5">
+                <div className="flex gap-0.5 rounded-full bg-slate-100 p-0.5" role="group" aria-label="Graph period">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setAnnual(false);
+                      setOpenOverviewSections((prev) => ({ ...prev, trend: true }));
+                    }}
+                    className={`rounded-full px-2.5 py-1 text-[11px] font-bold transition ${
+                      !annual ? "bg-[#13234a] text-white" : "text-slate-600 hover:text-slate-900"
+                    }`}
+                  >
+                    6M
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setAnnual(true);
+                      setOpenOverviewSections((prev) => ({ ...prev, trend: true }));
+                    }}
+                    className={`rounded-full px-2.5 py-1 text-[11px] font-bold transition ${
+                      annual ? "bg-[#13234a] text-white" : "text-slate-600 hover:text-slate-900"
+                    }`}
+                  >
+                    Annual
+                  </button>
+                </div>
+                <button
+                  type="button"
+                  aria-label={openOverviewSections.trend ? "Collapse Trend Chart" : "Expand Trend Chart"}
+                  onClick={() => toggleOverviewSection("trend")}
+                  className="flex size-8 items-center justify-center rounded-full text-slate-400 hover:bg-slate-100"
+                >
+                  {openOverviewSections.trend ? <ChevronUp className="size-4" /> : <ChevronDown className="size-4" />}
+                </button>
+              </div>
+            </div>
+
+            {openOverviewSections.trend ? (
+              <div className="border-t border-slate-100 px-4 pb-4 pt-3">
+                {shownTrend.some((t) => t.collected > 0 || t.expenses > 0) ? (
+                  <ChartContainer
+                    config={{
+                      collected: { label: "Collected", color: "#0284c7" },
+                      expenses: { label: "Expenses", color: "#13234a" },
+                    }}
+                    className="h-60 w-full"
+                  >
+                    <BarChart data={shownTrend} margin={{ left: 4, right: 4, top: 8 }}>
+                      <CartesianGrid vertical={false} />
+                      <XAxis dataKey="label" tickLine={false} axisLine={false} />
+                      <YAxis
+                        tickLine={false}
+                        axisLine={false}
+                        width={46}
+                        tickFormatter={(v) => `₹${Math.round(Number(v) / 1000)}k`}
+                      />
+                      <ChartTooltip content={<ChartTooltipContent />} />
+                      <Bar dataKey="collected" fill="var(--color-collected)" radius={[6, 6, 0, 0]} />
+                      <Bar dataKey="expenses" fill="var(--color-expenses)" radius={[6, 6, 0, 0]} />
+                    </BarChart>
+                  </ChartContainer>
+                ) : (
+                  <p className="rounded-xl bg-slate-50 px-4 py-5 text-center text-sm text-slate-500">
+                    No payments or expenses recorded in this period yet.
+                  </p>
+                )}
+              </div>
+            ) : null}
+          </div>
+
+          {/* Accordion 4: CA Audit & Monthly Reports */}
+          <div className="overflow-hidden rounded-2xl border border-slate-200/90 bg-white shadow-sm">
+            <button
+              type="button"
+              aria-expanded={openOverviewSections.reports}
+              onClick={() => toggleOverviewSection("reports")}
+              className="flex w-full items-center justify-between gap-3 px-4 py-3.5 text-left transition hover:bg-slate-50"
+            >
+              <div className="flex min-w-0 items-center gap-3">
+                <div className="flex size-10 shrink-0 items-center justify-center rounded-full bg-emerald-50 text-emerald-700">
+                  <FileSpreadsheet className="size-5" />
+                </div>
+                <div className="min-w-0">
+                  <p className="text-sm font-bold text-[#13234a]">
+                    {annual ? "Annual CA Audit Reports" : "CA Audit & Monthly Reports"}
+                  </p>
+                  <p className="truncate text-xs text-slate-500">
+                    Prepare, review &amp; download PDF / CSV statements
+                  </p>
+                </div>
+              </div>
+              {openOverviewSections.reports ? (
+                <ChevronUp className="size-4 shrink-0 text-slate-400" />
+              ) : (
+                <ChevronDown className="size-4 shrink-0 text-slate-400" />
+              )}
+            </button>
+            {openOverviewSections.reports ? (
+              <div className="border-t border-slate-100 px-4 pb-4">
+                <DashboardReports mode={annual ? "yearly" : "monthly"} />
+              </div>
+            ) : null}
+          </div>
+
+          {/* Accordion 5: Managing Committee Board */}
+          <div className="overflow-hidden rounded-2xl border border-slate-200/90 bg-white shadow-sm">
+            <button
+              type="button"
+              aria-expanded={openOverviewSections.board}
+              onClick={() => toggleOverviewSection("board")}
+              className="flex w-full items-center justify-between gap-3 px-4 py-3.5 text-left transition hover:bg-slate-50"
+            >
+              <div className="flex min-w-0 items-center gap-3">
+                <div className="flex size-10 shrink-0 items-center justify-center rounded-full bg-violet-50 text-violet-700">
+                  <Users className="size-5" />
+                </div>
+                <div className="min-w-0">
+                  <p className="text-sm font-bold text-[#13234a]">Managing Committee Board</p>
+                  <p className="truncate text-xs text-slate-500">
+                    President, Secretary &amp; Treasurer directory
+                  </p>
+                </div>
+              </div>
+              {openOverviewSections.board ? (
+                <ChevronUp className="size-4 shrink-0 text-slate-400" />
+              ) : (
+                <ChevronDown className="size-4 shrink-0 text-slate-400" />
+              )}
+            </button>
+            {openOverviewSections.board ? (
+              <div className="border-t border-slate-100 p-3">
+                <CommitteeBoard />
+              </div>
+            ) : null}
+          </div>
         </section> : null}
 
         {canConfirmPayments(role) && view === "payments" && visiblePending.length > 0 ? (

@@ -3,7 +3,7 @@ import { queryOptions, useSuspenseQuery } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
 import { useState } from "react";
 import { addDoc, collection, deleteDoc, doc, getDoc, getDocs, query, setDoc, updateDoc, where } from "firebase/firestore";
-import { Field, Modal, Notice, Panel, PrimaryButton, QuietButton } from "@/components/app-ui";
+import { Field, Modal, Notice, PageHero, Panel, PrimaryButton, QuietButton } from "@/components/app-ui";
 import { Button } from "@/components/ui/button";
 import { getFirebaseFirestore, getFirebaseUser } from "@/integrations/firebase/client";
 import { fetchUserRole, loadTreasurerUserIds, useSessionRole } from "@/lib/session";
@@ -368,10 +368,17 @@ function Approvals() {
     } catch { setError("Could not decide this proposal. Please try again."); }
     finally { setBusy(null); }
   }
-  return <main className="min-h-screen px-4 py-8 md:px-10"><div className="mx-auto max-w-5xl">
-    <header className="flex flex-wrap items-center justify-between gap-4"><div><p className="text-sm uppercase text-muted-foreground">{societyName ?? "Your apartment"}</p><h1 className="font-display text-3xl font-bold">{role === "president" || role === "treasurer" ? "Pending Approvals" : role === "admin" ? "Proposals / History" : "My proposed changes"}</h1></div>{role === "secretary" ? <PrimaryButton onClick={() => setComposing(true)}>Propose a change</PrimaryButton> : null}</header>
-    <div className="my-6 flex flex-wrap items-end gap-3"><div className="min-w-0 flex-1"><Field label="Search history" value={search} onChange={(e) => setSearch(e.target.value)} /></div><QuietButton onClick={() => refetch()}>Refresh</QuietButton></div>
-    <div className="mb-5 flex flex-wrap gap-2">{["pending", "approved", "rejected", "all"].map((s) => <Button key={s} variant={s === status ? "default" : "outline"} onClick={() => setStatus(s)}>{s === "all" ? "All history" : s[0]?.toUpperCase() + s.slice(1)} ({data.proposals.filter((p) => s === "all" || p.status === s).length})</Button>)}</div>
+  return <main className="min-h-screen px-3 py-4 md:px-10 md:py-8"><div className="mx-auto max-w-5xl space-y-5">
+    <PageHero
+      eyebrow={societyName ?? "Your apartment"}
+      title={role === "president" || role === "treasurer" ? "Pending Approvals" : role === "admin" ? "Proposals / History" : "My proposed changes"}
+      subtitle="Review, confirm or audit committee & payment proposals."
+      actions={role === "secretary" ? <Button type="button" size="sm" onClick={() => setComposing(true)} className="rounded-xl bg-amber-400 px-3.5 text-xs font-extrabold text-slate-950 hover:bg-amber-300">Propose a change</Button> : null}
+    />
+    <Panel className="p-4">
+      <div className="flex flex-wrap items-end gap-3"><div className="min-w-0 flex-1"><Field label="Search history" value={search} onChange={(e) => setSearch(e.target.value)} /></div><QuietButton onClick={() => refetch()}>Refresh</QuietButton></div>
+      <div className="mt-4 flex flex-wrap gap-1.5 rounded-xl bg-slate-100 p-1">{["pending", "approved", "rejected", "all"].map((s) => <button key={s} type="button" onClick={() => setStatus(s)} className={`rounded-lg px-3 py-1.5 text-xs font-bold transition ${s === status ? "bg-[#13234a] text-white shadow-sm" : "text-slate-600 hover:text-slate-900"}`}>{s === "all" ? "All history" : s[0]?.toUpperCase() + s.slice(1)} ({data.proposals.filter((p) => s === "all" || p.status === s).length})</button>)}</div>
+    </Panel>
     {error ? <Notice tone="error">{error}</Notice> : null}
     {(canConfirmPayments(role) || role === "president") && status === "pending" && data.pendingPayments.length > 0 ? (
       <Panel className="mb-6">

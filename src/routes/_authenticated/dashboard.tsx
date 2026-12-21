@@ -22,7 +22,10 @@ export const Route = createFileRoute("/_authenticated/dashboard")({
       { name: "twitter:card", content: "summary" },
     ],
   }),
-  validateSearch: (s: Record<string, unknown>): { apartment?: string } => (s["apartment"] ? { apartment: String(s["apartment"]) } : {}),
+  validateSearch: (s: Record<string, unknown>): { apartment?: string; view?: string } => ({
+    ...(s["apartment"] ? { apartment: String(s["apartment"]) } : {}),
+    ...(s["view"] ? { view: String(s["view"]) } : {}),
+  }),
   component: Dashboard,
 });
 

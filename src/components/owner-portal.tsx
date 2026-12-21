@@ -12,6 +12,7 @@ import {
   Field,
   Modal,
   Notice,
+  PageHero,
   Panel,
   PrimaryButton,
   QuietButton,
@@ -308,17 +309,28 @@ export function OwnerPortal({ view }: { view: OwnerView }) {
   const visiblePayments = filterTenantVisiblePayments(payments, account, isTenantView, userId);
 
   return (
-    <main className="min-h-screen px-4 py-8 md:px-10">
-      <div className="mx-auto max-w-6xl">
-        <header className="flex flex-wrap items-end justify-between gap-4">
-          <div>
-            <Eyebrow>Society accounts</Eyebrow>
-            <h1 className="font-display text-2xl font-semibold sm:text-3xl">
-              {view === "profile" ? "Settings" : (societyName ?? "Your apartment").toUpperCase()}
-            </h1>
-          </div>
-        </header>
-        {payMessage ? <div className="mt-4"><Notice tone="ok">{payMessage}</Notice></div> : null}
+    <main className="min-h-screen px-3 py-4 md:px-10 md:py-8">
+      <div className="mx-auto max-w-6xl space-y-5">
+        <PageHero
+          eyebrow={isTenantView ? "Tenant portal" : "Owner portal"}
+          title={
+            view === "profile"
+              ? "Settings"
+              : view === "maintenance"
+                ? "Maintenance & Receipts"
+                : view === "payments"
+                  ? "My Payments"
+                  : view === "tenants"
+                    ? "My Tenants"
+                    : (societyName ?? "Your apartment").toUpperCase()
+          }
+          subtitle={
+            view === "profile"
+              ? "Account details, owner PIN & notification preferences"
+              : (societyName ?? "Your apartment").toUpperCase()
+          }
+        />
+        {payMessage ? <Notice tone="ok">{payMessage}</Notice> : null}
 
         {view === "profile" ? (<>
           <Panel className="mt-8">

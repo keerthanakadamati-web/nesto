@@ -3,7 +3,8 @@ import { useCallback, useEffect, useState } from "react";
 import { Phone } from "lucide-react";
 
 import { addDoc, updateDoc } from "firebase/firestore";
-import { Field, Modal, Notice, Panel, PrimaryButton, QuietButton } from "@/components/app-ui";
+import { Field, Modal, Notice, PageHero, Panel, PrimaryButton, QuietButton } from "@/components/app-ui";
+import { Button } from "@/components/ui/button";
 import { loadSocietyDocs, societyCol, societyDocRef } from "@/lib/society-db";
 import { backupAndDelete } from "@/lib/recycle-bin";
 import { useSessionRole } from "@/lib/session";
@@ -135,14 +136,24 @@ function Equipment() {
   const alerts = items.filter((i) => { const a = daysTo(i.amc_end), s = daysTo(i.next_service); return (a !== null && a <= 15) || (s !== null && s <= 15); });
 
   return (
-    <main className="mx-auto max-w-5xl space-y-5 p-4 md:p-8">
-      <div className="flex flex-wrap items-end justify-between gap-3">
-        <div>
-          <h1 className="font-display text-3xl font-bold tracking-tight">Equipment & AMC Logbook</h1>
-          <p className="text-muted-foreground">Service dates and contracts for building machines.</p>
-        </div>
-        {canEdit && <PrimaryButton onClick={() => setEditing({ ...blank })}>Add equipment</PrimaryButton>}
-      </div>
+    <main className="mx-auto max-w-5xl space-y-5 px-3 py-4 md:px-10 md:py-6">
+      <PageHero
+        eyebrow="Society Care"
+        title="Equipment & AMC Logbook"
+        subtitle="Service dates and maintenance contracts for building equipment."
+        actions={
+          canEdit ? (
+            <Button
+              type="button"
+              size="sm"
+              onClick={() => setEditing({ ...blank })}
+              className="rounded-xl bg-amber-400 px-3.5 text-xs font-extrabold text-slate-950 hover:bg-amber-300"
+            >
+              + Add equipment
+            </Button>
+          ) : null
+        }
+      />
       <Notice tone={msg === "Saved." || msg === "Removed." ? "ok" : "error"}>{msg}</Notice>
       {alerts.length > 0 && (
         <Panel className="border-l-4 border-destructive">

@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { ChevronLeft, ChevronRight, Download, LockKeyhole, Pencil, Plus, Repeat, Sparkles, Trash2 } from "lucide-react";
 import { Cell, Pie, PieChart, ResponsiveContainer, Tooltip } from "recharts";
 import { addDoc, collection, deleteDoc, doc, getDoc, getDocs, query, setDoc, updateDoc, where } from "firebase/firestore";
-import { Eyebrow, Field, Modal, Notice, Panel, PrimaryButton, Tile } from "@/components/app-ui";
+import { Eyebrow, Field, Modal, Notice, PageHero, Panel, PrimaryButton, Tile } from "@/components/app-ui";
 import { Button } from "@/components/ui/button";
 import { useConfirm } from "@/components/confirm-dialog";
 import { PageLoader } from "@/components/page-loader";
@@ -356,64 +356,67 @@ export function PersonalExpensesPage() {
   const nextMonth = shiftMonth(month, 1);
 
   return (
-    <main className="min-h-screen px-4 py-8 md:px-10">
-      <div className="mx-auto max-w-6xl space-y-6">
-        <header className="flex flex-wrap items-end justify-between gap-4">
-          <div>
-            <Eyebrow>{societyName || "Your apartment"} · Personal</Eyebrow>
-            <h1 className="font-display text-2xl font-semibold sm:text-3xl">My Daily Expenses</h1>
-            <p className="mt-1 flex items-center gap-1.5 text-sm text-muted-foreground">
-              <LockKeyhole className="size-3.5 text-primary" aria-hidden="true" />
-              Private household tracker — only visible to you (separate from society funds).
-            </p>
-          </div>
-          <div className="flex flex-wrap items-center gap-2">
-            <Button
-              type="button"
-              variant="outline"
-              size="icon"
-              disabled={month <= MIN_ACCOUNTING_MONTH}
-              onClick={() => setMonth(clampAccountingMonth(prevMonth, maxMonth))}
-              aria-label="Previous month"
-            >
-              <ChevronLeft className="size-4" />
-            </Button>
-            <input
-              type="month"
-              min={MIN_ACCOUNTING_MONTH}
-              max={maxMonth}
-              value={month}
-              onChange={(e) => {
-                if (e.target.value) setMonth(clampAccountingMonth(e.target.value, maxMonth));
-              }}
-              aria-label="Select month"
-              className="h-9 rounded-lg border border-input bg-card px-3 text-sm font-medium"
-            />
-            <Button
-              type="button"
-              variant="outline"
-              size="icon"
-              disabled={month >= maxMonth}
-              onClick={() => setMonth(clampAccountingMonth(nextMonth, maxMonth))}
-              aria-label="Next month"
-            >
-              <ChevronRight className="size-4" />
-            </Button>
-            <Button
-              type="button"
-              variant="outline"
-              onClick={() =>
-                downloadReport(
-                  new Blob([personalExpensesCsv(items, month)], { type: "text/csv;charset=utf-8" }),
-                  `My-Daily-Expenses-${month}.csv`,
-                )
-              }
-            >
-              <Download className="size-4" />
-              Export CSV
-            </Button>
-          </div>
-        </header>
+    <main className="min-h-screen px-3 py-4 md:px-10 md:py-8">
+      <div className="mx-auto max-w-6xl space-y-5">
+        <PageHero
+          eyebrow={`${societyName || "Your apartment"} · Personal`}
+          title="My Daily Expenses"
+          subtitle={
+            <span className="inline-flex items-center gap-1.5">
+              <LockKeyhole className="size-3.5 text-sky-300" aria-hidden="true" />
+              Private household tracker — only visible to you.
+            </span>
+          }
+          actions={
+            <div className="flex flex-wrap items-center gap-2">
+              <div className="flex items-center gap-0.5 rounded-full border border-white/20 bg-white/10 p-1">
+                <button
+                  type="button"
+                  disabled={month <= MIN_ACCOUNTING_MONTH}
+                  onClick={() => setMonth(clampAccountingMonth(prevMonth, maxMonth))}
+                  aria-label="Previous month"
+                  className="flex size-7 items-center justify-center rounded-full text-white hover:bg-white/15 disabled:opacity-40"
+                >
+                  <ChevronLeft className="size-4" />
+                </button>
+                <input
+                  type="month"
+                  min={MIN_ACCOUNTING_MONTH}
+                  max={maxMonth}
+                  value={month}
+                  onChange={(e) => {
+                    if (e.target.value) setMonth(clampAccountingMonth(e.target.value, maxMonth));
+                  }}
+                  aria-label="Select month"
+                  className="bg-transparent px-1.5 text-xs font-bold text-white outline-none [color-scheme:dark]"
+                />
+                <button
+                  type="button"
+                  disabled={month >= maxMonth}
+                  onClick={() => setMonth(clampAccountingMonth(nextMonth, maxMonth))}
+                  aria-label="Next month"
+                  className="flex size-7 items-center justify-center rounded-full text-white hover:bg-white/15 disabled:opacity-40"
+                >
+                  <ChevronRight className="size-4" />
+                </button>
+              </div>
+              <Button
+                type="button"
+                size="sm"
+                className="h-8 rounded-full bg-white/15 px-3 text-xs font-bold text-white hover:bg-white/25"
+                onClick={() =>
+                  downloadReport(
+                    new Blob([personalExpensesCsv(items, month)], { type: "text/csv;charset=utf-8" }),
+                    `My-Daily-Expenses-${month}.csv`,
+                  )
+                }
+              >
+                <Download className="mr-1 size-3.5" />
+                CSV
+              </Button>
+            </div>
+          }
+        />
 
         {error ? <Notice tone="error">{error}</Notice> : null}
         {notice ? <Notice tone="ok">{notice}</Notice> : null}

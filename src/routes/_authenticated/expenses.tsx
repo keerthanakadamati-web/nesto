@@ -8,12 +8,14 @@ import {
   Field,
   Modal,
   Notice,
+  PageHero,
   Panel,
   PrimaryButton,
   QuietButton,
   Tile,
 } from "@/components/app-ui";
 import { addDoc, collection, doc, getDoc, getDocs, query, updateDoc, where } from "firebase/firestore";
+import { Button } from "@/components/ui/button";
 import { getFirebaseFirestore, getFirebaseUser } from "@/integrations/firebase/client";
 import { fyLabel, fyMonths, fyStartOf, monthName, rupees, shortDate } from "@/lib/format";
 import { clampAccountingMonth, MIN_ACCOUNTING_FY, MIN_ACCOUNTING_MONTH, societyDate } from "@/lib/accounting-date";
@@ -157,20 +159,24 @@ function ExpensesPage() {
   const items = all.filter((e) => e.expense_month === month && (categoryFilter === "all" || e.category === categoryFilter));
 
   return (
-    <main className="min-h-screen px-4 py-8 md:px-10">
-      <div className="mx-auto max-w-5xl">
-        <header className="flex flex-wrap items-end justify-between gap-4">
-          <div>
-            <Eyebrow>Committee</Eyebrow>
-            <h1 className="font-display text-4xl font-bold tracking-tight">Monthly expenses</h1>
-          </div>
-          <div className="flex gap-2">
-            <ClayButton disabled={!writable} onClick={() => setEditing("new")}>Add expense</ClayButton>
-            <Link to="/dashboard">
-              <QuietButton>Back to dashboard</QuietButton>
-            </Link>
-          </div>
-        </header>
+    <main className="min-h-screen px-3 py-4 md:px-10 md:py-8">
+      <div className="mx-auto max-w-5xl space-y-5">
+        <PageHero
+          eyebrow="Finances"
+          title="Monthly Expenses"
+          subtitle={`${monthName(month)} · Society spending & recurring bills`}
+          actions={
+            <Button
+              type="button"
+              size="sm"
+              disabled={!writable}
+              onClick={() => setEditing("new")}
+              className="rounded-xl bg-amber-400 px-3.5 text-xs font-extrabold text-slate-950 hover:bg-amber-300"
+            >
+              + Add expense
+            </Button>
+          }
+        />
         {message ? <Notice tone="ok">{message}</Notice> : null}
 
         <RecurringExpensesSection month={month} role={role} onChanged={load} />

@@ -21,7 +21,7 @@ export function publishAutoReminderAlerts(items: AutoReminderBannerItem[]) {
   }
 }
 
-export function ReminderAlert() {
+export function ReminderAlert({ embedded = false }: { embedded?: boolean } = {}) {
   const activeSlug = useActiveSocietySlug();
   const [items, setItems] = useState<AutoReminderBannerItem[]>(latestBannerItems);
   const [dismissedIds, setDismissedIds] = useState<Set<string>>(new Set());
@@ -63,29 +63,49 @@ export function ReminderAlert() {
   }
 
   const first = visible[0]!;
+  const extraCount = visible.length > 1 ? ` (+${visible.length - 1} more)` : "";
+  const isPay = first.to.includes("maintenance") || first.to.includes("house-tax");
+
   return (
     <div
       role="status"
-      className="flex flex-wrap items-center justify-between gap-2 border-b border-amber-500/30 bg-amber-500/15 px-4 py-2.5 text-sm text-foreground"
+      className={
+        embedded
+          ? "mx-3 mt-3"
+          : "mx-auto w-full max-w-6xl px-3 pt-3 md:px-10 md:pt-4"
+      }
     >
-      <Link
-        to={societyPath(first.to, activeSlug) as never}
-        className="flex min-w-0 flex-1 items-center gap-2.5 hover:underline"
-      >
-        <BellRing className="size-4 shrink-0 text-amber-700 dark:text-amber-400" aria-hidden="true" />
-        <span className="truncate font-medium">
-          {first.title}: {first.detail}
-          {visible.length > 1 ? ` (+${visible.length - 1} more)` : ""}
-        </span>
-      </Link>
-      <button
-        type="button"
-        onClick={dismissAll}
-        aria-label="Dismiss reminder alert for today"
-        className="rounded p-1 text-muted-foreground hover:bg-black/5 hover:text-foreground"
-      >
-        <X className="size-4" />
-      </button>
+      <div className="flex items-center gap-2.5 rounded-2xl border border-amber-200 border-l-4 border-l-amber-400 bg-white px-3 py-2.5 shadow-sm">
+        <div className="flex size-9 shrink-0 items-center justify-center rounded-full bg-amber-50 text-amber-600">
+          <BellRing className="size-4" aria-hidden="true" />
+        </div>
+        <Link
+          to={societyPath(first.to, activeSlug) as never}
+          className="min-w-0 flex-1"
+        >
+          <p className="truncate text-xs font-bold text-[#13234a]">
+            {first.title}
+            {extraCount}
+          </p>
+          <p className="line-clamp-2 text-[11px] leading-snug text-slate-600">
+            {first.detail}
+          </p>
+        </Link>
+        <Link
+          to={societyPath(first.to, activeSlug) as never}
+          className="shrink-0 rounded-xl bg-[#13234a] px-3 py-1.5 text-[11px] font-bold text-white transition hover:bg-[#193168]"
+        >
+          {isPay ? "Pay" : "View"}
+        </Link>
+        <button
+          type="button"
+          onClick={dismissAll}
+          aria-label="Dismiss reminder alert for today"
+          className="flex size-7 shrink-0 items-center justify-center rounded-full text-slate-400 transition hover:bg-slate-100 hover:text-slate-700"
+        >
+          <X className="size-3.5" />
+        </button>
+      </div>
     </div>
   );
 }

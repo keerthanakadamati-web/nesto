@@ -904,7 +904,7 @@ export function VoiceAssistant() {
   if (!open) {
     return (
       <Button
-        className="fixed bottom-5 right-5 z-40 size-14 rounded-full shadow-lg"
+        className="fixed bottom-20 right-4 z-40 size-14 rounded-full shadow-lg md:bottom-5 md:right-5"
         aria-label="Open Naina"
         onClick={() => {
           unlockAudio();
@@ -917,7 +917,7 @@ export function VoiceAssistant() {
   }
 
   return (
-    <div className="fixed bottom-4 right-4 z-40 flex h-[min(580px,82vh)] w-[min(390px,calc(100vw-2rem))] flex-col rounded-xl border border-border bg-card shadow-2xl">
+    <div className="fixed bottom-20 right-4 z-40 flex h-[min(580px,78vh)] w-[min(390px,calc(100vw-2rem))] flex-col rounded-xl border border-border bg-card shadow-2xl md:bottom-4 md:h-[min(580px,82vh)]">
       <div className="flex items-center justify-between border-b border-border p-3">
         <div className="flex items-center gap-2">
           <Sparkles className="size-4 text-primary" />

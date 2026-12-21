@@ -4,7 +4,7 @@ import { CalendarClock, CheckCircle2, ChevronDown, Plus, Trash2, Users, Vote as 
 
 import { addDoc, collection, doc, setDoc, updateDoc } from "firebase/firestore";
 import { getFirebaseFirestore, getFirebaseUser } from "@/integrations/firebase/client";
-import { Field, Modal, Notice } from "@/components/app-ui";
+import { Field, Modal, Notice, PageHero } from "@/components/app-ui";
 import { Button } from "@/components/ui/button";
 import { PageLoader } from "@/components/page-loader";
 import { loadSocietyDocs, societyCol, societyDocRef } from "@/lib/society-db";
@@ -387,20 +387,24 @@ function Polls() {
   }
 
   return (
-    <main className="min-h-screen px-4 py-8 md:px-10">
-      <div className="mx-auto max-w-4xl space-y-8">
-        <header className="flex flex-wrap items-end justify-between gap-4">
-          <div>
-            <p className="text-sm font-medium uppercase tracking-wide text-muted-foreground">{societyName ?? "Your apartment"}</p>
-            <h1 className="mt-1 font-display text-3xl font-bold tracking-tight sm:text-4xl">Polls &amp; Voting</h1>
-            <p className="mt-1 text-sm text-muted-foreground">One vote per owner-occupied flat. Rented flats cannot vote.</p>
-          </div>
-          {canManage ? (
-            <Button onClick={() => { setErr(""); setCreating(true); }}>
-              <Plus className="size-4" />New poll
-            </Button>
-          ) : null}
-        </header>
+    <main className="min-h-screen px-3 py-4 md:px-10 md:py-8">
+      <div className="mx-auto max-w-4xl space-y-5">
+        <PageHero
+          eyebrow={societyName ?? "Your apartment"}
+          title="Polls & Voting"
+          subtitle="One vote per owner-occupied flat. Rented flats cannot vote."
+          actions={
+            canManage ? (
+              <Button
+                size="sm"
+                onClick={() => { setErr(""); setCreating(true); }}
+                className="rounded-xl bg-amber-400 px-3.5 text-xs font-extrabold text-slate-950 hover:bg-amber-300"
+              >
+                <Plus className="mr-1 size-4" />New poll
+              </Button>
+            ) : null
+          }
+        />
 
         <Notice tone="error">{err}</Notice>
         <Notice tone="ok">{msg}</Notice>

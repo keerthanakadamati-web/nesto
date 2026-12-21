@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { BellRing, Building2, CheckCircle2, ChevronDown, ChevronUp, Download, MessageCircle } from "lucide-react";
 import { collection, getDocs, query, where } from "firebase/firestore";
-import { Notice, Panel } from "@/components/app-ui";
+import { Notice, PageHero, Panel } from "@/components/app-ui";
 import { PageLoader } from "@/components/page-loader";
 import { Button } from "@/components/ui/button";
 import { getFirebaseFirestore } from "@/integrations/firebase/client";
@@ -339,20 +339,18 @@ export function HouseTaxTrackerPage() {
   }
 
   return (
-    <main className="min-h-screen px-4 py-8 md:px-10">
-      <div className="mx-auto max-w-6xl">
-        <header className="flex flex-wrap items-end justify-between gap-4">
-          <div>
-            <p className="text-sm uppercase text-muted-foreground">{societyName ?? "Your apartment"}</p>
-            <h1 className="mt-1 font-display text-4xl font-bold">House Tax Tracker</h1>
-            <p className="mt-1 text-sm text-muted-foreground">
-              Municipal house tax compliance across all flats in your society.
-            </p>
-          </div>
-          <Button asChild variant="outline">
-            <Link to={societyPath("/flats", activeSlug) as never}>Flats &amp; Residents</Link>
-          </Button>
-        </header>
+    <main className="min-h-screen px-3 py-4 md:px-10 md:py-8">
+      <div className="mx-auto max-w-6xl space-y-5">
+        <PageHero
+          eyebrow={societyName ?? "Your apartment"}
+          title="House Tax Tracker"
+          subtitle="Municipal house tax compliance across all flats in your society."
+          actions={
+            <Button asChild size="sm" className="rounded-xl bg-white/15 px-3 text-xs font-bold text-white hover:bg-white/25">
+              <Link to={societyPath("/flats", activeSlug) as never}>Flats &amp; Residents</Link>
+            </Button>
+          }
+        />
 
         {error ? (
           <div className="mt-4 flex flex-wrap items-center gap-3">

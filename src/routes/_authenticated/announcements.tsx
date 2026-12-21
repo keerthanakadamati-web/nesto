@@ -3,7 +3,8 @@ import { useCallback, useEffect, useState } from "react";
 
 import { addDoc, updateDoc } from "firebase/firestore";
 import { AnnouncementCard, AUDIENCE_OPTIONS, CATEGORIES, isElectedMember, isOldAnnouncement, loadAnnouncements, type Announcement, type AnnouncementAudience } from "@/components/announcements-ui";
-import { Field, Modal, Notice, Panel, PrimaryButton, QuietButton } from "@/components/app-ui";
+import { Field, Modal, Notice, PageHero, Panel, PrimaryButton, QuietButton } from "@/components/app-ui";
+import { Button } from "@/components/ui/button";
 import { societyCol, societyDocRef } from "@/lib/society-db";
 import { backupAndDelete } from "@/lib/recycle-bin";
 import { fetchUserRole, useSessionRole } from "@/lib/session";
@@ -27,7 +28,7 @@ export const Route = createFileRoute("/_authenticated/announcements")({
 });
 
 function Announcements() {
-  const { role, loading, userId, societyId, joinedDate } = useSessionRole();
+  const { role, loading, userId, societyId, societyName, joinedDate } = useSessionRole();
   const portal = usePortalMode();
   const isAdmin = isCommittee(role);
   const isTenantView = role === "resident" && portal.mode === "tenant";
@@ -96,23 +97,40 @@ function Announcements() {
   const visibleItems = filter === "all_tabs" ? items : items.filter((a) => a.audience === filter);
 
   return (
-    <main className="min-h-screen px-4 py-8 md:px-10">
-      <div className="mx-auto max-w-3xl">
-        <div className="flex flex-wrap items-center justify-between gap-4">
-          <h1 className="font-display text-4xl font-bold tracking-tight">Announcements</h1>
-          {isAdmin ? (
-            <div className="flex flex-wrap items-center gap-2">
-              {oldItems.length > 0 ? (
-                <QuietButton disabled={cleaningOld} onClick={removeOld} className="text-destructive">
-                  {cleaningOld ? "Deleting…" : `Delete old (${oldItems.length})`}
-                </QuietButton>
-              ) : null}
-              <PrimaryButton onClick={() => setEditing("new")}>New announcement</PrimaryButton>
-            </div>
-          ) : null}
-        </div>
+    <main className="min-h-screen px-3 py-4 md:px-10 md:py-8">
+      <div className="mx-auto max-w-3xl space-y-5">
+        <PageHero
+          eyebrow={societyName ?? "Your apartment"}
+          title="Announcements"
+          subtitle="Official notices, meetings & maintenance alerts."
+          actions={
+            isAdmin ? (
+              <div className="flex flex-wrap items-center gap-2">
+                {oldItems.length > 0 ? (
+                  <Button
+                    type="button"
+                    size="sm"
+                    disabled={cleaningOld}
+                    onClick={removeOld}
+                    className="rounded-xl bg-rose-500/90 px-3 text-xs font-bold text-white hover:bg-rose-500"
+                  >
+                    {cleaningOld ? "Deleting…" : `Delete old (${oldItems.length})`}
+                  </Button>
+                ) : null}
+                <Button
+                  type="button"
+                  size="sm"
+                  onClick={() => setEditing("new")}
+                  className="rounded-xl bg-amber-400 px-3.5 text-xs font-extrabold text-slate-950 hover:bg-amber-300"
+                >
+                  + New notice
+                </Button>
+              </div>
+            ) : null
+          }
+        />
         {canSeeCommittee ? (
-          <div className="mt-5 flex flex-wrap gap-2" role="tablist" aria-label="Filter announcements by audience">
+          <div className="flex flex-wrap gap-1.5 rounded-2xl border border-slate-200/90 bg-white p-1.5 shadow-sm" role="tablist" aria-label="Filter announcements by audience">
             {([
               ["all_tabs", "All"],
               ["all", "All Users"],
@@ -128,8 +146,8 @@ function Announcements() {
                 onClick={() => setFilter(key)}
                 className={
                   filter === key
-                    ? "rounded-full border border-sidebar-border bg-sidebar-accent px-4 py-1.5 text-sm font-semibold text-sidebar-accent-foreground"
-                    : "rounded-full bg-muted px-4 py-1.5 text-sm font-medium text-muted-foreground hover:text-foreground"
+                    ? "rounded-xl bg-[#13234a] px-3.5 py-1.5 text-xs font-bold text-white shadow-sm"
+                    : "rounded-xl px-3.5 py-1.5 text-xs font-semibold text-slate-600 hover:bg-slate-50 hover:text-[#13234a]"
                 }
               >
                 {label}

@@ -16,16 +16,15 @@ export function FinanceTabs() {
   const pathname = stripSocietySlug(rawPathname, activeSlug);
   if (!FINANCE_PATHS.includes(pathname)) return null;
   return (
-    <div className="mx-auto w-full max-w-6xl px-4 pt-6 md:px-8">
-      <p className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">Finances</p>
-      <nav aria-label="Finances" className="mt-2 grid grid-cols-3 gap-2 rounded-xl border border-border bg-card p-1.5 shadow-sm">
+    <div className="mx-auto w-full max-w-6xl px-3 pt-4 md:px-10 md:pt-6">
+      <nav aria-label="Finances" className="grid grid-cols-3 gap-1.5 rounded-2xl border border-slate-200/90 bg-white p-1.5 shadow-sm">
         {TABS.map(({ to, label, hint, icon: Icon }) => {
           const active = pathname === to;
           return (
             <Link key={to} to={societyPath(to, activeSlug) as never} aria-current={active ? "page" : undefined}
-              className={`flex flex-col items-center gap-0.5 rounded-lg px-2 py-2 text-center transition-colors sm:flex-row sm:gap-3 sm:text-left ${active ? "bg-sidebar-accent text-sidebar-accent-foreground" : "text-sidebar-foreground hover:bg-muted"}`}>
-              <Icon className="size-5 shrink-0" />
-              <span className="min-w-0"><span className="block text-sm font-semibold">{label}</span><span className={`hidden text-xs sm:block ${active ? "text-sidebar-accent-foreground/80" : "text-muted-foreground"}`}>{hint}</span></span>
+              className={`flex flex-col items-center gap-1 rounded-xl px-2 py-2 text-center transition-colors sm:flex-row sm:gap-3 sm:px-3 sm:text-left ${active ? "bg-[#13234a] text-white shadow-sm" : "text-slate-600 hover:bg-slate-50 hover:text-[#13234a]"}`}>
+              <Icon className={`size-4 shrink-0 sm:size-5 ${active ? "text-sky-300" : "text-slate-500"}`} />
+              <span className="min-w-0"><span className="block text-xs font-bold sm:text-sm">{label}</span><span className={`hidden text-xs sm:block ${active ? "text-sky-100/80" : "text-slate-500"}`}>{hint}</span></span>
             </Link>
           );
         })}

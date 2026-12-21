@@ -1,0 +1,245 @@
+import { collection, getDocs, query, where } from "firebase/firestore";
+import { getFirebaseFirestore } from "@/integrations/firebase/client";
+import { societyDate } from "@/lib/accounting-date";
+import { type MaintenanceBill, type MaintenanceRate } from "@/lib/billing-config";
+import { loadBillingConfiguration } from "@/lib/configuration";
+import { loadSocietyFinancialReports, loadSocietyHasSecretary, reportNeedsUserAction } from "@/lib/financial-reports";
+import { fyStartOf } from "@/lib/format";
+import { loadFund } from "@/lib/fund";
+import { maintenanceStatement, type BillingFlat, type BillingPayment } from "@/lib/maintenance";
+import { canDecideModule, isCommittee, type Role } from "@/lib/permissions";
+import { loadSocietyDocs } from "@/lib/society-db";
+import { belongsToSociety } from "@/lib/society-scope";
+
+export type UserFlatBillInput = BillingFlat & {
+  flat_number: string;
+  society_id?: string | null;
+};
+
+export type UserDuesSummary = {
+  hasFlat: boolean;
+  flatCount: number;
+  primaryFlatNumber: string | null;
+  totalOutstanding: number;
+  totalCredit: number;
+  dueDate: string | null;
+  status: "due" | "paid";
+};
+
+export type PendingProposalInput = {
+  status?: unknown;
+  society_id?: unknown;
+  module?: unknown;
+  submitted_by?: unknown;
+};
+
+export type MobileHomeSummary = UserDuesSummary & {
+  month: string;
+  societyFundBalance: number | null;
+  pendingApprovals: number;
+  pendingComplaints: number;
+};
+
+/** Aggregates current maintenance dues and advance credits across the signed-in user's flats. */
+export function summarizeUserFlatsDue(
+  flats: UserFlatBillInput[],
+  payments: BillingPayment[],
+  month: string,
+  rates: MaintenanceRate[] = [],
+  bills: MaintenanceBill[] = [],
+): UserDuesSummary {
+  if (!flats.length) {
+    return {
+      hasFlat: false,
+      flatCount: 0,
+      primaryFlatNumber: null,
+      totalOutstanding: 0,
+      totalCredit: 0,
+      dueDate: null,
+      status: "paid",
+    };
+  }
+
+  const sorted = [...flats].sort((a, b) =>
+    a.flat_number.localeCompare(b.flat_number, undefined, { numeric: true }),
+  );
+  let totalOutstanding = 0;
+  let totalCredit = 0;
+  let dueDateWithDebt: string | null = null;
+  let fallbackDueDate: string | null = null;
+
+  for (const flat of sorted) {
+    const st = maintenanceStatement(flat, payments, month, rates, bills);
+    totalOutstanding += st.outstanding;
+    totalCredit += st.credit;
+    if (!fallbackDueDate) fallbackDueDate = st.dueDate;
+    if (st.outstanding > 0 && (!dueDateWithDebt || st.dueDate < dueDateWithDebt)) {
+      dueDateWithDebt = st.dueDate;
+    }
+  }
+
+  return {
+    hasFlat: true,
+    flatCount: sorted.length,
+    primaryFlatNumber: sorted[0]?.flat_number ?? null,
+    totalOutstanding,
+    totalCredit,
+    dueDate: dueDateWithDebt ?? fallbackDueDate,
+    status: totalOutstanding > 0 ? "due" : "paid",
+  };
+}
+
+/** Formats the compact flat badge inside the mobile due-balance strip. */
+export function formatFlatStripBadge(primaryFlatNumber: string | null, flatCount: number): string {
+  if (!primaryFlatNumber) return "—";
+  return flatCount > 1 ? `${primaryFlatNumber}+${flatCount - 1}` : primaryFlatNumber;
+}
+
+/** Counts pending proposals visible or actionable for the current committee role. */
+export function countPendingProposalsForRole(
+  proposals: PendingProposalInput[],
+  role: Role,
+  userId: string | null,
+  societyId: string | null,
+): number {
+  if (!societyId || !isCommittee(role)) return 0;
+  return proposals.filter((data) => {
+    if (data.status !== "pending") return false;
+    if (!belongsToSociety(data.society_id, societyId)) return false;
+    const mod = String(data.module ?? "");
+    const submittedBy = String(data.submitted_by ?? "");
+    if (role === "secretary") return Boolean(userId) && submittedBy === userId;
+    if (role === "admin") return canDecideModule("admin", mod);
+    return canDecideModule(role, mod) && submittedBy !== userId;
+  }).length;
+}
+
+/** Loads real-time due-balance and society context figures for the mobile home header. */
+export async function loadMobileHomeSummary(params: {
+  userId: string | null;
+  role: Role;
+  societyId: string | null;
+  isTenantView: boolean;
+}): Promise<MobileHomeSummary> {
+  const today = societyDate();
+  const month = today.slice(0, 7);
+  const { userId, role, societyId, isTenantView } = params;
+
+  if (!userId) {
+    return {
+      hasFlat: false,
+      flatCount: 0,
+      primaryFlatNumber: null,
+      totalOutstanding: 0,
+      totalCredit: 0,
+      dueDate: null,
+      status: "paid",
+      month,
+      societyFundBalance: null,
+      pendingApprovals: 0,
+      pendingComplaints: 0,
+    };
+  }
+
+  const db = getFirebaseFirestore();
+  const [ownerSnap, tenantSnap] = await Promise.all([
+    getDocs(query(collection(db, "flats"), where("resident_user_id", "==", userId))).catch(() => null),
+    getDocs(query(collection(db, "flats"), where("tenant_user_id", "==", userId))).catch(() => null),
+  ]);
+
+  const ownerDocs = ownerSnap?.docs ?? [];
+  const tenantDocs = tenantSnap?.docs ?? [];
+  const flatsDocs = isTenantView && tenantDocs.length > 0 ? tenantDocs : ownerDocs.length > 0 ? ownerDocs : tenantDocs;
+
+  const userFlats: UserFlatBillInput[] = flatsDocs.map((d) => {
+    const data = d.data();
+    return {
+      id: d.id,
+      flat_number: String(data["flat_number"] ?? ""),
+      billing_start: String(data["billing_start"] ?? "2025-01"),
+      society_id: typeof data["society_id"] === "string" && data["society_id"].trim() ? data["society_id"].trim() : null,
+    };
+  });
+
+  const flatSocietyId = userFlats[0]?.society_id ?? null;
+  const effectiveSocId = flatSocietyId ?? societyId ?? null;
+  const showCommitteeStats = isCommittee(role) && !isTenantView && Boolean(societyId);
+  const checkReports = showCommitteeStats && (role === "president" || role === "secretary");
+  const checkComplaintNotifs = !isTenantView && role !== "treasurer";
+
+  const [
+    paymentsSnap,
+    config,
+    fundSummary,
+    proposalSnap,
+    reportList,
+    hasSecretary,
+    regSnap,
+    complaintDocs,
+    complaintNotifSnap,
+  ] = await Promise.all([
+    userFlats.length > 0 && effectiveSocId
+      ? getDocs(query(collection(db, "payments"), where("society_id", "==", effectiveSocId))).catch(() => null)
+      : Promise.resolve(null),
+    userFlats.length > 0 && effectiveSocId
+      ? loadBillingConfiguration(effectiveSocId).catch(() => ({ rates: [], bills: [] }))
+      : Promise.resolve({ rates: [], bills: [] }),
+    showCommitteeStats && societyId
+      ? loadFund(fyStartOf(new Date(), 4), 4, today, societyId).catch(() => null)
+      : Promise.resolve(null),
+    showCommitteeStats && societyId
+      ? getDocs(query(collection(db, "change_proposals"), where("society_id", "==", societyId))).catch(() => null)
+      : Promise.resolve(null),
+    checkReports && societyId ? loadSocietyFinancialReports(societyId).catch(() => []) : Promise.resolve([]),
+    checkReports && societyId ? loadSocietyHasSecretary(societyId).catch(() => false) : Promise.resolve(false),
+    showCommitteeStats && role === "president" && societyId
+      ? getDocs(query(collection(db, "flat_registrations"), where("society_id", "==", societyId))).catch(() => null)
+      : Promise.resolve(null),
+    checkReports && societyId ? loadSocietyDocs("complaints", societyId).catch(() => []) : Promise.resolve([]),
+    checkComplaintNotifs
+      ? getDocs(query(collection(db, "complaint_notifications"), where("user_id", "==", userId))).catch(() => null)
+      : Promise.resolve(null),
+  ]);
+
+  const myFlatIds = new Set(userFlats.map((f) => f.id));
+  const payments: BillingPayment[] = (paymentsSnap?.docs ?? [])
+    .map((d) => d.data() as Record<string, unknown>)
+    .filter((p) => myFlatIds.has(String(p["flat_id"] ?? "")))
+    .map((p) => ({
+      flat_id: String(p["flat_id"] ?? ""),
+      amount: Number(p["amount"] ?? 0),
+      paid_on: String(p["paid_on"] ?? ""),
+      status: String(p["status"] ?? "pending"),
+    }));
+
+  const dueSummary = summarizeUserFlatsDue(userFlats, payments, month, config.rates, config.bills);
+  const proposalCount = showCommitteeStats && proposalSnap
+    ? countPendingProposalsForRole(
+        proposalSnap.docs.map((d) => d.data() as PendingProposalInput),
+        role,
+        userId,
+        societyId,
+      )
+    : 0;
+  const reportCount = checkReports
+    ? reportList.filter((r) => reportNeedsUserAction(r, role, userId, hasSecretary)).length
+    : 0;
+  const regCount = regSnap
+    ? regSnap.docs.filter(
+        (d) => d.data()["status"] === "pending" && belongsToSociety(d.data()["society_id"], societyId),
+      ).length
+    : 0;
+  const openComplaints = complaintDocs.filter((d) => {
+    const data = d.data();
+    return data["status"] === "Submitted" || Boolean(data["reopen_requested"]);
+  }).length;
+  const unreadComplaintNotifs = (complaintNotifSnap?.docs ?? []).filter((d) => !d.data()["read_at"]).length;
+
+  return {
+    ...dueSummary,
+    month,
+    societyFundBalance: fundSummary ? fundSummary.balance : null,
+    pendingApprovals: proposalCount + reportCount + regCount,
+    pendingComplaints: Math.max(openComplaints, unreadComplaintNotifs),
+  };
+}

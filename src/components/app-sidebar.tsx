@@ -1,7 +1,7 @@
 import { Link, useLocation, useNavigate } from "@tanstack/react-router";
 import { VoiceAssistant } from "@/components/voice-assistant";
 import { useEffect, useState, type ReactNode } from "react";
-import { LayoutDashboard, Users, DoorOpen, UserRound, Megaphone, HandCoins, CreditCard, Receipt, MessageSquare, Files, LogOut, Menu, X, Landmark, History, Settings, PanelLeftClose, PanelLeftOpen, Images, HardDrive, PhoneCall, Vote, BadgeCheck, LifeBuoy, KeyRound, Wallet, Building2, type LucideIcon } from "lucide-react";
+import { LayoutDashboard, Home, Users, DoorOpen, UserRound, Megaphone, HandCoins, MessageSquare, Files, LogOut, X, Landmark, History, Settings, PanelLeftClose, PanelLeftOpen, PhoneCall, Vote, BadgeCheck, LifeBuoy, KeyRound, Wallet, Building2, type LucideIcon } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
 import { Field, Modal, Notice, PrimaryButton } from "@/components/app-ui";
@@ -11,7 +11,7 @@ import { usePortalMode } from "@/lib/portal-mode";
 import { isCommittee, roleLabel } from "@/lib/permissions";
 import { ApprovalNotification } from "@/components/approval-notification";
 import { ComplaintNotification } from "@/components/complaint-notification";
-import { NotificationBell } from "@/components/notification-bell";
+import { MobilePhonePeHeader, PhonePeBottomNav } from "@/components/mobile-phonepe-home";
 import { ReminderAlert } from "@/components/reminder-alert";
 import { LicenseGate } from "@/components/license-gate";
 import { FinanceTabs, FINANCE_PATHS } from "@/components/finance-tabs";
@@ -22,15 +22,16 @@ import { settingsDestination } from "@/lib/settings-access";
 import { societyPath, stripSocietySlug, useActiveSocietySlug } from "@/lib/society-url";
 
 type Destination = "/societies" | "/license" | "/polls" | "/equipment" | "/directory" | "/gallery" | "/storage" | "/complaints" | "/documents" | "/owners" | "/tenants" | "/maintenance" | "/payments" | "/settings" | "/reports" | "/approvals" | "/dashboard" | "/my-flat" | "/expenses" | "/daily-expenses" | "/flats" | "/house-tax" | "/fund" | "/my-maintenance" | "/my-payments" | "/my-tenants" | "/announcements" | "/profile" | "/support" | "/demo";
-type MenuItem = { label: string; icon: LucideIcon; to?: Destination | undefined };
+type MenuItem = { label: string; icon: LucideIcon; to?: Destination | undefined; summaryView?: boolean };
 
 function Navigation() {
   const { role, loading, name, societyName } = useSessionRole();
   const portal = usePortalMode();
   const isTenantView = role === "resident" && portal.mode === "tenant";
   const activeSlug = useActiveSocietySlug();
-  const { pathname: rawPathname } = useLocation();
+  const { pathname: rawPathname, searchStr } = useLocation();
   const pathname = stripSocietySlug(rawPathname, activeSlug);
+  const isSummaryView = new URLSearchParams(searchStr).get("view") === "summary";
   const navigate = useNavigate();
   const { state, isMobile, setOpenMobile, toggleSidebar } = useSidebar();
   const [loggingOut, setLoggingOut] = useState(false);
@@ -43,7 +44,8 @@ function Navigation() {
     { label: "Announcements", icon: Megaphone, to: "/announcements" },
   ] : role === "admin" ? (
     activeSlug ? [
-      { label: "Dashboard", icon: LayoutDashboard, to: "/dashboard" },
+      { label: "Home", icon: Home, to: "/dashboard" },
+      { label: "Dashboard", icon: LayoutDashboard, to: "/dashboard", summaryView: true },
       { label: "Flats & Residents", icon: DoorOpen, to: "/flats" },
       { label: "House Tax", icon: Building2, to: "/house-tax" },
       { label: "Announcements", icon: Megaphone, to: "/announcements" },
@@ -57,12 +59,14 @@ function Navigation() {
       { label: "Technical Support", icon: LifeBuoy, to: "/support" },
       { label: "All Societies", icon: Building2, to: "/societies" },
     ] : [
-      { label: "Dashboard", icon: LayoutDashboard, to: "/dashboard" },
+      { label: "Home", icon: Home, to: "/dashboard" },
+      { label: "Dashboard", icon: LayoutDashboard, to: "/dashboard", summaryView: true },
       { label: "Technical Support", icon: LifeBuoy, to: "/support" },
       { label: "Website Renewal", icon: BadgeCheck, to: "/license" },
     ]
   ) : role === "treasurer" ? [
-    { label: "Dashboard", icon: LayoutDashboard, to: home },
+    { label: "Home", icon: Home, to: home },
+    { label: "Dashboard", icon: LayoutDashboard, to: home, summaryView: true },
     { label: "My Flat & Maintenance", icon: UserRound, to: "/my-maintenance" },
     { label: "My Daily Expenses", icon: Wallet, to: "/daily-expenses" },
     { label: "Flats & Residents", icon: DoorOpen, to: "/flats" },
@@ -75,7 +79,8 @@ function Navigation() {
     { label: "Society Care", icon: PhoneCall, to: "/directory" },
     { label: "Polls & Voting", icon: Vote, to: "/polls" },
   ] : isCommittee(role) ? [
-    { label: "Dashboard", icon: LayoutDashboard, to: home },
+    { label: "Home", icon: Home, to: home },
+    { label: "Dashboard", icon: LayoutDashboard, to: home, summaryView: true },
     { label: "My Flat & Maintenance", icon: UserRound, to: "/my-maintenance" },
     { label: "My Daily Expenses", icon: Wallet, to: "/daily-expenses" },
     { label: "Flats & Residents", icon: DoorOpen, to: "/flats" },
@@ -90,7 +95,8 @@ function Navigation() {
     { label: "Proposals / History", icon: History, to: "/approvals" },
     { label: "Technical Support", icon: LifeBuoy, to: "/support" },
   ] : [
-    { label: "Dashboard", icon: LayoutDashboard, to: home },
+    { label: "Home", icon: Home, to: home },
+    { label: "My Flat", icon: LayoutDashboard, to: home, summaryView: true },
     { label: "Maintenance", icon: HandCoins, to: "/my-maintenance" },
     { label: "My Daily Expenses", icon: Wallet, to: "/daily-expenses" },
     { label: "Announcements", icon: Megaphone, to: "/announcements" },
@@ -138,17 +144,34 @@ function Navigation() {
       <SidebarContent className="px-2 py-3">
         <nav aria-label="Pages">
           <SidebarMenu>
-            {!loading && items.map(({ label, icon: Icon, to }) => (
-              <SidebarMenuItem key={label}>
-                {to ? (
-                  <SidebarMenuButton asChild isActive={pathname === to || (to === "/my-maintenance" && (pathname === "/my-payments" || (isCommittee(role) && pathname === "/my-flat"))) || (to === "/fund" && FINANCE_PATHS.includes(pathname)) || (to === "/directory" && HELP_PATHS.includes(pathname))} tooltip={label} className="relative h-9 rounded-lg transition-colors data-[active=true]:bg-sidebar-accent data-[active=true]:text-sidebar-accent-foreground data-[active=true]:font-medium data-[active=true]:before:absolute data-[active=true]:before:left-0 data-[active=true]:before:top-2 data-[active=true]:before:bottom-2 data-[active=true]:before:w-[3px] data-[active=true]:before:rounded-full data-[active=true]:before:bg-sidebar-primary">
-                    <Link to={societyPath(to, activeSlug) as never} aria-current={pathname === to ? "page" : undefined} onClick={() => setOpenMobile(false)}><Icon /><span>{label}</span></Link>
-                  </SidebarMenuButton>
-                ) : (
-                  <SidebarMenuButton disabled tooltip={label} className="h-10"><Icon /><span>{label}</span></SidebarMenuButton>
-                )}
-              </SidebarMenuItem>
-            ))}
+            {!loading && items.map(({ label, icon: Icon, to, summaryView }) => {
+              const isItemActive = to
+                ? to === home
+                  ? pathname === to && (summaryView ? isSummaryView : !isSummaryView)
+                  : pathname === to ||
+                    (to === "/my-maintenance" && pathname === "/my-payments") ||
+                    (to === "/fund" && FINANCE_PATHS.includes(pathname)) ||
+                    (to === "/directory" && HELP_PATHS.includes(pathname))
+                : false;
+              return (
+                <SidebarMenuItem key={label}>
+                  {to ? (
+                    <SidebarMenuButton asChild isActive={isItemActive} tooltip={label} className="relative h-9 rounded-lg transition-colors data-[active=true]:bg-sidebar-accent data-[active=true]:text-sidebar-accent-foreground data-[active=true]:font-medium data-[active=true]:before:absolute data-[active=true]:before:left-0 data-[active=true]:before:top-2 data-[active=true]:before:bottom-2 data-[active=true]:before:w-[3px] data-[active=true]:before:rounded-full data-[active=true]:before:bg-sidebar-primary">
+                      <Link
+                        to={societyPath(to, activeSlug) as never}
+                        search={(to === home ? (summaryView ? { view: "summary" } : { view: undefined }) : undefined) as never}
+                        aria-current={isItemActive ? "page" : undefined}
+                        onClick={() => setOpenMobile(false)}
+                      >
+                        <Icon /><span>{label}</span>
+                      </Link>
+                    </SidebarMenuButton>
+                  ) : (
+                    <SidebarMenuButton disabled tooltip={label} className="h-10"><Icon /><span>{label}</span></SidebarMenuButton>
+                  )}
+                </SidebarMenuItem>
+              );
+            })}
           </SidebarMenu>
         </nav>
       </SidebarContent>
@@ -231,19 +254,17 @@ function Navigation() {
   );
 }
 
-function MobileMenu() {
-  const { toggleSidebar, openMobile } = useSidebar();
-  return <header className="sticky top-0 z-20 flex h-16 items-center gap-3 border-b border-sidebar-border bg-white/95 px-4 backdrop-blur-md text-sidebar-foreground md:hidden"><Button variant="ghost" size="icon" className="text-sidebar-foreground hover:bg-sidebar-accent hover:text-sidebar-accent-foreground" aria-label="Open menu" aria-expanded={openMobile} onClick={toggleSidebar}><Menu /></Button><div className="flex flex-1 items-center"><BrandLogo className="h-14 w-auto" /></div><NotificationBell className="text-sidebar-foreground hover:bg-sidebar-accent hover:text-sidebar-accent-foreground" /></header>;
-}
-
 export function AppSidebarLayout({ children }: { children: ReactNode }) {
   const { userId, role } = useSessionRole();
   const portal = usePortalMode();
   const activeSlug = useActiveSocietySlug();
-  const { pathname: rawPathname } = useLocation();
+  const { pathname: rawPathname, searchStr } = useLocation();
   const pathname = stripSocietySlug(rawPathname, activeSlug);
   const navigate = useNavigate();
   const isTenantView = Boolean(userId) && role === "resident" && !portal.loading && portal.mode === "tenant";
+  const isSummaryView = new URLSearchParams(searchStr).get("view") === "summary";
+  const isPhonePeCardsHome = !isTenantView && (isCommittee(role) ? pathname === "/dashboard" : pathname === "/my-flat");
+  const hideMobileHomeDetails = isPhonePeCardsHome && !isSummaryView;
 
   useEffect(() => {
     if (
@@ -261,20 +282,26 @@ export function AppSidebarLayout({ children }: { children: ReactNode }) {
 
   return (
     <SidebarProvider className="app-navigation">
-      <Navigation />
-      <div className="relative min-w-0 flex-1">
-        <MobileMenu />
-        <div className="absolute right-4 top-3 z-20 hidden md:block">
-          <NotificationBell className="border border-border bg-card shadow-sm" />
+      <div className="hidden" aria-hidden="true">
+        <Navigation />
+      </div>
+      <div className="relative flex min-h-screen min-w-0 flex-1 flex-col pb-20 md:pb-6">
+        <MobilePhonePeHeader />
+        <div className={hideMobileHomeDetails ? "hidden" : undefined}>
+          {!isTenantView && <ApprovalNotification />}
+          {!isTenantView && <ComplaintNotification />}
+          {!isTenantView && <ReminderAlert />}
         </div>
-        {!isTenantView && <ApprovalNotification />}
-        {!isTenantView && <ComplaintNotification />}
-        {!isTenantView && <ReminderAlert />}
-        <LicenseGate>
-          <FinanceTabs />
-          <HelpTabs />
-          {children}
-        </LicenseGate>
+        <div className="flex-1">
+          <LicenseGate>
+            <FinanceTabs />
+            <HelpTabs />
+            <div className={hideMobileHomeDetails ? "hidden" : undefined}>
+              {children}
+            </div>
+          </LicenseGate>
+        </div>
+        <PhonePeBottomNav />
         <VoiceAssistant />
       </div>
     </SidebarProvider>
