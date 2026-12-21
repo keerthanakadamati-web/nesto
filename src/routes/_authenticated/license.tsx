@@ -5,7 +5,7 @@ import { addDoc, collection, deleteDoc, doc, getDoc, getDocs, setDoc, writeBatch
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { Notice } from "@/components/app-ui";
+import { Notice, PageHero, Panel } from "@/components/app-ui";
 import { getFirebaseFirestore } from "@/integrations/firebase/client";
 import { useSessionRole } from "@/lib/session";
 import { daysLeft, extendBy } from "@/lib/license";
@@ -56,7 +56,12 @@ function LicensePage() {
   if (role && role !== "admin") return <main className="p-8"><h1 className="text-2xl font-bold">Only the Admin can open this page.</h1></main>;
   if (!loaded || !expires) return <main className="p-8 text-muted-foreground">Loading…</main>;
   const left = daysLeft(expires);
-  const status = left < 0 ? { label: "Expired", tone: "text-destructive" } : left <= 30 ? { label: "Ending soon", tone: "text-destructive" } : { label: "Active", tone: "text-primary" };
+  const status =
+    left < 0
+      ? { label: "Expired", tone: "bg-rose-50 text-rose-700" }
+      : left <= 30
+        ? { label: "Ending soon", tone: "bg-amber-50 text-amber-700" }
+        : { label: "Active", tone: "bg-emerald-50 text-emerald-700" };
   async function renew(date: string) {
     setBusy(true); setError(""); setMessage("");
     try {
@@ -102,31 +107,53 @@ function LicensePage() {
       setBusy(false);
     }
   }
-  return <main className="min-h-screen px-4 py-8 md:px-10"><div className="mx-auto max-w-3xl">
-    <p className="text-sm font-semibold uppercase text-muted-foreground">{societyName ?? "SadanCloud"}</p>
-    <h1 className="mt-1 flex items-center gap-3 text-3xl font-bold"><BadgeCheck className="size-7 text-primary" />Website Renewal</h1>
-    <section className="mt-6 rounded-xl border border-border bg-card p-5 shadow-sm">
-      <h2 className="text-lg font-semibold">Status: <span className={status.tone}>{status.label}</span></h2>
-      <p className="mt-1 text-sm text-muted-foreground">Ends on {expires} · {left < 0 ? `${-left} days ago` : `${left} days left`}</p>
-      <p className="mt-2 text-sm">After this date everyone except you sees a "subscription expired" screen. No data is deleted.</p>
-    </section>
-    <section className="mt-6 space-y-4">
-      <div><Label htmlFor="note">Note (optional, e.g. fee received)</Label><Input id="note" value={note} onChange={(e) => setNote(e.target.value)} /></div>
-      <div className="flex flex-wrap gap-2">
-        <Button disabled={busy} onClick={() => renew(extendBy(expires, 12))}>Renew 1 year</Button>
-        <Button variant="outline" disabled={busy} onClick={() => renew(extendBy(expires, 3))}>Add 3 months</Button>
-        <Button variant="outline" disabled={busy} onClick={() => renew(extendBy(expires, 1))}>Add 1 month</Button>
-      </div>
-      <form className="flex flex-wrap items-end gap-2" onSubmit={(e) => { e.preventDefault(); if (custom) void renew(custom); }}>
-        <div><Label htmlFor="custom">Or choose an end date</Label><Input id="custom" type="date" value={custom} onChange={(e) => setCustom(e.target.value)} /></div>
-        <Button variant="outline" type="submit" disabled={busy || !custom}>Set date</Button>
-      </form>
-      {error && <Notice tone="error">{error}</Notice>}{message && <Notice tone="ok">{message}</Notice>}
-    </section>
-    <section className="mt-8"><div className="flex flex-wrap items-center justify-between gap-2"><h2 className="text-xl font-semibold">Renewal history</h2>{history.length > 0 && <Button variant="outline" size="sm" disabled={busy} onClick={() => removeEntry()}>Clear all history</Button>}</div>
-      <p className="mt-1 text-sm text-muted-foreground">To change the end date, pick a new date above and tap Set date.</p>
-      {!history.length && <p className="mt-3 text-sm text-muted-foreground">No renewals yet.</p>}
-      {history.map((h) => <div key={h.id} className="mt-3 flex items-center justify-between gap-2 border-b border-border pb-3 text-sm"><p>{h.renewed_at.slice(0, 10)} · {h.old_expires_on} → <b>{h.new_expires_on}</b>{h.note ? ` · ${h.note}` : ""}</p><Button variant="ghost" size="sm" disabled={busy} onClick={() => removeEntry(h.id)}>Delete</Button></div>)}
-    </section>
-  </div></main>;
+  return (
+    <main className="mx-auto max-w-4xl space-y-5 px-3 py-4 sm:px-4 md:px-10 md:py-8">
+      <PageHero
+        eyebrow={societyName ?? "PLATFORM SUBSCRIPTION"}
+        title="Website Renewal"
+        subtitle="Manage yearly subscription end dates and review past renewal records."
+      />
+      <Panel>
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h2 className="flex items-center gap-2 text-lg font-extrabold text-[#13234a]">
+            <BadgeCheck className="size-5 text-sky-600" />
+            Subscription Status
+          </h2>
+          <span className={`rounded-full px-3 py-1 text-xs font-bold ${status.tone}`}>{status.label}</span>
+        </div>
+        <p className="mt-2 text-sm font-medium text-slate-700">Ends on <b>{expires}</b> · {left < 0 ? `${-left} days ago` : `${left} days left`}</p>
+        <p className="mt-1 text-xs text-slate-500">After this date everyone except you sees a "subscription expired" screen. No data is deleted.</p>
+      </Panel>
+      <Panel className="space-y-4">
+        <div><Label htmlFor="note">Note (optional, e.g. fee received)</Label><Input id="note" className="mt-1.5" value={note} onChange={(e) => setNote(e.target.value)} /></div>
+        <div className="flex flex-wrap gap-2">
+          <Button className="rounded-xl bg-[#13234a] text-white hover:bg-[#193168]" disabled={busy} onClick={() => renew(extendBy(expires, 12))}>Renew 1 year</Button>
+          <Button variant="outline" className="rounded-xl" disabled={busy} onClick={() => renew(extendBy(expires, 3))}>Add 3 months</Button>
+          <Button variant="outline" className="rounded-xl" disabled={busy} onClick={() => renew(extendBy(expires, 1))}>Add 1 month</Button>
+        </div>
+        <form className="flex flex-wrap items-end gap-2" onSubmit={(e) => { e.preventDefault(); if (custom) void renew(custom); }}>
+          <div><Label htmlFor="custom">Or choose an end date</Label><Input id="custom" type="date" className="mt-1.5" value={custom} onChange={(e) => setCustom(e.target.value)} /></div>
+          <Button variant="outline" className="rounded-xl" type="submit" disabled={busy || !custom}>Set date</Button>
+        </form>
+        {error && <Notice tone="error">{error}</Notice>}{message && <Notice tone="ok">{message}</Notice>}
+      </Panel>
+      <Panel>
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h2 className="text-base font-extrabold text-[#13234a]">Renewal history</h2>
+          {history.length > 0 && <Button variant="outline" size="sm" className="rounded-xl" disabled={busy} onClick={() => removeEntry()}>Clear all history</Button>}
+        </div>
+        <p className="mt-1 text-xs text-slate-500">To change the end date, pick a new date above and tap Set date.</p>
+        {!history.length && <p className="mt-3 text-sm text-slate-500">No renewals yet.</p>}
+        <div className="mt-3 space-y-2">
+          {history.map((h) => (
+            <div key={h.id} className="flex items-center justify-between gap-2 rounded-xl border border-slate-200/80 bg-slate-50/70 px-3.5 py-2.5 text-sm">
+              <p className="text-slate-700">{h.renewed_at.slice(0, 10)} · {h.old_expires_on} → <b className="text-[#13234a]">{h.new_expires_on}</b>{h.note ? ` · ${h.note}` : ""}</p>
+              <Button variant="ghost" size="sm" disabled={busy} onClick={() => removeEntry(h.id)}>Delete</Button>
+            </div>
+          ))}
+        </div>
+      </Panel>
+    </main>
+  );
 }

@@ -21,7 +21,18 @@ export function publishAutoReminderAlerts(items: AutoReminderBannerItem[]) {
   }
 }
 
-export function ReminderAlert({ embedded = false }: { embedded?: boolean } = {}) {
+function isMaintenanceReminder(item: AutoReminderBannerItem): boolean {
+  return (
+    item.id.startsWith("rem-") ||
+    item.id.startsWith("mr-") ||
+    item.title.toLowerCase().includes("maintenance")
+  );
+}
+
+export function ReminderAlert({
+  embedded = false,
+  hideMaintenance = false,
+}: { embedded?: boolean; hideMaintenance?: boolean } = {}) {
   const activeSlug = useActiveSocietySlug();
   const [items, setItems] = useState<AutoReminderBannerItem[]>(latestBannerItems);
   const [dismissedIds, setDismissedIds] = useState<Set<string>>(new Set());
@@ -46,7 +57,9 @@ export function ReminderAlert({ embedded = false }: { embedded?: boolean } = {})
     setDismissedIds(nextDismissed);
   }, [items]);
 
-  const visible = items.filter((it) => !dismissedIds.has(it.id));
+  const visible = items.filter(
+    (it) => !dismissedIds.has(it.id) && !(hideMaintenance && isMaintenanceReminder(it)),
+  );
   if (!visible.length) return null;
 
   function dismissAll() {
@@ -71,7 +84,7 @@ export function ReminderAlert({ embedded = false }: { embedded?: boolean } = {})
       role="status"
       className={
         embedded
-          ? "mx-3 mt-3"
+          ? "mx-3 mt-3 md:mx-0 md:mt-4"
           : "mx-auto w-full max-w-6xl px-3 pt-3 md:px-10 md:pt-4"
       }
     >

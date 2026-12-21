@@ -99,6 +99,7 @@ type PhonePeTile = {
   shortLabel: string;
   icon: LucideIcon;
   to: PhonePeDestination;
+  summaryView?: boolean;
   tone: TileTone;
   badgeCount?: number;
 };
@@ -134,7 +135,7 @@ const ROUTE_TITLES: Partial<Record<string, string>> = {
   "/my-tenants": "My Tenants",
   "/maintenance": "Maintenance",
   "/payments": "Payments",
-  "/house-tax": "House Tax",
+  "/house-tax": "House Tax Tracker",
   "/fund": "Finances & Fund",
   "/expenses": "Expenses",
   "/daily-expenses": "My Daily Expenses",
@@ -198,28 +199,37 @@ function buildSections(
   if (role === "admin" && !activeSlug) {
     return [
       {
-        title: "Platform Admin",
+        title: "Platform Controls",
+        subtitle: "Super Admin",
         tiles: [
-          {
-            label: "Dashboard",
-            shortLabel: "Societies",
-            icon: LayoutDashboard,
-            to: "/dashboard",
-            tone: "navy",
-          },
-          {
-            label: "Technical Support",
-            shortLabel: "Support",
-            icon: LifeBuoy,
-            to: "/support",
-            tone: "sky",
-          },
           {
             label: "Website Renewal",
             shortLabel: "License",
             icon: BadgeCheck,
             to: "/license",
+            tone: "navy",
+          },
+          {
+            label: "Client Billing & Receipts",
+            shortLabel: "Billing",
+            icon: Landmark,
+            to: "/dashboard",
+            summaryView: true,
+            tone: "sky",
+          },
+          {
+            label: "Role & Settings",
+            shortLabel: "Settings",
+            icon: Settings,
+            to: "/settings",
             tone: "emerald",
+          },
+          {
+            label: "Live Demo Preview",
+            shortLabel: "Live Demo",
+            icon: Building2,
+            to: "/demo",
+            tone: "indigo",
           },
         ],
       },
@@ -232,10 +242,10 @@ function buildSections(
         title: "Accounts & Money",
         subtitle: "Society billing",
         tiles: [
-          { label: "House Tax", shortLabel: "House Tax", icon: Receipt, to: "/house-tax", tone: "navy" },
+          { label: "House Tax Tracker", shortLabel: "House Tax Tracker", icon: Building2, to: "/house-tax", tone: "navy" },
           { label: "Finances", shortLabel: "Finances", icon: Landmark, to: "/fund", tone: "sky" },
           { label: "Documents", shortLabel: "Documents", icon: Files, to: "/documents", tone: "emerald" },
-          { label: "All Societies", shortLabel: "Societies", icon: Building2, to: "/societies", tone: "indigo" },
+          { label: "All Societies", shortLabel: "Societies", icon: DoorOpen, to: "/societies", tone: "indigo" },
         ],
       },
       {
@@ -301,7 +311,7 @@ function buildSections(
         title: "Accounts & Money",
         subtitle: "4 quick tools",
         tiles: [
-          { label: "House Tax", shortLabel: "House Tax", icon: Receipt, to: "/house-tax", tone: "navy" },
+          { label: "House Tax Tracker", shortLabel: "House Tax Tracker", icon: Building2, to: "/house-tax", tone: "navy" },
           { label: "Finances", shortLabel: "Finances", icon: Landmark, to: "/fund", tone: "sky" },
           { label: "My Flat & Maintenance", shortLabel: "My Bills", icon: UserRound, to: "/my-maintenance", tone: "emerald" },
           { label: "My Daily Expenses", shortLabel: "Daily Exp", icon: Wallet, to: "/daily-expenses", tone: "indigo" },
@@ -481,6 +491,7 @@ export function PhonePeBottomNav() {
               icon: LifeBuoy,
               to: "/support",
               active: pathname === "/support",
+              badgeCount: summary?.adminPlatform?.openSupportCount ?? 0,
             },
           ]
         : isCommittee(role)
@@ -637,6 +648,14 @@ export function MobilePhonePeHeader() {
       ? "Dashboard"
       : "My Flat"
     : (ROUTE_TITLES[pathname] ?? "SadanCloud");
+  const isPlatformAdminHome = role === "admin" && !activeSlug && !isTenantView;
+  const adminStats = summary?.adminPlatform ?? null;
+  const adminLicenseWarning = Boolean(
+    adminStats && adminStats.licenseDaysLeft !== null && adminStats.licenseDaysLeft <= 30,
+  );
+  const adminNeedsAttention = Boolean(
+    adminStats && (adminStats.openSupportCount > 0 || adminLicenseWarning),
+  );
   const quickActionTo: PhonePeDestination = isCommittee(role) ? "/maintenance" : "/my-maintenance";
   const monthShort = summary ? monthName(summary.month).split(" ")[0]?.slice(0, 3) ?? "Due" : "Due";
   const dueDateShort = summary?.dueDate ? shortDate(summary.dueDate).slice(0, 6) : null;
@@ -719,11 +738,51 @@ export function MobilePhonePeHeader() {
               </div>
             </div>
 
-            {/* Due-Balance Strip */}
+            {/* Due-Balance / Platform Overview Strip */}
             {!loading && (
               <>
                 <div className="mt-3.5 flex items-center justify-between gap-3 rounded-2xl border border-white/20 bg-gradient-to-r from-white/15 to-sky-400/15 p-3 backdrop-blur-sm">
-                  {summary?.hasFlat ? (
+                  {isPlatformAdminHome ? (
+                    <div className="flex min-w-0 items-center gap-2.5">
+                      <div className="flex h-10 min-w-11 shrink-0 flex-col items-center justify-center rounded-xl border border-white/25 bg-white/15 px-2">
+                        <span className="text-[8px] font-semibold uppercase tracking-wider text-sky-200 leading-none">
+                          Admin
+                        </span>
+                        <span className="mt-0.5 whitespace-nowrap text-xs font-extrabold text-white leading-none">
+                          {adminStats ? `${adminStats.societiesCount} Soc` : "SA"}
+                        </span>
+                      </div>
+                      <div className="min-w-0">
+                        <div className="flex items-center gap-1.5 text-[11px] text-slate-200">
+                          <span className="truncate">Platform Overview</span>
+                          <span
+                            className={`inline-flex shrink-0 items-center rounded-full border px-1.5 py-0.5 text-[10px] font-bold leading-none ${
+                              adminStats?.licenseDaysLeft === null || adminStats?.licenseDaysLeft === undefined
+                                ? "border-sky-300/40 bg-sky-400/20 text-sky-200"
+                                : adminStats.licenseDaysLeft < 0
+                                  ? "border-rose-300/40 bg-rose-400/20 text-rose-200"
+                                  : adminStats.licenseDaysLeft <= 30
+                                    ? "border-amber-300/40 bg-amber-400/20 text-amber-200"
+                                    : "border-emerald-300/40 bg-emerald-400/20 text-emerald-200"
+                            }`}
+                          >
+                            {adminStats?.licenseDaysLeft === null || adminStats?.licenseDaysLeft === undefined
+                              ? "License"
+                              : adminStats.licenseDaysLeft < 0
+                                ? "Expired"
+                                : `${adminStats.licenseDaysLeft}d left`}
+                          </span>
+                        </div>
+                        <div className="mt-0.5 flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
+                          <span className="text-base font-extrabold tracking-tight text-white leading-tight sm:text-lg">
+                            {adminStats
+                              ? `${adminStats.societiesCount} ${adminStats.societiesCount === 1 ? "Society" : "Societies"} · ${adminStats.openSupportCount} Open`
+                              : "Checking platform…"}
+                          </span>
+                        </div>
+                      </div>
+                    </div>
+                  ) : summary?.hasFlat ? (
                     <div className="flex min-w-0 items-center gap-2.5">
                       <div className="flex h-10 min-w-11 shrink-0 flex-col items-center justify-center rounded-xl border border-white/25 bg-white/15 px-2">
                         <span className="text-[8px] font-semibold uppercase tracking-wider text-sky-200 leading-none">
@@ -780,7 +839,19 @@ export function MobilePhonePeHeader() {
                     </div>
                   )}
 
-                  {hasDue ? (
+                  {isPlatformAdminHome ? (
+                    <Button
+                      asChild
+                      size="sm"
+                      className={`h-9 shrink-0 rounded-xl px-3 text-xs font-extrabold shadow-sm ${
+                        adminNeedsAttention
+                          ? "bg-amber-400 text-slate-950 hover:bg-amber-300"
+                          : "bg-sky-500 font-bold text-white hover:bg-sky-400"
+                      }`}
+                    >
+                      <Link to="/societies">Societies →</Link>
+                    </Button>
+                  ) : hasDue ? (
                     <Button
                       asChild
                       size="sm"
@@ -815,7 +886,19 @@ export function MobilePhonePeHeader() {
 
                 {/* Secondary Context Strip: Fund / Approvals or Owner–Tenant Switcher */}
                 <div className="mt-2.5 flex items-center justify-between gap-2 px-0.5 text-[11px] text-sky-100/90">
-                  {isCommittee(role) && !isTenantView && societyId ? (
+                  {isPlatformAdminHome ? (
+                    <>
+                      <span className="truncate">
+                        Website License:{" "}
+                        <strong className="text-white">
+                          {adminStats?.licenseExpiresOn ? `Valid till ${adminStats.licenseExpiresOn}` : "Not set"}
+                        </strong>
+                      </span>
+                      <span className="shrink-0 text-sky-200">
+                        {summary?.month ? monthName(summary.month) : "Platform Admin"}
+                      </span>
+                    </>
+                  ) : isCommittee(role) && !isTenantView && societyId ? (
                     <>
                       <span className="truncate">
                         Society Fund:{" "}
@@ -888,8 +971,10 @@ export function MobilePhonePeHeader() {
             )}
           </header>
 
-          {/* Option 1 Reminder Card sits cleanly right below the Navy Header */}
-          {!loading && !isTenantView ? <ReminderAlert embedded /> : null}
+          {/* Non-maintenance reminders (e.g. House Tax) sit below the Navy Header when applicable */}
+          {!loading && !isTenantView && summary !== null ? (
+            <ReminderAlert embedded hideMaintenance={Boolean(summary.hasFlat)} />
+          ) : null}
 
           {/* PhonePe Classic Grouped 4-Column Icon Sections */}
           {!loading && (
@@ -906,15 +991,16 @@ export function MobilePhonePeHeader() {
                     ) : null}
                   </div>
                   <div className="grid grid-cols-4 gap-1.5 text-center md:gap-3">
-                    {section.tiles.map(({ label, shortLabel, icon: Icon, to, tone, badgeCount }) => {
+                    {section.tiles.map(({ label, shortLabel, icon: Icon, to, summaryView, tone, badgeCount }) => {
                       const active =
-                        pathname === to ||
+                        (pathname === to && (summaryView ? isSummaryView : !isSummaryView)) ||
                         (to === "/fund" && FINANCE_PATHS.includes(pathname)) ||
                         (to === "/directory" && HELP_PATHS.includes(pathname));
                       return (
                         <Link
                           key={label}
                           to={societyPath(to, activeSlug) as never}
+                          search={(summaryView ? { view: "summary" } : undefined) as never}
                           aria-label={label}
                           className={`flex flex-col items-center gap-1.5 rounded-xl p-1.5 transition-transform active:scale-95 md:p-2.5 ${
                             active ? "bg-sky-50 ring-1 ring-sky-200" : "hover:bg-slate-50"

@@ -182,23 +182,32 @@ export function AdminFinancials() {
   if (role !== "admin") return null;
 
   return (
-    <section className="mt-8 space-y-6">
-      <div className="flex flex-wrap items-center justify-between gap-4">
+    <section className="space-y-5">
+      <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-slate-200/90 bg-white p-4 shadow-sm sm:p-5">
         <div>
-          <h2 className="flex items-center gap-2 text-2xl font-bold">
-            <Wallet className="h-6 w-6 text-primary" />
+          <h2 className="flex items-center gap-2 text-lg font-extrabold text-[#13234a] sm:text-xl">
+            <span className="flex size-8 items-center justify-center rounded-xl bg-sky-50 text-[#13234a]">
+              <Wallet className="h-4 w-4" />
+            </span>
             Financials &amp; Billing
           </h2>
-          <p className="mt-1 text-sm text-muted-foreground">
+          <p className="mt-1 text-xs text-slate-500 sm:text-sm">
             Track app creation &amp; running expenses, client payments received, and totals per society.
           </p>
         </div>
         <div className="flex flex-wrap gap-2">
-          <Button onClick={() => setReceiptModal({ item: "new" })}>
+          <Button
+            className="rounded-xl bg-[#13234a] text-white hover:bg-[#193168]"
+            onClick={() => setReceiptModal({ item: "new" })}
+          >
             <Plus className="h-4 w-4" />
             Record client payment
           </Button>
-          <Button variant="outline" onClick={() => setExpenseModal("new")}>
+          <Button
+            variant="outline"
+            className="rounded-xl border-slate-300"
+            onClick={() => setExpenseModal("new")}
+          >
             <Plus className="h-4 w-4" />
             Record app expense
           </Button>
@@ -207,74 +216,74 @@ export function AdminFinancials() {
 
       {error && <Notice tone="error">{error}</Notice>}
 
-      <div className="grid gap-4 sm:grid-cols-3">
-        <div className="rounded-2xl border border-border bg-card p-5 shadow-sm">
-          <div className="flex items-center gap-2 text-sm font-medium text-muted-foreground">
-            <ArrowDownLeft className="h-4 w-4 text-sage-deep" />
+      <div className="grid gap-3 sm:grid-cols-3 md:gap-4">
+        <div className="rounded-2xl border border-slate-200/90 border-t-4 border-t-emerald-500 bg-white p-4 shadow-sm sm:p-5">
+          <div className="flex items-center gap-2 text-xs font-bold uppercase tracking-wide text-slate-500">
+            <ArrowDownLeft className="h-4 w-4 text-emerald-600" />
             Total received from clients
           </div>
-          <p className="mt-2 text-3xl font-bold text-sage-deep">{loading ? "…" : rupees(totalReceived)}</p>
-          <p className="text-sm text-muted-foreground">{receipts.length} payment{receipts.length === 1 ? "" : "s"} recorded</p>
+          <p className="mt-2 text-2xl font-extrabold text-emerald-700 sm:text-3xl">{loading ? "…" : rupees(totalReceived)}</p>
+          <p className="mt-0.5 text-xs text-slate-500">{receipts.length} payment{receipts.length === 1 ? "" : "s"} recorded</p>
         </div>
 
-        <div className="rounded-2xl border border-border bg-card p-5 shadow-sm">
-          <div className="flex items-center gap-2 text-sm font-medium text-muted-foreground">
-            <ArrowUpRight className="h-4 w-4 text-clay-deep" />
+        <div className="rounded-2xl border border-slate-200/90 border-t-4 border-t-amber-500 bg-white p-4 shadow-sm sm:p-5">
+          <div className="flex items-center gap-2 text-xs font-bold uppercase tracking-wide text-slate-500">
+            <ArrowUpRight className="h-4 w-4 text-amber-600" />
             Total app expenses
           </div>
-          <p className="mt-2 text-3xl font-bold text-clay-deep">{loading ? "…" : rupees(totalExpenses)}</p>
-          <p className="text-sm text-muted-foreground">{expenses.length} expense{expenses.length === 1 ? "" : "s"} recorded</p>
+          <p className="mt-2 text-2xl font-extrabold text-amber-700 sm:text-3xl">{loading ? "…" : rupees(totalExpenses)}</p>
+          <p className="mt-0.5 text-xs text-slate-500">{expenses.length} expense{expenses.length === 1 ? "" : "s"} recorded</p>
         </div>
 
-        <div className="rounded-2xl border border-border bg-card p-5 shadow-sm">
-          <div className="flex items-center gap-2 text-sm font-medium text-muted-foreground">
-            <IndianRupee className="h-4 w-4 text-primary" />
+        <div className="rounded-2xl border border-slate-200/90 border-t-4 border-t-[#13234a] bg-white p-4 shadow-sm sm:p-5">
+          <div className="flex items-center gap-2 text-xs font-bold uppercase tracking-wide text-slate-500">
+            <IndianRupee className="h-4 w-4 text-[#13234a]" />
             Net balance
           </div>
-          <p className={`mt-2 text-3xl font-bold ${netBalance >= 0 ? "text-sage-deep" : "text-clay-deep"}`}>
+          <p className={`mt-2 text-2xl font-extrabold sm:text-3xl ${netBalance >= 0 ? "text-emerald-700" : "text-rose-600"}`}>
             {loading ? "…" : rupees(netBalance)}
           </p>
-          <p className="text-sm text-muted-foreground">{netBalance >= 0 ? "Surplus over app costs" : "Net cost invested"}</p>
+          <p className="mt-0.5 text-xs text-slate-500">{netBalance >= 0 ? "Surplus over app costs" : "Net cost invested"}</p>
         </div>
       </div>
 
-      <div className="rounded-2xl border border-border bg-card p-5 shadow-sm">
+      <div className="rounded-2xl border border-slate-200/90 bg-white p-4 shadow-sm sm:p-5">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div>
-            <h3 className="flex items-center gap-2 text-lg font-semibold">
-              <Building2 className="h-5 w-5 text-primary" />
+            <h3 className="flex items-center gap-2 text-base font-bold text-[#13234a]">
+              <Building2 className="h-4 w-4 text-sky-600" />
               Total received from each society
             </h3>
-            <p className="text-sm text-muted-foreground">Cumulative client payments grouped by society.</p>
+            <p className="text-xs text-slate-500">Cumulative client payments grouped by society.</p>
           </div>
         </div>
 
         {loading ? (
-          <p className="mt-4 text-sm text-muted-foreground">Loading society totals…</p>
+          <p className="mt-4 text-sm text-slate-500">Loading society totals…</p>
         ) : societyTotals.length === 0 ? (
-          <p className="mt-4 text-sm text-muted-foreground">No societies registered yet.</p>
+          <p className="mt-4 text-sm text-slate-500">No societies registered yet.</p>
         ) : (
           <div className="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
             {societyTotals.map((s) => (
-              <div key={s.id} className="flex items-center justify-between gap-3 rounded-xl border border-border bg-background/60 p-4">
+              <div key={s.id} className="flex items-center justify-between gap-3 rounded-xl border border-slate-200/80 bg-slate-50/70 p-3.5">
                 <div className="min-w-0">
                   <div className="flex items-center gap-2">
-                    <span className="rounded-md border border-sidebar-border bg-sidebar-accent px-2 py-0.5 text-xs font-bold uppercase text-sidebar-accent-foreground">
+                    <span className="rounded-lg bg-[#13234a] px-2 py-0.5 text-[11px] font-extrabold uppercase text-white">
                       {s.code || "—"}
                     </span>
-                    <p className="truncate font-semibold">{s.name}</p>
+                    <p className="truncate text-sm font-bold text-slate-900">{s.name}</p>
                   </div>
-                  <p className="mt-1 text-xs text-muted-foreground">
+                  <p className="mt-1 text-xs text-slate-500">
                     {s.count} payment{s.count === 1 ? "" : "s"}
                     {s.lastDate ? ` · Last: ${shortDate(s.lastDate)}` : ""}
                   </p>
                 </div>
                 <div className="shrink-0 text-right">
-                  <p className="text-lg font-bold text-primary">{rupees(s.total)}</p>
+                  <p className="text-base font-extrabold text-[#13234a]">{rupees(s.total)}</p>
                   <button
                     type="button"
                     onClick={() => setReceiptModal({ item: "new", defaultSocietyId: s.id })}
-                    className="text-xs font-medium text-primary hover:underline"
+                    className="text-xs font-bold text-sky-700 hover:underline"
                   >
                     + Add payment
                   </button>
@@ -285,16 +294,16 @@ export function AdminFinancials() {
         )}
       </div>
 
-      <div className="rounded-2xl border border-border bg-card p-5 shadow-sm">
-        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border pb-4">
-          <div className="inline-flex rounded-xl border border-border bg-muted/40 p-1">
+      <div className="rounded-2xl border border-slate-200/90 bg-white p-4 shadow-sm sm:p-5">
+        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 pb-3.5">
+          <div className="inline-flex rounded-xl bg-slate-100 p-1">
             <button
               type="button"
               onClick={() => setTab("receipts")}
-              className={`rounded-lg px-4 py-1.5 text-sm font-semibold transition ${
+              className={`rounded-lg px-4 py-1.5 text-xs font-bold transition sm:text-sm ${
                 tab === "receipts"
-                  ? "border border-sidebar-border bg-sidebar-accent text-sidebar-accent-foreground shadow-sm"
-                  : "text-sidebar-foreground hover:text-foreground"
+                  ? "bg-[#13234a] text-white shadow-sm"
+                  : "text-slate-600 hover:text-slate-900"
               }`}
             >
               Client Payments ({receipts.length})
@@ -302,10 +311,10 @@ export function AdminFinancials() {
             <button
               type="button"
               onClick={() => setTab("expenses")}
-              className={`rounded-lg px-4 py-1.5 text-sm font-semibold transition ${
+              className={`rounded-lg px-4 py-1.5 text-xs font-bold transition sm:text-sm ${
                 tab === "expenses"
-                  ? "border border-sidebar-border bg-sidebar-accent text-sidebar-accent-foreground shadow-sm"
-                  : "text-sidebar-foreground hover:text-foreground"
+                  ? "bg-[#13234a] text-white shadow-sm"
+                  : "text-slate-600 hover:text-slate-900"
               }`}
             >
               App Expenses ({expenses.length})

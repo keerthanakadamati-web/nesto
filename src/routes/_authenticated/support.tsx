@@ -232,53 +232,58 @@ function SupportPage() {
   };
 
   return (
-    <main className="mx-auto max-w-4xl p-4 sm:p-6">
-      <section className="relative overflow-hidden rounded-2xl border border-sidebar-border bg-sidebar-accent p-6 text-sidebar-accent-foreground shadow-lg">
-        <div className="absolute -right-10 -top-10 size-40 rounded-full bg-accent/30 blur-2xl" aria-hidden />
-        <div className="relative flex items-center gap-4">
-          <div className="grid size-14 place-items-center rounded-2xl bg-primary-foreground/15 backdrop-blur"><LifeBuoy className="size-8 animate-[spin_6s_linear_infinite]" aria-hidden /></div>
-          <div><h1 className="text-2xl font-bold">Technical Support</h1><p className="text-sm opacity-90">Tell us what is wrong — the website developer gets it by email and in the app.</p></div>
+    <main className="mx-auto max-w-4xl space-y-5 px-3 py-4 sm:px-4 md:px-10 md:py-8">
+      <header className="rounded-3xl bg-gradient-to-br from-[#13234a] via-[#193168] to-[#122854] p-4 text-white shadow-md sm:p-5">
+        <div className="flex items-center gap-3.5">
+          <div className="grid size-12 shrink-0 place-items-center rounded-2xl bg-white/15 backdrop-blur">
+            <LifeBuoy className="size-6 text-sky-200 animate-[spin_6s_linear_infinite]" aria-hidden />
+          </div>
+          <div className="min-w-0">
+            <p className="text-[11px] font-bold uppercase tracking-wider text-sky-200">Support Desk</p>
+            <h1 className="mt-0.5 text-lg font-extrabold tracking-tight text-white sm:text-2xl">Technical Support</h1>
+            <p className="mt-0.5 text-xs text-sky-100/85 sm:text-sm">Tell us what is wrong — the website developer gets it by email and in the app.</p>
+          </div>
         </div>
-      </section>
+      </header>
 
-      {canRaise && <section className="mt-6 rounded-2xl border border-border bg-card p-5 shadow-sm">
-        <h2 className="font-semibold">1. What kind of help do you need?</h2>
+      {canRaise && <section className="rounded-2xl border border-slate-200/90 bg-white p-4 shadow-sm sm:p-5">
+        <h2 className="text-sm font-extrabold text-[#13234a] sm:text-base">1. What kind of help do you need?</h2>
         <div className="mt-3 grid grid-cols-2 gap-3 sm:grid-cols-4">
           {TYPES.map(({ label, icon: Icon, hint }) => {
             const on = type === label;
             return <button type="button" key={label} onClick={() => setType(label)} aria-pressed={on}
-              className={`group rounded-xl border p-3 text-left transition-all hover:-translate-y-0.5 hover:shadow-md ${on ? "border-accent bg-accent/10 ring-2 ring-accent" : "border-border bg-background"}`}>
-              <Icon className={`size-6 ${on ? "text-accent" : "text-primary"}`} aria-hidden />
-              <p className="mt-2 text-sm font-medium">{label}</p><p className="text-xs text-muted-foreground">{hint}</p>
+              className={`group rounded-2xl border p-3 text-left transition-all ${on ? "border-[#13234a] bg-sky-50 ring-2 ring-[#13234a]/20" : "border-slate-200 bg-white hover:bg-slate-50"}`}>
+              <Icon className={`size-5 ${on ? "text-[#13234a]" : "text-sky-600"}`} aria-hidden />
+              <p className="mt-2 text-xs font-bold text-slate-900 sm:text-sm">{label}</p><p className="text-[11px] text-slate-500">{hint}</p>
             </button>;
           })}
         </div>
-        <h2 className="mt-6 font-semibold">2. Describe the problem</h2>
+        <h2 className="mt-5 text-sm font-extrabold text-[#13234a] sm:text-base">2. Describe the problem</h2>
         <Textarea className="mt-2 min-h-28" maxLength={2000} placeholder="Example: When I click Save on the Payments page, nothing happens." value={text} onChange={(e) => setText(e.target.value)} />
-        <h2 className="mt-6 font-semibold">3. Add a screenshot (optional)</h2>
-        {!preview ? <label className="mt-2 flex cursor-pointer flex-col items-center justify-center gap-2 rounded-xl border-2 border-dashed border-primary/40 bg-primary/5 p-6 text-center transition hover:bg-primary/10"
+        <h2 className="mt-5 text-sm font-extrabold text-[#13234a] sm:text-base">3. Add a screenshot (optional)</h2>
+        {!preview ? <label className="mt-2 flex cursor-pointer flex-col items-center justify-center gap-2 rounded-2xl border-2 border-dashed border-sky-300 bg-sky-50/50 p-6 text-center transition hover:bg-sky-50"
           onDragOver={(e) => e.preventDefault()} onDrop={(e) => { e.preventDefault(); pick(e.dataTransfer.files[0]); }}>
-          <ImagePlus className="size-8 text-primary" aria-hidden /><span className="font-medium">Tap to choose a picture</span><span className="text-xs text-muted-foreground">or drag it here · JPG, PNG, WEBP up to 5 MB</span>
+          <ImagePlus className="size-8 text-sky-600" aria-hidden /><span className="text-sm font-semibold text-[#13234a]">Tap to choose a picture</span><span className="text-xs text-slate-500">or drag it here · JPG, PNG, WEBP up to 5 MB</span>
           <input type="file" accept="image/jpeg,image/png,image/webp" className="sr-only" onChange={(e) => pick(e.target.files?.[0])} />
-        </label> : <div className="relative mt-2 inline-block"><img src={preview} alt="Screenshot preview" className="max-h-56 rounded-xl border border-border" /><Button size="icon" variant="secondary" className="absolute right-2 top-2" aria-label="Remove picture" onClick={() => setFile(null)}><X /></Button></div>}
-        {msg && <p className={`mt-4 flex items-center gap-2 text-sm ${msg.ok ? "text-accent" : "text-destructive"}`}>{msg.ok && <CheckCircle2 className="size-4" aria-hidden />}{msg.text}</p>}
-        <Button className="mt-5 w-full sm:w-auto" size="lg" disabled={busy} onClick={submit}><Send className="size-4" aria-hidden />{busy ? "Sending…" : "Send to developer"}</Button>
+        </label> : <div className="relative mt-2 inline-block"><img src={preview} alt="Screenshot preview" className="max-h-56 rounded-xl border border-slate-200" /><Button size="icon" variant="secondary" className="absolute right-2 top-2" aria-label="Remove picture" onClick={() => setFile(null)}><X /></Button></div>}
+        {msg && <p className={`mt-4 flex items-center gap-2 text-sm font-medium ${msg.ok ? "text-emerald-700" : "text-rose-600"}`}>{msg.ok && <CheckCircle2 className="size-4" aria-hidden />}{msg.text}</p>}
+        <Button className="mt-5 w-full rounded-xl bg-[#13234a] text-white hover:bg-[#193168] sm:w-auto" size="lg" disabled={busy} onClick={submit}><Send className="size-4" aria-hidden />{busy ? "Sending…" : "Send to developer"}</Button>
       </section>}
 
-      <section className="mt-6">
-        <h2 className="text-lg font-semibold">{isAdmin ? "All support requests" : "My requests"}</h2>
-        {!tickets.length && <p className="mt-2 text-sm text-muted-foreground">No requests yet.</p>}
-        <ul className="mt-3 space-y-3">{tickets.map((t) => <li key={t.id} className="rounded-xl border border-border bg-card p-4">
-          <div className="flex flex-wrap items-center justify-between gap-2"><p className="font-medium">{t.category}</p>
-            <span className={`rounded-full px-2.5 py-0.5 text-xs font-medium ${t.status === "resolved" ? "bg-accent/15 text-accent" : "bg-destructive/10 text-destructive"}`}>{t.status === "resolved" ? "Resolved" : "Open"}</span></div>
-          <p className="mt-1 whitespace-pre-wrap break-words text-sm">{t.description}</p>
-          <p className="mt-2 text-xs text-muted-foreground">
+      <section className="rounded-2xl border border-slate-200/90 bg-white p-4 shadow-sm sm:p-5">
+        <h2 className="text-base font-extrabold text-[#13234a]">{isAdmin ? "All support requests" : "My requests"}</h2>
+        {!tickets.length && <p className="mt-2 text-sm text-slate-500">No requests yet.</p>}
+        <ul className="mt-3 space-y-3">{tickets.map((t) => <li key={t.id} className="rounded-xl border border-slate-200/80 bg-slate-50/70 p-4">
+          <div className="flex flex-wrap items-center justify-between gap-2"><p className="font-bold text-slate-900">{t.category}</p>
+            <span className={`rounded-full px-2.5 py-0.5 text-xs font-bold ${t.status === "resolved" ? "bg-emerald-50 text-emerald-700" : "bg-rose-50 text-rose-700"}`}>{t.status === "resolved" ? "Resolved" : "Open"}</span></div>
+          <p className="mt-1 whitespace-pre-wrap break-words text-sm text-slate-700">{t.description}</p>
+          <p className="mt-2 text-xs text-slate-500">
             {new Date(t.created_at).toLocaleString("en-IN", { timeZone: "Asia/Kolkata" })}
             {isAdmin && (t.society_name || t.society_id) ? ` · ${t.society_name ?? t.society_id}` : ""}
             {isAdmin && t.created_email ? ` · ${t.created_email}` : ""}
           </p>
-          <div className="mt-2 flex flex-wrap gap-2">{t.image_path && <Button size="sm" variant="outline" onClick={() => openShot(t.image_path!)}>View screenshot</Button>}
-            {isAdmin && t.status !== "resolved" && <Button size="sm" onClick={() => resolve(t.id)}>Mark resolved</Button>}</div>
+          <div className="mt-2 flex flex-wrap gap-2">{t.image_path && <Button size="sm" variant="outline" className="rounded-xl" onClick={() => openShot(t.image_path!)}>View screenshot</Button>}
+            {isAdmin && t.status !== "resolved" && <Button size="sm" className="rounded-xl bg-[#13234a] text-white hover:bg-[#193168]" onClick={() => resolve(t.id)}>Mark resolved</Button>}</div>
         </li>)}</ul>
       </section>
     </main>

@@ -5,7 +5,7 @@ import { Building2, Lock, Plus, RotateCcw, Trash2 } from "lucide-react";
 import { EmailAuthProvider, reauthenticateWithCredential } from "firebase/auth";
 import { collection, deleteDoc, doc, getDocs, getDocsFromServer, query, setDoc, updateDoc, where } from "firebase/firestore";
 import { Button } from "@/components/ui/button";
-import { Field, Modal, Notice } from "@/components/app-ui";
+import { Field, Modal, Notice, PageHero } from "@/components/app-ui";
 import { getFirebaseFirestore, getFirebaseUser } from "@/integrations/firebase/client";
 import { clearSessionCache, useSessionRole } from "@/lib/session";
 import { nextSocietyCode } from "@/lib/society-code";
@@ -131,31 +131,70 @@ export function SocietiesPage({ embedded = false }: { embedded?: boolean } = {})
   }
   useEffect(() => { void load(); }, []);
   if (role && role !== "admin") return <main className="p-8"><h1 className="text-2xl font-bold">Only the Admin can open this page.</h1></main>;
-  return <section className={embedded ? "mt-8" : "mx-auto max-w-6xl p-4 md:p-8"}>
-    <div className="flex flex-wrap items-center justify-between gap-4">
-      <div><h1 className="flex items-center gap-2 text-2xl font-bold"><Building2 className="h-6 w-6 text-primary" />Societies</h1><p className="mt-1 text-sm text-muted-foreground">All apartments using SadanCloud. Each one gets its own code (s1, s2…).</p></div>
-      <div className="flex flex-wrap gap-2">
-        {rows && !rows.some((s) => s.id === "s0") && (
-          <Button variant="outline" disabled={creatingDemo} onClick={() => void runSeedS0()}>
-            <Plus className="h-4 w-4" />
-            {creatingDemo ? "Seeding S0…" : "Create & Seed S0 Demo"}
-          </Button>
-        )}
-        <Button onClick={() => setEditing("new")}><Plus className="h-4 w-4" />Add society</Button>
-      </div>
+  const actionButtons = (
+    <div className="flex flex-wrap gap-2">
+      {rows && !rows.some((s) => s.id === "s0") && (
+        <Button
+          variant="outline"
+          className={
+            embedded
+              ? "rounded-xl border-slate-300"
+              : "rounded-xl border-white/25 bg-white/10 text-white hover:bg-white/20 hover:text-white"
+          }
+          disabled={creatingDemo}
+          onClick={() => void runSeedS0()}
+        >
+          <Plus className="h-4 w-4" />
+          {creatingDemo ? "Seeding S0…" : "Create & Seed S0 Demo"}
+        </Button>
+      )}
+      <Button
+        className={
+          embedded
+            ? "rounded-xl bg-[#13234a] text-white hover:bg-[#193168]"
+            : "rounded-xl bg-amber-400 font-bold text-slate-950 hover:bg-amber-300"
+        }
+        onClick={() => setEditing("new")}
+      >
+        <Plus className="h-4 w-4" />
+        Add society
+      </Button>
     </div>
+  );
+  return <section className={embedded ? "mt-2 space-y-5" : "mx-auto max-w-6xl space-y-5 px-3 py-4 sm:px-4 md:px-10 md:py-8"}>
+    {embedded ? (
+      <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-slate-200/90 bg-white p-4 shadow-sm sm:p-5">
+        <div>
+          <h2 className="flex items-center gap-2 text-lg font-extrabold text-[#13234a] sm:text-xl">
+            <span className="flex size-8 items-center justify-center rounded-xl bg-sky-50 text-[#13234a]">
+              <Building2 className="h-4 w-4" />
+            </span>
+            Societies
+          </h2>
+          <p className="mt-1 text-xs text-slate-500 sm:text-sm">All apartments using SadanCloud. Each one gets its own code (s1, s2…).</p>
+        </div>
+        {actionButtons}
+      </div>
+    ) : (
+      <PageHero
+        eyebrow="PLATFORM ADMIN"
+        title="Societies"
+        subtitle="All apartments using SadanCloud. Each one gets its own code (s1, s2…)."
+        actions={actionButtons}
+      />
+    )}
     {seedProgress && <div className="mt-4"><Notice tone="ok">{seedProgress}</Notice></div>}
     {seedNotice && <div className="mt-4"><Notice tone="ok">{seedNotice}</Notice></div>}
     {error && <div className="mt-4"><Notice tone="error">{error}</Notice></div>}
-    {!rows ? <p className="mt-8 text-muted-foreground">Loading…</p> : <div className="mt-6 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-      {rows.map((s) => <article key={s.id} className="rounded-2xl border border-border bg-card p-5 shadow-sm">
-        <div className="flex items-start justify-between gap-2"><span className="rounded-lg border border-sidebar-border bg-sidebar-accent px-2.5 py-1 text-sm font-bold uppercase text-sidebar-accent-foreground">{s.code}</span><span className={`rounded-full px-2.5 py-0.5 text-xs font-medium ${s.status === "active" ? "bg-accent text-accent-foreground" : "bg-muted text-muted-foreground"}`}>{s.status === "active" ? "Active" : "Paused"}</span></div>
-        <h2 className="mt-3 text-lg font-semibold">{s.name}</h2>
-        <p className="text-sm text-muted-foreground">{s.city || "City not set"}</p>
-        <a href={`${origin}/${s.slug}`} target="_blank" rel="noreferrer" className="mt-2 inline-block break-all text-sm text-primary underline underline-offset-2 hover:opacity-80">{origin}/<span className="font-medium">{s.slug}</span></a>
-        <p className="mt-2 text-sm">Flats added: <b>{counts[s.id] ?? 0}</b> of {s.total_flats}</p>
-        <p className="text-sm text-muted-foreground">President: {s.president_name || "—"}{s.president_email ? ` · ${s.president_email}` : ""}</p>
-        <div className="mt-4 grid grid-cols-2 gap-2"><Button variant="outline" onClick={() => setEditing(s)}>Edit</Button><Button onClick={() => setImporting(s)}>Upload Excel</Button><Button className="col-span-2" variant="secondary" onClick={() => setCommittee(s)}>Manage Committee</Button><Button variant="outline" onClick={() => setRecycleFor(s)}><Trash2 className="h-4 w-4" />Recycle Bin</Button><Button variant="outline" onClick={() => setResetFor(s)}><RotateCcw className="h-4 w-4" />Reset Test Data</Button>{s.id === "s0" && <Button className="col-span-2" variant="secondary" disabled={creatingDemo} onClick={() => void runSeedS0()}>{creatingDemo ? "Seeding S0 Demo…" : "Seed S0 Demo Data (10 Flats)"}</Button>}{s.id === "s1" && <Button className="col-span-2" variant="secondary" disabled={s1Syncing} onClick={() => void runS1Sync()}>{s1Syncing ? "Checking & Syncing S1…" : "Check & Sync Legacy S1 Data"}</Button>}<Button className="col-span-2" variant="outline" onClick={() => openSociety(s.id)}>Open this apartment</Button></div>
+    {!rows ? <p className="mt-6 text-sm text-slate-500">Loading…</p> : <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+      {rows.map((s) => <article key={s.id} className="rounded-2xl border border-slate-200/90 bg-white p-5 shadow-sm">
+        <div className="flex items-start justify-between gap-2"><span className="rounded-lg bg-[#13234a] px-2.5 py-1 text-xs font-extrabold uppercase text-white">{s.code}</span><span className={`rounded-full px-2.5 py-0.5 text-xs font-bold ${s.status === "active" ? "bg-emerald-50 text-emerald-700" : "bg-slate-100 text-slate-600"}`}>{s.status === "active" ? "Active" : "Paused"}</span></div>
+        <h2 className="mt-3 text-lg font-bold text-slate-900">{s.name}</h2>
+        <p className="text-xs text-slate-500">{s.city || "City not set"}</p>
+        <a href={`${origin}/${s.slug}`} target="_blank" rel="noreferrer" className="mt-2 inline-block break-all text-xs font-semibold text-sky-700 underline underline-offset-2 hover:opacity-80">{origin}/<span className="font-bold">{s.slug}</span></a>
+        <p className="mt-2 text-sm text-slate-700">Flats added: <b>{counts[s.id] ?? 0}</b> of {s.total_flats}</p>
+        <p className="text-xs text-slate-500">President: {s.president_name || "—"}{s.president_email ? ` · ${s.president_email}` : ""}</p>
+        <div className="mt-4 grid grid-cols-2 gap-2"><Button variant="outline" className="rounded-xl" onClick={() => setEditing(s)}>Edit</Button><Button variant="outline" className="rounded-xl" onClick={() => setImporting(s)}>Upload Excel</Button><Button className="col-span-2 rounded-xl" variant="secondary" onClick={() => setCommittee(s)}>Manage Committee</Button><Button variant="outline" className="rounded-xl" onClick={() => setRecycleFor(s)}><Trash2 className="h-4 w-4" />Recycle Bin</Button><Button variant="outline" className="rounded-xl" onClick={() => setResetFor(s)}><RotateCcw className="h-4 w-4" />Reset Test Data</Button>{s.id === "s0" && <Button className="col-span-2 rounded-xl" variant="secondary" disabled={creatingDemo} onClick={() => void runSeedS0()}>{creatingDemo ? "Seeding S0 Demo…" : "Seed S0 Demo Data (10 Flats)"}</Button>}{s.id === "s1" && <Button className="col-span-2 rounded-xl" variant="secondary" disabled={s1Syncing} onClick={() => void runS1Sync()}>{s1Syncing ? "Checking & Syncing S1…" : "Check & Sync Legacy S1 Data"}</Button>}<Button className="col-span-2 rounded-xl bg-[#13234a] text-white hover:bg-[#193168]" onClick={() => openSociety(s.id)}>Open this apartment</Button></div>
         {s.id === "s1" && s1SyncErr && <div className="mt-3"><Notice tone="error">{s1SyncErr}</Notice></div>}
         {s.id === "s1" && s1Stats && (
           <div className="mt-3 rounded-lg border border-border bg-muted/40 p-3 text-xs">

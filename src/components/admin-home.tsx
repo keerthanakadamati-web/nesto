@@ -4,6 +4,7 @@ import { Building2, LifeBuoy, BadgeCheck } from "lucide-react";
 import { collection, doc, getCountFromServer, getDoc, query, where } from "firebase/firestore";
 import { getFirebaseFirestore } from "@/integrations/firebase/client";
 import { useSessionRole } from "@/lib/session";
+import { PageHero } from "@/components/app-ui";
 import { SocietiesPage } from "@/components/societies-panel";
 import { AdminFinancials } from "@/components/admin-financials";
 
@@ -28,21 +29,64 @@ export function AdminHome() {
   }, []);
   const days = expires ? Math.ceil((new Date(expires).getTime() - Date.now()) / 86400000) : null;
   const cards = [
-    { label: "Societies", value: sum ? String(sum.societies) : "…", note: "Apartments using the app", icon: Building2, to: "/societies" as const },
-    { label: "Technical Support", value: sum ? String(sum.open) : "…", note: "Open requests", icon: LifeBuoy, to: "/support" as const },
-    { label: "Website Renewal", value: !licLoaded ? "…" : days === null ? "Not set" : days < 0 ? "Expired" : `${days} days`, note: expires ? `Valid till ${expires}` : "Click to set renewal date", icon: BadgeCheck, to: "/license" as const },
+    {
+      label: "Societies",
+      value: sum ? String(sum.societies) : "…",
+      note: "Apartments using the app",
+      icon: Building2,
+      to: "/societies" as const,
+      accent: "border-t-sky-500",
+      iconClass: "bg-sky-50 text-sky-700",
+    },
+    {
+      label: "Technical Support",
+      value: sum ? String(sum.open) : "…",
+      note: "Open requests",
+      icon: LifeBuoy,
+      to: "/support" as const,
+      accent: "border-t-indigo-500",
+      iconClass: "bg-indigo-50 text-indigo-700",
+    },
+    {
+      label: "Website Renewal",
+      value: !licLoaded ? "…" : days === null ? "Not set" : days < 0 ? "Expired" : `${days} days`,
+      note: expires ? `Valid till ${expires}` : "Click to set renewal date",
+      icon: BadgeCheck,
+      to: "/license" as const,
+      accent: days !== null && days <= 30 ? "border-t-amber-500" : "border-t-emerald-500",
+      iconClass:
+        days !== null && days <= 30
+          ? "bg-amber-50 text-amber-700"
+          : "bg-emerald-50 text-emerald-700",
+    },
   ];
-  return <main className="mx-auto max-w-6xl px-4 py-8 md:px-10">
-    <p className="text-sm text-muted-foreground">Admin home</p>
-    <h1 className="font-display text-2xl font-semibold sm:text-3xl">Welcome, {name ?? "Admin"}</h1>
-    <div className="mt-6 grid gap-4 sm:grid-cols-3">
-      {cards.map(({ label, value, note, icon: Icon, to }) => <Link key={label} to={to} className="rounded-2xl border border-border bg-card p-5 shadow-sm transition hover:border-primary">
-        <div className="flex items-center gap-2 text-sm font-medium text-muted-foreground"><Icon className="h-4 w-4 text-primary" />{label}</div>
-        <p className="mt-2 text-3xl font-bold">{value}</p>
-        <p className="text-sm text-muted-foreground">{note}</p>
-      </Link>)}
-    </div>
-    <AdminFinancials />
-    <SocietiesPage embedded />
-  </main>;
+  return (
+    <main className="mx-auto max-w-6xl space-y-6 px-3 py-4 sm:px-4 md:px-10 md:py-8">
+      <PageHero
+        eyebrow="PLATFORM ADMIN"
+        title={`Admin Overview · ${name ?? "Admin"}`}
+        subtitle="Manage client societies, app billing receipts, expenses, and website subscription renewals."
+      />
+      <div className="grid gap-3 sm:grid-cols-3 md:gap-4">
+        {cards.map(({ label, value, note, icon: Icon, to, accent, iconClass }) => (
+          <Link
+            key={label}
+            to={to}
+            className={`rounded-2xl border border-slate-200/90 border-t-4 ${accent} bg-white p-4 shadow-sm transition-all hover:border-sky-300 hover:shadow-md sm:p-5`}
+          >
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-xs font-bold uppercase tracking-wide text-slate-500">{label}</span>
+              <span className={`flex size-8 items-center justify-center rounded-xl ${iconClass}`}>
+                <Icon className="size-4" />
+              </span>
+            </div>
+            <p className="mt-2 text-2xl font-extrabold tracking-tight text-[#13234a] sm:text-3xl">{value}</p>
+            <p className="mt-0.5 text-xs text-slate-500">{note}</p>
+          </Link>
+        ))}
+      </div>
+      <AdminFinancials />
+      <SocietiesPage embedded />
+    </main>
+  );
 }

@@ -1,4 +1,4 @@
-import { collection, getDocs, query, where } from "firebase/firestore";
+import { collection, doc, getCountFromServer, getDoc, getDocs, query, where } from "firebase/firestore";
 import { getFirebaseFirestore } from "@/integrations/firebase/client";
 import { societyDate } from "@/lib/accounting-date";
 import { type MaintenanceBill, type MaintenanceRate } from "@/lib/billing-config";
@@ -6,6 +6,7 @@ import { loadBillingConfiguration } from "@/lib/configuration";
 import { loadSocietyFinancialReports, loadSocietyHasSecretary, reportNeedsUserAction } from "@/lib/financial-reports";
 import { fyStartOf } from "@/lib/format";
 import { loadFund } from "@/lib/fund";
+import { evaluateHouseTaxReminder, normalizePaidCycles } from "@/lib/house-tax";
 import { maintenanceStatement, type BillingFlat, type BillingPayment } from "@/lib/maintenance";
 import { canDecideModule, isCommittee, type Role } from "@/lib/permissions";
 import { loadSocietyDocs } from "@/lib/society-db";
@@ -33,11 +34,20 @@ export type PendingProposalInput = {
   submitted_by?: unknown;
 };
 
+export type AdminPlatformSummary = {
+  societiesCount: number;
+  openSupportCount: number;
+  licenseExpiresOn: string | null;
+  licenseDaysLeft: number | null;
+};
+
 export type MobileHomeSummary = UserDuesSummary & {
   month: string;
   societyFundBalance: number | null;
   pendingApprovals: number;
   pendingComplaints: number;
+  houseTaxDueCount: number;
+  adminPlatform?: AdminPlatformSummary | null;
 };
 
 /** Aggregates current maintenance dues and advance credits across the signed-in user's flats. */
@@ -138,6 +148,8 @@ export async function loadMobileHomeSummary(params: {
       societyFundBalance: null,
       pendingApprovals: 0,
       pendingComplaints: 0,
+      houseTaxDueCount: 0,
+      adminPlatform: null,
     };
   }
 
@@ -166,6 +178,7 @@ export async function loadMobileHomeSummary(params: {
   const showCommitteeStats = isCommittee(role) && !isTenantView && Boolean(societyId);
   const checkReports = showCommitteeStats && (role === "president" || role === "secretary");
   const checkComplaintNotifs = !isTenantView && role !== "treasurer";
+  const checkAdminStats = role === "admin" && !isTenantView;
 
   const [
     paymentsSnap,
@@ -177,6 +190,9 @@ export async function loadMobileHomeSummary(params: {
     regSnap,
     complaintDocs,
     complaintNotifSnap,
+    adminSocCount,
+    adminTicketCount,
+    adminLicenseSnap,
   ] = await Promise.all([
     userFlats.length > 0 && effectiveSocId
       ? getDocs(query(collection(db, "payments"), where("society_id", "==", effectiveSocId))).catch(() => null)
@@ -199,6 +215,11 @@ export async function loadMobileHomeSummary(params: {
     checkComplaintNotifs
       ? getDocs(query(collection(db, "complaint_notifications"), where("user_id", "==", userId))).catch(() => null)
       : Promise.resolve(null),
+    checkAdminStats ? getCountFromServer(collection(db, "societies")).catch(() => null) : Promise.resolve(null),
+    checkAdminStats
+      ? getCountFromServer(query(collection(db, "support_tickets"), where("status", "==", "open"))).catch(() => null)
+      : Promise.resolve(null),
+    checkAdminStats ? getDoc(doc(db, "society_license", "current")).catch(() => null) : Promise.resolve(null),
   ]);
 
   const myFlatIds = new Set(userFlats.map((f) => f.id));
@@ -235,11 +256,49 @@ export async function loadMobileHomeSummary(params: {
   }).length;
   const unreadComplaintNotifs = (complaintNotifSnap?.docs ?? []).filter((d) => !d.data()["read_at"]).length;
 
+  let houseTaxDueCount = 0;
+  if (!isTenantView) {
+    for (const d of flatsDocs) {
+      const fd = d.data();
+      const ht = evaluateHouseTaxReminder(
+        {
+          id: d.id,
+          flat_number: String(fd["flat_number"] ?? ""),
+          house_tax_number: typeof fd["house_tax_number"] === "string" ? fd["house_tax_number"] : null,
+          house_tax_cycle: typeof fd["house_tax_cycle"] === "string" ? fd["house_tax_cycle"] : null,
+          house_tax_amount: typeof fd["house_tax_amount"] === "number" ? fd["house_tax_amount"] : null,
+          house_tax_due_date: typeof fd["house_tax_due_date"] === "string" ? fd["house_tax_due_date"] : null,
+          house_tax_remind_days: typeof fd["house_tax_remind_days"] === "number" ? fd["house_tax_remind_days"] : null,
+          house_tax_paid_cycles: normalizePaidCycles(fd["house_tax_paid_cycles"]),
+        },
+        today,
+      );
+      if (ht.shouldRemind) houseTaxDueCount += 1;
+    }
+  }
+
+  let adminPlatform: AdminPlatformSummary | null = null;
+  if (checkAdminStats) {
+    const expRaw = adminLicenseSnap?.exists() ? adminLicenseSnap.data()["expires_on"] : null;
+    const licenseExpiresOn = typeof expRaw === "string" && expRaw ? expRaw : null;
+    const licenseDaysLeft = licenseExpiresOn
+      ? Math.ceil((new Date(licenseExpiresOn).getTime() - Date.now()) / 86400000)
+      : null;
+    adminPlatform = {
+      societiesCount: adminSocCount ? adminSocCount.data().count : 0,
+      openSupportCount: adminTicketCount ? adminTicketCount.data().count : 0,
+      licenseExpiresOn,
+      licenseDaysLeft,
+    };
+  }
+
   return {
     ...dueSummary,
     month,
     societyFundBalance: fundSummary ? fundSummary.balance : null,
     pendingApprovals: proposalCount + reportCount + regCount,
     pendingComplaints: Math.max(openComplaints, unreadComplaintNotifs),
+    houseTaxDueCount,
+    adminPlatform,
   };
 }
