@@ -31,3 +31,7 @@ dist-ssr
 *.njsproj
 *.sln
 *.sw?
+
+# Playwright E2E Reports & Traces
+playwright-report/
+test-results/

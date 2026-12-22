@@ -273,7 +273,7 @@ export function OwnerPortal({ view }: { view: OwnerView }) {
   }, [authLoading, loading, account, role, view, navigate]);
 
   if (loadError) return <main className="p-10"><Notice tone="error">{loadError}</Notice><QuietButton onClick={async () => { await load(); if (account) await loadPayments(account.id, account.society_id); }}>Retry</QuietButton></main>;
-  if (authLoading || loading || (!account && role === "admin")) {
+  if (authLoading || loading || (role === "resident" && portal.loading) || (!account && role === "admin")) {
     return <PageLoader title="Loading your flat…" subtitle="Fetching your dues and payments" />;
   }
 

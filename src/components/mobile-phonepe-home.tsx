@@ -375,7 +375,8 @@ function usePhonePeShellState() {
   const [pinError, setPinError] = useState("");
   const [summary, setSummary] = useState<MobileHomeSummary | null>(null);
 
-  const isTenantView = role === "resident" && portal.mode === "tenant";
+  const shellLoading = loading || (role === "resident" && portal.loading);
+  const isTenantView = role === "resident" && !portal.loading && portal.mode === "tenant";
   const isSummaryView = new URLSearchParams(searchStr).get("view") === "summary";
   const home: PhonePeDestination = isCommittee(role)
     ? "/dashboard"
@@ -385,7 +386,7 @@ function usePhonePeShellState() {
   const isHome = pathname === home && !isSummaryView;
 
   useEffect(() => {
-    if (loading || !userId) return;
+    if (shellLoading || !userId) return;
     let active = true;
     const refresh = () => {
       void loadMobileHomeSummary({ userId, role, societyId, isTenantView }).then((data) => {
@@ -404,11 +405,11 @@ function usePhonePeShellState() {
       window.removeEventListener("registrations-changed", refresh);
       window.removeEventListener("complaints-changed", refresh);
     };
-  }, [loading, userId, role, societyId, isTenantView]);
+  }, [shellLoading, userId, role, societyId, isTenantView]);
 
   return {
     role,
-    loading,
+    loading: shellLoading,
     name,
     societyId,
     societyName,
@@ -685,11 +686,15 @@ export function MobilePhonePeHeader() {
                     SadanCloud
                   </div>
                   <div className="truncate text-xs font-medium text-white/90 sm:text-sm">
-                    {!loading && societyName && role !== "admin"
-                      ? `${formatSocietyName(societyName)} • ${isTenantView ? "Tenant" : roleLabel(role)}`
-                      : isTenantView
-                        ? "Tenant View"
-                        : roleLabel(role)}
+                    {loading
+                      ? societyName
+                        ? formatSocietyName(societyName)
+                        : "Loading portal…"
+                      : societyName && role !== "admin"
+                        ? `${formatSocietyName(societyName)} • ${isTenantView ? "Tenant" : roleLabel(role)}`
+                        : isTenantView
+                          ? "Tenant View"
+                          : roleLabel(role)}
                   </div>
                 </div>
               </div>
