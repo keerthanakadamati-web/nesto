@@ -29,9 +29,12 @@ import {
 import { Button } from "@/components/ui/button";
 import { Field, Modal, Notice, PrimaryButton } from "@/components/app-ui";
 import { BrandMark } from "@/components/brand-logo";
+import { FestivalCelebrationModal } from "@/components/festival-celebration-modal";
 import { NotificationBell } from "@/components/notification-bell";
 import { FINANCE_PATHS } from "@/components/finance-tabs";
 import { HELP_PATHS } from "@/components/help-tabs";
+import { dismissFestivalModal, isFestivalModalDismissed } from "@/lib/festival-theme";
+import { useFestivalTheme } from "@/lib/use-festival-theme";
 import { formatSocietyName, monthName, rupees, shortDate } from "@/lib/format";
 import {
   formatFlatStripBadge,
@@ -410,6 +413,7 @@ function usePhonePeShellState() {
   return {
     role,
     loading: shellLoading,
+    userId,
     name,
     societyId,
     societyName,
@@ -593,6 +597,7 @@ export function MobilePhonePeHeader() {
   const {
     role,
     loading,
+    userId,
     name,
     societyId,
     societyName,
@@ -614,6 +619,18 @@ export function MobilePhonePeHeader() {
     home,
     isHome,
   } = usePhonePeShellState();
+
+  const { activeFestival, loading: festivalLoading } = useFestivalTheme();
+  const [festivalDismissedTick, setFestivalDismissedTick] = useState(0);
+  const currentFestival = !loading && !festivalLoading ? activeFestival : null;
+  const showFestivalModal = Boolean(
+    isHome &&
+      userId &&
+      currentFestival &&
+      pathname !== "/pilot-terms" &&
+      festivalDismissedTick >= 0 &&
+      !isFestivalModalDismissed(userId, currentFestival.key),
+  );
 
   const sections = buildSections(
     role,
@@ -674,9 +691,25 @@ export function MobilePhonePeHeader() {
       {isHome ? (
         <div className="bg-[#f1f5f9] pb-4 md:px-10 md:pt-6">
           <div className="mx-auto max-w-5xl">
-            {/* PhonePe Classic Deep Navy Header + Due-Balance Strip */}
-            <header className="rounded-b-3xl bg-gradient-to-br from-[#13234a] via-[#193168] to-[#122854] px-4 pb-4 pt-3.5 text-white shadow-md md:rounded-3xl md:p-6">
-            <div className="flex items-center justify-between gap-2">
+            {/* PhonePe Classic Deep Navy Header (or Active Festival Header) + Due-Balance Strip */}
+            <header
+              style={currentFestival ? { background: currentFestival.headerGradient } : undefined}
+              className="relative overflow-hidden rounded-b-3xl bg-gradient-to-br from-[#13234a] via-[#193168] to-[#122854] px-4 pb-4 pt-3.5 text-white shadow-md transition-colors duration-500 md:rounded-3xl md:p-6"
+            >
+            {currentFestival ? (
+              <div className="pointer-events-none absolute inset-0 overflow-hidden select-none" aria-hidden="true">
+                <span className="absolute right-24 top-1 text-2xl opacity-30 sm:right-32 sm:text-3xl">
+                  {currentFestival.decorEmojis[0]}
+                </span>
+                <span className="absolute right-12 top-11 text-base opacity-35 sm:right-20 sm:text-lg">
+                  {currentFestival.decorEmojis[1]}
+                </span>
+                <span className="absolute right-44 top-2 hidden text-lg opacity-25 sm:inline">
+                  {currentFestival.decorEmojis[2]}
+                </span>
+              </div>
+            ) : null}
+            <div className="relative z-10 flex items-center justify-between gap-2">
               <div className="flex min-w-0 items-center gap-2.5">
                 <div className="flex size-9 shrink-0 items-center justify-center rounded-xl bg-white p-1 shadow-sm sm:size-10">
                   <BrandMark className="size-7 sm:size-8" />
@@ -733,15 +766,24 @@ export function MobilePhonePeHeader() {
             </div>
 
             {!loading && (
-              <div className="mt-3 flex items-center gap-2 px-0.5 text-base font-extrabold tracking-tight text-white sm:text-lg">
-                <span className="truncate">{welcomeTitle}</span>
-                <span
-                  className="animate-hi-five inline-flex shrink-0 text-lg leading-none"
-                  role="img"
-                  aria-label="Hi-five"
-                >
-                  ✋
-                </span>
+              <div className="relative z-10 mt-3 flex flex-wrap items-center justify-between gap-2 px-0.5">
+                <div className="flex min-w-0 items-center gap-2 text-base font-extrabold tracking-tight text-white sm:text-lg">
+                  <span className="truncate">{welcomeTitle}</span>
+                  <span
+                    className="animate-hi-five inline-flex shrink-0 text-lg leading-none"
+                    role="img"
+                    aria-label="Hi-five"
+                  >
+                    ✋
+                  </span>
+                </div>
+                {currentFestival ? (
+                  <span
+                    className={`inline-flex shrink-0 items-center rounded-full border px-2.5 py-0.5 text-[11px] font-bold backdrop-blur-sm ${currentFestival.pillClass}`}
+                  >
+                    {currentFestival.badgeText}
+                  </span>
+                ) : null}
               </div>
             )}
 
@@ -1033,7 +1075,10 @@ export function MobilePhonePeHeader() {
         </div>
       ) : (
         /* Compact Sub-Page Header (One-Tap Return to Icon Home on Mobile & Desktop) */
-        <header className="sticky top-0 z-20 bg-[#13234a] px-3 text-white shadow-sm md:px-6">
+        <header
+          style={currentFestival ? { background: currentFestival.headerGradient } : undefined}
+          className="sticky top-0 z-20 bg-[#13234a] px-3 text-white shadow-sm md:px-6"
+        >
           <div className="mx-auto flex h-14 max-w-5xl items-center gap-2">
             <Button
               asChild
@@ -1091,6 +1136,17 @@ export function MobilePhonePeHeader() {
             </PrimaryButton>
           </form>
         </Modal>
+      ) : null}
+
+      {showFestivalModal && currentFestival ? (
+        <FestivalCelebrationModal
+          festival={currentFestival}
+          societyName={societyName}
+          onClose={() => {
+            dismissFestivalModal(userId, currentFestival.key);
+            setFestivalDismissedTick((t) => t + 1);
+          }}
+        />
       ) : null}
     </div>
   );

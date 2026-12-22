@@ -5,6 +5,7 @@ import { collection, doc, getCountFromServer, getDoc, query, where } from "fireb
 import { getFirebaseFirestore } from "@/integrations/firebase/client";
 import { useSessionRole } from "@/lib/session";
 import { PageHero } from "@/components/app-ui";
+import { AdminFestivalPanel } from "@/components/admin-festival-panel";
 import { SocietiesPage } from "@/components/societies-panel";
 import { AdminFinancials } from "@/components/admin-financials";
 
@@ -85,6 +86,7 @@ export function AdminHome() {
           </Link>
         ))}
       </div>
+      <AdminFestivalPanel />
       <AdminFinancials />
       <SocietiesPage embedded />
     </main>

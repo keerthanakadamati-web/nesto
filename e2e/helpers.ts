@@ -94,6 +94,18 @@ export async function signInAsDemo(
     await page.getByRole("button", { name: /Accept & Continue/i }).click();
     await expect(homeHeader).toBeVisible({ timeout: 25_000 });
   }
+
+  // Dismiss Style 3 once-per-login festival celebration popup if active today.
+  const festivalCloseBtn = page.getByRole("button", { name: /Continue to Home/i });
+  if (
+    await festivalCloseBtn
+      .waitFor({ state: "visible", timeout: 2500 })
+      .then(() => true)
+      .catch(() => false)
+  ) {
+    await festivalCloseBtn.click();
+    await expect(festivalCloseBtn).toBeHidden({ timeout: 5_000 });
+  }
 }
 
 /** Sign out via the Home header Sign out button. */
