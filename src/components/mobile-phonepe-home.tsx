@@ -13,7 +13,6 @@ import {
   Landmark,
   LayoutDashboard,
   LifeBuoy,
-  LogOut,
   Megaphone,
   MessageSquare,
   PhoneCall,
@@ -31,7 +30,6 @@ import { Button } from "@/components/ui/button";
 import { Field, Modal, Notice, PrimaryButton } from "@/components/app-ui";
 import { BrandMark } from "@/components/brand-logo";
 import { NotificationBell } from "@/components/notification-bell";
-import { ReminderAlert } from "@/components/reminder-alert";
 import { FINANCE_PATHS } from "@/components/finance-tabs";
 import { HELP_PATHS } from "@/components/help-tabs";
 import { formatSocietyName, monthName, rupees, shortDate } from "@/lib/format";
@@ -43,7 +41,6 @@ import {
 import { isCommittee, roleLabel, type Role } from "@/lib/permissions";
 import { usePortalMode } from "@/lib/portal-mode";
 import { signOutEverything, useSessionRole } from "@/lib/session";
-import { settingsDestination } from "@/lib/settings-access";
 import { societyPath, stripSocietySlug, useActiveSocietySlug } from "@/lib/society-url";
 
 export type PhonePeDestination =
@@ -162,8 +159,8 @@ function buildSections(
   role: Role,
   isTenantView: boolean,
   activeSlug: string | null,
-  pendingApprovals = 0,
   pendingComplaints = 0,
+  houseTaxDueCount = 0,
 ): PhonePeSection[] {
   if (isTenantView) {
     return [
@@ -242,7 +239,7 @@ function buildSections(
         title: "Accounts & Money",
         subtitle: "Society billing",
         tiles: [
-          { label: "House Tax Tracker", shortLabel: "House Tax Tracker", icon: Building2, to: "/house-tax", tone: "navy" },
+          { label: "House Tax Tracker", shortLabel: "House Tax Tracker", icon: Building2, to: "/house-tax", tone: "navy", badgeCount: houseTaxDueCount },
           { label: "Finances", shortLabel: "Finances", icon: Landmark, to: "/fund", tone: "sky" },
           { label: "Documents", shortLabel: "Documents", icon: Files, to: "/documents", tone: "emerald" },
           { label: "All Societies", shortLabel: "Societies", icon: DoorOpen, to: "/societies", tone: "indigo" },
@@ -278,7 +275,7 @@ function buildSections(
         subtitle: "Finance desk",
         tiles: [
           { label: "Finances", shortLabel: "Finances", icon: Landmark, to: "/fund", tone: "navy" },
-          { label: "My Flat & Maintenance", shortLabel: "My Bills", icon: UserRound, to: "/my-maintenance", tone: "sky" },
+          { label: "My Flat & Maintenance", shortLabel: "My Bills", icon: UserRound, to: "/my-maintenance", tone: "sky", badgeCount: houseTaxDueCount },
           { label: "My Daily Expenses", shortLabel: "Daily Exp", icon: Wallet, to: "/daily-expenses", tone: "emerald" },
           { label: "Documents", shortLabel: "Documents", icon: Files, to: "/documents", tone: "indigo" },
         ],
@@ -311,7 +308,7 @@ function buildSections(
         title: "Accounts & Money",
         subtitle: "4 quick tools",
         tiles: [
-          { label: "House Tax Tracker", shortLabel: "House Tax Tracker", icon: Building2, to: "/house-tax", tone: "navy" },
+          { label: "House Tax Tracker", shortLabel: "House Tax Tracker", icon: Building2, to: "/house-tax", tone: "navy", badgeCount: houseTaxDueCount },
           { label: "Finances", shortLabel: "Finances", icon: Landmark, to: "/fund", tone: "sky" },
           { label: "My Flat & Maintenance", shortLabel: "My Bills", icon: UserRound, to: "/my-maintenance", tone: "emerald" },
           { label: "My Daily Expenses", shortLabel: "Daily Exp", icon: Wallet, to: "/daily-expenses", tone: "indigo" },
@@ -542,6 +539,7 @@ export function PhonePeBottomNav() {
                 icon: HandCoins,
                 to: "/my-maintenance",
                 active: pathname === "/my-maintenance" || pathname === "/my-payments",
+                badgeCount: summary?.houseTaxDueCount ?? 0,
               },
               {
                 label: "Notices",
@@ -620,8 +618,8 @@ export function MobilePhonePeHeader() {
     role,
     isTenantView,
     activeSlug,
-    summary?.pendingApprovals ?? 0,
     summary?.pendingComplaints ?? 0,
+    summary?.houseTaxDueCount ?? 0,
   );
 
   const initials = (isTenantView ? "TN" : name || "SC")
@@ -676,53 +674,28 @@ export function MobilePhonePeHeader() {
         <div className="bg-[#f1f5f9] pb-4 md:px-10 md:pt-6">
           <div className="mx-auto max-w-5xl">
             {/* PhonePe Classic Deep Navy Header + Due-Balance Strip */}
-            <header className="rounded-b-3xl bg-gradient-to-br from-[#13234a] via-[#193168] to-[#122854] px-4 pb-4 pt-4 text-white shadow-md md:rounded-3xl md:p-6">
+            <header className="rounded-b-3xl bg-gradient-to-br from-[#13234a] via-[#193168] to-[#122854] px-4 pb-4 pt-3.5 text-white shadow-md md:rounded-3xl md:p-6">
             <div className="flex items-center justify-between gap-2">
               <div className="flex min-w-0 items-center gap-2.5">
-                <div className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-white p-1 shadow-sm">
-                  <BrandMark className="size-8" />
+                <div className="flex size-9 shrink-0 items-center justify-center rounded-xl bg-white p-1 shadow-sm sm:size-10">
+                  <BrandMark className="size-7 sm:size-8" />
                 </div>
                 <div className="min-w-0">
-                  <div className="flex min-w-0 items-center gap-1.5 text-sm font-extrabold leading-tight text-white sm:text-base">
-                    <span className="truncate">{welcomeTitle}</span>
-                    {!loading ? (
-                      <span
-                        className="animate-hi-five inline-flex shrink-0 text-base leading-none sm:text-lg"
-                        role="img"
-                        aria-label="Hi-five"
-                      >
-                        ✋
-                      </span>
-                    ) : null}
+                  <div className="truncate text-xs font-extrabold uppercase tracking-wide text-sky-200">
+                    SadanCloud
                   </div>
-                  <div className="truncate text-xs text-sky-200">
+                  <div className="truncate text-xs font-medium text-white/90 sm:text-sm">
                     {!loading && societyName && role !== "admin"
-                      ? `SadanCloud • ${formatSocietyName(societyName)} • ${isTenantView ? "Tenant" : roleLabel(role)}`
+                      ? `${formatSocietyName(societyName)} • ${isTenantView ? "Tenant" : roleLabel(role)}`
                       : isTenantView
-                        ? "SadanCloud • Tenant View"
-                        : `SadanCloud • ${roleLabel(role)}`}
+                        ? "Tenant View"
+                        : roleLabel(role)}
                   </div>
                 </div>
               </div>
 
               <div className="flex shrink-0 items-center gap-1.5">
-                <NotificationBell className="size-9 rounded-full bg-white/10 text-white hover:bg-white/20 hover:text-white" />
-                {!isTenantView && (
-                  <Button
-                    asChild
-                    variant="ghost"
-                    size="icon"
-                    className="size-9 rounded-full bg-white/10 text-white hover:bg-white/20 hover:text-white"
-                  >
-                    <Link
-                      to={societyPath(settingsDestination(role), activeSlug) as never}
-                      aria-label="Settings"
-                      title="Settings"
-                    >
-                      <Settings className="size-4" />
-                    </Link>
-                  </Button>
-                )}
+                <NotificationBell className="size-8 rounded-full bg-white/10 text-white hover:bg-white/20 hover:text-white sm:size-9" />
                 <Button
                   type="button"
                   variant="ghost"
@@ -731,12 +704,41 @@ export function MobilePhonePeHeader() {
                   onClick={logout}
                   aria-label="Sign out"
                   title="Sign out"
-                  className="size-9 rounded-full bg-white/10 text-white hover:bg-white/20 hover:text-white"
+                  className="size-8 rounded-full border border-white/20 bg-white/10 text-white hover:bg-white/20 hover:text-white sm:size-9"
                 >
-                  <LogOut className="size-4" />
+                  <svg className="size-5" viewBox="0 0 24 24" aria-hidden="true">
+                    {/* Crisp white house frame with open doorway on right */}
+                    <path
+                      fill="#ffffff"
+                      d="M8 3.2 1.8 8.6v1.4h1.6V19.6a1 1 0 0 0 1 1h5.8v-2H5.4V9.0L8 6.7l2.8 2.5V11h2V8.6L8 3.2Z"
+                    />
+                    {/* Warm amber person actively stepping out of home */}
+                    <circle cx="16.8" cy="7.2" r="1.95" fill="#fbbf24" />
+                    <path
+                      fill="none"
+                      stroke="#fbbf24"
+                      strokeWidth="2.2"
+                      strokeLinecap="round"
+                      strokeLinejoin="round"
+                      d="M16.2 9.8 15.2 14.5M12.2 13.3l3.6-2 3.8 1.9M15.2 14.5l-3.4 3.1-.4 2.8M15.2 14.5l3.3 2.2 1.5 3.7"
+                    />
+                  </svg>
                 </Button>
               </div>
             </div>
+
+            {!loading && (
+              <div className="mt-3 flex items-center gap-2 px-0.5 text-base font-extrabold tracking-tight text-white sm:text-lg">
+                <span className="truncate">{welcomeTitle}</span>
+                <span
+                  className="animate-hi-five inline-flex shrink-0 text-lg leading-none"
+                  role="img"
+                  aria-label="Hi-five"
+                >
+                  ✋
+                </span>
+              </div>
+            )}
 
             {/* Due-Balance / Platform Overview Strip */}
             {!loading && (
@@ -971,26 +973,21 @@ export function MobilePhonePeHeader() {
             )}
           </header>
 
-          {/* Non-maintenance reminders (e.g. House Tax) sit below the Navy Header when applicable */}
-          {!loading && !isTenantView && summary !== null ? (
-            <ReminderAlert embedded hideMaintenance={Boolean(summary.hasFlat)} />
-          ) : null}
-
           {/* PhonePe Classic Grouped 4-Column Icon Sections */}
           {!loading && (
-            <nav aria-label="Quick services" className="space-y-3 px-3 pt-3 md:space-y-4 md:px-0 md:pt-4">
+            <nav aria-label="Quick services" className="space-y-3.5 px-3 pt-3.5 sm:space-y-4 md:px-0 md:pt-5">
               {sections.map((section) => (
                 <section
                   key={section.title}
-                  className="rounded-2xl border border-slate-200/80 bg-white p-3 shadow-sm md:p-5"
+                  className="rounded-2xl border border-slate-200/80 bg-white px-3.5 py-4 shadow-sm sm:p-5"
                 >
-                  <div className="mb-2.5 flex items-center justify-between gap-2 px-0.5 md:mb-3">
-                    <h2 className="text-xs font-bold text-slate-800 md:text-sm">{section.title}</h2>
+                  <div className="mb-3.5 flex items-center justify-between gap-2 px-1">
+                    <h2 className="text-[13px] font-bold text-slate-800 sm:text-sm">{section.title}</h2>
                     {section.subtitle ? (
-                      <span className="text-[10px] font-semibold text-slate-500 md:text-xs">{section.subtitle}</span>
+                      <span className="text-[11px] font-semibold text-slate-500 sm:text-xs">{section.subtitle}</span>
                     ) : null}
                   </div>
-                  <div className="grid grid-cols-4 gap-1.5 text-center md:gap-3">
+                  <div className="grid grid-cols-4 gap-2 text-center sm:gap-3">
                     {section.tiles.map(({ label, shortLabel, icon: Icon, to, summaryView, tone, badgeCount }) => {
                       const active =
                         (pathname === to && (summaryView ? isSummaryView : !isSummaryView)) ||
@@ -1002,21 +999,21 @@ export function MobilePhonePeHeader() {
                           to={societyPath(to, activeSlug) as never}
                           search={(summaryView ? { view: "summary" } : undefined) as never}
                           aria-label={label}
-                          className={`flex flex-col items-center gap-1.5 rounded-xl p-1.5 transition-transform active:scale-95 md:p-2.5 ${
+                          className={`flex flex-col items-center gap-2 rounded-2xl px-1 py-2 transition-transform active:scale-95 sm:p-3 ${
                             active ? "bg-sky-50 ring-1 ring-sky-200" : "hover:bg-slate-50"
                           }`}
                         >
                           <div
-                            className={`relative flex size-11 items-center justify-center md:size-12 ${TONE_CLASSES[tone]}`}
+                            className={`relative flex size-14 items-center justify-center sm:size-16 ${TONE_CLASSES[tone]}`}
                           >
-                            <Icon className="size-5 md:size-6" />
+                            <Icon className="size-6 sm:size-7" />
                             {badgeCount && badgeCount > 0 ? (
-                              <span className="absolute -right-1 -top-1 flex h-4 min-w-4 items-center justify-center rounded-full border border-white bg-rose-500 px-1 text-[9px] font-extrabold text-white">
+                              <span className="absolute -right-1 -top-1 flex h-5 min-w-5 items-center justify-center rounded-full border-2 border-white bg-rose-500 px-1 text-[10px] font-extrabold text-white shadow-xs">
                                 {badgeCount > 9 ? "9+" : badgeCount}
                               </span>
                             ) : null}
                           </div>
-                          <span className="line-clamp-2 text-[11px] font-medium leading-tight text-slate-700 md:text-xs md:font-semibold">
+                          <span className="line-clamp-2 text-xs font-semibold leading-snug text-slate-700 sm:text-[13px]">
                             {shortLabel}
                           </span>
                         </Link>

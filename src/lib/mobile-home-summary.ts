@@ -8,7 +8,8 @@ import { fyStartOf } from "@/lib/format";
 import { loadFund } from "@/lib/fund";
 import { evaluateHouseTaxReminder, normalizePaidCycles } from "@/lib/house-tax";
 import { maintenanceStatement, type BillingFlat, type BillingPayment } from "@/lib/maintenance";
-import { canDecideModule, isCommittee, type Role } from "@/lib/permissions";
+import { canDecideModule, canDecidePayment, canConfirmPayments, isCommittee, type Role } from "@/lib/permissions";
+import { loadTreasurerUserIds } from "@/lib/session";
 import { loadSocietyDocs } from "@/lib/society-db";
 import { belongsToSociety } from "@/lib/society-scope";
 
@@ -45,6 +46,7 @@ export type MobileHomeSummary = UserDuesSummary & {
   month: string;
   societyFundBalance: number | null;
   pendingApprovals: number;
+  pendingRegistrations: number;
   pendingComplaints: number;
   houseTaxDueCount: number;
   adminPlatform?: AdminPlatformSummary | null;
@@ -147,6 +149,7 @@ export async function loadMobileHomeSummary(params: {
       month,
       societyFundBalance: null,
       pendingApprovals: 0,
+      pendingRegistrations: 0,
       pendingComplaints: 0,
       houseTaxDueCount: 0,
       adminPlatform: null,
@@ -177,8 +180,11 @@ export async function loadMobileHomeSummary(params: {
   const effectiveSocId = flatSocietyId ?? societyId ?? null;
   const showCommitteeStats = isCommittee(role) && !isTenantView && Boolean(societyId);
   const checkReports = showCommitteeStats && (role === "president" || role === "secretary");
+  const checkPaymentsQueue =
+    showCommitteeStats && (canConfirmPayments(role) || role === "president");
   const checkComplaintNotifs = !isTenantView && role !== "treasurer";
   const checkAdminStats = role === "admin" && !isTenantView;
+  const queryPaySocId = effectiveSocId ?? (checkPaymentsQueue ? societyId : null);
 
   const [
     paymentsSnap,
@@ -193,9 +199,11 @@ export async function loadMobileHomeSummary(params: {
     adminSocCount,
     adminTicketCount,
     adminLicenseSnap,
+    societyFlatsSnap,
+    treasurerIds,
   ] = await Promise.all([
-    userFlats.length > 0 && effectiveSocId
-      ? getDocs(query(collection(db, "payments"), where("society_id", "==", effectiveSocId))).catch(() => null)
+    queryPaySocId
+      ? getDocs(query(collection(db, "payments"), where("society_id", "==", queryPaySocId))).catch(() => null)
       : Promise.resolve(null),
     userFlats.length > 0 && effectiveSocId
       ? loadBillingConfiguration(effectiveSocId).catch(() => ({ rates: [], bills: [] }))
@@ -220,6 +228,10 @@ export async function loadMobileHomeSummary(params: {
       ? getCountFromServer(query(collection(db, "support_tickets"), where("status", "==", "open"))).catch(() => null)
       : Promise.resolve(null),
     checkAdminStats ? getDoc(doc(db, "society_license", "current")).catch(() => null) : Promise.resolve(null),
+    checkPaymentsQueue && societyId
+      ? getDocs(query(collection(db, "flats"), where("society_id", "==", societyId))).catch(() => null)
+      : Promise.resolve(null),
+    checkPaymentsQueue && societyId ? loadTreasurerUserIds(societyId).catch(() => new Set<string>()) : Promise.resolve(new Set<string>()),
   ]);
 
   const myFlatIds = new Set(userFlats.map((f) => f.id));
@@ -250,6 +262,37 @@ export async function loadMobileHomeSummary(params: {
         (d) => d.data()["status"] === "pending" && belongsToSociety(d.data()["society_id"], societyId),
       ).length
     : 0;
+  let pendingPaymentsCount = 0;
+  if (checkPaymentsQueue && paymentsSnap && societyId) {
+    const flatOwners = new Map<string, string | null>();
+    const flatTenants = new Map<string, string | null>();
+    for (const fd of societyFlatsSnap?.docs ?? []) {
+      const fdata = fd.data();
+      flatOwners.set(fd.id, typeof fdata["resident_user_id"] === "string" ? fdata["resident_user_id"] : null);
+      flatTenants.set(fd.id, typeof fdata["tenant_user_id"] === "string" ? fdata["tenant_user_id"] : null);
+    }
+    for (const pd of paymentsSnap.docs) {
+      const pdata = pd.data();
+      if (pdata["status"] !== "pending") continue;
+      if (!belongsToSociety(pdata["society_id"], societyId)) continue;
+      const flatId = String(pdata["flat_id"] ?? "");
+      if (
+        canDecidePayment(
+          role,
+          {
+            recorded_by: typeof pdata["recorded_by"] === "string" ? pdata["recorded_by"] : null,
+            flat_owner_user_id: flatOwners.get(flatId) ?? null,
+            flat_tenant_user_id: flatTenants.get(flatId) ?? null,
+            requires_president_approval: pdata["requires_president_approval"] === true,
+          },
+          userId,
+          treasurerIds,
+        )
+      ) {
+        pendingPaymentsCount += 1;
+      }
+    }
+  }
   const openComplaints = complaintDocs.filter((d) => {
     const data = d.data();
     return data["status"] === "Submitted" || Boolean(data["reopen_requested"]);
@@ -296,7 +339,8 @@ export async function loadMobileHomeSummary(params: {
     ...dueSummary,
     month,
     societyFundBalance: fundSummary ? fundSummary.balance : null,
-    pendingApprovals: proposalCount + reportCount + regCount,
+    pendingApprovals: pendingPaymentsCount + proposalCount + reportCount + regCount,
+    pendingRegistrations: regCount,
     pendingComplaints: Math.max(openComplaints, unreadComplaintNotifs),
     houseTaxDueCount,
     adminPlatform,

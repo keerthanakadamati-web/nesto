@@ -9,10 +9,7 @@ import { Sidebar, SidebarContent, SidebarFooter, SidebarHeader, SidebarMenu, Sid
 import { useSessionRole, signOutEverything } from "@/lib/session";
 import { usePortalMode } from "@/lib/portal-mode";
 import { isCommittee, roleLabel } from "@/lib/permissions";
-import { ApprovalNotification } from "@/components/approval-notification";
-import { ComplaintNotification } from "@/components/complaint-notification";
 import { MobilePhonePeHeader, PhonePeBottomNav } from "@/components/mobile-phonepe-home";
-import { ReminderAlert } from "@/components/reminder-alert";
 import { LicenseGate } from "@/components/license-gate";
 import { FinanceTabs, FINANCE_PATHS } from "@/components/finance-tabs";
 import { HelpTabs, HELP_PATHS } from "@/components/help-tabs";
@@ -287,11 +284,6 @@ export function AppSidebarLayout({ children }: { children: ReactNode }) {
       </div>
       <div className="relative flex min-h-screen min-w-0 flex-1 flex-col pb-20 md:pb-6">
         <MobilePhonePeHeader />
-        <div className={hideMobileHomeDetails ? "hidden" : undefined}>
-          {!isTenantView && <ApprovalNotification />}
-          {!isTenantView && <ComplaintNotification />}
-          {!isTenantView && <ReminderAlert />}
-        </div>
         <div className="flex-1">
           <LicenseGate>
             <FinanceTabs />

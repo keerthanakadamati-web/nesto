@@ -13,6 +13,7 @@ import { type ApprovalAction, type ApprovalModule, saveAdministrativeChange } fr
 import { approveOwnerLogin } from "@/lib/approvals.functions";
 import type { Json } from "@/lib/db-types";
 import { RecurringEntryDocuments } from "@/components/recurring-expenses";
+import { FlatRegistrations } from "@/components/flat-registrations";
 import { PaymentProofModal, type PaymentProofTarget } from "@/components/payment-proof-modal";
 import { rupees, shortDate } from "@/lib/format";
 import { canConfirmPayments, canDecideModule, canDecidePayment, isCommittee } from "@/lib/permissions";
@@ -380,6 +381,7 @@ function Approvals() {
       <div className="mt-4 flex flex-wrap gap-1.5 rounded-xl bg-slate-100 p-1">{["pending", "approved", "rejected", "all"].map((s) => <button key={s} type="button" onClick={() => setStatus(s)} className={`rounded-lg px-3 py-1.5 text-xs font-bold transition ${s === status ? "bg-[#13234a] text-white shadow-sm" : "text-slate-600 hover:text-slate-900"}`}>{s === "all" ? "All history" : s[0]?.toUpperCase() + s.slice(1)} ({data.proposals.filter((p) => s === "all" || p.status === s).length})</button>)}</div>
     </Panel>
     {error ? <Notice tone="error">{error}</Notice> : null}
+    {status === "pending" ? <FlatRegistrations mode="approvals" onApproved={() => void refetch()} /> : null}
     {(canConfirmPayments(role) || role === "president") && status === "pending" && data.pendingPayments.length > 0 ? (
       <Panel className="mb-6">
         <h2 className="text-lg font-semibold">Payments waiting for confirmation ({data.pendingPayments.length})</h2>

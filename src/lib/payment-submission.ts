@@ -1,9 +1,115 @@
-import { doc, getDoc, setDoc } from "firebase/firestore";
+import { collection, doc, getDoc, getDocs, query, setDoc, where } from "firebase/firestore";
 import { getFirebaseFirestore, getFirebaseUser } from "@/integrations/firebase/client";
+import { societyDate } from "@/lib/accounting-date";
+import { loadBillingConfiguration } from "@/lib/configuration";
 import type { Json } from "@/lib/db-types";
+import { currentMonthLabel, rupees } from "@/lib/format";
+import { maintenanceStatement } from "@/lib/maintenance";
 import { canConfirmPayments, canWriteLive } from "@/lib/permissions";
 import { triggerPush } from "@/lib/push-client";
 import { fetchUserRole } from "@/lib/session";
+
+export type PaymentScope = "current" | "previous" | "both" | "other";
+
+export type ExistingPaymentCheck = {
+  flat_id: string;
+  amount: number;
+  status: string;
+  paid_on: string;
+  month_covered: string;
+  reference: string | null;
+};
+
+/** Classify whether a payment label targets present month, previous dues, or both. */
+export function classifyPaymentScope(monthCovered: string, currentLabel: string): PaymentScope {
+  const m = monthCovered.trim().toLowerCase();
+  const curr = currentLabel.trim().toLowerCase();
+  if (!m) return "current";
+  const hasPrev = m.includes("previous") || m.includes("arrear");
+  const hasCurr = Boolean(curr) && m.includes(curr) && !m.includes(`before ${curr}`);
+  if (hasPrev && hasCurr) return "both";
+  if (hasPrev) return "previous";
+  if (hasCurr) return "current";
+  return "other";
+}
+
+/** Reject duplicate/double submissions against existing pending or confirmed payments. */
+export function findDuplicatePaymentError(params: {
+  existingPayments: ExistingPaymentCheck[];
+  flatId: string;
+  monthCovered: string;
+  method?: string | undefined;
+  reference?: string | null | undefined;
+  currentLabel: string;
+  currentOutstanding?: number | null | undefined;
+  previousOutstanding?: number | null | undefined;
+}): string | null {
+  const {
+    existingPayments,
+    flatId,
+    monthCovered,
+    method,
+    reference,
+    currentLabel,
+    currentOutstanding,
+    previousOutstanding,
+  } = params;
+
+  const activePayments = existingPayments.filter(
+    (p) => p.status === "pending" || p.status === "confirmed",
+  );
+
+  const normalizedRef = (reference ?? "").trim().toUpperCase();
+  if (method === "upi" && normalizedRef) {
+    const dupRef = activePayments.find(
+      (p) => (p.reference ?? "").trim().toUpperCase() === normalizedRef,
+    );
+    if (dupRef) {
+      return `Transaction ID ${reference?.trim()} has already been submitted.`;
+    }
+  }
+
+  if (!flatId) return null;
+
+  const flatActive = activePayments.filter((p) => p.flat_id === flatId);
+  const targetScope = classifyPaymentScope(monthCovered, currentLabel);
+  const normalizedTargetLabel = monthCovered.trim().toLowerCase();
+
+  for (const existing of flatActive) {
+    if (existing.status !== "pending") continue;
+    const existingScope = classifyPaymentScope(existing.month_covered, currentLabel);
+    const sameOther =
+      targetScope === "other" &&
+      existingScope === "other" &&
+      existing.month_covered.trim().toLowerCase() === normalizedTargetLabel;
+    const conflicts =
+      targetScope === "both" ||
+      existingScope === "both" ||
+      (targetScope === existingScope && targetScope !== "other") ||
+      sameOther;
+    if (conflicts) {
+      return `A payment of ${rupees(existing.amount)} for ${existing.month_covered || currentLabel} is already waiting for confirmation.`;
+    }
+  }
+
+  if (
+    (targetScope === "current" || targetScope === "both") &&
+    typeof currentOutstanding === "number" &&
+    currentOutstanding <= 0
+  ) {
+    return `Maintenance for ${currentLabel} is already paid. Duplicate payment for the present month is not allowed.`;
+  }
+
+  if (
+    targetScope === "previous" &&
+    typeof previousOutstanding === "number" &&
+    previousOutstanding <= 0
+  ) {
+    return "There are no previous month dues pending for this flat.";
+  }
+
+  return null;
+}
 
 /** Keep an uncertain submission's identity across closing/reopening a form. */
 export async function submitPayment(values: Record<string, Json | undefined>, cashReviewed = false) {
@@ -28,10 +134,10 @@ export async function submitPayment(values: Record<string, Json | undefined>, ca
     }
 
     const { role, societyId } = await fetchUserRole(user.uid);
-    const flatSnap =
-      typeof payload["flat_id"] === "string" && payload["flat_id"]
-        ? await getDoc(doc(db, "flats", payload["flat_id"])).catch(() => null)
-        : null;
+    const flatId = typeof payload["flat_id"] === "string" ? payload["flat_id"] : "";
+    const flatSnap = flatId
+      ? await getDoc(doc(db, "flats", flatId)).catch(() => null)
+      : null;
     const flatData = flatSnap?.exists?.() ? flatSnap.data() : undefined;
     let effectiveSocietyId =
       typeof payload["society_id"] === "string" && payload["society_id"].trim()
@@ -40,6 +146,53 @@ export async function submitPayment(values: Record<string, Json | undefined>, ca
     if (!effectiveSocietyId) {
       const flatSoc = flatData?.["society_id"];
       if (typeof flatSoc === "string" && flatSoc.trim()) effectiveSocietyId = flatSoc.trim();
+    }
+
+    if (effectiveSocietyId && flatId) {
+      const [socPaySnap, config] = await Promise.all([
+        getDocs(query(collection(db, "payments"), where("society_id", "==", effectiveSocietyId))).catch(() => null),
+        loadBillingConfiguration(effectiveSocietyId).catch(() => ({ rates: [], bills: [] })),
+      ]);
+      const existingPayments: ExistingPaymentCheck[] = (socPaySnap?.docs ?? []).map((d) => {
+        const data = d.data();
+        return {
+          flat_id: String(data["flat_id"] ?? ""),
+          amount: Number(data["amount"] ?? 0),
+          status: String(data["status"] ?? "pending"),
+          paid_on: String(data["paid_on"] ?? ""),
+          month_covered: String(data["month_covered"] ?? ""),
+          reference: typeof data["reference"] === "string" ? data["reference"] : null,
+        };
+      });
+
+      const billingStart =
+        typeof flatData?.["billing_start"] === "string" && flatData["billing_start"].trim()
+          ? flatData["billing_start"].trim()
+          : null;
+      const monthYm = societyDate().slice(0, 7);
+      const st = billingStart
+        ? maintenanceStatement(
+            { id: flatId, billing_start: billingStart },
+            existingPayments,
+            monthYm,
+            config.rates,
+            config.bills,
+          )
+        : null;
+
+      const dupError = findDuplicatePaymentError({
+        existingPayments,
+        flatId,
+        monthCovered: typeof payload["month_covered"] === "string" ? payload["month_covered"] : "",
+        method: typeof payload["method"] === "string" ? payload["method"] : undefined,
+        reference: typeof payload["reference"] === "string" ? payload["reference"] : null,
+        currentLabel: currentMonthLabel(),
+        currentOutstanding: st ? st.currentOutstanding : null,
+        previousOutstanding: st ? st.previous : null,
+      });
+      if (dupError) {
+        return { error: { message: dupError }, pending: false };
+      }
     }
     const isTreasurerOwnFlat =
       role === "treasurer" &&

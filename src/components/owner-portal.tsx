@@ -34,7 +34,7 @@ import { ProfileNameForm } from "@/components/profile-name-form";
 import { PushSettings } from "@/components/push-settings";
 import { fetchUserRole, signOutEverything } from "@/lib/session";
 import { AnnouncementCard, loadAnnouncements, type Announcement } from "@/components/announcements-ui";
-import { submitPayment, uploadPaymentProof } from "@/lib/payment-submission";
+import { classifyPaymentScope, submitPayment, uploadPaymentProof } from "@/lib/payment-submission";
 import { PaymentProofModal, type PaymentProofTarget } from "@/components/payment-proof-modal";
 
 function LatestAnnouncement() {
@@ -307,6 +307,22 @@ export function OwnerPortal({ view }: { view: OwnerView }) {
     ? [tenantDisplayName ?? "Tenant", account.tenant_phone].filter(Boolean).join(" · ")
     : [account.resident_name, account.mobile].filter(Boolean).join(" · ");
   const visiblePayments = filterTenantVisiblePayments(payments, account, isTenantView, userId);
+  const currentMonth = currentMonthLabel();
+  const pendingFlatPayments = payments.filter((p) => p.flat_id === account.id && p.status === "pending");
+  const hasPendingCurrent = pendingFlatPayments.some((p) => {
+    const scope = classifyPaymentScope(p.month_covered, currentMonth);
+    return scope === "current" || scope === "both";
+  });
+  const hasPendingPrevious = pendingFlatPayments.some((p) => {
+    const scope = classifyPaymentScope(p.month_covered, currentMonth);
+    return scope === "previous" || scope === "both";
+  });
+  const canPayPresent = Number(account.current_outstanding) > 0 && !hasPendingCurrent;
+  const canPayPrevious = Number(account.previous_outstanding) > 0 && !hasPendingPrevious;
+  const canPayAnything = canPayPresent || canPayPrevious;
+  const payableAmount =
+    (canPayPresent ? Number(account.current_outstanding) : 0) +
+    (canPayPrevious ? Number(account.previous_outstanding) : 0);
 
   return (
     <main className="min-h-screen px-3 py-4 md:px-10 md:py-8">
@@ -451,15 +467,28 @@ export function OwnerPortal({ view }: { view: OwnerView }) {
               </div>
             </div>
             {Number(account.advance_credit) > 0 && <p className="mt-3 text-sm text-sage-deep">Advance credit: {rupees(account.advance_credit)}</p>}
+            {pendingFlatPayments.length > 0 ? (
+              <div className="mt-4">
+                <Notice tone="ok">
+                  Waiting for committee confirmation:{" "}
+                  {pendingFlatPayments
+                    .map((p) => `${rupees(p.amount)} (${p.month_covered || currentMonth}, ${p.method === "upi" ? "UPI" : "Cash"})`)
+                    .join(" · ")}
+                  . Duplicate submissions for pending periods are blocked.
+                </Notice>
+              </div>
+            ) : null}
 
             <PrimaryButton
               className="mt-6 w-full py-5 text-lg"
-              disabled={Number(account.outstanding) <= 0}
+              disabled={!canPayAnything}
               onClick={() => setPayOpen(true)}
             >
-              {Number(account.outstanding) > 0
-                ? `Pay Maintenance · ${rupees(account.outstanding)}`
-                : "Nothing due right now"}
+              {canPayAnything
+                ? `Pay Maintenance · ${rupees(payableAmount)}`
+                : pendingFlatPayments.length > 0
+                  ? "Waiting for committee confirmation"
+                  : "Nothing due right now"}
             </PrimaryButton>
             <p className="mt-3 text-center text-xs text-muted-foreground">
               Pay by UPI, then enter the reference number so the committee can confirm it.
@@ -544,12 +573,16 @@ export function OwnerPortal({ view }: { view: OwnerView }) {
           account={account}
           settings={settings}
           societyName={societyName}
+          hasPendingCurrent={hasPendingCurrent}
+          hasPendingPrevious={hasPendingPrevious}
           onClose={() => setPayOpen(false)}
           onDone={async () => {
             setPayOpen(false);
             setPayMessage("Payment request sent for Treasurer approval.");
             await load();
             await loadPayments(account.id, account.society_id);
+            window.dispatchEvent(new Event("payments-changed"));
+            window.dispatchEvent(new Event("approvals-changed"));
           }}
         />
       ) : null}
@@ -624,20 +657,45 @@ function AccountOverview({
   );
 }
 
+type PayTargetOption = "present" | "previous" | "both";
+
 function PayModal({
   account,
   settings,
   societyName,
+  hasPendingCurrent,
+  hasPendingPrevious,
   onClose,
   onDone,
 }: {
   account: Account;
   settings: { upi_id: string; payee_name: string } | null;
   societyName?: string | null;
+  hasPendingCurrent: boolean;
+  hasPendingPrevious: boolean;
   onClose: () => void;
   onDone: () => void;
 }) {
-  const [amount, setAmount] = useState(String(Number(account.outstanding)));
+  const currentMonth = currentMonthLabel();
+  const canPayPresent = Number(account.current_outstanding) > 0 && !hasPendingCurrent;
+  const canPayPrevious = Number(account.previous_outstanding) > 0 && !hasPendingPrevious;
+  const canPayBoth = canPayPresent && canPayPrevious;
+  const initialTarget: PayTargetOption = canPayBoth ? "both" : canPayPresent ? "present" : "previous";
+
+  function amountForTarget(target: PayTargetOption) {
+    if (target === "previous") return String(Number(account.previous_outstanding));
+    if (target === "present") return String(Number(account.current_outstanding));
+    return String(Number(account.previous_outstanding) + Number(account.current_outstanding));
+  }
+
+  function labelForTarget(target: PayTargetOption) {
+    if (target === "previous") return `Previous dues (before ${currentMonth})`;
+    if (target === "both") return `Previous dues + ${currentMonth}`;
+    return currentMonth;
+  }
+
+  const [payTarget, setPayTarget] = useState<PayTargetOption>(initialTarget);
+  const [amount, setAmount] = useState(() => amountForTarget(initialTarget));
   const [method, setMethod] = useState<"upi" | "cash">("upi");
   const [reference, setReference] = useState("");
   const [paidOn, setPaidOn] = useState(societyDate());
@@ -647,6 +705,15 @@ function PayModal({
   const [preview, setPreview] = useState("");
   const [copied, setCopied] = useState(false);
   const [scan, setScan] = useState<{ state: "idle" | "scanning" | "ok" | "warn" | "block"; text: string }>({ state: "idle", text: "" });
+
+  function selectPayTarget(next: PayTargetOption) {
+    setPayTarget(next);
+    setAmount(amountForTarget(next));
+    setError("");
+    setProof(null);
+    setPreview("");
+    setScan({ state: "idle", text: "" });
+  }
 
   // UPI IDs look like name@bank; a trailing ".com" etc. makes UPI apps reject the payment.
   const upiId = (settings?.upi_id?.trim() || "").replace(/^(.+@[a-z0-9]+)\.[a-z.]+$/i, "$1");
@@ -678,8 +745,10 @@ function PayModal({
       const label = r.month ? new Date(r.month.year, r.month.month - 1, 1).toLocaleString("en-IN", { month: "long", year: "numeric" }) : "";
       if (!r.date || !r.month) {
         setScan({ state: "block", text: "Could not read the payment date (day, month, year) from this screenshot. Please upload a clearer UPI receipt." });
-      } else if (r.month.year !== y || r.month.month !== m) {
+      } else if (payTarget !== "previous" && (r.month.year !== y || r.month.month !== m)) {
         setScan({ state: "block", text: `This screenshot is from ${label}. Please upload this month's payment screenshot.` });
+      } else if (r.date > societyDate()) {
+        setScan({ state: "block", text: "Screenshot date cannot be in the future." });
       } else if (r.failed && !r.success) {
         setScan({ state: "block", text: "This screenshot shows the payment failed or pending. Please upload a successful payment." });
       } else if (Number.isFinite(expectedAmount) && expectedAmount > 0 && !r.amountMatch) {
@@ -725,7 +794,7 @@ function PayModal({
       status: "pending",
       paid_on: paidOn,
       ...(method === "upi" ? { reference: reference.trim() } : {}),
-      month_covered: currentMonthLabel(),
+      month_covered: labelForTarget(payTarget),
     });
     if (insertError) {
       setBusy(false);
@@ -742,6 +811,100 @@ function PayModal({
 
   return (
     <Modal title="Pay maintenance" onClose={onClose}>
+      <div className="mb-4 space-y-2">
+        <p className="text-xs font-bold uppercase tracking-wide text-slate-500">
+          What are you paying for?
+        </p>
+        <div className="grid gap-2">
+          <button
+            type="button"
+            disabled={!canPayPresent}
+            onClick={() => selectPayTarget("present")}
+            className={`flex items-center justify-between gap-2 rounded-2xl border px-3.5 py-2.5 text-left text-sm transition ${
+              payTarget === "present" && canPayPresent
+                ? "border-[#13234a] bg-sky-50 ring-2 ring-[#13234a]/20"
+                : canPayPresent
+                  ? "border-slate-200 bg-white hover:bg-slate-50"
+                  : "cursor-not-allowed border-slate-200/80 bg-slate-50 opacity-60"
+            }`}
+          >
+            <div>
+              <p className="font-bold text-[#13234a]">Present Month ({currentMonth})</p>
+              <p className="text-xs text-slate-500">
+                {hasPendingCurrent
+                  ? "Waiting for Treasurer confirmation"
+                  : Number(account.current_outstanding) <= 0
+                    ? "Already paid for this month"
+                    : "Current month maintenance"}
+              </p>
+            </div>
+            <span className="shrink-0 font-mono text-sm font-extrabold text-[#13234a]">
+              {hasPendingCurrent
+                ? "Pending"
+                : Number(account.current_outstanding) <= 0
+                  ? "Paid ✓"
+                  : rupees(account.current_outstanding)}
+            </span>
+          </button>
+
+          <button
+            type="button"
+            disabled={!canPayPrevious}
+            onClick={() => selectPayTarget("previous")}
+            className={`flex items-center justify-between gap-2 rounded-2xl border px-3.5 py-2.5 text-left text-sm transition ${
+              payTarget === "previous" && canPayPrevious
+                ? "border-[#13234a] bg-sky-50 ring-2 ring-[#13234a]/20"
+                : canPayPrevious
+                  ? "border-slate-200 bg-white hover:bg-slate-50"
+                  : "cursor-not-allowed border-slate-200/80 bg-slate-50 opacity-60"
+            }`}
+          >
+            <div>
+              <p className="font-bold text-[#13234a]">Previous Month Dues</p>
+              <p className="text-xs text-slate-500">
+                {hasPendingPrevious
+                  ? "Waiting for Treasurer confirmation"
+                  : Number(account.previous_outstanding) <= 0
+                    ? "No previous dues remaining"
+                    : "Pending balance from earlier months"}
+              </p>
+            </div>
+            <span className="shrink-0 font-mono text-sm font-extrabold text-[#13234a]">
+              {hasPendingPrevious
+                ? "Pending"
+                : Number(account.previous_outstanding) <= 0
+                  ? "₹0 ✓"
+                  : rupees(account.previous_outstanding)}
+            </span>
+          </button>
+
+          {Number(account.previous_outstanding) > 0 && Number(account.current_outstanding) > 0 ? (
+            <button
+              type="button"
+              disabled={!canPayBoth}
+              onClick={() => selectPayTarget("both")}
+              className={`flex items-center justify-between gap-2 rounded-2xl border px-3.5 py-2.5 text-left text-sm transition ${
+                payTarget === "both" && canPayBoth
+                  ? "border-[#13234a] bg-sky-50 ring-2 ring-[#13234a]/20"
+                  : canPayBoth
+                    ? "border-slate-200 bg-white hover:bg-slate-50"
+                    : "cursor-not-allowed border-slate-200/80 bg-slate-50 opacity-60"
+              }`}
+            >
+              <div>
+                <p className="font-bold text-[#13234a]">Both (Previous Dues + {currentMonth})</p>
+                <p className="text-xs text-slate-500">
+                  {canPayBoth ? "Clear full outstanding in one payment" : "Blocked while a payment is pending"}
+                </p>
+              </div>
+              <span className="shrink-0 font-mono text-sm font-extrabold text-[#13234a]">
+                {rupees(Number(account.previous_outstanding) + Number(account.current_outstanding))}
+              </span>
+            </button>
+          ) : null}
+        </div>
+      </div>
+
       <div className="mb-4 grid grid-cols-2 gap-2">
         {(["upi", "cash"] as const).map((m) => (
           <button

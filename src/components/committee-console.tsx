@@ -2,7 +2,6 @@ import { useNavigate } from "@tanstack/react-router";
 import { useServerFn } from "@tanstack/react-start";
 import { DashboardReports } from "@/components/dashboard-reports";
 import { CommitteeBoard } from "@/components/committee-board";
-import { FlatRegistrations } from "@/components/flat-registrations";
 import { PageLoader } from "@/components/page-loader";
 import { BarChart3, BellRing, ChevronDown, ChevronLeft, ChevronRight, ChevronUp, FileSpreadsheet, Landmark, Users } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
@@ -63,7 +62,9 @@ export type Account = {
   tenant_user_id?: string | null;
   billing_start: string;
   outstanding: number;
+  previous?: number;
   current_month_amount: number;
+  currentOutstanding?: number;
   status: string;
   occupancy?: string;
   tenant_name?: string | null;
@@ -119,19 +120,17 @@ export function CommitteeConsole({ view }: { view: "overview" | "flats" | "owner
   const [trend, setTrend] = useState<{ label: string; collected: number; expenses: number }[]>([]);
   const [annual, setAnnual] = useState(false);
   const [openOverviewSections, setOpenOverviewSections] = useState<{
-    confirm: boolean;
     unpaid: boolean;
     trend: boolean;
     reports: boolean;
     board: boolean;
   }>({
-    confirm: true,
     unpaid: true,
     trend: false,
     reports: false,
     board: false,
   });
-  const toggleOverviewSection = (key: "confirm" | "unpaid" | "trend" | "reports" | "board") =>
+  const toggleOverviewSection = (key: "unpaid" | "trend" | "reports" | "board") =>
     setOpenOverviewSections((prev) => ({ ...prev, [key]: !prev[key] }));
   const shownTrend = annual ? trend : trend.slice(-6);
   const [rates, setRates] = useState<MaintenanceRate[]>([]);
@@ -634,45 +633,7 @@ export function CommitteeConsole({ view }: { view: "overview" | "flats" | "owner
             </div>
           </div>
 
-          <FlatRegistrations mode="approvals" onApproved={() => load(ym)} />
-
-          {/* Accordion 1 (Treasurer / Admin): Payments to Confirm */}
-          {canConfirmPayments(role) ? (
-            <div className="overflow-hidden rounded-2xl border border-slate-200/90 bg-white shadow-sm">
-              <button
-                type="button"
-                aria-expanded={openOverviewSections.confirm}
-                onClick={() => toggleOverviewSection("confirm")}
-                className="flex w-full items-center justify-between gap-3 px-4 py-3.5 text-left transition hover:bg-slate-50"
-              >
-                <div className="flex min-w-0 items-center gap-3">
-                  <div className="flex size-10 shrink-0 items-center justify-center rounded-full bg-sky-50 text-sky-700">
-                    <Landmark className="size-5" />
-                  </div>
-                  <div className="min-w-0">
-                    <p className="text-sm font-bold text-[#13234a]">
-                      Payments to Confirm ({visiblePending.length})
-                    </p>
-                    <p className="truncate text-xs text-slate-500">
-                      {visiblePending.length > 0
-                        ? `${visiblePending.length} ${visiblePending.length === 1 ? "payment" : "payments"} waiting verification`
-                        : "All submitted payments confirmed"}
-                    </p>
-                  </div>
-                </div>
-                {openOverviewSections.confirm ? (
-                  <ChevronUp className="size-4 shrink-0 text-slate-400" />
-                ) : (
-                  <ChevronDown className="size-4 shrink-0 text-slate-400" />
-                )}
-              </button>
-              {openOverviewSections.confirm ? (
-                <div className="border-t border-slate-100 p-4">{paymentsToConfirmContent}</div>
-              ) : null}
-            </div>
-          ) : null}
-
-          {/* Accordion 2: Pending Maintenance */}
+          {/* Accordion 1: Pending Maintenance */}
           <div className="overflow-hidden rounded-2xl border border-slate-200/90 bg-white shadow-sm">
             <div className="flex items-center justify-between gap-2 px-4 py-3.5">
               <button
@@ -1292,11 +1253,22 @@ export function CashForm({
   onClose: () => void;
   onSaved: () => Promise<void>;
 }) {
+  const currentMonth = currentMonthLabel();
+  const prevDueAmount = Number(flat.previous ?? 0);
+  const currDueAmount = Number(flat.currentOutstanding ?? flat.outstanding);
+  const hasPrevDue = prevDueAmount > 0;
+  const hasCurrDue = currDueAmount > 0;
   const [amount, setAmount] = useState(String(Number(flat.outstanding) || 1500));
   const [method, setMethod] = useState<"cash" | "upi">("cash");
   const [reference, setReference] = useState("");
   const [paidOn, setPaidOn] = useState(societyDate());
-  const [month, setMonth] = useState(currentMonthLabel());
+  const [month, setMonth] = useState(
+    hasPrevDue && !hasCurrDue
+      ? `Previous dues (before ${currentMonth})`
+      : hasPrevDue && hasCurrDue
+        ? `Previous dues + ${currentMonth}`
+        : currentMonth,
+  );
   const [notes, setNotes] = useState("");
   const [cashReviewed, setCashReviewed] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -1366,12 +1338,55 @@ export function CashForm({
           required
           onChange={(e) => setPaidOn(e.target.value)}
         />
-        <Field
-          label="Payment description / declared period"
-          value={month}
-          required
-          onChange={(e) => setMonth(e.target.value)}
-        />
+        <div className="space-y-1.5">
+          <div className="flex flex-wrap gap-1.5">
+            {hasCurrDue ? (
+              <button
+                type="button"
+                onClick={() => {
+                  setMonth(currentMonth);
+                  setAmount(String(currDueAmount));
+                }}
+                className={`rounded-full px-2.5 py-1 text-xs font-semibold ${month === currentMonth ? "bg-[#13234a] text-white" : "bg-slate-100 text-slate-700"}`}
+              >
+                Present month ({rupees(currDueAmount)})
+              </button>
+            ) : null}
+            {hasPrevDue ? (
+              <button
+                type="button"
+                onClick={() => {
+                  setMonth(`Previous dues (before ${currentMonth})`);
+                  setAmount(String(prevDueAmount));
+                }}
+                className={`rounded-full px-2.5 py-1 text-xs font-semibold ${month.startsWith("Previous dues (before") ? "bg-[#13234a] text-white" : "bg-slate-100 text-slate-700"}`}
+              >
+                Previous dues ({rupees(prevDueAmount)})
+              </button>
+            ) : null}
+            {hasPrevDue && hasCurrDue ? (
+              <button
+                type="button"
+                onClick={() => {
+                  setMonth(`Previous dues + ${currentMonth}`);
+                  setAmount(String(Number(flat.outstanding)));
+                }}
+                className={`rounded-full px-2.5 py-1 text-xs font-semibold ${month === `Previous dues + ${currentMonth}` ? "bg-[#13234a] text-white" : "bg-slate-100 text-slate-700"}`}
+              >
+                Both ({rupees(flat.outstanding)})
+              </button>
+            ) : null}
+          </div>
+          <Field
+            label="Payment description / declared period"
+            value={month}
+            required
+            onChange={(e) => setMonth(e.target.value)}
+          />
+        </div>
+        {Number(flat.outstanding) <= 0 ? (
+          <Notice tone="error">This flat has no pending dues for {currentMonth}. Duplicate payment is blocked.</Notice>
+        ) : null}
         <Field label="Notes (optional)" value={notes} placeholder="e.g. Paid directly / user unable to upload" onChange={(e) => setNotes(e.target.value)} />
         <label className="flex items-start gap-2 text-sm"><input type="checkbox" checked={cashReviewed} onChange={(e) => setCashReviewed(e.target.checked)} />I verified the cash or bank credit; force-confirm this receipt now.</label>
         {error ? <Notice tone="error">{error}</Notice> : null}
