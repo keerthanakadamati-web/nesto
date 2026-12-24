@@ -99,7 +99,7 @@ export async function signInAsDemo(
   const festivalCloseBtn = page.getByRole("button", { name: /Continue to Home/i });
   if (
     await festivalCloseBtn
-      .waitFor({ state: "visible", timeout: 2500 })
+      .waitFor({ state: "visible", timeout: 4500 })
       .then(() => true)
       .catch(() => false)
   ) {

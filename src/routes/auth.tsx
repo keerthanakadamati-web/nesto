@@ -1,4 +1,4 @@
-import { BrandLogo } from "@/components/brand-logo";
+import { BrandMark } from "@/components/brand-logo";
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { useEffect, useRef, useState } from "react";
 import { Building2, Download, Lock, Mail, X } from "lucide-react";
@@ -38,70 +38,6 @@ export const Route = createFileRoute("/auth")({
   }),
   component: AuthPage,
 });
-
-/* Subtle society open-space illustration (trees, cars, and residents) drawn with inline SVG. */
-function SkylineIllustration() {
-  return (
-    <svg
-      aria-hidden="true"
-      viewBox="0 0 1440 320"
-      preserveAspectRatio="xMidYMax slice"
-      className="pointer-events-none absolute inset-x-0 bottom-0 h-56 w-full text-primary/20 sm:h-72"
-      fill="none"
-    >
-      <g stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round">
-        {/* Rolling open lawn */}
-        <path d="M0 302 Q240 278 480 302 T960 302 T1440 302" />
-        <path d="M0 318 H1440" />
-
-        {/* Left big leafy tree */}
-        <path d="M96 302 V215 M96 245 L78 228 M96 236 L116 220" />
-        <circle cx="96" cy="186" r="42" fill="currentColor" fillOpacity="0.06" />
-        <circle cx="66" cy="204" r="26" fill="currentColor" fillOpacity="0.06" />
-        <circle cx="126" cy="204" r="28" fill="currentColor" fillOpacity="0.06" />
-
-        {/* Left smaller tree */}
-        <path d="M210 302 V248" />
-        <circle cx="210" cy="224" r="28" fill="currentColor" fillOpacity="0.06" />
-
-        {/* Left society residents chatting */}
-        <circle cx="272" cy="242" r="9" fill="currentColor" fillOpacity="0.08" />
-        <path d="M272 251 V280 M272 260 L258 272 M272 260 L286 270 M272 280 L263 302 M272 280 L281 302" />
-        <circle cx="304" cy="246" r="8.5" fill="currentColor" fillOpacity="0.08" />
-        <path d="M304 255 V282 M304 263 L292 272 M304 263 L316 274 M304 282 L296 302 M304 282 L312 302" />
-
-        {/* Left parked car */}
-        <path d="M342 292 H444 C448 292 450 288 449 282 L444 268 H422 L408 248 H368 L354 268 H338 C335 268 334 272 335 280 L337 290 C338 291 340 292 342 292 Z" fill="currentColor" fillOpacity="0.06" />
-        <path d="M362 268 L372 253 H404 L416 268" />
-        <circle cx="362" cy="294" r="10" fill="white" />
-        <circle cx="424" cy="294" r="10" fill="white" />
-
-        {/* Right parked car */}
-        <path d="M998 292 H1100 C1104 292 1106 288 1105 282 L1100 268 H1078 L1064 248 H1024 L1010 268 H994 C991 268 990 272 991 280 L993 290 C994 291 996 292 998 292 Z" fill="currentColor" fillOpacity="0.06" />
-        <path d="M1018 268 L1028 253 H1060 L1072 268" />
-        <circle cx="1018" cy="294" r="10" fill="white" />
-        <circle cx="1080" cy="294" r="10" fill="white" />
-
-        {/* Right society residents walking (parent + child) */}
-        <circle cx="1152" cy="242" r="9" fill="currentColor" fillOpacity="0.08" />
-        <path d="M1152 251 V280 M1152 260 L1138 272 M1152 260 L1168 274 M1152 280 L1143 302 M1152 280 L1161 302" />
-        <circle cx="1182" cy="260" r="7" fill="currentColor" fillOpacity="0.08" />
-        <path d="M1182 267 V286 M1182 273 L1170 276 M1182 273 L1192 280 M1182 286 L1176 302 M1182 286 L1188 302" />
-
-        {/* Right park bench & lamp */}
-        <path d="M1226 286 H1274 M1230 274 H1270 M1234 286 V302 M1266 286 V302" />
-        <path d="M1292 302 V222 C1292 214 1302 214 1302 222" />
-        <circle cx="1302" cy="226" r="5" fill="currentColor" fillOpacity="0.12" />
-
-        {/* Right leafy trees */}
-        <path d="M1354 302 V210 M1354 242 L1336 224 M1354 232 L1374 216" />
-        <circle cx="1354" cy="180" r="44" fill="currentColor" fillOpacity="0.06" />
-        <circle cx="1322" cy="200" r="28" fill="currentColor" fillOpacity="0.06" />
-        <circle cx="1386" cy="200" r="26" fill="currentColor" fillOpacity="0.06" />
-      </g>
-    </svg>
-  );
-}
 
 type InstallPromptEvent = Event & {
   prompt: () => Promise<void>;
@@ -430,44 +366,65 @@ function AuthPage() {
   }
 
   return (
-    <main className="relative flex min-h-screen items-center justify-center overflow-hidden bg-white px-4 py-12">
-      <SkylineIllustration />
-      <div className="relative z-10 w-full max-w-md">
-        <div className="flex flex-col items-center text-center">
-          <div className="logo-3d-sparkle">
-            <BrandLogo sparkle className="h-40 w-auto sm:h-44" />
-          </div>
-        </div>
-
-        <div className="mt-7 rounded-lg bg-card p-6 shadow-card ring-1 ring-border sm:p-8">
-          <div className="mb-3 flex justify-center">
+    <main className="min-h-screen bg-[#f1f5f9]">
+      {/* PhonePe Classic Deep Navy Header */}
+      <header className="rounded-b-[28px] bg-gradient-to-br from-[#13234a] via-[#193168] to-[#122854] px-4 pb-16 pt-6 text-white shadow-md sm:px-6 sm:pb-20 sm:pt-8">
+        <div className="mx-auto max-w-md">
+          <div className="flex items-center justify-between gap-3">
+            <div className="flex min-w-0 items-center gap-3">
+              <div className="flex size-11 shrink-0 items-center justify-center rounded-2xl bg-white p-1.5 shadow-md sm:size-12">
+                <BrandMark className="size-8 sm:size-9" />
+              </div>
+              <div className="min-w-0">
+                <div className="truncate text-sm font-extrabold uppercase tracking-wide text-white">
+                  SadanCloud
+                </div>
+                <div className="truncate text-xs font-medium text-sky-200">
+                  Your Society&apos;s Digital Home
+                </div>
+              </div>
+            </div>
             {targetSociety ? (
-              <p className="inline-block rounded-full bg-sidebar-accent px-3 py-1 text-center text-xs font-semibold text-sidebar-accent-foreground">
+              <span className="shrink-0 rounded-full border border-white/25 bg-white/15 px-3 py-1 text-xs font-bold text-sky-100 backdrop-blur-sm">
                 {formatSocietyName(targetSociety.name)}
-              </p>
+              </span>
             ) : (
-              <p className="inline-block rounded-full bg-muted px-3 py-1 text-center text-xs font-semibold text-muted-foreground">
-                SadanCloud
-              </p>
+              <span className="shrink-0 rounded-full border border-white/20 bg-white/10 px-3 py-1 text-xs font-semibold text-sky-100">
+                Portal
+              </span>
             )}
           </div>
-          <h2 className="text-center font-display text-xl font-bold tracking-tight">
+
+          <h2 className="mt-5 font-display text-xl font-extrabold tracking-tight text-white sm:text-2xl">
             {mode === "forgot" ? "Forgot password" : mode === "first_password" ? "Set your new password" : "Sign in to your account"}
           </h2>
-          <form onSubmit={submit} className="mt-5 space-y-4">
+          <p className="mt-1 text-xs text-slate-200 sm:text-sm">
+            {mode === "forgot"
+              ? "We will send a password reset link to your registered email."
+              : mode === "first_password"
+                ? "Create a strong password to protect your flat account."
+                : "View dues, pay maintenance, receipts & society updates"}
+          </p>
+        </div>
+      </header>
+
+      {/* Overlapping Crisp White Form Card */}
+      <div className="relative z-10 mx-auto -mt-10 w-full max-w-md px-3.5 pb-12 sm:px-4">
+        <div className="rounded-2xl border border-slate-200/80 bg-white p-5 shadow-lg sm:p-7">
+          <form onSubmit={submit} className="space-y-4">
             {mode === "signin" && (
               <div ref={apartmentBoxRef} className="relative">
                 <label className="block">
-                  <span className="text-sm font-medium text-muted-foreground">Apartment</span>
+                  <span className="text-xs font-semibold text-slate-600 sm:text-sm">Apartment</span>
                   <div className="relative mt-1.5">
                     <Building2
-                      className="pointer-events-none absolute left-3.5 top-1/2 size-4 -translate-y-1/2 text-muted-foreground"
+                      className="pointer-events-none absolute left-3.5 top-1/2 size-4 -translate-y-1/2 text-slate-400"
                       aria-hidden="true"
                     />
                     <input
                       type="text"
                       value={apartmentOpen ? apartmentSearch : targetSociety ? formatSocietyName(targetSociety.name) : ""}
-                      placeholder={targetSociety ? formatSocietyName(targetSociety.name) : "Search your apartment (or leave blank for Admin)"}
+                      placeholder={targetSociety ? formatSocietyName(targetSociety.name) : "Search your apartment name…"}
                       aria-label="Apartment"
                       role="combobox"
                       aria-expanded={apartmentOpen && apartmentSearch.trim().length >= 2}
@@ -486,7 +443,9 @@ function AuthPage() {
                           setApartmentSearch("");
                         }
                       }}
-                      className="w-full rounded-lg bg-card py-3 pl-11 pr-11 text-base text-foreground ring-1 ring-input outline-none placeholder:text-sm placeholder:text-muted-foreground focus:ring-2 focus:ring-ring"
+                      className={`w-full rounded-xl border border-slate-200 bg-white py-3 pl-10 text-base text-slate-900 outline-none placeholder:text-sm placeholder:text-slate-400 focus:border-[#13234a] focus:ring-2 focus:ring-[#13234a]/15 ${
+                        targetSociety ? "pr-10" : "pr-4"
+                      }`}
                     />
                     {targetSociety && (
                       <div className="absolute right-2.5 top-1/2 flex -translate-y-1/2 items-center">
@@ -494,7 +453,7 @@ function AuthPage() {
                           type="button"
                           onClick={clearApartment}
                           aria-label="Clear selected apartment"
-                          className="rounded p-1 text-muted-foreground hover:bg-muted hover:text-foreground"
+                          className="rounded p-1 text-slate-400 hover:bg-slate-100 hover:text-slate-700"
                         >
                           <X className="size-4" />
                         </button>
@@ -503,14 +462,14 @@ function AuthPage() {
                   </div>
                 </label>
                 {apartmentOpen && apartmentSearch.trim().length >= 2 && (
-                  <div className="absolute left-0 right-0 top-full z-20 mt-1.5 max-h-56 overflow-y-auto rounded-lg border border-border bg-card p-1.5 shadow-lg">
+                  <div className="absolute left-0 right-0 top-full z-20 mt-1.5 max-h-56 overflow-y-auto rounded-xl border border-slate-200 bg-white p-1.5 shadow-lg">
                     {(() => {
                       const matches = filterApartmentChoices(apartments, apartmentSearch);
                       if (!apartmentsLoaded) {
-                        return <p className="px-3 py-2.5 text-center text-xs text-muted-foreground">Searching apartments…</p>;
+                        return <p className="px-3 py-2.5 text-center text-xs text-slate-500">Searching apartments…</p>;
                       }
                       if (!matches.length) {
-                        return <p className="px-3 py-2.5 text-center text-xs text-muted-foreground">No matching apartment found.</p>;
+                        return <p className="px-3 py-2.5 text-center text-xs text-slate-500">No matching apartment found.</p>;
                       }
                       return matches.map((apt) => {
                         const active = targetSociety?.id === apt.id;
@@ -519,13 +478,13 @@ function AuthPage() {
                             key={apt.id}
                             type="button"
                             onClick={() => selectApartment(apt)}
-                            className={`flex w-full items-center justify-between gap-2 rounded-md px-3 py-2 text-left text-sm transition ${
-                              active ? "bg-sidebar-accent font-semibold text-sidebar-accent-foreground" : "text-foreground hover:bg-muted"
+                            className={`flex w-full items-center justify-between gap-2 rounded-lg px-3 py-2 text-left text-sm transition ${
+                              active ? "bg-sky-50 font-semibold text-[#13234a]" : "text-slate-800 hover:bg-slate-100"
                             }`}
                           >
                             <span className="truncate font-medium">{apt.name}</span>
                             {apt.city ? (
-                              <span className="shrink-0 text-xs text-muted-foreground">{apt.city}</span>
+                              <span className="shrink-0 text-xs text-slate-500">{apt.city}</span>
                             ) : null}
                           </button>
                         );
@@ -537,10 +496,10 @@ function AuthPage() {
             )}
             {mode !== "first_password" && (
               <label className="block">
-                <span className="text-sm font-medium text-muted-foreground">Email</span>
+                <span className="text-xs font-semibold text-slate-600 sm:text-sm">Email</span>
                 <div className="relative mt-1.5">
                   <Mail
-                    className="pointer-events-none absolute left-3.5 top-1/2 size-4 -translate-y-1/2 text-muted-foreground"
+                    className="pointer-events-none absolute left-3.5 top-1/2 size-4 -translate-y-1/2 text-slate-400"
                     aria-hidden="true"
                   />
                   <input
@@ -550,7 +509,7 @@ function AuthPage() {
                     required
                     aria-label="Email"
                     onChange={(e) => setEmail(e.target.value)}
-                    className="w-full rounded-lg bg-card py-3 pl-11 pr-4 text-base text-foreground ring-1 ring-input outline-none placeholder:text-muted-foreground focus:ring-2 focus:ring-ring"
+                    className="w-full rounded-xl border border-slate-200 bg-white py-3 pl-10 pr-4 text-base text-slate-900 outline-none placeholder:text-slate-400 focus:border-[#13234a] focus:ring-2 focus:ring-[#13234a]/15"
                   />
                 </div>
               </label>
@@ -567,7 +526,7 @@ function AuthPage() {
                 <Button variant="link"
                   type="button"
                   onClick={() => { setMode("forgot"); setPassword(""); setError(""); setOk(""); }}
-                  className="px-0 text-sm font-semibold"
+                  className="h-auto px-0 py-0.5 text-xs font-bold text-[#13234a] sm:text-sm"
                 >
                   Forgot password?
                 </Button>
@@ -584,37 +543,37 @@ function AuthPage() {
               </Notice>
             ) : null}
             {ok ? <Notice tone="ok">{ok}</Notice> : null}
-            <PrimaryButton type="submit" className="w-full" disabled={busy}>
+            <PrimaryButton type="submit" className="w-full rounded-full py-3 text-sm font-bold shadow-md" disabled={busy}>
               {busy ? "Please wait…" : mode === "forgot" ? "Send reset email" : mode === "first_password" ? "Update password & continue" : "Sign in"}
             </PrimaryButton>
           </form>
           {mode === "forgot" && (
-            <div className="mt-5">
-              <QuietButton onClick={() => { setMode("signin"); setError(""); setOk(""); }}>
+            <div className="mt-4">
+              <QuietButton onClick={() => { setMode("signin"); setError(""); setOk(""); }} className="w-full rounded-full">
                 Back to Login
               </QuietButton>
             </div>
           )}
           {mode === "signin" && (
-            <p className="mt-5 text-sm text-muted-foreground">
+            <p className="mt-4 text-center text-xs leading-relaxed text-slate-500">
               {targetSociety
-                ? "Residents: sign in with your registered email and temporary password (your mobile number if you self-onboarded, or the password from your committee). You will be asked to change your password on first login."
-                : "Administrators: sign in with your SadanCloud admin email and password."}
+                ? "Residents: sign in with your registered email and temporary password (or the password from your committee)."
+                : "Leave Apartment blank for Admin, or search your apartment above."}
             </p>
           )}
           {!installedStandalone && (installPrompt || installParam === "1") && (
-            <div className="mt-5 rounded-xl border border-border bg-muted/50 p-4">
+            <div className="mt-4 rounded-xl border border-slate-200 bg-slate-50 p-3.5">
               <div className="flex flex-wrap items-center justify-between gap-3">
                 <div className="min-w-0 flex-1">
-                  <p className="text-sm font-semibold text-foreground">Install SadanCloud App</p>
-                  <p className="text-xs text-muted-foreground">Opens directly on this sign-in portal, not the website.</p>
+                  <p className="text-sm font-semibold text-slate-900">Install SadanCloud App</p>
+                  <p className="text-xs text-slate-500">Opens directly on this sign-in portal, not the website.</p>
                 </div>
                 <QuietButton onClick={() => void triggerInstall()} className="shrink-0">
                   <Download className="mr-1.5 size-4" />
                   Install App
                 </QuietButton>
               </div>
-              {installHint ? <p className="mt-2.5 text-xs font-medium text-primary">{installHint}</p> : null}
+              {installHint ? <p className="mt-2.5 text-xs font-medium text-[#13234a]">{installHint}</p> : null}
             </div>
           )}
         </div>
