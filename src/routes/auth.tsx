@@ -39,6 +39,126 @@ export const Route = createFileRoute("/auth")({
   component: AuthPage,
 });
 
+/* Subtle society open-space & apartment illustration (apartments, trees, cars, and residents) drawn with inline SVG. */
+function SkylineIllustration() {
+  return (
+    <>
+      {/* Desktop / tablet full panoramic scene framing the Sign-In card */}
+      <svg
+        aria-hidden="true"
+        viewBox="0 0 1440 320"
+        preserveAspectRatio="xMidYMax slice"
+        className="pointer-events-none absolute inset-x-0 bottom-0 hidden h-72 w-full text-[#13234a]/20 sm:block"
+        fill="none"
+      >
+        <g stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round">
+          {/* Rolling open lawn */}
+          <path d="M0 302 Q240 278 480 302 T960 302 T1440 302" />
+          <path d="M0 318 H1440" />
+
+          {/* Left apartment block */}
+          <rect x="20" y="96" width="112" height="206" rx="6" fill="currentColor" fillOpacity="0.04" />
+          <rect x="38" y="118" width="22" height="24" rx="3" />
+          <rect x="74" y="118" width="22" height="24" rx="3" />
+          <rect x="38" y="158" width="22" height="24" rx="3" />
+          <rect x="74" y="158" width="22" height="24" rx="3" />
+          <rect x="38" y="198" width="22" height="24" rx="3" />
+          <rect x="74" y="198" width="22" height="24" rx="3" />
+          <path d="M56 302 V258 H80 V302" />
+
+          {/* Left big leafy tree */}
+          <path d="M168 302 V215 M168 245 L150 228 M168 236 L188 220" />
+          <circle cx="168" cy="186" r="38" fill="currentColor" fillOpacity="0.06" />
+          <circle cx="140" cy="204" r="24" fill="currentColor" fillOpacity="0.06" />
+          <circle cx="196" cy="204" r="24" fill="currentColor" fillOpacity="0.06" />
+
+          {/* Left smaller tree */}
+          <path d="M238 302 V248" />
+          <circle cx="238" cy="224" r="26" fill="currentColor" fillOpacity="0.06" />
+
+          {/* Left society residents chatting */}
+          <circle cx="286" cy="242" r="9" fill="currentColor" fillOpacity="0.08" />
+          <path d="M286 251 V280 M286 260 L272 272 M286 260 L300 270 M286 280 L277 302 M286 280 L295 302" />
+          <circle cx="318" cy="246" r="8.5" fill="currentColor" fillOpacity="0.08" />
+          <path d="M318 255 V282 M318 263 L306 272 M318 263 L330 274 M318 282 L310 302 M318 282 L326 302" />
+
+          {/* Left parked car */}
+          <path d="M352 292 H454 C458 292 460 288 459 282 L454 268 H432 L418 248 H378 L364 268 H348 C345 268 344 272 345 280 L347 290 C348 291 350 292 352 292 Z" fill="currentColor" fillOpacity="0.06" />
+          <path d="M372 268 L382 253 H414 L426 268" />
+          <circle cx="372" cy="294" r="10" fill="#f1f5f9" />
+          <circle cx="434" cy="294" r="10" fill="#f1f5f9" />
+
+          {/* Right parked car */}
+          <path d="M988 292 H1090 C1094 292 1096 288 1095 282 L1090 268 H1068 L1054 248 H1014 L1000 268 H984 C981 268 980 272 981 280 L983 290 C984 291 986 292 988 292 Z" fill="currentColor" fillOpacity="0.06" />
+          <path d="M1008 268 L1018 253 H1050 L1062 268" />
+          <circle cx="1008" cy="294" r="10" fill="#f1f5f9" />
+          <circle cx="1070" cy="294" r="10" fill="#f1f5f9" />
+
+          {/* Right society residents walking (parent + child) */}
+          <circle cx="1136" cy="242" r="9" fill="currentColor" fillOpacity="0.08" />
+          <path d="M1136 251 V280 M1136 260 L1122 272 M1136 260 L1152 274 M1136 280 L1127 302 M1136 280 L1145 302" />
+          <circle cx="1166" cy="260" r="7" fill="currentColor" fillOpacity="0.08" />
+          <path d="M1166 267 V286 M1166 273 L1154 276 M1166 273 L1176 280 M1166 286 L1160 302 M1166 286 L1172 302" />
+
+          {/* Right park bench & lamp */}
+          <path d="M1200 286 H1248 M1204 274 H1244 M1208 286 V302 M1240 286 V302" />
+          <path d="M1264 302 V222 C1264 214 1274 214 1274 222" />
+          <circle cx="1274" cy="226" r="5" fill="currentColor" fillOpacity="0.12" />
+
+          {/* Right leafy tree */}
+          <path d="M1302 302 V216 M1302 246 L1286 230 M1302 238 L1318 224" />
+          <circle cx="1302" cy="190" r="34" fill="currentColor" fillOpacity="0.06" />
+
+          {/* Right apartment block */}
+          <rect x="1334" y="108" width="96" height="194" rx="6" fill="currentColor" fillOpacity="0.04" />
+          <rect x="1350" y="130" width="20" height="22" rx="3" />
+          <rect x="1384" y="130" width="20" height="22" rx="3" />
+          <rect x="1350" y="168" width="20" height="22" rx="3" />
+          <rect x="1384" y="168" width="20" height="22" rx="3" />
+          <rect x="1350" y="206" width="20" height="22" rx="3" />
+          <rect x="1384" y="206" width="20" height="22" rx="3" />
+          <path d="M1368 302 V260 H1390 V302" />
+        </g>
+      </svg>
+
+      {/* Mobile compact apartment + tree + parked car footer scene */}
+      <svg
+        aria-hidden="true"
+        viewBox="0 0 420 120"
+        preserveAspectRatio="xMidYMax meet"
+        className="pointer-events-none absolute inset-x-0 bottom-0 h-28 w-full text-[#13234a]/20 sm:hidden"
+        fill="none"
+      >
+        <g stroke="currentColor" strokeWidth="2.1" strokeLinecap="round" strokeLinejoin="round">
+          <path d="M0 108 Q105 98 210 108 T420 108" />
+          {/* Apartment building */}
+          <rect x="22" y="22" width="76" height="86" rx="4" fill="currentColor" fillOpacity="0.04" />
+          <rect x="34" y="34" width="14" height="14" rx="2" />
+          <rect x="58" y="34" width="14" height="14" rx="2" />
+          <rect x="34" y="56" width="14" height="14" rx="2" />
+          <rect x="58" y="56" width="14" height="14" rx="2" />
+          <path d="M46 108 V84 H62 V108" />
+          {/* Tree */}
+          <path d="M124 108 V68" />
+          <circle cx="124" cy="52" r="20" fill="currentColor" fillOpacity="0.06" />
+          {/* Parked car */}
+          <path d="M168 100 H252 C255 100 257 96 256 91 L252 80 H234 L222 64 H188 L176 80 H164 C162 80 161 84 162 90 L164 98 C165 99 166 100 168 100 Z" fill="currentColor" fillOpacity="0.06" />
+          <path d="M184 80 L192 68 H218 L228 80" />
+          <circle cx="184" cy="102" r="8" fill="#f1f5f9" />
+          <circle cx="236" cy="102" r="8" fill="#f1f5f9" />
+          {/* Residents */}
+          <circle cx="294" cy="64" r="7" fill="currentColor" fillOpacity="0.08" />
+          <path d="M294 71 V92 M294 78 L284 87 M294 78 L304 87 M294 92 L288 108 M294 92 L300 108" />
+          {/* Right tree & bench */}
+          <path d="M336 96 H368 M340 88 H364 M342 96 V108 M362 96 V108" />
+          <path d="M392 108 V66" />
+          <circle cx="392" cy="50" r="19" fill="currentColor" fillOpacity="0.06" />
+        </g>
+      </svg>
+    </>
+  );
+}
+
 type InstallPromptEvent = Event & {
   prompt: () => Promise<void>;
   userChoice: Promise<{ outcome: "accepted" | "dismissed" }>;
@@ -366,9 +486,10 @@ function AuthPage() {
   }
 
   return (
-    <main className="min-h-screen bg-[#f1f5f9]">
+    <main className="relative flex min-h-screen flex-col overflow-hidden bg-[#f1f5f9]">
+      <SkylineIllustration />
       {/* PhonePe Classic Deep Navy Header */}
-      <header className="rounded-b-[28px] bg-gradient-to-br from-[#13234a] via-[#193168] to-[#122854] px-4 pb-16 pt-6 text-white shadow-md sm:px-6 sm:pb-20 sm:pt-8">
+      <header className="relative z-10 rounded-b-[28px] bg-gradient-to-br from-[#13234a] via-[#193168] to-[#122854] px-4 pb-16 pt-6 text-white shadow-md sm:px-6 sm:pb-20 sm:pt-8">
         <div className="mx-auto max-w-md">
           <div className="flex items-center justify-between gap-3">
             <div className="flex min-w-0 items-center gap-3">
@@ -409,7 +530,7 @@ function AuthPage() {
       </header>
 
       {/* Overlapping Crisp White Form Card */}
-      <div className="relative z-10 mx-auto -mt-10 w-full max-w-md px-3.5 pb-12 sm:px-4">
+      <div className="relative z-10 mx-auto -mt-10 w-full max-w-md px-3.5 pb-28 sm:px-4 sm:pb-32">
         <div className="rounded-2xl border border-slate-200/80 bg-white p-5 shadow-lg sm:p-7">
           <form onSubmit={submit} className="space-y-4">
             {mode === "signin" && (
