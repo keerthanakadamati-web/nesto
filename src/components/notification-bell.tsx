@@ -1,6 +1,18 @@
 import { Link } from "@tanstack/react-router";
 import { useEffect, useRef, useState } from "react";
-import { Bell, BellRing, CheckCheck } from "lucide-react";
+import { createPortal } from "react-dom";
+import {
+  Bell,
+  BellRing,
+  CheckCheck,
+  FileSpreadsheet,
+  HandCoins,
+  Megaphone,
+  MessageSquare,
+  Vote,
+  Wrench,
+  X,
+} from "lucide-react";
 import { collection, doc, getDoc, getDocs, limit, orderBy, query, where, type Query } from "firebase/firestore";
 
 import { getFirebaseFirestore } from "@/integrations/firebase/client";
@@ -437,6 +449,25 @@ function loadItemsCached(role: Role, userId: string, scopeSoc: string, force = f
   return promise;
 }
 
+function notifCategory(to: string, title: string) {
+  if (to === "/complaints") {
+    return { Icon: MessageSquare, iconClass: "bg-orange-500 text-white", activeCard: "border-orange-200 bg-orange-50/45" };
+  }
+  if (to === "/announcements") {
+    return { Icon: Megaphone, iconClass: "bg-sky-600 text-white", activeCard: "border-sky-200 bg-sky-50/45" };
+  }
+  if (to === "/polls") {
+    return { Icon: Vote, iconClass: "bg-cyan-600 text-white", activeCard: "border-cyan-200 bg-cyan-50/45" };
+  }
+  if (to === "/my-maintenance" || to === "/my-flat" || to === "/house-tax" || /maintenance|house tax|payment/i.test(title)) {
+    return { Icon: HandCoins, iconClass: "bg-emerald-600 text-white", activeCard: "border-emerald-200 bg-emerald-50/45" };
+  }
+  if (to === "/approvals" || to === "/reports" || to === "/payments" || to === "/fund") {
+    return { Icon: FileSpreadsheet, iconClass: "bg-[#13234a] text-white", activeCard: "border-sky-200 bg-sky-50/55" };
+  }
+  return { Icon: Wrench, iconClass: "bg-indigo-600 text-white", activeCard: "border-indigo-200 bg-indigo-50/40" };
+}
+
 export function NotificationBell({ className }: { className?: string }) {
   const { role, userId, loading, joinedDate } = useSessionRole();
   const activeSlug = useActiveSocietySlug();
@@ -444,11 +475,13 @@ export function NotificationBell({ className }: { className?: string }) {
   const [read, setRead] = useState<string[]>([]);
   const key = `nl-read-${userId}`;
   const [open, setOpen] = useState(false);
+  const [tab, setTab] = useState<"unread" | "all">("all");
   const [devicePushReady, setDevicePushReady] = useState(false);
   const [devicePushEnabled, setDevicePushEnabled] = useState(true);
   const [enablingPush, setEnablingPush] = useState(false);
   const [pushEnableMsg, setPushEnableMsg] = useState("");
   const box = useRef<HTMLDivElement>(null);
+  const portalRef = useRef<HTMLDivElement>(null);
   const seenUnreadIdsRef = useRef<Set<string> | null>(null);
   const slugRef = useRef(activeSlug);
   slugRef.current = activeSlug;
@@ -464,7 +497,16 @@ export function NotificationBell({ className }: { className?: string }) {
 
   useEffect(() => {
     if (!open) return;
-    const close = (e: MouseEvent) => { if (box.current && !box.current.contains(e.target as Node)) setOpen(false); };
+    const close = (e: MouseEvent) => {
+      const target = e.target as Node;
+      if (
+        box.current &&
+        !box.current.contains(target) &&
+        (!portalRef.current || !portalRef.current.contains(target))
+      ) {
+        setOpen(false);
+      }
+    };
     const esc = (e: KeyboardEvent) => { if (e.key === "Escape") setOpen(false); };
     document.addEventListener("mousedown", close); document.addEventListener("keydown", esc);
     return () => { document.removeEventListener("mousedown", close); document.removeEventListener("keydown", esc); };
@@ -525,66 +567,188 @@ export function NotificationBell({ className }: { className?: string }) {
 
   const save = (ids: string[]) => { const next = Array.from(new Set([...read, ...ids])).slice(-300); setRead(next); localStorage.setItem(key, JSON.stringify(next)); };
   const unread = items.filter((i) => !read.includes(i.id)).length;
+  const shownItems = tab === "unread" ? items.filter((i) => !read.includes(i.id)) : items;
   if (!userId) return null;
 
   return (
     <div ref={box} className="relative">
-        <Button aria-expanded={open} onClick={() => setOpen((v) => !v)} variant="ghost" size="icon" className={`relative ${className ?? ""}`} aria-label={`Notifications${unread ? `, ${unread} unread` : ""}`}>
+        <Button
+          aria-expanded={open}
+          onClick={() =>
+            setOpen((v) => {
+              const next = !v;
+              if (next) setTab(unread > 0 ? "unread" : "all");
+              return next;
+            })
+          }
+          variant="ghost"
+          size="icon"
+          className={`relative ${className ?? ""}`}
+          aria-label={`Notifications${unread ? `, ${unread} unread` : ""}`}
+        >
           <Bell className="size-5" />
           {unread > 0 && <span className="absolute -right-0.5 -top-0.5 flex min-w-5 items-center justify-center rounded-full bg-destructive px-1 text-[11px] font-bold text-destructive-foreground">{unread > 9 ? "9+" : unread}</span>}
         </Button>
-      {open && <div className="absolute right-0 top-full z-50 mt-2 w-80 max-w-[calc(100vw-2rem)] rounded-md border border-border bg-popover text-popover-foreground shadow-lg">
-        <div className="flex items-center justify-between border-b border-border px-4 py-3">
-          <p className="font-semibold">Notifications</p>
-          {unread > 0 && <Button variant="ghost" size="sm" onClick={() => save(items.map((i) => i.id))}><CheckCheck className="mr-1 size-4" />Mark all read</Button>}
-        </div>
-        {devicePushReady && !devicePushEnabled && (
-          <div className="border-b border-border bg-accent/50 px-4 py-2.5 text-xs">
-            <div className="flex items-center justify-between gap-2">
-              <span className="font-medium text-foreground">Get pop-up alerts on this screen</span>
-              <Button
-                type="button"
-                size="sm"
-                variant="outline"
-                disabled={enablingPush}
-                onClick={async () => {
-                  setEnablingPush(true);
-                  setPushEnableMsg("");
-                  unlockNotificationAudio();
-                  try {
-                    await enableThisDevice(userId);
-                    setDevicePushEnabled(true);
-                    playNotificationSound();
-                    setPushEnableMsg("Pop-up alerts turned on for this device.");
-                  } catch (e) {
-                    const why = e instanceof Error ? e.message : "";
-                    setPushEnableMsg(why === "blocked" ? "Notifications are blocked in browser settings." : "Could not enable notifications.");
-                  } finally {
-                    setEnablingPush(false);
-                  }
-                }}
+      {open && typeof document !== "undefined"
+        ? createPortal(
+            <div
+              className="fixed inset-0 z-50 flex items-end justify-center bg-slate-950/45 backdrop-blur-[1px] sm:items-center sm:p-4"
+              onClick={(e) => {
+                if (e.target === e.currentTarget) setOpen(false);
+              }}
+            >
+              <div
+                ref={portalRef}
+                role="dialog"
+                aria-label="Notifications panel"
+                className="w-full max-w-md overflow-hidden rounded-t-3xl border border-slate-200 bg-white text-slate-900 shadow-2xl sm:rounded-3xl"
               >
-                <BellRing className="mr-1 size-3.5" />
-                {enablingPush ? "Turning on…" : "Turn on"}
-              </Button>
-            </div>
-            {pushEnableMsg ? <p className="mt-1 text-muted-foreground">{pushEnableMsg}</p> : null}
-          </div>
-        )}
-        <div className="max-h-96 overflow-y-auto">
-          {items.length === 0 && <p className="p-6 text-center text-sm text-muted-foreground">No notifications yet.</p>}
-          {items.map((i) => {
-            const isNew = !read.includes(i.id);
-            return (
-              <Link key={i.id} to={societyPath(i.to, activeSlug) as never} onClick={() => { save([i.id]); setOpen(false); }} className={`block border-b border-border px-4 py-3 text-sm hover:bg-muted ${isNew ? "bg-accent/40" : ""}`}>
-                <p className="flex items-center gap-2 font-medium">{isNew && <span className="size-2 rounded-full bg-primary" />}{i.title}</p>
-                <p className="text-muted-foreground">{i.detail}</p>
-                <p className="mt-1 text-xs text-muted-foreground">{new Date(i.at).toLocaleString("en-IN", { day: "2-digit", month: "short", hour: "2-digit", minute: "2-digit" })}</p>
-              </Link>
-            );
-          })}
-        </div>
-      </div>}
+                <div className="flex justify-center pt-2.5 pb-1 sm:hidden">
+                  <span className="h-1 w-10 rounded-full bg-slate-300" aria-hidden="true" />
+                </div>
+                <div className="flex items-center justify-between gap-2 border-b border-slate-100 px-4 py-3">
+                  <div>
+                    <p className="text-base font-extrabold text-[#13234a]">Notifications</p>
+                    <p className="text-xs text-slate-500">
+                      {unread > 0 ? `${unread} unread ${unread === 1 ? "update" : "updates"}` : "All caught up"}
+                    </p>
+                  </div>
+                  <div className="flex items-center gap-1.5">
+                    {unread > 0 && (
+                      <button
+                        type="button"
+                        onClick={() => save(items.map((i) => i.id))}
+                        className="inline-flex items-center gap-1 rounded-full bg-slate-100 px-3 py-1.5 text-xs font-bold text-[#13234a] transition hover:bg-slate-200"
+                      >
+                        <CheckCheck className="size-3.5" />
+                        Mark all read
+                      </button>
+                    )}
+                    <Button
+                      variant="ghost"
+                      size="icon"
+                      onClick={() => setOpen(false)}
+                      aria-label="Close notifications"
+                      className="size-8 rounded-full text-slate-500 hover:bg-slate-100"
+                    >
+                      <X className="size-4" />
+                    </Button>
+                  </div>
+                </div>
+
+                {/* Unread / All filter tabs */}
+                <div className="flex items-center gap-2 border-b border-slate-100 bg-slate-50/80 px-4 py-2.5">
+                  <button
+                    type="button"
+                    onClick={() => setTab("unread")}
+                    className={`rounded-full px-3 py-1 text-xs font-bold transition ${
+                      tab === "unread"
+                        ? "bg-[#13234a] text-white shadow-xs"
+                        : "border border-slate-200 bg-white text-slate-600 hover:bg-slate-100"
+                    }`}
+                  >
+                    Unread ({unread})
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setTab("all")}
+                    className={`rounded-full px-3 py-1 text-xs font-bold transition ${
+                      tab === "all"
+                        ? "bg-[#13234a] text-white shadow-xs"
+                        : "border border-slate-200 bg-white text-slate-600 hover:bg-slate-100"
+                    }`}
+                  >
+                    All ({items.length})
+                  </button>
+                </div>
+
+                {devicePushReady && !devicePushEnabled && (
+                  <div className="border-b border-slate-100 bg-sky-50/75 px-4 py-2.5 text-xs">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="font-medium text-slate-800">Get pop-up alerts on this screen</span>
+                      <Button
+                        type="button"
+                        size="sm"
+                        variant="outline"
+                        disabled={enablingPush}
+                        onClick={async () => {
+                          setEnablingPush(true);
+                          setPushEnableMsg("");
+                          unlockNotificationAudio();
+                          try {
+                            await enableThisDevice(userId);
+                            setDevicePushEnabled(true);
+                            playNotificationSound();
+                            setPushEnableMsg("Pop-up alerts turned on for this device.");
+                          } catch (e) {
+                            const why = e instanceof Error ? e.message : "";
+                            setPushEnableMsg(why === "blocked" ? "Notifications are blocked in browser settings." : "Could not enable notifications.");
+                          } finally {
+                            setEnablingPush(false);
+                          }
+                        }}
+                      >
+                        <BellRing className="mr-1 size-3.5" />
+                        {enablingPush ? "Turning on…" : "Turn on"}
+                      </Button>
+                    </div>
+                    {pushEnableMsg ? <p className="mt-1 text-slate-600">{pushEnableMsg}</p> : null}
+                  </div>
+                )}
+
+                <div className="max-h-[60vh] space-y-2 overflow-y-auto p-3">
+                  {shownItems.length === 0 ? (
+                    <p className="py-8 text-center text-sm text-slate-500">
+                      {tab === "unread" && items.length > 0
+                        ? "No unread notifications — switch to All to view recent updates."
+                        : "No notifications yet."}
+                    </p>
+                  ) : null}
+                  {shownItems.map((i) => {
+                    const isNew = !read.includes(i.id);
+                    const { Icon, iconClass, activeCard } = notifCategory(i.to, i.title);
+                    return (
+                      <Link
+                        key={i.id}
+                        to={societyPath(i.to, activeSlug) as never}
+                        onClick={() => {
+                          save([i.id]);
+                          setOpen(false);
+                        }}
+                        className={`flex items-start gap-3 rounded-2xl border p-3 text-sm transition hover:shadow-xs ${
+                          isNew ? activeCard : "border-slate-200/80 bg-white hover:bg-slate-50"
+                        }`}
+                      >
+                        <span
+                          className={`flex size-9 shrink-0 items-center justify-center rounded-xl shadow-xs ${iconClass}`}
+                          aria-hidden="true"
+                        >
+                          <Icon className="size-4" />
+                        </span>
+                        <div className="min-w-0 flex-1">
+                          <div className="flex items-start justify-between gap-2">
+                            <p className="flex min-w-0 items-center gap-1.5 font-bold leading-snug text-slate-900">
+                              {isNew && <span className="size-2 shrink-0 rounded-full bg-[#13234a]" />}
+                              <span className="truncate">{i.title}</span>
+                            </p>
+                            <span className="shrink-0 text-[11px] font-medium text-slate-400">
+                              {new Date(i.at).toLocaleString("en-IN", { day: "2-digit", month: "short" })}
+                            </span>
+                          </div>
+                          {i.detail ? <p className="mt-0.5 line-clamp-2 text-xs leading-snug text-slate-600">{i.detail}</p> : null}
+                          <p className="mt-1 text-[10.5px] text-slate-400">
+                            {new Date(i.at).toLocaleString("en-IN", { day: "2-digit", month: "short", hour: "2-digit", minute: "2-digit" })}
+                          </p>
+                        </div>
+                      </Link>
+                    );
+                  })}
+                </div>
+              </div>
+            </div>,
+            document.body,
+          )
+        : null}
     </div>
   );
 }

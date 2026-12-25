@@ -1,4 +1,4 @@
-import { Link, useLocation, useNavigate } from "@tanstack/react-router";
+import { Link, useLocation, useNavigate, useRouterState } from "@tanstack/react-router";
 import { VoiceAssistant } from "@/components/voice-assistant";
 import { useEffect, useState, type ReactNode } from "react";
 import { LayoutDashboard, Home, Users, DoorOpen, UserRound, Megaphone, HandCoins, MessageSquare, Files, LogOut, X, Landmark, History, Settings, PanelLeftClose, PanelLeftOpen, PhoneCall, Vote, BadgeCheck, LifeBuoy, KeyRound, Wallet, Building2, type LucideIcon } from "lucide-react";
@@ -14,6 +14,7 @@ import { LicenseGate } from "@/components/license-gate";
 import { FinanceTabs, FINANCE_PATHS } from "@/components/finance-tabs";
 import { HelpTabs, HELP_PATHS } from "@/components/help-tabs";
 import { BrandLogo, BrandMark } from "@/components/brand-logo";
+import { PageLoader } from "@/components/page-loader";
 import { formatSocietyName } from "@/lib/format";
 import { settingsDestination } from "@/lib/settings-access";
 import { societyPath, stripSocietySlug, useActiveSocietySlug } from "@/lib/society-url";
@@ -262,6 +263,10 @@ export function AppSidebarLayout({ children }: { children: ReactNode }) {
   const isSummaryView = new URLSearchParams(searchStr).get("view") === "summary";
   const isPhonePeCardsHome = !isTenantView && (isCommittee(role) ? pathname === "/dashboard" : pathname === "/my-flat");
   const hideMobileHomeDetails = isPhonePeCardsHome && !isSummaryView;
+  const isRoutePending = useRouterState({
+    select: (s) =>
+      s.status === "pending" && s.location.pathname !== s.resolvedLocation?.pathname,
+  });
 
   useEffect(() => {
     if (
@@ -288,9 +293,11 @@ export function AppSidebarLayout({ children }: { children: ReactNode }) {
           <LicenseGate>
             <FinanceTabs />
             <HelpTabs />
-            <div className={hideMobileHomeDetails ? "hidden" : undefined}>
-              {children}
-            </div>
+            {hideMobileHomeDetails ? null : isRoutePending ? (
+              <PageLoader title="Loading page…" />
+            ) : (
+              children
+            )}
           </LicenseGate>
         </div>
         <PhonePeBottomNav />

@@ -4,7 +4,7 @@ import { cn } from "@/lib/utils";
 export function BrandMark({ className }: { className?: string }) {
   return (
     <img
-      src="/sadancloud-mark.png"
+      src="/sadancloud-mark.png?v=2"
       alt="SadanCloud"
       className={cn("size-7 shrink-0 object-contain", className)}
     />

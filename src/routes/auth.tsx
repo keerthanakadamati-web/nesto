@@ -493,8 +493,8 @@ function AuthPage() {
         <div className="mx-auto max-w-md">
           <div className="flex items-center justify-between gap-3">
             <div className="flex min-w-0 items-center gap-3">
-              <div className="flex size-11 shrink-0 items-center justify-center rounded-2xl bg-white p-1.5 shadow-md sm:size-12">
-                <BrandMark className="size-8 sm:size-9" />
+              <div className="flex size-12 shrink-0 items-center justify-center rounded-2xl bg-white p-[2px] shadow-md sm:size-14">
+                <BrandMark className="size-11 sm:size-13" />
               </div>
               <div className="min-w-0">
                 <div className="truncate text-sm font-extrabold uppercase tracking-wide text-white">

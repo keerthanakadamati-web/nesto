@@ -161,19 +161,30 @@ async function fetchComplaintsData() {
   try {
     const { getDownloadURL, getStorage, listAll, ref } = await import("firebase/storage");
     const storage = getStorage();
-    for (const complaint of complaints) {
-      for (const [kind, prefix] of [["issue", `${complaint.id}/${complaint.owner_id}`], ["resolution", `${complaint.id}/resolution`]] as const) {
+    const jobs = complaints.flatMap((complaint) =>
+      (
+        [
+          ["issue", `${complaint.id}/${complaint.owner_id}`],
+          ["resolution", `${complaint.id}/resolution`],
+        ] as const
+      ).map(async ([kind, prefix]) => {
         try {
           const listed = await listAll(ref(storage, `complaint-photos/${prefix}`));
-          for (const item of listed.items) {
-            const url = await getDownloadURL(item);
-            photos.push({ complaintId: complaint.id, name: item.name, url, kind });
-          }
+          const urls = await Promise.all(
+            listed.items.map(async (item) => ({
+              complaintId: complaint.id,
+              name: item.name,
+              url: await getDownloadURL(item),
+              kind,
+            })),
+          );
+          photos.push(...urls);
         } catch {
           // Folder may not exist when no photos were attached.
         }
-      }
-    }
+      }),
+    );
+    await Promise.all(jobs);
   } catch {
     // Storage not configured or empty.
   }
@@ -192,14 +203,26 @@ async function fetchComplaintsData() {
   };
 }
 
-export const complaintOptions = queryOptions({ queryKey: ["complaints"], queryFn: fetchComplaintsData, staleTime: 0 });
+export const complaintQueryOptions = (societyId?: string | null) =>
+  queryOptions({
+    queryKey: ["complaints", societyId ?? "none"],
+    queryFn: fetchComplaintsData,
+    staleTime: 0,
+  });
+
+export const complaintOptions = complaintQueryOptions(null);
+
 export const Route = createFileRoute("/_authenticated/complaints")({
   head: () => ({ meta: [
     { title: "Complaints — SadanCloud" }, { name: "description", content: "Private apartment complaints, committee responses and resolution history." },
     { property: "og:title", content: "Complaints — SadanCloud" }, { property: "og:description", content: "Track your apartment complaints and committee updates securely." },
     { property: "og:type", content: "website" }, { name: "twitter:card", content: "summary" },
   ] }),
-  loader: ({ context }) => context.queryClient.ensureQueryData(complaintOptions),
+  loader: async ({ context }) => {
+    const user = await getFirebaseUser();
+    const societyId = user ? (await fetchUserRole(user.uid)).societyId : null;
+    return context.queryClient.ensureQueryData(complaintQueryOptions(societyId));
+  },
   errorComponent: ({ reset }) => {
     const router = useRouter();
     return (

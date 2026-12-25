@@ -11,7 +11,7 @@ import { triggerPush } from "@/lib/push-client";
 import { saveAdministrativeChange } from "@/lib/approval";
 import { canUploadResolutionPhoto, complaintCategories, complaintInput, complaintMatches, complaintPriorities, complaintStatuses, isOverdue, resolutionPhotoPrefix, validateComplaintPhoto } from "@/lib/complaint-rules";
 import { societyDocRef } from "@/lib/society-db";
-import { complaintOptions } from "@/routes/_authenticated/complaints";
+import { complaintQueryOptions } from "@/routes/_authenticated/complaints";
 import type { ComplaintRow } from "@/lib/db-types";
 
 async function updateComplaintDoc(complaintId: string, societyId: string | null | undefined, patch: Record<string, unknown>) {
@@ -60,10 +60,7 @@ function changes(before: Values, after: Values) {
 
 export function ComplaintsPage() {
   const { role, userId, societyName, societyId } = useSessionRole();
-  const { data, refetch } = useSuspenseQuery({
-    ...complaintOptions,
-    queryKey: ["complaints", societyId ?? "none"],
-  });
+  const { data, refetch } = useSuspenseQuery(complaintQueryOptions(societyId));
   const [selected, setSelected] = useState<string | null>(null);
   const [creating, setCreating] = useState(false);
   const [editing, setEditing] = useState(false);
