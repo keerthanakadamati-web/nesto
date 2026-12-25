@@ -406,7 +406,7 @@ async function loadItems(
                 : `due in ${ht.daysLeft} day${ht.daysLeft === 1 ? "" : "s"}`;
           const detail = `Flat ${flatNumber || "—"} · ${ht.periodLabel} (${when})`;
           const htId = `ht-${f.id}-${ht.periodKey}-${today}`;
-          const dest = isCommittee(role) ? "/my-maintenance" : "/my-flat";
+          const dest = "/house-tax";
           items.push({
             id: htId,
             title: "House tax reminder",
@@ -414,7 +414,6 @@ async function loadItems(
             at: stableAt,
             to: dest,
           });
-          bannerAlerts.push({ id: htId, title: "House tax reminder", detail, to: dest });
           triggerPush({
             eventType: "house_tax_reminder",
             eventId: `${f.id}-${ht.periodKey}-${today}`,

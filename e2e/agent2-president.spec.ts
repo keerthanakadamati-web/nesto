@@ -22,6 +22,10 @@ test.describe("Agent 2 — President (flat101) QA flows (S0 Demo)", () => {
     await expect(header.getByRole("button", { name: /Settings/i })).toHaveCount(0);
 
     const quickServices = page.getByRole("navigation", { name: "Quick services" });
+    await expect(quickServices.getByRole("link", { name: "My House Tax" })).toBeVisible();
+    await expect(quickServices.getByRole("link", { name: "My Receipts" })).toBeVisible();
+    await expect(quickServices.getByRole("link", { name: "Society Care" })).toBeVisible();
+    await expect(quickServices.getByRole("link", { name: "Equipment & AMC" })).toBeVisible();
     await expect(quickServices.getByRole("link", { name: /^Settings$/i })).toHaveCount(1);
     await expect(quickServices.getByRole("link", { name: /^Settings$/i })).toBeVisible();
 

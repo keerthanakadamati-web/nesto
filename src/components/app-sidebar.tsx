@@ -1,7 +1,7 @@
 import { Link, useLocation, useNavigate, useRouterState } from "@tanstack/react-router";
 import { VoiceAssistant } from "@/components/voice-assistant";
 import { useEffect, useState, type ReactNode } from "react";
-import { LayoutDashboard, Home, Users, DoorOpen, UserRound, Megaphone, HandCoins, MessageSquare, Files, LogOut, X, Landmark, History, Settings, PanelLeftClose, PanelLeftOpen, PhoneCall, Vote, BadgeCheck, LifeBuoy, KeyRound, Wallet, Building2, type LucideIcon } from "lucide-react";
+import { LayoutDashboard, Home, Users, DoorOpen, UserRound, Megaphone, HandCoins, MessageSquare, Files, LogOut, X, Landmark, History, Settings, PanelLeftClose, PanelLeftOpen, PhoneCall, Vote, BadgeCheck, LifeBuoy, KeyRound, Wallet, Building2, Award, Receipt, Wrench, type LucideIcon } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
 import { Field, Modal, Notice, PrimaryButton } from "@/components/app-ui";
@@ -12,14 +12,13 @@ import { isCommittee, roleLabel } from "@/lib/permissions";
 import { MobilePhonePeHeader, PhonePeBottomNav } from "@/components/mobile-phonepe-home";
 import { LicenseGate } from "@/components/license-gate";
 import { FinanceTabs, FINANCE_PATHS } from "@/components/finance-tabs";
-import { HelpTabs, HELP_PATHS } from "@/components/help-tabs";
 import { BrandLogo, BrandMark } from "@/components/brand-logo";
 import { PageLoader } from "@/components/page-loader";
 import { formatSocietyName } from "@/lib/format";
 import { settingsDestination } from "@/lib/settings-access";
 import { societyPath, stripSocietySlug, useActiveSocietySlug } from "@/lib/society-url";
 
-type Destination = "/societies" | "/license" | "/polls" | "/equipment" | "/directory" | "/gallery" | "/storage" | "/complaints" | "/documents" | "/owners" | "/tenants" | "/maintenance" | "/payments" | "/settings" | "/reports" | "/approvals" | "/dashboard" | "/my-flat" | "/expenses" | "/daily-expenses" | "/flats" | "/house-tax" | "/fund" | "/my-maintenance" | "/my-payments" | "/my-tenants" | "/announcements" | "/profile" | "/support" | "/demo";
+type Destination = "/societies" | "/license" | "/polls" | "/equipment" | "/directory" | "/gallery" | "/storage" | "/complaints" | "/documents" | "/owners" | "/tenants" | "/maintenance" | "/payments" | "/settings" | "/reports" | "/approvals" | "/dashboard" | "/my-flat" | "/expenses" | "/daily-expenses" | "/flats" | "/house-tax" | "/my-house-tax" | "/fund" | "/my-maintenance" | "/my-payments" | "/my-tenants" | "/announcements" | "/committee" | "/profile" | "/support" | "/demo";
 type MenuItem = { label: string; icon: LucideIcon; to?: Destination | undefined; summaryView?: boolean };
 
 function Navigation() {
@@ -38,7 +37,8 @@ function Navigation() {
   const [pinError, setPinError] = useState("");
   const home: Destination = isCommittee(role) ? "/dashboard" : isTenantView ? "/my-maintenance" : "/my-flat";
   const items: MenuItem[] = isTenantView ? [
-    { label: "Maintenance & Receipts", icon: HandCoins, to: "/my-maintenance" },
+    { label: "Bills", icon: HandCoins, to: "/my-maintenance" },
+    { label: "Receipts", icon: Receipt, to: "/my-payments" },
     { label: "Announcements", icon: Megaphone, to: "/announcements" },
   ] : role === "admin" ? (
     activeSlug ? [
@@ -66,6 +66,8 @@ function Navigation() {
     { label: "Home", icon: Home, to: home },
     { label: "Dashboard", icon: LayoutDashboard, to: home, summaryView: true },
     { label: "My Flat & Maintenance", icon: UserRound, to: "/my-maintenance" },
+    { label: "My Receipts", icon: Receipt, to: "/my-payments" },
+    { label: "My House Tax", icon: Building2, to: "/my-house-tax" },
     { label: "My Daily Expenses", icon: Wallet, to: "/daily-expenses" },
     { label: "Flats & Residents", icon: DoorOpen, to: "/flats" },
     { label: "Announcements", icon: Megaphone, to: "/announcements" },
@@ -75,11 +77,15 @@ function Navigation() {
     { label: "Documents", icon: Files, to: "/documents" },
     { label: "Proposals / History", icon: History, to: "/approvals" },
     { label: "Society Care", icon: PhoneCall, to: "/directory" },
+    { label: "Equipment & AMC", icon: Wrench, to: "/equipment" },
     { label: "Polls & Voting", icon: Vote, to: "/polls" },
+    { label: "Managing Committee", icon: Award, to: "/committee" },
   ] : isCommittee(role) ? [
     { label: "Home", icon: Home, to: home },
     { label: "Dashboard", icon: LayoutDashboard, to: home, summaryView: true },
     { label: "My Flat & Maintenance", icon: UserRound, to: "/my-maintenance" },
+    { label: "My Receipts", icon: Receipt, to: "/my-payments" },
+    { label: "My House Tax", icon: Building2, to: "/my-house-tax" },
     { label: "My Daily Expenses", icon: Wallet, to: "/daily-expenses" },
     { label: "Flats & Residents", icon: DoorOpen, to: "/flats" },
     { label: "House Tax", icon: Building2, to: "/house-tax" },
@@ -89,7 +95,9 @@ function Navigation() {
     { label: "Complaints", icon: MessageSquare, to: "/complaints" },
     { label: "Documents", icon: Files, to: "/documents" },
     { label: "Society Care", icon: PhoneCall, to: "/directory" },
+    { label: "Equipment & AMC", icon: Wrench, to: "/equipment" },
     { label: "Polls & Voting", icon: Vote, to: "/polls" },
+    { label: "Managing Committee", icon: Award, to: "/committee" },
     { label: "Proposals / History", icon: History, to: "/approvals" },
     { label: "Technical Support", icon: LifeBuoy, to: "/support" },
   ] : [
@@ -102,7 +110,9 @@ function Navigation() {
     { label: "Complaints", icon: MessageSquare, to: "/complaints" },
     { label: "Documents", icon: Files, to: "/documents" },
     { label: "Society Care", icon: PhoneCall, to: "/directory" },
+    { label: "Equipment & AMC", icon: Wrench, to: "/equipment" },
     { label: "Polls & Voting", icon: Vote, to: "/polls" },
+    { label: "Managing Committee", icon: Award, to: "/committee" },
   ];
 
   useEffect(() => { setOpenMobile(false); }, [pathname, setOpenMobile]);
@@ -148,8 +158,7 @@ function Navigation() {
                   ? pathname === to && (summaryView ? isSummaryView : !isSummaryView)
                   : pathname === to ||
                     (to === "/my-maintenance" && pathname === "/my-payments") ||
-                    (to === "/fund" && FINANCE_PATHS.includes(pathname)) ||
-                    (to === "/directory" && HELP_PATHS.includes(pathname))
+                    (to === "/fund" && FINANCE_PATHS.includes(pathname))
                 : false;
               return (
                 <SidebarMenuItem key={label}>
@@ -292,7 +301,6 @@ export function AppSidebarLayout({ children }: { children: ReactNode }) {
         <div className="flex-1">
           <LicenseGate>
             <FinanceTabs />
-            <HelpTabs />
             {hideMobileHomeDetails ? null : isRoutePending ? (
               <PageLoader title="Loading page…" />
             ) : (

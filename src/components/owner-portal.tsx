@@ -1,11 +1,8 @@
 import { MyFlatDetails } from "@/components/my-flat-details";
-import { HouseTaxCard } from "@/components/house-tax-card";
-import { CommitteeBoard } from "@/components/committee-board";
-import { CommitteeMessagesCard } from "@/components/committee-messages";
 import { PageLoader } from "@/components/page-loader";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Check, Copy } from "lucide-react";
+import { ArrowRight, Check, CheckCircle2, Clock, Copy, Download, ReceiptText, XCircle } from "lucide-react";
 
 import {
   Eyebrow,
@@ -20,7 +17,7 @@ import {
 } from "@/components/app-ui";
 import { collection, doc, getDoc, getDocs, query, updateDoc, where } from "firebase/firestore";
 import { getFirebaseFirestore, getFirebaseUser } from "@/integrations/firebase/client";
-import { currentMonthLabel, rupees, shortDate } from "@/lib/format";
+import { currentMonthLabel, monthName, rupees, shortDate } from "@/lib/format";
 import { loadBillingConfiguration, loadSocietySettings } from "@/lib/configuration";
 import { maintenanceStatement } from "@/lib/maintenance";
 import { societyDate } from "@/lib/accounting-date";
@@ -33,44 +30,7 @@ import { societyPath, useActiveSocietySlug } from "@/lib/society-url";
 import { ProfileNameForm } from "@/components/profile-name-form";
 import { PushSettings } from "@/components/push-settings";
 import { fetchUserRole, signOutEverything } from "@/lib/session";
-import { AnnouncementCard, loadAnnouncements, type Announcement } from "@/components/announcements-ui";
 import { classifyPaymentScope, submitPayment, uploadPaymentProof } from "@/lib/payment-submission";
-import { PaymentProofModal, type PaymentProofTarget } from "@/components/payment-proof-modal";
-
-function LatestAnnouncement() {
-  const { userId, role, joinedDate } = useSessionRole();
-  const [latest, setLatest] = useState<Announcement | null | undefined>(undefined);
-  useEffect(() => {
-    let active = true;
-    (async () => {
-      const { societyId } = userId ? await fetchUserRole(userId) : { societyId: null };
-      const committee = isCommittee(role);
-      const rows = await loadAnnouncements(true, 1, societyId, {
-        isCommittee: committee,
-        sinceDate: committee ? null : joinedDate,
-      });
-      if (active) setLatest(rows[0] ?? null);
-    })();
-    return () => { active = false; };
-  }, [userId, role, joinedDate]);
-  return (
-    <Panel className="mt-6">
-      <p className="font-display text-xl font-semibold tracking-tight">Latest announcement</p>
-      <div className="mt-3">
-        {latest ? (
-          <>
-            <AnnouncementCard a={latest} />
-            <Link to="/announcements" className="mt-3 inline-block text-sm font-semibold text-primary">
-              View all announcements
-            </Link>
-          </>
-        ) : latest === null ? (
-          <p className="text-sm text-muted-foreground">No announcements yet.</p>
-        ) : null}
-      </div>
-    </Panel>
-  );
-}
 
 type Account = {
   id: string;
@@ -101,7 +61,33 @@ type Payment = {
   reference: string | null;
   receipt_no: string;
   recorded_by: string | null;
+  created_at: string | null;
+  updated_at: string | null;
 };
+
+function formatMonthYearLabel(raw: string): string {
+  const trimmed = raw.trim();
+  if (/^\d{4}-\d{2}$/.test(trimmed)) return monthName(trimmed);
+  return trimmed || "Monthly Maintenance";
+}
+
+function formatSubmissionDateTime(iso: string | null | undefined, fallbackDate: string): string {
+  if (iso) {
+    const parsed = new Date(iso);
+    if (!Number.isNaN(parsed.getTime())) {
+      return parsed.toLocaleString("en-IN", {
+        day: "2-digit",
+        month: "short",
+        year: "numeric",
+        hour: "2-digit",
+        minute: "2-digit",
+        hour12: true,
+        timeZone: "Asia/Kolkata",
+      });
+    }
+  }
+  return shortDate(fallbackDate);
+}
 
 export type OwnerView = "dashboard" | "maintenance" | "payments" | "tenants" | "profile";
 
@@ -119,11 +105,13 @@ export function OwnerPortal({ view }: { view: OwnerView }) {
   const [loading, setLoading] = useState(true);
   const [payOpen, setPayOpen] = useState(false);
   const [payMessage, setPayMessage] = useState("");
-  const [proofTarget, setProofTarget] = useState<PaymentProofTarget | null>(null);
   const [loadError, setLoadError] = useState("");
   const paymentVersion = useRef(0);
 
-  const account = accounts.find((a) => a.id === selectedId) ?? accounts[0] ?? null;
+  const rentedAccounts = accounts.filter((a) => occupancyById[a.id] === "rented");
+  const tenantSourceAccounts = rentedAccounts.length > 0 ? rentedAccounts : accounts;
+  const visibleAccounts = isTenantView ? tenantSourceAccounts.slice(0, 1) : accounts;
+  const account = visibleAccounts.find((a) => a.id === selectedId) ?? visibleAccounts[0] ?? null;
 
   const load = useCallback(async () => {
     setLoadError("");
@@ -163,6 +151,8 @@ export function OwnerPortal({ view }: { view: OwnerView }) {
           reference: typeof data["reference"] === "string" ? data["reference"] : null,
           receipt_no: String(data["receipt_no"] ?? ""),
           recorded_by: typeof data["recorded_by"] === "string" ? data["recorded_by"] : null,
+          created_at: typeof data["created_at"] === "string" ? data["created_at"] : null,
+          updated_at: typeof data["updated_at"] === "string" ? data["updated_at"] : null,
         };
       });
       const occ: Record<string, string> = {};
@@ -242,6 +232,8 @@ export function OwnerPortal({ view }: { view: OwnerView }) {
             reference: typeof data["reference"] === "string" ? data["reference"] : null,
             receipt_no: String(data["receipt_no"] ?? ""),
             recorded_by: typeof data["recorded_by"] === "string" ? data["recorded_by"] : null,
+            created_at: typeof data["created_at"] === "string" ? data["created_at"] : null,
+            updated_at: typeof data["updated_at"] === "string" ? data["updated_at"] : null,
           };
         })
         .sort((a, b) => b.paid_on.localeCompare(a.paid_on));
@@ -327,25 +319,27 @@ export function OwnerPortal({ view }: { view: OwnerView }) {
   return (
     <main className="min-h-screen px-3 py-4 md:px-10 md:py-8">
       <div className="mx-auto max-w-6xl space-y-5">
-        <PageHero
-          eyebrow={isTenantView ? "Tenant portal" : "Owner portal"}
-          title={
-            view === "profile"
-              ? "Settings"
-              : view === "maintenance"
-                ? "Maintenance & Receipts"
-                : view === "payments"
-                  ? "My Payments"
-                  : view === "tenants"
-                    ? "My Tenants"
-                    : (societyName ?? "Your apartment").toUpperCase()
-          }
-          subtitle={
-            view === "profile"
-              ? "Account details, owner PIN & notification preferences"
-              : (societyName ?? "Your apartment").toUpperCase()
-          }
-        />
+        {!(isTenantView && view === "maintenance") ? (
+          <PageHero
+            eyebrow={isTenantView ? "Tenant portal" : "Owner portal"}
+            title={
+              view === "profile"
+                ? "Settings"
+                : view === "maintenance"
+                  ? "Maintenance & Receipts"
+                  : view === "payments"
+                    ? "My Payments"
+                    : view === "tenants"
+                      ? "My Tenants"
+                      : (societyName ?? "Your apartment").toUpperCase()
+            }
+            subtitle={
+              view === "profile"
+                ? "Account details, owner PIN & notification preferences"
+                : (societyName ?? "Your apartment").toUpperCase()
+            }
+          />
+        ) : null}
         {payMessage ? <Notice tone="ok">{payMessage}</Notice> : null}
 
         {view === "profile" ? (<>
@@ -357,75 +351,155 @@ export function OwnerPortal({ view }: { view: OwnerView }) {
               <div className="flex justify-between gap-3"><span className="text-muted-foreground">Role</span><span className="font-medium">{roleLabel(role)}</span></div>
               <div className="flex flex-wrap justify-between gap-3"><span className="text-muted-foreground">Email</span><span className="min-w-0 break-all font-medium">{email}</span></div>
               <div className="flex justify-between gap-3"><span className="text-muted-foreground">Mobile</span><span className="font-medium">{profileDisplayMobile}</span></div>
-              <div className="flex flex-wrap justify-between gap-3"><span className="text-muted-foreground">Flats</span><span className="min-w-0 break-words font-medium">{accounts.map((a) => a.flat_number).join(", ")}</span></div>
+              <div className="flex flex-wrap justify-between gap-3"><span className="text-muted-foreground">Flats</span><span className="min-w-0 break-words font-medium">{visibleAccounts.map((a) => a.flat_number).join(", ")}</span></div>
             </div>
             {userId && <ProfileNameForm userId={userId} initialName={isTenantView ? (name ?? account.tenant_name) : (name ?? account.resident_name)} />}
-            {userId && !portal.isTenantAccount && accounts.some((a) => occupancyById[a.id] === "rented") && (
-              <OwnerPinSettings userId={userId} flatIds={accounts.map((a) => a.id)} />
+            {userId && !portal.isTenantAccount && visibleAccounts.some((a) => occupancyById[a.id] === "rented") && (
+              <OwnerPinSettings userId={userId} flatIds={visibleAccounts.map((a) => a.id)} />
             )}
             {userId && <PushSettings userId={userId} />}
           </Panel>
-          {userId && !isTenantView && <HouseTaxCard userId={userId} />}
           {userId && !isTenantView && <MyFlatDetails userId={userId} />}
           </>
         ) : (<>
         {view === "dashboard" ? (
-          <>
-            <AccountOverview
-              accounts={accounts}
-              occupancyById={occupancyById}
-              ownerName={isTenantView ? (name ?? account.tenant_name ?? "Tenant") : (name ?? account.resident_name)}
-            />
-            {userId && !isTenantView ? <HouseTaxCard userId={userId} /> : null}
-            {!isTenantView ? (
-              <Panel className="mt-6 flex flex-wrap items-center justify-between gap-4">
-                <div>
-                  <p className="font-mono text-[11px] uppercase tracking-[0.2em] text-muted-foreground">Personal tracker</p>
-                  <p className="mt-1 font-display text-xl font-semibold tracking-tight">My Daily Expenses</p>
-                  <p className="mt-1 text-sm text-muted-foreground">Private monthly household spend, budget &amp; daily log (visible only to you).</p>
-                </div>
-                <Link to={societyPath("/daily-expenses", activeSlug) as never} className={quickLink}>
-                  Open daily tracker
-                </Link>
-              </Panel>
-            ) : null}
-            {userId ? <CommitteeMessagesCard userId={userId} /> : null}
-            <LatestAnnouncement />
-            <CommitteeBoard />
-          </>
+          <AccountOverview
+            accounts={visibleAccounts}
+            occupancyById={occupancyById}
+            activeSlug={activeSlug}
+          />
         ) : null}
         {view !== "dashboard" && (<>
-        {(!portal.isTenantAccount || accounts.length > 1) ? (
-          <Panel className="mt-8">
-            <p className="font-display text-xl font-semibold tracking-tight">My flats</p>
-            <p className="mt-1 text-sm text-muted-foreground">Tap a flat to see its details.</p>
-            <ul className="mt-4 divide-y divide-border">
-              {accounts.map((a) => (
-                <li key={a.id}>
-                  <button
-                    onClick={() => setSelectedId(a.id)}
-                    className={`flex w-full items-center justify-between gap-3 rounded-xl px-3 py-3 text-left ${
-                      a.id === account.id ? "bg-muted" : ""
-                    }`}
-                  >
-                    <div>
-                      <p className="font-semibold">Flat {a.flat_number}</p>
-                      <p className="text-xs text-muted-foreground">
-                        {occupancyById[a.id] === "rented"
-                          ? (a.tenant_name ? `Rented · Tenant: ${a.tenant_name}` : "Rented")
-                          : "Owner Occupied"}
-                      </p>
-                    </div>
-                    <StatusPill status={a.status} />
-                  </button>
-                </li>
-              ))}
-            </ul>
-          </Panel>
+        {view === "tenants" && visibleAccounts.length > 1 ? (
+          <div className="flex flex-wrap gap-2" role="group" aria-label="Select flat">
+            {visibleAccounts.map((a) => (
+              <button
+                key={a.id}
+                type="button"
+                onClick={() => setSelectedId(a.id)}
+                className={`rounded-full px-4 py-2 text-xs font-bold transition ${
+                  a.id === account.id
+                    ? "bg-[#13234a] text-white shadow-sm"
+                    : "border border-slate-200 bg-white text-slate-700 hover:bg-slate-50"
+                }`}
+              >
+                Flat {a.flat_number}
+              </button>
+            ))}
+          </div>
         ) : null}
 
-        <section className="mt-6 grid gap-6 lg:grid-cols-[1fr_0.95fr]">
-          {(view === "maintenance" || view === "payments") && <Panel>
+        {view === "payments" ? (
+          <Panel>
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div>
+                <p className="font-display text-xl font-semibold tracking-tight">Monthly Receipts</p>
+                <p className="mt-1 text-xs text-muted-foreground">
+                  Confirmed maintenance receipts with billing month &amp; year for Flat {account.flat_number}.
+                </p>
+              </div>
+              {visibleAccounts.length > 1 ? (
+                <div className="flex flex-wrap gap-2" role="group" aria-label="Select flat">
+                  {visibleAccounts.map((a) => (
+                    <button
+                      key={a.id}
+                      type="button"
+                      onClick={() => setSelectedId(a.id)}
+                      className={`rounded-full px-3.5 py-1.5 text-xs font-bold transition ${
+                        a.id === account.id
+                          ? "bg-[#13234a] text-white shadow-sm"
+                          : "border border-slate-200 bg-white text-slate-700 hover:bg-slate-50"
+                      }`}
+                    >
+                      Flat {a.flat_number}
+                    </button>
+                  ))}
+                </div>
+              ) : null}
+            </div>
+            {(() => {
+              const confirmedReceipts = visiblePayments.filter((p) => p.status === "confirmed");
+              if (confirmedReceipts.length === 0) {
+                return (
+                  <p className="mt-5 text-sm text-muted-foreground">
+                    No receipts yet for Flat {account.flat_number}. Once a payment is confirmed, your monthly receipt appears here.
+                  </p>
+                );
+              }
+              return (
+                <ul className="mt-5 divide-y divide-border">
+                  {confirmedReceipts.map((p) => (
+                    <li
+                      key={p.id}
+                      className="flex flex-wrap items-center justify-between gap-3 py-3.5"
+                    >
+                      <div className="flex min-w-0 items-center gap-3">
+                        <div className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-emerald-50 text-emerald-700 ring-1 ring-emerald-200">
+                          <ReceiptText className="size-5" />
+                        </div>
+                        <div className="min-w-0">
+                          <p className="font-semibold text-slate-900">
+                            {formatMonthYearLabel(p.month_covered)}
+                          </p>
+                          <p className="mt-0.5 text-xs text-muted-foreground">
+                            Receipt #{p.receipt_no || "—"} · Paid {shortDate(p.paid_on)} ·{" "}
+                            {p.method === "upi" ? "UPI" : "Cash"}
+                          </p>
+                        </div>
+                      </div>
+                      <div className="flex items-center gap-3">
+                        <span className="font-mono text-sm font-bold text-slate-900">
+                          {rupees(p.amount)}
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() =>
+                            void downloadReceipt({
+                              receiptNo: p.receipt_no,
+                              flatNumber: account.flat_number,
+                              residentName: account.resident_name,
+                              ...(isRentedFlat || isTenantView ? { tenantName: tenantDisplayName } : {}),
+                              amount: p.amount,
+                              method: p.method,
+                              paidOn: p.paid_on,
+                              monthCovered: formatMonthYearLabel(p.month_covered),
+                              reference: p.reference,
+                              ...(societyName ? { societyName } : {}),
+                            })
+                          }
+                          className="inline-flex cursor-pointer items-center gap-1.5 rounded-full bg-[#13234a] px-3.5 py-1.5 text-xs font-bold text-white shadow-xs hover:bg-[#1a3166]"
+                        >
+                          <Download className="size-3.5" />
+                          Receipt
+                        </button>
+                      </div>
+                    </li>
+                  ))}
+                </ul>
+              );
+            })()}
+          </Panel>
+        ) : (
+        <section className={`${isTenantView && view === "maintenance" ? "mt-2" : "mt-6"} grid gap-6 lg:grid-cols-[1fr_0.95fr]`}>
+          {view === "maintenance" && <Panel>
+            {visibleAccounts.length > 1 ? (
+              <div className="mb-4 flex flex-wrap gap-2" role="group" aria-label="Select flat">
+                {visibleAccounts.map((a) => (
+                  <button
+                    key={a.id}
+                    type="button"
+                    onClick={() => setSelectedId(a.id)}
+                    className={`rounded-full px-3.5 py-1.5 text-xs font-bold transition ${
+                      a.id === account.id
+                        ? "bg-[#13234a] text-white shadow-sm"
+                        : "border border-slate-200 bg-white text-slate-700 hover:bg-slate-50"
+                    }`}
+                  >
+                    Flat {a.flat_number}
+                  </button>
+                ))}
+              </div>
+            ) : null}
             <div className="flex items-start justify-between gap-4">
               <div>
                 <p className="font-display text-3xl font-bold tracking-tight">
@@ -493,61 +567,69 @@ export function OwnerPortal({ view }: { view: OwnerView }) {
             <p className="mt-3 text-center text-xs text-muted-foreground">
               Pay by UPI, then enter the reference number so the committee can confirm it.
             </p>
-            <p className="mt-2 text-center text-xs text-muted-foreground">
-              Prefer cash? You can also pay the Secretary or Treasurer in cash. They will record
-              it and your receipt will appear here.
-            </p>
+              {!isTenantView ? (
+                <p className="mt-2 text-center text-xs text-muted-foreground">
+                  Prefer cash? You can also pay the Secretary or Treasurer in cash. They will record
+                  it and your receipt will appear under Receipts.
+                </p>
+              ) : null}
           </Panel>}
 
-          {(view === "maintenance" || view === "payments") && <Panel>
+          {view === "maintenance" && <Panel>
             <p className="font-display text-xl font-semibold tracking-tight">Payment history</p>
             {visiblePayments.length === 0 ? (
-              <p className="mt-4 text-sm text-muted-foreground">No payments yet.</p>
+              <p className="mt-4 text-sm text-muted-foreground">No payments submitted yet.</p>
             ) : (
-              <ul className="ledger mt-4 divide-y divide-border">
-                {visiblePayments.map((p) => (
-                  <li key={p.id} className="flex items-center justify-between gap-3 py-3 pl-11">
-                    <div>
-                      <p className="font-medium">{p.month_covered}</p>
-                      <p className="text-xs text-muted-foreground">
-                        {p.method === "upi" ? "UPI" : "Cash"} · {shortDate(p.paid_on)} ·{" "}
-                        {p.status === "confirmed"
-                          ? "Confirmed"
-                          : p.status === "pending"
-                            ? "Waiting for committee"
-                            : "Not accepted"}
-                      </p>
-                    </div>
-                    <div className="flex items-center gap-3">
-                      <span className="font-mono text-sm">{rupees(p.amount)}</span>
-                      {p.method === "upi" ? (
-                        <button type="button" onClick={() => setProofTarget({ paymentId: p.id, flatId: p.flat_id, paidOn: p.paid_on, flatNumber: account.flat_number, amount: p.amount, reference: p.reference })} className="cursor-pointer rounded-full bg-muted px-3 py-1.5 text-xs font-semibold text-foreground ring-1 ring-border hover:bg-accent">Screenshot</button>
-                      ) : null}
-                      {p.status === "confirmed" ? (
-                        <button
-                          type="button"
-                          onClick={() =>
-                            void downloadReceipt({
-                              receiptNo: p.receipt_no,
-                              flatNumber: account.flat_number,
-                              residentName: account.resident_name,
-                              ...(isRentedFlat || isTenantView ? { tenantName: tenantDisplayName } : {}),
-                              amount: p.amount,
-                              method: p.method,
-                              paidOn: p.paid_on,
-                              monthCovered: p.month_covered,
-                              reference: p.reference,
-                              ...(societyName ? { societyName } : {}),
-                            })
-                          }
-                          className="cursor-pointer rounded-full bg-primary/10 px-3 py-1.5 text-xs font-semibold text-primary ring-1 ring-primary/30 hover:bg-primary/20"
-                        >
-                          Receipt
-                        </button>
-                      ) : null}
-                    </div>
-                  </li>
-                ))}
+              <ul className="mt-4 divide-y divide-border">
+                {visiblePayments.map((p) => {
+                  const isPaid = p.status === "confirmed";
+                  const isPending = p.status === "pending";
+                  const submittedAt = formatSubmissionDateTime(p.created_at, p.paid_on);
+                  const declinedAt =
+                    !isPaid && !isPending && p.updated_at
+                      ? formatSubmissionDateTime(p.updated_at, p.paid_on)
+                      : null;
+                  return (
+                    <li key={p.id} className="flex items-start justify-between gap-3 py-3.5">
+                      <div className="flex min-w-0 items-start gap-2.5">
+                        {isPaid ? (
+                          <CheckCircle2 className="mt-0.5 size-4 shrink-0 text-emerald-600" />
+                        ) : isPending ? (
+                          <Clock className="mt-0.5 size-4 shrink-0 text-amber-600" />
+                        ) : (
+                          <XCircle className="mt-0.5 size-4 shrink-0 text-rose-600" />
+                        )}
+                        <div className="min-w-0">
+                          <p className="font-medium text-slate-900">
+                            {formatMonthYearLabel(p.month_covered)}
+                          </p>
+                          <p
+                            className={`mt-0.5 text-xs font-semibold ${
+                              isPaid
+                                ? "text-emerald-700"
+                                : isPending
+                                  ? "text-amber-700"
+                                  : "text-rose-700"
+                            }`}
+                          >
+                            {isPaid
+                              ? "Paid · Transaction successful"
+                              : isPending
+                                ? "Pending confirmation"
+                                : "Declined"}
+                          </p>
+                          <p className="mt-0.5 text-xs text-muted-foreground">
+                            Submitted {submittedAt} · {p.method === "upi" ? "UPI" : "Cash"}
+                            {declinedAt ? ` · Declined ${declinedAt}` : ""}
+                          </p>
+                        </div>
+                      </div>
+                      <span className="shrink-0 font-mono text-sm font-semibold text-slate-900">
+                        {rupees(p.amount)}
+                      </span>
+                    </li>
+                  );
+                })}
               </ul>
             )}
           </Panel>}
@@ -563,7 +645,7 @@ export function OwnerPortal({ view }: { view: OwnerView }) {
             </div>
           )}
         </section>
-        {view === "maintenance" && userId && !isTenantView ? <HouseTaxCard userId={userId} /> : null}
+        )}
         </>)}
         </>)}
       </div>
@@ -586,22 +668,18 @@ export function OwnerPortal({ view }: { view: OwnerView }) {
           }}
         />
       ) : null}
-      <PaymentProofModal target={proofTarget} onClose={() => setProofTarget(null)} />
     </main>
   );
 }
 
-const quickLink =
-  "inline-flex items-center rounded-2xl bg-muted px-4 py-2.5 text-sm font-semibold text-foreground ring-1 ring-border hover:bg-accent";
-
 function AccountOverview({
   accounts,
   occupancyById,
-  ownerName,
+  activeSlug,
 }: {
   accounts: Account[];
   occupancyById: Record<string, string>;
-  ownerName: string;
+  activeSlug: string | null;
 }) {
   const total = accounts.length;
   const rented = accounts.filter((a) => occupancyById[a.id] === "rented").length;
@@ -609,51 +687,114 @@ function AccountOverview({
   const paid = accounts.filter((a) => a.status === "paid").length;
   const pending = total - paid;
   const outstanding = accounts.reduce((sum, a) => sum + Number(a.outstanding ?? 0), 0);
-  const pendingFlats = accounts.filter((a) => a.status !== "paid").length;
+  const firstFlat = accounts[0];
 
-  const stats: { label: string; value: string; tone?: "sage" | "clay" | undefined }[] = [
-    { label: "Total flats", value: String(total) },
-    { label: "Owner occupied", value: String(ownerOccupied) },
-    { label: "Rented", value: String(rented) },
-    { label: "Maintenance paid", value: String(paid), tone: "sage" },
-    { label: "Maintenance pending", value: String(pending), tone: pending > 0 ? "clay" : undefined },
-    {
-      label: "Total outstanding",
-      value: rupees(outstanding),
-      tone: outstanding > 0 ? "clay" : "sage",
-    },
-  ];
+  const identityTitle =
+    total === 1 && firstFlat
+      ? `Flat ${firstFlat.flat_number} · ${occupancyById[firstFlat.id] === "rented" ? "Rented" : "Owner Occupied"}`
+      : `${total} Flats · ${accounts.map((a) => a.flat_number).join(", ")}`;
 
   return (
-    <Panel>
-      <p className="font-mono text-[11px] uppercase tracking-[0.2em] text-muted-foreground">
-        Account overview
-      </p>
-      <h2 className="mt-1 font-display text-2xl font-bold tracking-tight md:text-3xl">
-        Welcome, {ownerName}
-      </h2>
-
-      <div className="mt-5 grid grid-cols-2 gap-x-6 gap-y-4 sm:grid-cols-3 lg:grid-cols-6">
-        {stats.map((s) => (
-          <div key={s.label} className="min-w-0">
-            <p className="text-xs text-muted-foreground">{s.label}</p>
-            <p
-              className={`break-words font-display text-xl font-semibold tabular-nums sm:text-2xl ${
-                s.tone === "sage" ? "text-sage-deep" : s.tone === "clay" ? "text-clay-deep" : ""
-              }`}
-            >
-              {s.value}
+    <div className="space-y-4">
+      <section className="rounded-3xl bg-gradient-to-br from-[#13234a] via-[#1a3166] to-[#122854] p-5 text-white shadow-md sm:p-6">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="min-w-0">
+            <p className="font-mono text-[11px] uppercase tracking-[0.2em] text-sky-200">
+              {total > 1 ? "My Flats Overview" : "My Residence"} · {currentMonthLabel()}
             </p>
+            <h2 className="mt-1 font-display text-xl font-extrabold tracking-tight text-white sm:text-2xl">
+              {identityTitle}
+            </h2>
           </div>
-        ))}
-      </div>
-
-      {outstanding > 0 ? (
-        <div className="mt-5 rounded-2xl bg-clay/20 px-4 py-3 text-sm font-medium text-clay-deep">
-          {pendingFlats} flat{pendingFlats === 1 ? " has" : "s have"} outstanding maintenance.
+          <span
+            className={`inline-flex shrink-0 items-center rounded-full px-3.5 py-1.5 text-xs font-extrabold ${
+              outstanding > 0
+                ? "bg-amber-400 text-slate-950"
+                : "bg-emerald-400/20 text-emerald-200 ring-1 ring-emerald-300/40"
+            }`}
+          >
+            {outstanding > 0 ? `Due ${rupees(outstanding)}` : "All Paid ✓"}
+          </span>
         </div>
-      ) : null}
-    </Panel>
+
+        {total > 1 ? (
+          <div className="mt-4 flex flex-wrap gap-2 border-t border-white/15 pt-3 text-xs font-semibold text-sky-100">
+            <span className="rounded-full bg-white/10 px-3 py-1">Total flats: {total}</span>
+            <span className="rounded-full bg-white/10 px-3 py-1">Owner occupied: {ownerOccupied}</span>
+            <span className="rounded-full bg-white/10 px-3 py-1">Rented: {rented}</span>
+            <span className="rounded-full bg-white/10 px-3 py-1">Paid: {paid}</span>
+            {pending > 0 ? (
+              <span className="rounded-full bg-amber-400/25 px-3 py-1 text-amber-200">
+                Pending: {pending}
+              </span>
+            ) : null}
+          </div>
+        ) : null}
+      </section>
+
+      <div className={`grid gap-4 ${total > 1 ? "sm:grid-cols-2" : ""}`}>
+        {accounts.map((a) => {
+          const isRented = occupancyById[a.id] === "rented";
+          const hasFlatDue = Number(a.outstanding ?? 0) > 0;
+          return (
+            <Panel key={a.id} className="mt-0 flex flex-col justify-between gap-4">
+              <div>
+                <div className="flex items-start justify-between gap-3">
+                  <div>
+                    <p className="font-display text-2xl font-bold tracking-tight text-slate-900">
+                      Flat {a.flat_number}
+                    </p>
+                    <p className="mt-0.5 text-xs text-muted-foreground">
+                      {isRented
+                        ? a.tenant_name
+                          ? `Rented · Tenant: ${a.tenant_name}`
+                          : "Rented"
+                        : "Owner Occupied"}
+                    </p>
+                  </div>
+                  <StatusPill status={a.status} />
+                </div>
+
+                <div className="mt-4 grid grid-cols-3 gap-3 border-t border-border pt-3">
+                  <div>
+                    <p className="text-[11px] text-muted-foreground">This Month</p>
+                    <p className="mt-0.5 font-mono text-sm font-bold text-slate-900">
+                      {rupees(a.current_month_amount)}
+                    </p>
+                  </div>
+                  <div>
+                    <p className="text-[11px] text-muted-foreground">Total Due</p>
+                    <p
+                      className={`mt-0.5 font-mono text-sm font-bold ${
+                        hasFlatDue ? "text-clay-deep" : "text-sage-deep"
+                      }`}
+                    >
+                      {rupees(a.outstanding)}
+                    </p>
+                  </div>
+                  <div>
+                    <p className="text-[11px] text-muted-foreground">Advance</p>
+                    <p className="mt-0.5 font-mono text-sm font-bold text-slate-900">
+                      {rupees(a.advance_credit)}
+                    </p>
+                  </div>
+                </div>
+              </div>
+
+              <div className="flex justify-end">
+                <Link
+                  to={societyPath(hasFlatDue ? "/my-maintenance" : "/my-payments", activeSlug) as never}
+                  className="inline-flex items-center gap-1.5 rounded-xl bg-[#13234a] px-3.5 py-2 text-xs font-bold text-white shadow-xs hover:bg-[#1a3166]"
+                >
+                  {hasFlatDue ? "Pay Bill" : "View Receipts"}
+                  <ArrowRight className="size-3.5" />
+                </Link>
+              </div>
+            </Panel>
+          );
+        })}
+      </div>
+    </div>
   );
 }
 

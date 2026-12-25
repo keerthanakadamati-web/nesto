@@ -18,6 +18,7 @@ const LazyDashboard = lazyRoute(() => import("@/routes/_authenticated/dashboard"
 const PAGES: Record<string, LazyExoticComponent<ComponentType>> = {
   announcements: lazyRoute(() => import("@/routes/_authenticated/announcements")),
   approvals: lazyRoute(() => import("@/routes/_authenticated/approvals")),
+  committee: lazyRoute(() => import("@/routes/_authenticated/committee")),
   complaints: lazyRoute(() => import("@/routes/_authenticated/complaints")),
   "daily-expenses": lazyRoute(() => import("@/routes/_authenticated/daily-expenses")),
   dashboard: LazyDashboard,
@@ -32,6 +33,7 @@ const PAGES: Record<string, LazyExoticComponent<ComponentType>> = {
   "house-tax": lazyRoute(() => import("@/routes/_authenticated/house-tax")),
   maintenance: lazyRoute(() => import("@/routes/_authenticated/maintenance")),
   "my-flat": lazyRoute(() => import("@/routes/_authenticated/my-flat")),
+  "my-house-tax": lazyRoute(() => import("@/routes/_authenticated/my-house-tax")),
   "my-maintenance": lazyRoute(() => import("@/routes/_authenticated/my-maintenance")),
   "my-payments": lazyRoute(() => import("@/routes/_authenticated/my-payments")),
   "my-tenants": lazyRoute(() => import("@/routes/_authenticated/my-tenants")),

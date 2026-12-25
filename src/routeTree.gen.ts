@@ -18,6 +18,7 @@ import { Route as SlugIndexRouteImport } from './routes/$slug/index'
 import { Route as SlugSplatRouteImport } from './routes/$slug/$'
 import { Route as AuthenticatedAnnouncementsRouteImport } from './routes/_authenticated/announcements'
 import { Route as AuthenticatedApprovalsRouteImport } from './routes/_authenticated/approvals'
+import { Route as AuthenticatedCommitteeRouteImport } from './routes/_authenticated/committee'
 import { Route as AuthenticatedComplaintsRouteImport } from './routes/_authenticated/complaints'
 import { Route as AuthenticatedDailyExpensesRouteImport } from './routes/_authenticated/daily-expenses'
 import { Route as AuthenticatedDashboardRouteImport } from './routes/_authenticated/dashboard'
@@ -32,6 +33,7 @@ import { Route as AuthenticatedHouseTaxRouteImport } from './routes/_authenticat
 import { Route as AuthenticatedLicenseRouteImport } from './routes/_authenticated/license'
 import { Route as AuthenticatedMaintenanceRouteImport } from './routes/_authenticated/maintenance'
 import { Route as AuthenticatedMyFlatRouteImport } from './routes/_authenticated/my-flat'
+import { Route as AuthenticatedMyHouseTaxRouteImport } from './routes/_authenticated/my-house-tax'
 import { Route as AuthenticatedMyMaintenanceRouteImport } from './routes/_authenticated/my-maintenance'
 import { Route as AuthenticatedMyPaymentsRouteImport } from './routes/_authenticated/my-payments'
 import { Route as AuthenticatedMyTenantsRouteImport } from './routes/_authenticated/my-tenants'
@@ -97,6 +99,11 @@ const AuthenticatedAnnouncementsRoute =
 const AuthenticatedApprovalsRoute = AuthenticatedApprovalsRouteImport.update({
   id: '/approvals',
   path: '/approvals',
+  getParentRoute: () => AuthenticatedRouteRoute,
+} as any)
+const AuthenticatedCommitteeRoute = AuthenticatedCommitteeRouteImport.update({
+  id: '/committee',
+  path: '/committee',
   getParentRoute: () => AuthenticatedRouteRoute,
 } as any)
 const AuthenticatedComplaintsRoute = AuthenticatedComplaintsRouteImport.update({
@@ -169,6 +176,11 @@ const AuthenticatedMaintenanceRoute =
 const AuthenticatedMyFlatRoute = AuthenticatedMyFlatRouteImport.update({
   id: '/my-flat',
   path: '/my-flat',
+  getParentRoute: () => AuthenticatedRouteRoute,
+} as any)
+const AuthenticatedMyHouseTaxRoute = AuthenticatedMyHouseTaxRouteImport.update({
+  id: '/my-house-tax',
+  path: '/my-house-tax',
   getParentRoute: () => AuthenticatedRouteRoute,
 } as any)
 const AuthenticatedMyMaintenanceRoute =
@@ -290,6 +302,7 @@ export interface FileRoutesByFullPath {
   '/$slug/$': typeof SlugSplatRoute
   '/announcements': typeof AuthenticatedAnnouncementsRoute
   '/approvals': typeof AuthenticatedApprovalsRoute
+  '/committee': typeof AuthenticatedCommitteeRoute
   '/complaints': typeof AuthenticatedComplaintsRoute
   '/daily-expenses': typeof AuthenticatedDailyExpensesRoute
   '/dashboard': typeof AuthenticatedDashboardRoute
@@ -304,6 +317,7 @@ export interface FileRoutesByFullPath {
   '/license': typeof AuthenticatedLicenseRoute
   '/maintenance': typeof AuthenticatedMaintenanceRoute
   '/my-flat': typeof AuthenticatedMyFlatRoute
+  '/my-house-tax': typeof AuthenticatedMyHouseTaxRoute
   '/my-maintenance': typeof AuthenticatedMyMaintenanceRoute
   '/my-payments': typeof AuthenticatedMyPaymentsRoute
   '/my-tenants': typeof AuthenticatedMyTenantsRoute
@@ -335,6 +349,7 @@ export interface FileRoutesByTo {
   '/$slug/$': typeof SlugSplatRoute
   '/announcements': typeof AuthenticatedAnnouncementsRoute
   '/approvals': typeof AuthenticatedApprovalsRoute
+  '/committee': typeof AuthenticatedCommitteeRoute
   '/complaints': typeof AuthenticatedComplaintsRoute
   '/daily-expenses': typeof AuthenticatedDailyExpensesRoute
   '/dashboard': typeof AuthenticatedDashboardRoute
@@ -349,6 +364,7 @@ export interface FileRoutesByTo {
   '/license': typeof AuthenticatedLicenseRoute
   '/maintenance': typeof AuthenticatedMaintenanceRoute
   '/my-flat': typeof AuthenticatedMyFlatRoute
+  '/my-house-tax': typeof AuthenticatedMyHouseTaxRoute
   '/my-maintenance': typeof AuthenticatedMyMaintenanceRoute
   '/my-payments': typeof AuthenticatedMyPaymentsRoute
   '/my-tenants': typeof AuthenticatedMyTenantsRoute
@@ -382,6 +398,7 @@ export interface FileRoutesById {
   '/$slug/$': typeof SlugSplatRoute
   '/_authenticated/announcements': typeof AuthenticatedAnnouncementsRoute
   '/_authenticated/approvals': typeof AuthenticatedApprovalsRoute
+  '/_authenticated/committee': typeof AuthenticatedCommitteeRoute
   '/_authenticated/complaints': typeof AuthenticatedComplaintsRoute
   '/_authenticated/daily-expenses': typeof AuthenticatedDailyExpensesRoute
   '/_authenticated/dashboard': typeof AuthenticatedDashboardRoute
@@ -396,6 +413,7 @@ export interface FileRoutesById {
   '/_authenticated/license': typeof AuthenticatedLicenseRoute
   '/_authenticated/maintenance': typeof AuthenticatedMaintenanceRoute
   '/_authenticated/my-flat': typeof AuthenticatedMyFlatRoute
+  '/_authenticated/my-house-tax': typeof AuthenticatedMyHouseTaxRoute
   '/_authenticated/my-maintenance': typeof AuthenticatedMyMaintenanceRoute
   '/_authenticated/my-payments': typeof AuthenticatedMyPaymentsRoute
   '/_authenticated/my-tenants': typeof AuthenticatedMyTenantsRoute
@@ -429,6 +447,7 @@ export interface FileRouteTypes {
     | '/$slug/$'
     | '/announcements'
     | '/approvals'
+    | '/committee'
     | '/complaints'
     | '/daily-expenses'
     | '/dashboard'
@@ -443,6 +462,7 @@ export interface FileRouteTypes {
     | '/license'
     | '/maintenance'
     | '/my-flat'
+    | '/my-house-tax'
     | '/my-maintenance'
     | '/my-payments'
     | '/my-tenants'
@@ -474,6 +494,7 @@ export interface FileRouteTypes {
     | '/$slug/$'
     | '/announcements'
     | '/approvals'
+    | '/committee'
     | '/complaints'
     | '/daily-expenses'
     | '/dashboard'
@@ -488,6 +509,7 @@ export interface FileRouteTypes {
     | '/license'
     | '/maintenance'
     | '/my-flat'
+    | '/my-house-tax'
     | '/my-maintenance'
     | '/my-payments'
     | '/my-tenants'
@@ -520,6 +542,7 @@ export interface FileRouteTypes {
     | '/$slug/$'
     | '/_authenticated/announcements'
     | '/_authenticated/approvals'
+    | '/_authenticated/committee'
     | '/_authenticated/complaints'
     | '/_authenticated/daily-expenses'
     | '/_authenticated/dashboard'
@@ -534,6 +557,7 @@ export interface FileRouteTypes {
     | '/_authenticated/license'
     | '/_authenticated/maintenance'
     | '/_authenticated/my-flat'
+    | '/_authenticated/my-house-tax'
     | '/_authenticated/my-maintenance'
     | '/_authenticated/my-payments'
     | '/_authenticated/my-tenants'
@@ -640,6 +664,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthenticatedApprovalsRouteImport
       parentRoute: typeof AuthenticatedRouteRoute
     }
+    '/_authenticated/committee': {
+      id: '/_authenticated/committee'
+      path: '/committee'
+      fullPath: '/committee'
+      preLoaderRoute: typeof AuthenticatedCommitteeRouteImport
+      parentRoute: typeof AuthenticatedRouteRoute
+    }
     '/_authenticated/complaints': {
       id: '/_authenticated/complaints'
       path: '/complaints'
@@ -736,6 +767,13 @@ declare module '@tanstack/react-router' {
       path: '/my-flat'
       fullPath: '/my-flat'
       preLoaderRoute: typeof AuthenticatedMyFlatRouteImport
+      parentRoute: typeof AuthenticatedRouteRoute
+    }
+    '/_authenticated/my-house-tax': {
+      id: '/_authenticated/my-house-tax'
+      path: '/my-house-tax'
+      fullPath: '/my-house-tax'
+      preLoaderRoute: typeof AuthenticatedMyHouseTaxRouteImport
       parentRoute: typeof AuthenticatedRouteRoute
     }
     '/_authenticated/my-maintenance': {
@@ -891,6 +929,7 @@ declare module '@tanstack/react-router' {
 interface AuthenticatedRouteRouteChildren {
   AuthenticatedAnnouncementsRoute: typeof AuthenticatedAnnouncementsRoute
   AuthenticatedApprovalsRoute: typeof AuthenticatedApprovalsRoute
+  AuthenticatedCommitteeRoute: typeof AuthenticatedCommitteeRoute
   AuthenticatedComplaintsRoute: typeof AuthenticatedComplaintsRoute
   AuthenticatedDailyExpensesRoute: typeof AuthenticatedDailyExpensesRoute
   AuthenticatedDashboardRoute: typeof AuthenticatedDashboardRoute
@@ -905,6 +944,7 @@ interface AuthenticatedRouteRouteChildren {
   AuthenticatedLicenseRoute: typeof AuthenticatedLicenseRoute
   AuthenticatedMaintenanceRoute: typeof AuthenticatedMaintenanceRoute
   AuthenticatedMyFlatRoute: typeof AuthenticatedMyFlatRoute
+  AuthenticatedMyHouseTaxRoute: typeof AuthenticatedMyHouseTaxRoute
   AuthenticatedMyMaintenanceRoute: typeof AuthenticatedMyMaintenanceRoute
   AuthenticatedMyPaymentsRoute: typeof AuthenticatedMyPaymentsRoute
   AuthenticatedMyTenantsRoute: typeof AuthenticatedMyTenantsRoute
@@ -924,6 +964,7 @@ interface AuthenticatedRouteRouteChildren {
 const AuthenticatedRouteRouteChildren: AuthenticatedRouteRouteChildren = {
   AuthenticatedAnnouncementsRoute: AuthenticatedAnnouncementsRoute,
   AuthenticatedApprovalsRoute: AuthenticatedApprovalsRoute,
+  AuthenticatedCommitteeRoute: AuthenticatedCommitteeRoute,
   AuthenticatedComplaintsRoute: AuthenticatedComplaintsRoute,
   AuthenticatedDailyExpensesRoute: AuthenticatedDailyExpensesRoute,
   AuthenticatedDashboardRoute: AuthenticatedDashboardRoute,
@@ -938,6 +979,7 @@ const AuthenticatedRouteRouteChildren: AuthenticatedRouteRouteChildren = {
   AuthenticatedLicenseRoute: AuthenticatedLicenseRoute,
   AuthenticatedMaintenanceRoute: AuthenticatedMaintenanceRoute,
   AuthenticatedMyFlatRoute: AuthenticatedMyFlatRoute,
+  AuthenticatedMyHouseTaxRoute: AuthenticatedMyHouseTaxRoute,
   AuthenticatedMyMaintenanceRoute: AuthenticatedMyMaintenanceRoute,
   AuthenticatedMyPaymentsRoute: AuthenticatedMyPaymentsRoute,
   AuthenticatedMyTenantsRoute: AuthenticatedMyTenantsRoute,

@@ -3,6 +3,7 @@ import { Link, useNavigate } from "@tanstack/react-router";
 import { BellRing, Building2, CheckCircle2, ChevronDown, ChevronUp, Download, MessageCircle } from "lucide-react";
 import { collection, getDocs, query, where } from "firebase/firestore";
 import { Notice, PageHero, Panel } from "@/components/app-ui";
+import { HouseTaxCard } from "@/components/house-tax-card";
 import { PageLoader } from "@/components/page-loader";
 import { Button } from "@/components/ui/button";
 import { getFirebaseFirestore } from "@/integrations/firebase/client";
@@ -16,6 +17,7 @@ import {
   type SocietyHouseTaxRow,
 } from "@/lib/house-tax";
 import { isCommittee } from "@/lib/permissions";
+import { usePortalMode } from "@/lib/portal-mode";
 import { downloadReport } from "@/lib/report-downloads";
 import { sendHouseTaxReminderMessage } from "@/lib/resident-messages";
 import { fetchUserRole, useSessionRole } from "@/lib/session";
@@ -289,9 +291,12 @@ export function PresidentHouseTax({
 /** Standalone page for committee Presidents/Secretaries to track municipal house tax status across flats. */
 export function HouseTaxTrackerPage() {
   const { role, loading, userId, societyId, societyName } = useSessionRole();
+  const portal = usePortalMode();
   const activeSlug = useActiveSocietySlug();
   const navigate = useNavigate();
-  const allowed = role === "president" || role === "secretary" || role === "admin";
+  const isTenantView = role === "resident" && !portal.loading && portal.mode === "tenant";
+  const isOwnerResident = role === "resident" && !isTenantView;
+  const allowed = role === "president" || role === "secretary" || role === "admin" || isOwnerResident;
   const [flats, setFlats] = useState<SocietyHouseTaxFlat[]>([]);
   const [resolvedSocietyId, setResolvedSocietyId] = useState<string | null>(societyId ?? null);
   const [ready, setReady] = useState(false);
@@ -320,10 +325,14 @@ export function HouseTaxTrackerPage() {
 
   useEffect(() => {
     let active = true;
-    if (loading) return;
+    if (loading || (role === "resident" && portal.loading)) return;
     if (!allowed) {
-      const fallback = isCommittee(role) ? "/dashboard" : "/my-flat";
+      const fallback = isTenantView ? "/my-maintenance" : isCommittee(role) ? "/dashboard" : "/my-flat";
       void navigate({ to: societyPath(fallback, activeSlug) as never, replace: true });
+      return;
+    }
+    if (isOwnerResident) {
+      setReady(true);
       return;
     }
     setReady(false);
@@ -332,10 +341,25 @@ export function HouseTaxTrackerPage() {
       if (active) setReady(true);
     })();
     return () => { active = false; };
-  }, [loading, allowed, role, activeSlug, load, navigate]);
+  }, [loading, portal.loading, role, allowed, isTenantView, isOwnerResident, activeSlug, load, navigate]);
 
-  if (loading || !allowed || !ready) {
-    return <PageLoader title="Loading house tax tracker…" />;
+  if (loading || (role === "resident" && portal.loading) || !allowed || !ready) {
+    return <PageLoader title="Loading house tax…" />;
+  }
+
+  if (isOwnerResident) {
+    return (
+      <main className="min-h-screen px-3 py-4 md:px-10 md:py-8">
+        <div className="mx-auto max-w-4xl space-y-5">
+          <PageHero
+            eyebrow={societyName ?? "Your flat"}
+            title="House Tax"
+            subtitle="Municipal tax receipts, property tax number, and due reminders for your flat."
+          />
+          {userId ? <HouseTaxCard userId={userId} /> : null}
+        </div>
+      </main>
+    );
   }
 
   return (
@@ -371,6 +395,39 @@ export function HouseTaxTrackerPage() {
             standalone
           />
         )}
+      </div>
+    </main>
+  );
+}
+
+/** Standalone personal House Tax page so committee members and owners manage their own flat separately. */
+export function MyHouseTaxPage() {
+  const { role, loading, userId, societyName } = useSessionRole();
+  const portal = usePortalMode();
+  const activeSlug = useActiveSocietySlug();
+  const navigate = useNavigate();
+  const isTenantView = role === "resident" && !portal.loading && portal.mode === "tenant";
+
+  useEffect(() => {
+    if (loading || (role === "resident" && portal.loading)) return;
+    if (isTenantView) {
+      void navigate({ to: societyPath("/my-maintenance", activeSlug) as never, replace: true });
+    }
+  }, [loading, portal.loading, role, isTenantView, activeSlug, navigate]);
+
+  if (loading || (role === "resident" && portal.loading) || isTenantView) {
+    return <PageLoader title="Loading your house tax…" />;
+  }
+
+  return (
+    <main className="min-h-screen px-3 py-4 md:px-10 md:py-8">
+      <div className="mx-auto max-w-4xl space-y-5">
+        <PageHero
+          eyebrow={societyName ?? "Your flat"}
+          title="My House Tax"
+          subtitle="Municipal tax receipts, property tax number, and due reminders for your own flat."
+        />
+        {userId ? <HouseTaxCard userId={userId} /> : null}
       </div>
     </main>
   );

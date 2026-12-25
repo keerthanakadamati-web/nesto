@@ -1,10 +1,14 @@
 import { useCallback, useEffect, useState } from "react";
-import { Pencil, Plus, Printer, Trash2, ArrowUp, ChevronsUpDown, Check } from "lucide-react";
+import { useNavigate } from "@tanstack/react-router";
+import { Pencil, Plus, Printer, Trash2, ArrowUp, ChevronsUpDown, Check, Award, MapPin, CalendarDays } from "lucide-react";
 import { collection, doc, getDoc, getDocs, query, setDoc, where } from "firebase/firestore";
-import { Field, Modal, Notice, Panel } from "@/components/app-ui";
+import { Field, Modal, Notice, PageHero, Panel } from "@/components/app-ui";
+import { PageLoader } from "@/components/page-loader";
 import { Button } from "@/components/ui/button";
 import { getFirebaseFirestore, getFirebaseUser } from "@/integrations/firebase/client";
+import { usePortalMode } from "@/lib/portal-mode";
 import { fetchUserRole, useSessionRole } from "@/lib/session";
+import { societyPath, useActiveSocietySlug } from "@/lib/society-url";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Command, CommandInput, CommandList, CommandEmpty, CommandGroup, CommandItem } from "@/components/ui/command";
 
@@ -41,7 +45,25 @@ function OwnerPicker({ member, owners, loading, onChange }: { member: Member; ow
   </div>;
 }
 
-export function CommitteeBoard() {
+const SENIOR_ROLES = ["president", "secretary", "treasurer"];
+
+function memberInitials(name: string): string {
+  return (
+    name
+      .split(/\s+/)
+      .filter(Boolean)
+      .slice(0, 2)
+      .map((part) => part[0]?.toUpperCase() ?? "")
+      .join("") || "MC"
+  );
+}
+
+function isPrimaryOfficeBearer(designation: string): boolean {
+  const lower = designation.trim().toLowerCase();
+  return SENIOR_ROLES.some((r) => lower === r || lower.startsWith(`${r} `));
+}
+
+export function CommitteeBoard({ standalone = false }: { standalone?: boolean } = {}) {
   const { role } = useSessionRole();
   const canEdit = role === "president" || role === "admin";
   const [board, setBoard] = useState<Board | null>(null);
@@ -135,30 +157,144 @@ export function CommitteeBoard() {
 
   return (
     <div data-print-committee>
-    <Panel className="mt-6 print:mt-0 print:shadow-none print:ring-0">
-      <div className="flex flex-wrap items-start justify-between gap-3">
-        <p className="font-display text-xl font-semibold tracking-tight">Elected Managing Committee</p>
-        <div className="flex gap-2 print:hidden">
-          {board && <Button variant="outline" size="sm" onClick={printCommitteeBoard}><Printer />Print</Button>}
-          {canEdit && <Button size="sm" onClick={() => setEditing(board ? structuredClone(board) : blank)}>{board ? <><Pencil />Edit</> : <><Plus />Add committee</>}</Button>}
-        </div>
+      <div className={standalone ? "" : "mt-6 print:mt-0"}>
+        {!board ? (
+          <Panel className="print:shadow-none print:ring-0">
+            <div className="flex flex-wrap items-start justify-between gap-3">
+              <div>
+                <p className="font-mono text-[11px] uppercase tracking-[0.2em] text-muted-foreground">
+                  Society Governance
+                </p>
+                <p className="mt-1 font-display text-xl font-semibold tracking-tight">
+                  Elected Managing Committee
+                </p>
+              </div>
+              {canEdit ? (
+                <Button size="sm" onClick={() => setEditing(blank)}>
+                  <Plus />
+                  Add committee
+                </Button>
+              ) : null}
+            </div>
+            <p className="mt-3 text-sm text-muted-foreground">
+              {canEdit
+                ? "No committee added yet. Tap “Add committee” so all residents can view the managing committee."
+                : "Managing committee details have not been published by the President yet."}
+            </p>
+          </Panel>
+        ) : (
+          <div className="space-y-4">
+            <section className="overflow-hidden rounded-3xl bg-gradient-to-br from-[#13234a] via-[#1a3166] to-[#122854] p-5 text-white shadow-md sm:p-6 print:bg-white print:text-slate-900 print:shadow-none print:ring-1 print:ring-slate-300">
+              <div className="flex flex-wrap items-start justify-between gap-3">
+                <div className="min-w-0">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span className="inline-flex items-center gap-1.5 rounded-full bg-white/15 px-3 py-1 text-[11px] font-bold uppercase tracking-wider text-sky-100 print:bg-slate-100 print:text-slate-800">
+                      <Award className="size-3.5" />
+                      Elected Managing Committee
+                    </span>
+                    {board.term ? (
+                      <span className="rounded-full border border-white/25 bg-white/10 px-2.5 py-0.5 text-[11px] font-bold text-white print:border-slate-300 print:text-slate-800">
+                        Term {board.term}
+                      </span>
+                    ) : null}
+                  </div>
+                  <h2 className="mt-3 font-display text-xl font-extrabold tracking-tight text-white sm:text-2xl print:text-slate-900">
+                    {board.association_name || "Managing Committee"}
+                  </h2>
+                  {board.registration_details ? (
+                    <p className="mt-1 text-xs font-medium text-sky-100/90 sm:text-sm print:text-slate-600">
+                      {board.registration_details}
+                    </p>
+                  ) : null}
+                </div>
+                <div className="flex gap-2 print:hidden">
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    onClick={printCommitteeBoard}
+                    className="border-white/25 bg-white/10 text-white hover:bg-white/20 hover:text-white"
+                  >
+                    <Printer className="size-4" />
+                    Print
+                  </Button>
+                  {canEdit ? (
+                    <Button
+                      size="sm"
+                      onClick={() => setEditing(structuredClone(board))}
+                      className="bg-amber-400 font-bold text-slate-950 hover:bg-amber-300"
+                    >
+                      <Pencil className="size-4" />
+                      Edit
+                    </Button>
+                  ) : null}
+                </div>
+              </div>
+
+              {(board.meeting_date || board.office_address) ? (
+                <div className="mt-4 flex flex-wrap gap-x-5 gap-y-2 border-t border-white/15 pt-3 text-xs text-sky-100/90 print:border-slate-200 print:text-slate-600">
+                  {board.meeting_date ? (
+                    <span className="inline-flex items-center gap-1.5">
+                      <CalendarDays className="size-3.5 shrink-0" />
+                      General body meeting held on <strong className="text-white print:text-slate-900">{fmt(board.meeting_date)}</strong>
+                    </span>
+                  ) : null}
+                  {board.office_address ? (
+                    <span className="inline-flex items-center gap-1.5">
+                      <MapPin className="size-3.5 shrink-0" />
+                      {board.office_address}
+                    </span>
+                  ) : null}
+                </div>
+              ) : null}
+            </section>
+
+            {board.members.length === 0 ? (
+              <Panel>
+                <p className="text-sm text-muted-foreground">No committee members listed yet.</p>
+              </Panel>
+            ) : (
+              <div className="grid gap-3 sm:grid-cols-2">
+                {board.members.map((m, i) => {
+                  const primary = isPrimaryOfficeBearer(m.designation);
+                  return (
+                    <article
+                      key={`${m.name}-${m.designation}-${i}`}
+                      className="flex items-center gap-3.5 rounded-2xl border border-slate-200/90 bg-white p-4 shadow-sm"
+                    >
+                      <div
+                        className={`flex size-12 shrink-0 items-center justify-center rounded-full text-sm font-extrabold ${
+                          primary
+                            ? "bg-[#13234a] text-white shadow-xs"
+                            : "bg-sky-50 text-sky-700 ring-1 ring-sky-200"
+                        }`}
+                      >
+                        {memberInitials(m.name)}
+                      </div>
+                      <div className="min-w-0 flex-1">
+                        <p className="truncate text-sm font-bold text-slate-900 sm:text-base">{m.name}</p>
+                        <div className="mt-1 flex flex-wrap items-center gap-2">
+                          <span
+                            className={`inline-flex items-center rounded-full px-2.5 py-0.5 text-[11px] font-bold ${
+                              primary
+                                ? "bg-[#13234a]/10 text-[#13234a]"
+                                : "bg-sky-50 text-sky-700"
+                            }`}
+                          >
+                            {m.designation}
+                          </span>
+                          <span className="text-[11px] font-medium text-slate-400 tabular-nums">
+                            #{i + 1}
+                          </span>
+                        </div>
+                      </div>
+                    </article>
+                  );
+                })}
+              </div>
+            )}
+          </div>
+        )}
       </div>
-      {!board ? <p className="mt-3 text-sm text-muted-foreground">No committee added yet. Tap “Add committee” so all members can see it.</p> : (
-        <div className="mt-4 rounded-lg border-2 border-primary/30 p-4 text-center sm:p-6">
-          {board.association_name && <p className="font-display text-lg font-bold uppercase text-primary sm:text-xl">{board.association_name}</p>}
-          {board.registration_details && <p className="mt-1 text-sm text-muted-foreground">{board.registration_details}</p>}
-          {(board.meeting_date || board.term) && <p className="mt-4 text-sm">{board.meeting_date && <>General body meeting held on <b>{fmt(board.meeting_date)}</b>. </>}{board.term && <>Elected for <b>{board.term}</b>.</>}</p>}
-          <ol className="mx-auto mt-4 max-w-lg divide-y divide-border text-left">
-            {board.members.map((m, i) => (
-              <li key={i} className="flex items-baseline justify-between gap-3 py-2">
-                <span className="min-w-0"><span className="mr-2 tabular-nums text-muted-foreground">{i + 1}.</span><span className="font-medium">{m.name}</span></span>
-                <span className="shrink-0 text-sm font-semibold text-primary">{m.designation}</span>
-              </li>
-            ))}
-          </ol>
-          {board.office_address && <p className="mt-4 border-t border-border pt-3 text-xs text-muted-foreground">Registered office: {board.office_address}</p>}
-        </div>
-      )}
       {editing && (
         <Modal title="Committee details" onClose={() => setEditing(null)}>
           <div className="space-y-4">
@@ -189,7 +325,39 @@ export function CommitteeBoard() {
           </div>
         </Modal>
       )}
-    </Panel>
     </div>
+  );
+}
+
+/** Standalone page displaying the society's Managing Committee role cards (Design 1). */
+export function CommitteePage() {
+  const { role, loading, societyName } = useSessionRole();
+  const portal = usePortalMode();
+  const activeSlug = useActiveSocietySlug();
+  const navigate = useNavigate();
+  const isTenantView = role === "resident" && !portal.loading && portal.mode === "tenant";
+
+  useEffect(() => {
+    if (loading || (role === "resident" && portal.loading)) return;
+    if (isTenantView) {
+      void navigate({ to: societyPath("/my-maintenance", activeSlug) as never, replace: true });
+    }
+  }, [loading, portal.loading, role, isTenantView, activeSlug, navigate]);
+
+  if (loading || (role === "resident" && portal.loading) || isTenantView) {
+    return <PageLoader title="Loading managing committee…" />;
+  }
+
+  return (
+    <main className="min-h-screen px-3 py-4 md:px-10 md:py-8">
+      <div className="mx-auto max-w-5xl space-y-5">
+        <PageHero
+          eyebrow={societyName ?? "Your apartment"}
+          title="Managing Committee"
+          subtitle="Elected office bearers and executive committee members for your apartment."
+        />
+        <CommitteeBoard standalone />
+      </div>
+    </main>
   );
 }

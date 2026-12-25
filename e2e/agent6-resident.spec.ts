@@ -20,6 +20,10 @@ test.describe("Agent 6 — Resident Role QA (flat205 / Kiran Kumar)", () => {
     await expect(page.getByRole("button", { name: /Sign out/i })).toBeVisible();
 
     const quickNav = page.getByRole("navigation", { name: "Quick services" });
+    await expect(quickNav.getByRole("link", { name: "House Tax" })).toBeVisible();
+    await expect(quickNav.getByRole("link", { name: "Managing Committee" })).toBeVisible();
+    await expect(quickNav.getByRole("link", { name: "Society Care" })).toBeVisible();
+    await expect(quickNav.getByRole("link", { name: "Equipment & AMC" })).toBeVisible();
     await expect(quickNav.getByRole("link", { name: "My Daily Expenses" })).toBeVisible();
     await expect(quickNav.getByRole("link", { name: "Complaints" })).toBeVisible();
     await expect(quickNav.getByRole("link", { name: "Polls & Voting" })).toBeVisible();
@@ -38,6 +42,10 @@ test.describe("Agent 6 — Resident Role QA (flat205 / Kiran Kumar)", () => {
     await expect(page.getByRole("heading", { name: "Maintenance & Receipts" })).toBeVisible();
     await expect(page.locator("main").getByText("Flat 205").first()).toBeVisible();
     await expect(page.getByText("Payment history")).toBeVisible();
+    await expect(page.getByText("My flats", { exact: true })).toHaveCount(0);
+    await expect(page.getByText("House Tax Reminders", { exact: true })).toHaveCount(0);
+    await expect(page.locator("main").getByRole("button", { name: "Screenshot", exact: true })).toHaveCount(0);
+    await expect(page.locator("main").getByRole("button", { name: "Receipt", exact: true })).toHaveCount(0);
     await assertNoHorizontalOverflow(page);
 
     // Pay Maintenance modal validation (Present Month, Previous Month Dues, disabled submit when empty)
@@ -81,6 +89,55 @@ test.describe("Agent 6 — Resident Role QA (flat205 / Kiran Kumar)", () => {
     await expect(page.getByRole("banner").getByText("Welcome, Kiran Kumar")).toBeVisible();
 
     const quickNav = page.getByRole("navigation", { name: "Quick services" });
+
+    // 0. My Flat summary (?view=summary) stays focused with Flat Identity card (no repeated Welcome, no CommitteeBoard)
+    await page
+      .getByRole("navigation", { name: "Bottom navigation" })
+      .getByRole("link", { name: "My Flat" })
+      .click();
+    await expect(page).toHaveURL(new RegExp(`/${DEMO_SLUG}/my-flat.*view=summary`));
+    await expect(page.getByText(/My Residence/i)).toBeVisible();
+    await expect(page.locator("main").getByText("Welcome, Kiran Kumar")).toHaveCount(0);
+    await expect(page.locator("main").getByText("My Daily Expenses")).toHaveCount(0);
+    await expect(page.locator("main").getByText("Latest announcement")).toHaveCount(0);
+    await expect(page.locator("main").getByText("House Tax Tracker")).toHaveCount(0);
+    await expect(page.locator("main").getByText("Elected Managing Committee")).toHaveCount(0);
+    await page.getByRole("link", { name: "Back to Home" }).click();
+    await expect(page.getByRole("banner").getByText("Welcome, Kiran Kumar")).toBeVisible();
+
+    // 0b. House Tax (/sadan-demo/house-tax) opens cleanly via its own tile
+    await quickNav.getByRole("link", { name: "House Tax" }).click();
+    await expect(page).toHaveURL(new RegExp(`/${DEMO_SLUG}/house-tax`));
+    await expect(page.getByRole("heading", { name: "House Tax", exact: true })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "House Tax Reminders", exact: true })).toBeVisible();
+    await assertNoHorizontalOverflow(page);
+    await page.getByRole("link", { name: "Back to Home" }).click();
+    await expect(page.getByRole("banner").getByText("Welcome, Kiran Kumar")).toBeVisible();
+
+    // 0c. Receipts (/sadan-demo/my-payments) shows Monthly Receipts cleanly without Pay Maintenance card
+    await quickNav.getByRole("link", { name: "My Payments" }).click();
+    await expect(page).toHaveURL(new RegExp(`/${DEMO_SLUG}/my-payments`));
+    await expect(page.getByText("Monthly Receipts", { exact: true })).toBeVisible();
+    await expect(page.getByRole("button", { name: /Pay Maintenance/i })).toHaveCount(0);
+    await assertNoHorizontalOverflow(page);
+    await page.getByRole("link", { name: "Back to Home" }).click();
+    await expect(page.getByRole("banner").getByText("Welcome, Kiran Kumar")).toBeVisible();
+
+    // 0d. Managing Committee (/sadan-demo/committee) opens via Design 1 Home tile
+    await quickNav.getByRole("link", { name: "Managing Committee" }).click();
+    await expect(page).toHaveURL(new RegExp(`/${DEMO_SLUG}/committee`));
+    await expect(page.getByRole("heading", { name: "Managing Committee", exact: true })).toBeVisible();
+    await assertNoHorizontalOverflow(page);
+    await page.getByRole("link", { name: "Back to Home" }).click();
+    await expect(page.getByRole("banner").getByText("Welcome, Kiran Kumar")).toBeVisible();
+
+    // 0e. Care (/directory) and Equipment (/equipment) load as separate views without combined HelpTabs bar
+    await quickNav.getByRole("link", { name: "Equipment & AMC" }).click();
+    await expect(page).toHaveURL(new RegExp(`/${DEMO_SLUG}/equipment`));
+    await expect(page.getByRole("navigation", { name: "Society Care" })).toHaveCount(0);
+    await assertNoHorizontalOverflow(page);
+    await page.getByRole("link", { name: "Back to Home" }).click();
+    await expect(page.getByRole("banner").getByText("Welcome, Kiran Kumar")).toBeVisible();
 
     // 1. My Daily Expenses (/sadan-demo/daily-expenses)
     await quickNav.getByRole("link", { name: "My Daily Expenses" }).click();

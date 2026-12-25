@@ -164,7 +164,15 @@ export async function loadMobileHomeSummary(params: {
 
   const ownerDocs = ownerSnap?.docs ?? [];
   const tenantDocs = tenantSnap?.docs ?? [];
-  const flatsDocs = isTenantView && tenantDocs.length > 0 ? tenantDocs : ownerDocs.length > 0 ? ownerDocs : tenantDocs;
+  const baseDocs = isTenantView && tenantDocs.length > 0 ? tenantDocs : ownerDocs.length > 0 ? ownerDocs : tenantDocs;
+  let flatsDocs = baseDocs;
+  if (isTenantView) {
+    const rentedDocs = [...baseDocs]
+      .filter((d) => String(d.data()["occupancy"] ?? "") === "rented")
+      .sort((a, b) => String(a.data()["flat_number"] ?? "").localeCompare(String(b.data()["flat_number"] ?? "")));
+    const singleDoc = rentedDocs[0] ?? baseDocs[0];
+    flatsDocs = singleDoc ? [singleDoc] : [];
+  }
 
   const userFlats: UserFlatBillInput[] = flatsDocs.map((d) => {
     const data = d.data();

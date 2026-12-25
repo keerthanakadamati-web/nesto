@@ -2,6 +2,7 @@ import { Link, useLocation, useNavigate } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
 import {
   ArrowLeft,
+  Award,
   BadgeCheck,
   Building2,
   DoorOpen,
@@ -32,7 +33,6 @@ import { BrandMark } from "@/components/brand-logo";
 import { FestivalCelebrationModal } from "@/components/festival-celebration-modal";
 import { NotificationBell } from "@/components/notification-bell";
 import { FINANCE_PATHS } from "@/components/finance-tabs";
-import { HELP_PATHS } from "@/components/help-tabs";
 import { dismissFestivalModal, isFestivalModalDismissed } from "@/lib/festival-theme";
 import { useFestivalTheme } from "@/lib/use-festival-theme";
 import { formatSocietyName, monthName, rupees, shortDate } from "@/lib/format";
@@ -69,11 +69,13 @@ export type PhonePeDestination =
   | "/daily-expenses"
   | "/flats"
   | "/house-tax"
+  | "/my-house-tax"
   | "/fund"
   | "/my-maintenance"
   | "/my-payments"
   | "/my-tenants"
   | "/announcements"
+  | "/committee"
   | "/profile"
   | "/support"
   | "/demo";
@@ -136,6 +138,7 @@ const ROUTE_TITLES: Partial<Record<string, string>> = {
   "/maintenance": "Maintenance",
   "/payments": "Payments",
   "/house-tax": "House Tax Tracker",
+  "/my-house-tax": "My House Tax",
   "/fund": "Finances & Fund",
   "/expenses": "Expenses",
   "/daily-expenses": "My Daily Expenses",
@@ -145,6 +148,7 @@ const ROUTE_TITLES: Partial<Record<string, string>> = {
   "/owners": "Owners",
   "/tenants": "Tenants",
   "/announcements": "Announcements",
+  "/committee": "Managing Committee",
   "/complaints": "Complaints",
   "/documents": "Documents",
   "/directory": "Society Care",
@@ -278,9 +282,9 @@ function buildSections(
         subtitle: "Finance desk",
         tiles: [
           { label: "Finances", shortLabel: "Finances", icon: Landmark, to: "/fund", tone: "navy" },
-          { label: "My Flat & Maintenance", shortLabel: "My Bills", icon: UserRound, to: "/my-maintenance", tone: "sky", badgeCount: houseTaxDueCount },
-          { label: "My Daily Expenses", shortLabel: "Daily Exp", icon: Wallet, to: "/daily-expenses", tone: "emerald" },
-          { label: "Documents", shortLabel: "Documents", icon: Files, to: "/documents", tone: "indigo" },
+          { label: "My Flat & Maintenance", shortLabel: "My Bills", icon: UserRound, to: "/my-maintenance", tone: "sky" },
+          { label: "My Receipts", shortLabel: "My Receipts", icon: Receipt, to: "/my-payments", tone: "emerald" },
+          { label: "My House Tax", shortLabel: "My House Tax", icon: Building2, to: "/my-house-tax", tone: "indigo", badgeCount: houseTaxDueCount },
         ],
       },
       {
@@ -288,17 +292,20 @@ function buildSections(
         subtitle: "4 quick tools",
         tiles: [
           { label: "Flats & Residents", shortLabel: "Flats", icon: DoorOpen, to: "/flats", tone: "amber-soft" },
-          { label: "Announcements", shortLabel: "Notices", icon: Megaphone, to: "/announcements", tone: "sky-soft" },
-          { label: "Complaints", shortLabel: "Complaints", icon: MessageSquare, to: "/complaints", tone: "violet-soft", badgeCount: pendingComplaints },
-          { label: "Polls & Voting", shortLabel: "Polls", icon: Vote, to: "/polls", tone: "emerald-soft" },
+          { label: "Documents", shortLabel: "Documents", icon: Files, to: "/documents", tone: "violet-soft" },
+          { label: "Society Care", shortLabel: "Care", icon: PhoneCall, to: "/directory", tone: "sky-soft" },
+          { label: "Equipment & AMC", shortLabel: "Equipment", icon: Wrench, to: "/equipment", tone: "emerald-soft" },
         ],
       },
       {
-        title: "Care & Setup",
-        subtitle: "Directory & AMC",
+        title: "Community & Setup",
+        subtitle: "Personal & ops",
         tiles: [
-          { label: "Society Care", shortLabel: "Care", icon: PhoneCall, to: "/directory", tone: "teal-circle" },
-          { label: "Equipment & AMC", shortLabel: "Equipment", icon: Wrench, to: "/equipment", tone: "cyan-circle" },
+          { label: "My Daily Expenses", shortLabel: "Daily Exp", icon: Wallet, to: "/daily-expenses", tone: "blue-circle" },
+          { label: "Announcements", shortLabel: "Notices", icon: Megaphone, to: "/announcements", tone: "rose-circle" },
+          { label: "Complaints", shortLabel: "Complaints", icon: MessageSquare, to: "/complaints", tone: "orange-circle", badgeCount: pendingComplaints },
+          { label: "Polls & Voting", shortLabel: "Polls", icon: Vote, to: "/polls", tone: "cyan-circle" },
+          { label: "Managing Committee", shortLabel: "Committee", icon: Award, to: "/committee", tone: "teal-circle" },
           { label: "Settings", shortLabel: "Settings", icon: Settings, to: "/settings", tone: "slate-circle" },
         ],
       },
@@ -311,19 +318,29 @@ function buildSections(
         title: "Accounts & Money",
         subtitle: "4 quick tools",
         tiles: [
-          { label: "House Tax Tracker", shortLabel: "House Tax Tracker", icon: Building2, to: "/house-tax", tone: "navy", badgeCount: houseTaxDueCount },
+          { label: "House Tax Tracker", shortLabel: "House Tax Tracker", icon: Building2, to: "/house-tax", tone: "navy" },
           { label: "Finances", shortLabel: "Finances", icon: Landmark, to: "/fund", tone: "sky" },
           { label: "My Flat & Maintenance", shortLabel: "My Bills", icon: UserRound, to: "/my-maintenance", tone: "emerald" },
-          { label: "My Daily Expenses", shortLabel: "Daily Exp", icon: Wallet, to: "/daily-expenses", tone: "indigo" },
+          { label: "My Receipts", shortLabel: "My Receipts", icon: Receipt, to: "/my-payments", tone: "indigo" },
         ],
       },
       {
-        title: "Society & Records",
-        subtitle: "Governance",
+        title: "Flat & Society Records",
+        subtitle: "4 quick tools",
         tiles: [
-          { label: "Flats & Residents", shortLabel: "Flats", icon: DoorOpen, to: "/flats", tone: "amber-soft" },
-          { label: "Documents", shortLabel: "Documents", icon: Files, to: "/documents", tone: "violet-soft" },
-          { label: "Society Care", shortLabel: "Care", icon: PhoneCall, to: "/directory", tone: "sky-soft" },
+          { label: "My House Tax", shortLabel: "My House Tax", icon: Building2, to: "/my-house-tax", tone: "amber-soft", badgeCount: houseTaxDueCount },
+          { label: "My Daily Expenses", shortLabel: "Daily Exp", icon: Wallet, to: "/daily-expenses", tone: "violet-soft" },
+          { label: "Flats & Residents", shortLabel: "Flats", icon: DoorOpen, to: "/flats", tone: "sky-soft" },
+          { label: "Documents", shortLabel: "Documents", icon: Files, to: "/documents", tone: "emerald-soft" },
+        ],
+      },
+      {
+        title: "Care & Governance",
+        subtitle: "Services",
+        tiles: [
+          { label: "Society Care", shortLabel: "Care", icon: PhoneCall, to: "/directory", tone: "teal-circle" },
+          { label: "Equipment & AMC", shortLabel: "Equipment", icon: Wrench, to: "/equipment", tone: "cyan-circle" },
+          { label: "Managing Committee", shortLabel: "Committee", icon: Award, to: "/committee", tone: "blue-circle" },
           { label: "Technical Support", shortLabel: "Support", icon: LifeBuoy, to: "/support", tone: "emerald-soft" },
         ],
       },
@@ -343,12 +360,13 @@ function buildSections(
   return [
     {
       title: "My Bills & Records",
-      subtitle: "Flat & personal",
+      subtitle: "Flat & tax",
       tiles: [
-        { label: "My Payments", shortLabel: "Receipts", icon: Receipt, to: "/my-payments", tone: "navy" },
-        { label: "My Daily Expenses", shortLabel: "Daily Exp", icon: Wallet, to: "/daily-expenses", tone: "sky" },
-        { label: "Tenants", shortLabel: "Tenants", icon: Users, to: "/my-tenants", tone: "emerald" },
-        { label: "Documents", shortLabel: "Documents", icon: Files, to: "/documents", tone: "indigo" },
+        { label: "House Tax", shortLabel: "House Tax", icon: Building2, to: "/house-tax", tone: "navy", badgeCount: houseTaxDueCount },
+        { label: "My Payments", shortLabel: "Receipts", icon: Receipt, to: "/my-payments", tone: "sky" },
+        { label: "My Daily Expenses", shortLabel: "Daily Exp", icon: Wallet, to: "/daily-expenses", tone: "emerald" },
+        { label: "Tenants", shortLabel: "Tenants", icon: Users, to: "/my-tenants", tone: "indigo" },
+        { label: "Documents", shortLabel: "Documents", icon: Files, to: "/documents", tone: "sky-soft" },
       ],
     },
     {
@@ -357,7 +375,9 @@ function buildSections(
       tiles: [
         { label: "Complaints", shortLabel: "Complaints", icon: MessageSquare, to: "/complaints", tone: "orange-circle", badgeCount: pendingComplaints },
         { label: "Polls & Voting", shortLabel: "Polls", icon: Vote, to: "/polls", tone: "cyan-circle" },
+        { label: "Managing Committee", shortLabel: "Committee", icon: Award, to: "/committee", tone: "blue-circle" },
         { label: "Society Care", shortLabel: "Care", icon: PhoneCall, to: "/directory", tone: "teal-circle" },
+        { label: "Equipment & AMC", shortLabel: "Equipment", icon: Wrench, to: "/equipment", tone: "violet-soft" },
         { label: "Settings", shortLabel: "Settings", icon: Settings, to: "/profile", tone: "slate-circle" },
       ],
     },
@@ -458,7 +478,13 @@ export function PhonePeBottomNav() {
             label: "Bills",
             icon: HandCoins,
             to: "/my-maintenance",
-            active: pathname === "/my-maintenance" || pathname === "/my-payments",
+            active: pathname === "/my-maintenance",
+          },
+          {
+            label: "Receipts",
+            icon: Receipt,
+            to: "/my-payments",
+            active: pathname === "/my-payments",
           },
           {
             label: "Notices",
@@ -544,7 +570,6 @@ export function PhonePeBottomNav() {
                 icon: HandCoins,
                 to: "/my-maintenance",
                 active: pathname === "/my-maintenance" || pathname === "/my-payments",
-                badgeCount: summary?.houseTaxDueCount ?? 0,
               },
               {
                 label: "Notices",
@@ -563,7 +588,11 @@ export function PhonePeBottomNav() {
     >
       <div
         className={`mx-auto grid max-w-md gap-1 ${
-          bottomTabs.length === 2 ? "grid-cols-2" : "grid-cols-4"
+          bottomTabs.length === 2
+            ? "grid-cols-2"
+            : bottomTabs.length === 3
+              ? "grid-cols-3"
+              : "grid-cols-4"
         }`}
       >
         {bottomTabs.map(({ label, icon: Icon, to, summaryView, active, badgeCount }) => (
@@ -663,7 +692,11 @@ export function MobilePhonePeHeader() {
     ? isCommittee(role)
       ? "Dashboard"
       : "My Flat"
-    : (ROUTE_TITLES[pathname] ?? "SadanCloud");
+    : pathname === "/house-tax" && !isCommittee(role)
+      ? "House Tax"
+      : pathname === "/my-payments" && isTenantView
+        ? "Receipts"
+        : (ROUTE_TITLES[pathname] ?? "SadanCloud");
   const isPlatformAdminHome = role === "admin" && !activeSlug && !isTenantView;
   const adminStats = summary?.adminPlatform ?? null;
   const adminLicenseWarning = Boolean(
@@ -689,7 +722,7 @@ export function MobilePhonePeHeader() {
   return (
     <div>
       {isHome ? (
-        <div className="bg-[#f1f5f9] pb-4 md:px-10 md:pt-6">
+        <div className={`bg-[#f1f5f9] md:px-10 md:pt-6 ${isTenantView ? "pb-1" : "pb-4"}`}>
           <div className="mx-auto max-w-5xl">
             {/* PhonePe Classic Deep Navy Header (or Active Festival Header) + Due-Balance Strip */}
             <header
@@ -917,7 +950,7 @@ export function MobilePhonePeHeader() {
                       className="h-9 shrink-0 rounded-xl bg-sky-500 px-3 text-xs font-bold text-white hover:bg-sky-400"
                     >
                       <Link
-                        to={societyPath(isTenantView ? "/my-maintenance" : "/my-payments", activeSlug) as never}
+                        to={societyPath("/my-payments", activeSlug) as never}
                       >
                         Receipts →
                       </Link>
@@ -1020,8 +1053,8 @@ export function MobilePhonePeHeader() {
             )}
           </header>
 
-          {/* PhonePe Classic Grouped 4-Column Icon Sections */}
-          {!loading && (
+          {/* PhonePe Classic Grouped 4-Column Icon Sections (omitted in Tenant Mode; Bottom Nav handles Bills & Notices) */}
+          {!loading && !isTenantView && (
             <nav aria-label="Quick services" className="space-y-3.5 px-3 pt-3.5 sm:space-y-4 md:px-0 md:pt-5">
               {sections.map((section) => (
                 <section
@@ -1038,8 +1071,7 @@ export function MobilePhonePeHeader() {
                     {section.tiles.map(({ label, shortLabel, icon: Icon, to, summaryView, tone, badgeCount }) => {
                       const active =
                         (pathname === to && (summaryView ? isSummaryView : !isSummaryView)) ||
-                        (to === "/fund" && FINANCE_PATHS.includes(pathname)) ||
-                        (to === "/directory" && HELP_PATHS.includes(pathname));
+                        (to === "/fund" && FINANCE_PATHS.includes(pathname));
                       return (
                         <Link
                           key={label}

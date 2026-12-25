@@ -16,21 +16,36 @@ test.describe("Agent 7: Tenant Isolation & Rented Owner-PIN Flows (S0 Demo)", ()
     const diag = attachErrorGuards(page);
     await signInAsDemo(page, "tenant105@s0demo.sadan.cloud");
 
-    // Strictly Tenant view: Tenant greeting + Karthik Verma visible, no Owner PIN switcher, no owner greeting.
+    // Strictly Tenant view: Tenant greeting + Karthik Verma visible, no Owner PIN switcher, no owner greeting,
+    // and no redundant 1-tile "Money & Bills" / "Community & Flat Services" cards or duplicate PageHero.
     await expect(page.getByText("Welcome, Tenant")).toBeVisible();
     await expect(page.getByText("Tenant Mode · Owner records hidden")).toBeVisible();
     await expect(page.locator("main").getByText("Karthik Verma")).toBeVisible();
+    await expect(page.getByRole("navigation", { name: "Quick services" })).toHaveCount(0);
+    await expect(page.getByRole("heading", { name: "Maintenance & Receipts" })).toHaveCount(0);
     await expect(page.getByRole("button", { name: /Owner PIN/i })).toHaveCount(0);
     await expect(page.getByText("Welcome, Vikram Rao")).toHaveCount(0);
 
-    // Bottom Nav must contain ONLY Bills and Notices.
+    // Bottom Nav must contain ONLY Bills, Receipts, and Notices.
     const bottomNav = page.getByRole("navigation", { name: "Bottom navigation" });
     await expect(bottomNav).toBeVisible();
-    await expect(bottomNav.getByRole("link")).toHaveCount(2);
+    await expect(bottomNav.getByRole("link")).toHaveCount(3);
     await expect(bottomNav.getByRole("link", { name: "Bills" })).toBeVisible();
+    await expect(bottomNav.getByRole("link", { name: "Receipts" })).toBeVisible();
     await expect(bottomNav.getByRole("link", { name: "Notices" })).toBeVisible();
 
+    // Bills tab has Payment history only (no Receipt button inside Bills)
+    await expect(page.getByText("Payment history")).toBeVisible();
+    await expect(page.locator("main").getByRole("button", { name: "Receipt", exact: true })).toHaveCount(0);
+
     // No Settings, House Tax, or My Tenants links anywhere on the page.
+    await expect(page.getByRole("link", { name: /Settings|House Tax|My Tenants/i })).toHaveCount(0);
+    await assertNoHorizontalOverflow(page);
+
+    // Receipts tab opens Monthly Receipts (/sadan-demo/my-payments) cleanly
+    await bottomNav.getByRole("link", { name: "Receipts" }).click();
+    await expect(page).toHaveURL(new RegExp(`/${DEMO_SLUG}/my-payments$`));
+    await expect(page.getByText("Monthly Receipts", { exact: true })).toBeVisible();
     await expect(page.getByRole("link", { name: /Settings|House Tax|My Tenants/i })).toHaveCount(0);
     await assertNoHorizontalOverflow(page);
 
@@ -45,7 +60,7 @@ test.describe("Agent 7: Tenant Isolation & Rented Owner-PIN Flows (S0 Demo)", ()
     await expect(page.locator("main").getByText("Karthik Verma")).toBeVisible();
 
     // Direct navigation to restricted committee/admin routes must stay isolated.
-    for (const restrictedPath of ["/fund", "/flats", "/house-tax", "/approvals"]) {
+    for (const restrictedPath of ["/fund", "/flats", "/house-tax", "/my-house-tax", "/approvals", "/committee"]) {
       await page.goto(`/${DEMO_SLUG}${restrictedPath}`, { waitUntil: "domcontentloaded" });
       await expect(page).toHaveURL(new RegExp(`/${DEMO_SLUG}/my-maintenance$`), {
         timeout: 25_000,
@@ -104,8 +119,9 @@ test.describe("Agent 7: Tenant Isolation & Rented Owner-PIN Flows (S0 Demo)", ()
 
     // Restricted Tenant Bottom Nav & links while locked.
     const bottomNav = page.getByRole("navigation", { name: "Bottom navigation" });
-    await expect(bottomNav.getByRole("link")).toHaveCount(2);
+    await expect(bottomNav.getByRole("link")).toHaveCount(3);
     await expect(bottomNav.getByRole("link", { name: "Bills" })).toBeVisible();
+    await expect(bottomNav.getByRole("link", { name: "Receipts" })).toBeVisible();
     await expect(bottomNav.getByRole("link", { name: "Notices" })).toBeVisible();
     await expect(page.getByRole("link", { name: /Settings|House Tax|My Tenants/i })).toHaveCount(0);
     await assertNoHorizontalOverflow(page);
@@ -141,8 +157,9 @@ test.describe("Agent 7: Tenant Isolation & Rented Owner-PIN Flows (S0 Demo)", ()
     await expect(page.getByText("Welcome, Tenant")).toBeVisible();
     await expect(page.getByRole("button", { name: /Owner PIN/i })).toBeVisible();
     await expect(page.getByText("Welcome, Rajeshwari Devi")).toHaveCount(0);
-    await expect(bottomNav.getByRole("link")).toHaveCount(2);
+    await expect(bottomNav.getByRole("link")).toHaveCount(3);
     await expect(bottomNav.getByRole("link", { name: "Bills" })).toBeVisible();
+    await expect(bottomNav.getByRole("link", { name: "Receipts" })).toBeVisible();
     await expect(bottomNav.getByRole("link", { name: "Notices" })).toBeVisible();
     await expect(page.getByRole("link", { name: /Settings|House Tax|My Tenants/i })).toHaveCount(0);
     await assertNoHorizontalOverflow(page);
