@@ -9,7 +9,8 @@ import { getFirebaseFirestore, getFirebaseUser } from "@/integrations/firebase/c
 import { fetchUserRole, useSessionRole } from "@/lib/session";
 import { triggerPush } from "@/lib/push-client";
 import { saveAdministrativeChange } from "@/lib/approval";
-import { canUploadResolutionPhoto, complaintCategories, complaintInput, complaintMatches, complaintPriorities, complaintStatuses, isOverdue, resolutionPhotoPrefix, validateComplaintPhoto } from "@/lib/complaint-rules";
+import { canUploadResolutionPhoto, complaintCategories, complaintInput, complaintMatches, complaintPriorities, complaintStatuses, isOverdue, isSupportedRawPhoto, resolutionPhotoPrefix, validateComplaintPhoto } from "@/lib/complaint-rules";
+import { prepareComplaintPhotos } from "@/lib/complaint-images";
 import { societyDocRef } from "@/lib/society-db";
 import { complaintQueryOptions } from "@/routes/_authenticated/complaints";
 import type { ComplaintRow } from "@/lib/db-types";
@@ -39,12 +40,16 @@ const fieldLabels: Record<string, string> = { status: "Status", priority: "Prior
 const photoBtnClass = "inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-primary/30 bg-primary/5 px-3 py-2 text-sm font-medium text-primary transition hover:bg-primary/10";
 async function uploadComplaintPhotos(prefix: string, files: File[]) {
   try {
+    const prepared = await prepareComplaintPhotos(files);
+    if (prepared.some((f) => !validateComplaintPhoto(f))) {
+      return "Choose JPG, PNG or WebP photos up to 5 MB each.";
+    }
     const { getStorage, ref, uploadBytes } = await import("firebase/storage");
     const storage = getStorage();
-    for (const photo of files) {
-      const ext = photo.type === "image/jpeg" ? "jpg" : photo.type === "image/png" ? "png" : "webp";
+    for (const photo of prepared) {
+      const ext = photo.type === "image/png" ? "png" : photo.type === "image/webp" ? "webp" : "jpg";
       await uploadBytes(ref(storage, `complaint-photos/${prefix}/${crypto.randomUUID()}.${ext}`), photo, {
-        contentType: photo.type,
+        contentType: photo.type || "image/jpeg",
       });
     }
     return null;
@@ -104,10 +109,10 @@ export function ComplaintsPage() {
         {complaint.resolution_details && <p className="whitespace-pre-wrap text-sm">{complaint.resolution_details}</p>}
         {resolutionPhotos.length > 0 && <div className="grid grid-cols-2 gap-3">{resolutionPhotos.map((p) => <a key={p.url} href={p.url} target="_blank" rel="noreferrer"><img className="aspect-square w-full rounded-lg border border-border object-cover" src={p.url} alt="Resolution proof photo" /></a>)}</div>}
         {canUploadResolutionPhoto(role, complaint.status) && <div className="pt-1">
-          <p className="mb-2 text-xs text-muted-foreground">Upload photo of the resolved issue (optional, JPG/PNG/WebP up to 5 MB)</p>
+          <p className="mb-2 text-xs text-muted-foreground">Upload photo of the resolved issue (optional — large phone photos are auto-resized)</p>
           <div className="flex flex-wrap gap-2">
-            <label className={photoBtnClass}><Camera className="size-4" />{uploadingResolution ? "Uploading…" : "Take resolution photo"}<input className="sr-only" type="file" accept="image/*" capture="environment" disabled={uploadingResolution} onChange={async (e) => { const files = Array.from(e.target.files ?? []); e.target.value = ""; if (!files.length) return; if (files.some((f) => !validateComplaintPhoto(f))) { setError("Choose JPG, PNG or WebP photos up to 5 MB each."); return; } setUploadingResolution(true); setError(""); const err = await uploadComplaintPhotos(resolutionPhotoPrefix(complaint.id), files); setUploadingResolution(false); if (err) setError("Could not upload resolution photo. Please try again."); else await refresh(); }} /></label>
-            <label className={photoBtnClass}><ImagePlus className="size-4" />{uploadingResolution ? "Uploading…" : "Upload photo"}<input className="sr-only" type="file" multiple accept="image/jpeg,image/png,image/webp" disabled={uploadingResolution} onChange={async (e) => { const files = Array.from(e.target.files ?? []); e.target.value = ""; if (!files.length) return; if (files.some((f) => !validateComplaintPhoto(f))) { setError("Choose JPG, PNG or WebP photos up to 5 MB each."); return; } setUploadingResolution(true); setError(""); const err = await uploadComplaintPhotos(resolutionPhotoPrefix(complaint.id), files); setUploadingResolution(false); if (err) setError("Could not upload resolution photo. Please try again."); else await refresh(); }} /></label>
+            <label className={photoBtnClass}><Camera className="size-4" />{uploadingResolution ? "Uploading…" : "Take resolution photo"}<input className="sr-only" type="file" accept="image/*" capture="environment" disabled={uploadingResolution} onChange={async (e) => { const files = Array.from(e.target.files ?? []); e.target.value = ""; if (!files.length) return; setUploadingResolution(true); setError(""); const err = await uploadComplaintPhotos(resolutionPhotoPrefix(complaint.id), files); setUploadingResolution(false); if (err) setError(err); else await refresh(); }} /></label>
+            <label className={photoBtnClass}><ImagePlus className="size-4" />{uploadingResolution ? "Uploading…" : "Upload photo"}<input className="sr-only" type="file" multiple accept="image/*" disabled={uploadingResolution} onChange={async (e) => { const files = Array.from(e.target.files ?? []); e.target.value = ""; if (!files.length) return; setUploadingResolution(true); setError(""); const err = await uploadComplaintPhotos(resolutionPhotoPrefix(complaint.id), files); setUploadingResolution(false); if (err) setError(err); else await refresh(); }} /></label>
           </div>
         </div>}
       </section>}
@@ -129,9 +134,10 @@ function NewComplaint({ flats, onClose, onSaved }: { flats: { id: string; flat_n
   return <Modal title="Submit complaint" onClose={onClose}><form className="space-y-4" onSubmit={async (e) => {
     e.preventDefault(); setError(""); const input = complaintInput.safeParse({ flatId, title, description, category, requestId });
     if (!input.success) { setError(`Please check: ${input.error.issues.map((i) => i.path.join(".") || "input").join(", ")}.`); return; }
-    if (photos.some((p) => !validateComplaintPhoto(p))) { setError("Choose JPG, PNG or WebP photos up to 5 MB each."); return; }
+    if (photos.some((p) => !isSupportedRawPhoto(p))) { setError("Please choose image photos under 25 MB each."); return; }
     setBusy(true);
     try {
+      const preparedPhotos = await prepareComplaintPhotos(photos);
       const user = await getFirebaseUser();
       if (!user) { setError("Please sign in again."); return; }
       const db = getFirebaseFirestore();
@@ -163,8 +169,8 @@ function NewComplaint({ flats, onClose, onSaved }: { flats: { id: string; flat_n
         occurred_at: now,
         comment: null,
       });
-      const uploadErr = await uploadComplaintPhotos(`${requestId}/${user.uid}`, photos);
-      if (uploadErr) { setError("Complaint saved, but a photo could not be uploaded. Please try again."); return; }
+      const uploadErr = await uploadComplaintPhotos(`${requestId}/${user.uid}`, preparedPhotos);
+      if (uploadErr) { setError(`Complaint saved, but photo upload failed: ${uploadErr}`); return; }
       triggerPush({
         eventType: "complaint_updated",
         eventId: requestId,
@@ -173,8 +179,8 @@ function NewComplaint({ flats, onClose, onSaved }: { flats: { id: string; flat_n
         body: title.trim(),
       });
       await onSaved(requestId);
-    } catch { setError("Could not submit complaint. Please try again."); } finally { setBusy(false); }
-  }}><Select label="Flat number" value={flatId} onChange={setFlatId}>{!flats.length && <option value="">No linked flats</option>}{flats.map((f) => <option value={f.id} key={f.id}>{f.flat_number}</option>)}</Select><Field label="Title" value={title} required maxLength={200} onChange={(e) => setTitle(e.target.value)} /><TextArea label="Description" value={description} onChange={setDescription} required /><Select label="Category" value={category} onChange={setCategory}>{complaintCategories.map((c) => <option key={c}>{c}</option>)}</Select><div className="text-sm text-muted-foreground">Photos (optional)<div className="mt-2 flex flex-wrap gap-2"><label className="cursor-pointer rounded-lg border border-input bg-card px-3 py-2 font-medium text-foreground">Take photo<input className="sr-only" type="file" accept="image/*" capture="environment" onChange={(e) => { const f = Array.from(e.target.files ?? []); setPhotos((p) => [...p, ...f]); e.target.value = ""; }} /></label><label className="cursor-pointer rounded-lg border border-input bg-card px-3 py-2 font-medium text-foreground">Choose from gallery<input className="sr-only" type="file" multiple accept="image/jpeg,image/png,image/webp" onChange={(e) => { const f = Array.from(e.target.files ?? []); setPhotos((p) => [...p, ...f]); e.target.value = ""; }} /></label></div>{photos.length > 0 && <p className="mt-2">{photos.length} photo{photos.length > 1 ? "s" : ""} added · <button type="button" className="underline" onClick={() => setPhotos([])}>Remove</button></p>}</div>{error && <Notice tone="error">{error}</Notice>}<Button className="w-full" type="submit" disabled={busy || !flatId}>{busy ? "Submitting…" : "Submit complaint"}</Button></form></Modal>;
+    } catch (err) { setError(err instanceof Error ? err.message : "Could not submit complaint. Please try again."); } finally { setBusy(false); }
+  }}><Select label="Flat number" value={flatId} onChange={setFlatId}>{!flats.length && <option value="">No linked flats</option>}{flats.map((f) => <option value={f.id} key={f.id}>{f.flat_number}</option>)}</Select><Field label="Title" value={title} required maxLength={200} onChange={(e) => setTitle(e.target.value)} /><TextArea label="Description" value={description} onChange={setDescription} required /><Select label="Category" value={category} onChange={setCategory}>{complaintCategories.map((c) => <option key={c}>{c}</option>)}</Select><div className="text-sm text-muted-foreground">Photos (optional)<div className="mt-2 flex flex-wrap gap-2"><label className="cursor-pointer rounded-lg border border-input bg-card px-3 py-2 font-medium text-foreground">Take photo<input className="sr-only" type="file" accept="image/*" capture="environment" onChange={(e) => { const f = Array.from(e.target.files ?? []); setPhotos((p) => [...p, ...f]); e.target.value = ""; }} /></label><label className="cursor-pointer rounded-lg border border-input bg-card px-3 py-2 font-medium text-foreground">Choose from gallery<input className="sr-only" type="file" multiple accept="image/*" onChange={(e) => { const f = Array.from(e.target.files ?? []); setPhotos((p) => [...p, ...f]); e.target.value = ""; }} /></label></div>{photos.length > 0 && <p className="mt-2">{photos.length} photo{photos.length > 1 ? "s" : ""} added · <button type="button" className="underline" onClick={() => setPhotos([])}>Remove</button></p>}</div>{error && <Notice tone="error">{error}</Notice>}<Button className="w-full" type="submit" disabled={busy || !flatId}>{busy ? "Submitting…" : "Submit complaint"}</Button></form></Modal>;
 }
 
 function CommitteeForm({ complaint, hasResolutionPhoto, onSaved }: { complaint: Complaint; hasResolutionPhoto: boolean; onSaved: () => Promise<void> }) {
@@ -189,10 +195,10 @@ function CommitteeForm({ complaint, hasResolutionPhoto, onSaved }: { complaint: 
       setBusy(false);
       return;
     }
-    if (resolutionPhotos.some((p) => !validateComplaintPhoto(p))) { setError("Choose JPG, PNG or WebP photos up to 5 MB each."); setBusy(false); return; }
+    if (resolutionPhotos.some((p) => !isSupportedRawPhoto(p))) { setError("Please choose image photos under 25 MB each."); setBusy(false); return; }
     if (resolutionPhotos.length > 0 && canUploadResolutionPhoto(role, values.status)) {
       const uploadErr = await uploadComplaintPhotos(resolutionPhotoPrefix(complaint.id), resolutionPhotos);
-      if (uploadErr) { setError("Could not upload the resolution photo. Please try again."); setBusy(false); return; }
+      if (uploadErr) { setError(uploadErr); setBusy(false); return; }
     }
     const previousValues = {
       category: complaint.category,
@@ -234,7 +240,7 @@ function CommitteeForm({ complaint, hasResolutionPhoto, onSaved }: { complaint: 
     await onSaved();
   } catch { setError("Could not save this complaint update."); } finally { setBusy(false); } }}>
     <Select label="Category" value={values.category} onChange={(v) => set("category", v)}>{complaintCategories.map((c) => <option key={c}>{c}</option>)}</Select><Select label="Status" value={values.status} onChange={(v) => set("status", v)}>{complaintStatuses.map((c) => <option key={c}>{c}</option>)}</Select><Select label="Priority" value={values.priority} onChange={(v) => set("priority", v)}>{complaintPriorities.map((c) => <option key={c}>{c}</option>)}</Select><Field label="Assigned person" value={values.assigned_to} onChange={(e) => set("assigned_to", e.target.value)} /><Field label="Due date" type="date" value={values.due_on} onChange={(e) => set("due_on", e.target.value)} /><TextArea label="Committee response / progress update" value={values.progress_update} onChange={(v) => set("progress_update", v)} /><TextArea label="Resolution details" value={values.resolution_details} onChange={(v) => set("resolution_details", v)} />
-    {canUploadResolutionPhoto(role, values.status) && <div className="rounded-lg border border-border bg-muted/30 p-3 text-sm text-muted-foreground"><p className="font-medium text-foreground">{hasResolutionPhoto ? "Add more resolution photos (optional)" : "Upload photo of the resolved issue *"}</p><div className="mt-2 flex flex-wrap gap-2"><label className={photoBtnClass}><Camera className="size-4" />Take photo<input className="sr-only" type="file" accept="image/*" capture="environment" onChange={(e) => { const f = Array.from(e.target.files ?? []); setResolutionPhotos((p) => [...p, ...f]); e.target.value = ""; }} /></label><label className={photoBtnClass}><ImagePlus className="size-4" />Choose from gallery<input className="sr-only" type="file" multiple accept="image/jpeg,image/png,image/webp" onChange={(e) => { const f = Array.from(e.target.files ?? []); setResolutionPhotos((p) => [...p, ...f]); e.target.value = ""; }} /></label></div>{resolutionPhotos.length > 0 && <p className="mt-2 text-foreground">{resolutionPhotos.length} resolution photo{resolutionPhotos.length > 1 ? "s" : ""} selected · <button type="button" className="underline" onClick={() => setResolutionPhotos([])}>Remove</button></p>}</div>}
+    {canUploadResolutionPhoto(role, values.status) && <div className="rounded-lg border border-border bg-muted/30 p-3 text-sm text-muted-foreground"><p className="font-medium text-foreground">{hasResolutionPhoto ? "Add more resolution photos (optional)" : "Upload photo of the resolved issue *"}</p><div className="mt-2 flex flex-wrap gap-2"><label className={photoBtnClass}><Camera className="size-4" />Take photo<input className="sr-only" type="file" accept="image/*" capture="environment" onChange={(e) => { const f = Array.from(e.target.files ?? []); setResolutionPhotos((p) => [...p, ...f]); e.target.value = ""; }} /></label><label className={photoBtnClass}><ImagePlus className="size-4" />Choose from gallery<input className="sr-only" type="file" multiple accept="image/*" onChange={(e) => { const f = Array.from(e.target.files ?? []); setResolutionPhotos((p) => [...p, ...f]); e.target.value = ""; }} /></label></div>{resolutionPhotos.length > 0 && <p className="mt-2 text-foreground">{resolutionPhotos.length} resolution photo{resolutionPhotos.length > 1 ? "s" : ""} selected · <button type="button" className="underline" onClick={() => setResolutionPhotos([])}>Remove</button></p>}</div>}
     {error && <Notice tone="error">{error}</Notice>}<Button type="submit" disabled={busy}>{busy ? "Saving…" : role === "secretary" || role === "treasurer" ? "Submit for President approval" : "Save update"}</Button>
   </form>;
 }
