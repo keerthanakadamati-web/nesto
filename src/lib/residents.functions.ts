@@ -59,10 +59,10 @@ export const createResidentLogin = createServerFn({ method: "POST" })
   .middleware([requireFirebaseAuth])
   .inputValidator((data: unknown) => schema.parse(data))
   .handler(async ({ data, context }) => {
-    const caller = await requireRoleManager(context.firebaseToken, context.userId);
+    const caller = await requireRegistrationManager(context.firebaseToken, context.userId);
     const flat = await fsGetDoc(context.firebaseToken, `flats/${data.flatId}`);
     if (!flat) return { ok: false as const, error: "Flat not found." };
-    if (caller.role === "president" && !belongsToSociety(flat["society_id"], caller.societyId)) {
+    if ((caller.role === "president" || caller.role === "secretary") && !belongsToSociety(flat["society_id"], caller.societyId)) {
       return { ok: false as const, error: "This flat belongs to another society." };
     }
     const flatSocietyId = String(flat["society_id"] ?? caller.societyId ?? "s1");
@@ -85,8 +85,21 @@ export const createResidentLogin = createServerFn({ method: "POST" })
       }
     }
     const email = data.email.trim().toLowerCase();
+    const useAdminRestPath = caller.role === "secretary";
 
-    const existing = await lookupFirebaseAuthUser(context.firebaseToken, { email });
+    let existing: { uid: string; email: string | null } | null = null;
+    try {
+      existing = await lookupFirebaseAuthUser(context.firebaseToken, { email });
+    } catch (lookupErr) {
+      if (!useAdminRestPath) {
+        return {
+          ok: false as const,
+          error: lookupErr instanceof Error ? lookupErr.message : "Could not check existing accounts.",
+        };
+      }
+      existing = await adminLookupUserByEmail(email).catch(() => null);
+    }
+
     let residentId = existing?.uid ?? null;
     let linkedExisting = Boolean(residentId);
     let createdNewAuth = false;
@@ -94,14 +107,20 @@ export const createResidentLogin = createServerFn({ method: "POST" })
     if (!residentId) {
       residentId = crypto.randomUUID();
       try {
-        const result = await manageFirebaseAuthUser(context.firebaseToken, {
-          action: "create",
-          uid: residentId,
-          email,
-          password: data.password,
-        });
-        linkedExisting = result.created === false;
-        createdNewAuth = result.created !== false;
+        if (useAdminRestPath) {
+          await adminCreateAuthUser({ uid: residentId, email, password: data.password });
+          createdNewAuth = true;
+          linkedExisting = false;
+        } else {
+          const result = await manageFirebaseAuthUser(context.firebaseToken, {
+            action: "create",
+            uid: residentId,
+            email,
+            password: data.password,
+          });
+          linkedExisting = result.created === false;
+          createdNewAuth = result.created !== false;
+        }
       } catch (error) {
         const msg = error instanceof Error ? error.message : "";
         if (/weak|easy to guess|pwned|common/i.test(msg)) {
@@ -116,7 +135,9 @@ export const createResidentLogin = createServerFn({ method: "POST" })
     }
 
     try {
-      const { roleDoc: existingRole, crossSociety } = await fsGetTargetUserRole(context.firebaseToken, residentId, createdNewAuth);
+      const { roleDoc: existingRole, crossSociety } = useAdminRestPath
+        ? { roleDoc: createdNewAuth ? null : await adminFsGetDoc(`user_roles/${residentId}`), crossSociety: false }
+        : await fsGetTargetUserRole(context.firebaseToken, residentId, createdNewAuth);
       const existingSoc = typeof existingRole?.["society_id"] === "string" ? existingRole["society_id"].trim() : "";
       if (crossSociety || (existingSoc && existingSoc !== flatSocietyId)) {
         return { ok: false as const, error: "This email is already registered under another society." };
@@ -125,25 +146,40 @@ export const createResidentLogin = createServerFn({ method: "POST" })
         const allFlats = await fsQueryEqual(context.firebaseToken, "flats", "society_id", flatSocietyId).catch(() => []);
         const hasOtherFlat = allFlats.some((f) => f["resident_user_id"] === residentId && f["id"] !== data.flatId);
         if (!hasOtherFlat) {
-          await manageFirebaseAuthUser(context.firebaseToken, {
-            action: "update",
-            uid: residentId,
-            password: data.password,
-          });
+          if (useAdminRestPath) {
+            await adminUpdateAuthPassword(residentId, data.password);
+          } else {
+            await manageFirebaseAuthUser(context.firebaseToken, {
+              action: "update",
+              uid: residentId,
+              password: data.password,
+            });
+          }
           linkedExisting = false;
         }
       }
       if (!existingRole) {
-        await fsPatchDoc(context.firebaseToken, `user_roles/${residentId}`, { role: "resident", society_id: flatSocietyId, must_change_password: true, created_at: new Date().toISOString() });
+        const rolePayload = {
+          role: "resident",
+          society_id: flatSocietyId,
+          must_change_password: true,
+          created_at: new Date().toISOString(),
+        };
+        if (useAdminRestPath) await adminFsPatchDoc(`user_roles/${residentId}`, rolePayload);
+        else await fsPatchDoc(context.firebaseToken, `user_roles/${residentId}`, rolePayload);
         await adminAuthSetCustomClaims(residentId, { role: "resident", society_id: flatSocietyId }).catch(() => {});
       }
-      await fsPatchDoc(context.firebaseToken, `flats/${data.flatId}`, {
+      const flatPatch = {
         resident_user_id: residentId,
+        owner_email: email,
         updated_at: new Date().toISOString(),
-      });
+      };
+      if (useAdminRestPath) await adminFsPatchDoc(`flats/${data.flatId}`, flatPatch);
+      else await fsPatchDoc(context.firebaseToken, `flats/${data.flatId}`, flatPatch);
     } catch (err) {
       if (createdNewAuth) {
-        await manageFirebaseAuthUser(context.firebaseToken, { action: "rollback", uid: residentId }).catch(() => {});
+        if (useAdminRestPath) await adminDeleteAuthUser(residentId).catch(() => {});
+        else await manageFirebaseAuthUser(context.firebaseToken, { action: "rollback", uid: residentId }).catch(() => {});
       }
       return { ok: false as const, error: err instanceof Error ? err.message : "Could not link login to flat." };
     }
@@ -253,10 +289,14 @@ export const approveFlatRegistration = createServerFn({ method: "POST" })
 
     // Secretaries lack direct Firebase Auth Cloud Function & `user_roles` client write access, so use worker admin REST.
     const useAdminRestPath = caller.role === "secretary";
-    const lookupAuthByEmail = async (email: string) =>
-      useAdminRestPath
-        ? adminLookupUserByEmail(email)
-        : lookupFirebaseAuthUser(context.firebaseToken, { email });
+    const lookupAuthByEmail = async (email: string) => {
+      try {
+        return await lookupFirebaseAuthUser(context.firebaseToken, { email });
+      } catch (err) {
+        if (useAdminRestPath) return adminLookupUserByEmail(email);
+        throw err;
+      }
+    };
     const createAuthWithPassword = async (uid: string, email: string, password: string): Promise<boolean> => {
       if (useAdminRestPath) {
         await adminCreateAuthUser({ uid, email, password });
@@ -363,11 +403,12 @@ export const approveFlatRegistration = createServerFn({ method: "POST" })
       try {
         const existing = await lookupAuthByEmail(ownerEmail);
         userId = existing?.uid ?? null;
-      } catch {
-        userId = null;
+      } catch (lookupErr) {
+        loginStatus = "failed";
+        loginError = lookupErr instanceof Error ? `Flat added, but email lookup failed: ${lookupErr.message}` : "Flat added, but email lookup failed.";
       }
       let createdNewAuth = false;
-      if (!userId) {
+      if (loginStatus !== "failed" && !userId) {
         userId = crypto.randomUUID();
         try {
           createdNewAuth = await createAuthWithPassword(userId, ownerEmail, mobilePassword);
@@ -377,7 +418,7 @@ export const approveFlatRegistration = createServerFn({ method: "POST" })
           loginStatus = "failed";
           loginError = /weak|guess|pwned|common/i.test(msg)
             ? "Flat added, but the mobile number is too common to use as a password. Use Create login to set another password."
-            : "Flat added, but its Firebase login could not be created.";
+            : `Flat added, but its Firebase login could not be created${msg ? `: ${msg}` : "."}`;
         }
       }
       if (loginStatus !== "failed" && userId) {

@@ -229,7 +229,7 @@ function mapIdentityToolkitError(rawMessage: string, fallback: string): Error {
   if (/INVALID_EMAIL/i.test(rawMessage)) {
     return new Error("Please enter a valid email address.");
   }
-  return new Error(fallback);
+  return new Error(rawMessage ? `${fallback} (${rawMessage})` : fallback);
 }
 
 export async function adminLookupUserByEmail(
@@ -274,7 +274,7 @@ export async function adminCreateAuthUser(input: {
   );
   if (!res.ok) {
     const body = (await res.json().catch(() => null)) as { error?: { message?: string } } | null;
-    throw mapIdentityToolkitError(body?.error?.message ?? "", "Could not create the tenant login.");
+    throw mapIdentityToolkitError(body?.error?.message ?? "", "Could not create the Firebase login.");
   }
 }
 

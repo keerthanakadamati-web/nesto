@@ -1408,23 +1408,28 @@ export function LoginForm({
   onSaved: () => Promise<void>;
 }) {
   const create = useServerFn(createResidentLogin);
-  const { role } = useSessionRole();
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+
+  useEffect(() => {
+    getDoc(doc(getFirebaseFirestore(), "flats", flat.id))
+      .then((snap) => {
+        if (!snap.exists()) return;
+        const ownerEmail = snap.data()["owner_email"];
+        if (typeof ownerEmail === "string" && ownerEmail.trim()) {
+          setEmail((prev) => prev || ownerEmail.trim().toLowerCase());
+        }
+      })
+      .catch(() => {});
+  }, [flat.id]);
 
   async function submit(e: React.FormEvent) {
     e.preventDefault();
     setBusy(true);
     setError("");
     try {
-      if (role === "secretary") {
-        const result = await saveAdministrativeChange({ module: "flats", action: "create_login", key: flat.id, values: { email: email.trim().toLowerCase() } }, async () => ({ error: null }));
-        if (result.error) { setError(result.error.message); return; }
-        await onSaved();
-        return;
-      }
       const res = await create({ data: { flatId: flat.id, email: email.trim(), password } });
       if (!res.ok) {
         setError(res.error);
@@ -1448,17 +1453,17 @@ export function LoginForm({
           required
           onChange={(e) => setEmail(e.target.value)}
         />
-        {role !== "secretary" ? <Field
+        <Field
           label="Temporary password"
           value={password}
           required
           minLength={6}
-          hint="Share this with the resident. If this owner already has a login for another flat, use the same email — this flat will be added to that login and the old password stays."
+          hint="Share this with the resident. If this owner or committee member already has a login, enter their registered email — this flat will be linked to that login and their existing password stays."
           onChange={(e) => setPassword(e.target.value)}
-        /> : null}
+        />
         {error ? <Notice tone="error">{error}</Notice> : null}
         <PrimaryButton type="submit" className="w-full" disabled={busy}>
-          {busy ? "Creating…" : "Create login"}
+          {busy ? "Linking…" : "Create / link login"}
         </PrimaryButton>
       </form>
     </Modal>
