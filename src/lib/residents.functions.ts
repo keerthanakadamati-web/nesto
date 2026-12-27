@@ -15,6 +15,7 @@ import {
 } from "@/integrations/firebase/admin-rest.server";
 import { fsAddDoc, fsGetDoc, fsGetTargetUserRole, fsPatchDoc, fsQueryEqual } from "@/integrations/firebase/firestore-rest.server";
 import { belongsToSociety, extractRole } from "@/lib/society-scope";
+import { canApproveFlatRegistration } from "@/lib/permissions";
 import { resolveTenantLoginCallerAccess, validateTenantLinkTarget } from "@/lib/tenant-login-policy";
 
 const schema = z.object({
@@ -36,6 +37,14 @@ async function requireRoleManager(token: string, userId: string) {
   const info = await getCallerInfo(token, userId);
   if (info.role !== "admin" && info.role !== "president") {
     throw new Error("Only committee admins can manage owner logins.");
+  }
+  return info;
+}
+
+async function requireRegistrationManager(token: string, userId: string) {
+  const info = await getCallerInfo(token, userId);
+  if (!canApproveFlatRegistration(info.role as Parameters<typeof canApproveFlatRegistration>[0])) {
+    throw new Error("Only the committee admin, president, or secretary can approve flat registrations.");
   }
   return info;
 }
@@ -230,7 +239,7 @@ export const approveFlatRegistration = createServerFn({ method: "POST" })
   .middleware([requireFirebaseAuth])
   .inputValidator((data: unknown) => z.object({ id: z.string().min(1) }).parse(data))
   .handler(async ({ data, context }) => {
-    const caller = await requireRoleManager(context.firebaseToken, context.userId);
+    const caller = await requireRegistrationManager(context.firebaseToken, context.userId);
     const reg = await fsGetDoc(context.firebaseToken, `flat_registrations/${data.id}`);
     if (!reg) throw new Error("Submission not found.");
     if (reg["status"] === "imported") throw new Error("This submission has already been imported.");
@@ -238,9 +247,55 @@ export const approveFlatRegistration = createServerFn({ method: "POST" })
     const now = new Date().toISOString();
     const flatNumber = String(reg["flat_number"] ?? "").trim();
     const societyId = String(reg["society_id"] ?? "s1");
-    if (caller.role === "president" && !belongsToSociety(societyId, caller.societyId)) {
+    if ((caller.role === "president" || caller.role === "secretary") && !belongsToSociety(societyId, caller.societyId)) {
       throw new Error("This submission belongs to another society.");
     }
+
+    // Secretaries lack direct Firebase Auth Cloud Function & `user_roles` client write access, so use worker admin REST.
+    const useAdminRestPath = caller.role === "secretary";
+    const lookupAuthByEmail = async (email: string) =>
+      useAdminRestPath
+        ? adminLookupUserByEmail(email)
+        : lookupFirebaseAuthUser(context.firebaseToken, { email });
+    const createAuthWithPassword = async (uid: string, email: string, password: string): Promise<boolean> => {
+      if (useAdminRestPath) {
+        await adminCreateAuthUser({ uid, email, password });
+        return true;
+      }
+      const res = await manageFirebaseAuthUser(context.firebaseToken, {
+        action: "create",
+        uid,
+        email,
+        password,
+      });
+      return res.created !== false;
+    };
+    const updateAuthPassword = async (uid: string, password: string) => {
+      if (useAdminRestPath) {
+        await adminUpdateAuthPassword(uid, password);
+      } else {
+        await manageFirebaseAuthUser(context.firebaseToken, {
+          action: "update",
+          uid,
+          password,
+        });
+      }
+    };
+    const readUserRole = async (uid: string, createdNew: boolean) => {
+      if (useAdminRestPath) {
+        const roleDoc = createdNew ? null : await adminFsGetDoc(`user_roles/${uid}`);
+        return { roleDoc, crossSociety: false };
+      }
+      return fsGetTargetUserRole(context.firebaseToken, uid, createdNew);
+    };
+    const writeUserRole = async (uid: string, payload: Record<string, unknown>) => {
+      if (useAdminRestPath) await adminFsPatchDoc(`user_roles/${uid}`, payload);
+      else await fsPatchDoc(context.firebaseToken, `user_roles/${uid}`, payload);
+    };
+    const patchFlatRecord = async (targetFlatId: string, fields: Record<string, unknown>) => {
+      if (useAdminRestPath) await adminFsPatchDoc(`flats/${targetFlatId}`, fields);
+      else await fsPatchDoc(context.firebaseToken, `flats/${targetFlatId}`, fields);
+    };
 
     const ownerEmail = typeof reg["owner_email"] === "string" ? reg["owner_email"].trim().toLowerCase() : "";
     const occupancy = String(reg["occupancy"] ?? "owner");
@@ -306,7 +361,7 @@ export const approveFlatRegistration = createServerFn({ method: "POST" })
       const mobilePassword = String(reg["mobile"] ?? "").trim();
       let userId: string | null = null;
       try {
-        const existing = await lookupFirebaseAuthUser(context.firebaseToken, { email: ownerEmail });
+        const existing = await lookupAuthByEmail(ownerEmail);
         userId = existing?.uid ?? null;
       } catch {
         userId = null;
@@ -315,13 +370,7 @@ export const approveFlatRegistration = createServerFn({ method: "POST" })
       if (!userId) {
         userId = crypto.randomUUID();
         try {
-          const res = await manageFirebaseAuthUser(context.firebaseToken, {
-            action: "create",
-            uid: userId,
-            email: ownerEmail,
-            password: mobilePassword,
-          });
-          createdNewAuth = res.created !== false;
+          createdNewAuth = await createAuthWithPassword(userId, ownerEmail, mobilePassword);
         } catch (error) {
           const msg = error instanceof Error ? error.message : "";
           console.error("Firebase registration account provisioning failed", error);
@@ -332,11 +381,7 @@ export const approveFlatRegistration = createServerFn({ method: "POST" })
         }
       }
       if (loginStatus !== "failed" && userId) {
-        const { roleDoc: existingRole, crossSociety } = await fsGetTargetUserRole(
-          context.firebaseToken,
-          userId,
-          createdNewAuth,
-        );
+        const { roleDoc: existingRole, crossSociety } = await readUserRole(userId, createdNewAuth);
         const existingSoc = typeof existingRole?.["society_id"] === "string" ? existingRole["society_id"].trim() : "";
         if (crossSociety || (existingSoc && existingSoc !== societyId)) {
           loginStatus = "failed";
@@ -347,11 +392,7 @@ export const approveFlatRegistration = createServerFn({ method: "POST" })
             const hasOtherFlat = allFlats.some((f) => f["resident_user_id"] === userId && f["id"] !== flatId);
             if (!hasOtherFlat && (!existingRole || extractRole(existingRole) === "resident") && mobilePassword.length >= 6) {
               try {
-                await manageFirebaseAuthUser(context.firebaseToken, {
-                  action: "update",
-                  uid: userId,
-                  password: mobilePassword,
-                });
+                await updateAuthPassword(userId, mobilePassword);
               } catch {
                 usedExistingPassword = true;
               }
@@ -360,14 +401,15 @@ export const approveFlatRegistration = createServerFn({ method: "POST" })
             }
           }
           if (!existingRole) {
-            await fsPatchDoc(context.firebaseToken, `user_roles/${userId}`, {
+            await writeUserRole(userId, {
               role: "resident",
               society_id: societyId,
               must_change_password: true,
               created_at: now,
             });
+            await adminAuthSetCustomClaims(userId, { role: "resident", society_id: societyId }).catch(() => {});
           }
-          await fsPatchDoc(context.firebaseToken, `flats/${flatId}`, { resident_user_id: userId, updated_at: now });
+          await patchFlatRecord(flatId, { resident_user_id: userId, updated_at: now });
           resolvedOwnerUid = userId;
           loginStatus = usedExistingPassword ? "linked-existing" : "created";
         }
@@ -391,7 +433,7 @@ export const approveFlatRegistration = createServerFn({ method: "POST" })
       } else {
         let tenantUid: string | null = null;
         try {
-          const existingTenant = await lookupFirebaseAuthUser(context.firebaseToken, { email: tenantEmail });
+          const existingTenant = await lookupAuthByEmail(tenantEmail);
           tenantUid = existingTenant?.uid ?? null;
         } catch {
           tenantUid = null;
@@ -400,13 +442,7 @@ export const approveFlatRegistration = createServerFn({ method: "POST" })
         if (!tenantUid) {
           tenantUid = crypto.randomUUID();
           try {
-            const res = await manageFirebaseAuthUser(context.firebaseToken, {
-              action: "create",
-              uid: tenantUid,
-              email: tenantEmail,
-              password: tenantPhone,
-            });
-            createdNewTenantAuth = res.created !== false;
+            createdNewTenantAuth = await createAuthWithPassword(tenantUid, tenantEmail, tenantPhone);
           } catch (error) {
             const msg = error instanceof Error ? error.message : "";
             tenantLogin = "failed";
@@ -417,11 +453,7 @@ export const approveFlatRegistration = createServerFn({ method: "POST" })
         }
 
         if (tenantLogin !== "failed" && tenantUid) {
-          const { roleDoc: tenantRole, crossSociety: tenantCross } = await fsGetTargetUserRole(
-            context.firebaseToken,
-            tenantUid,
-            createdNewTenantAuth,
-          );
+          const { roleDoc: tenantRole, crossSociety: tenantCross } = await readUserRole(tenantUid, createdNewTenantAuth);
           const tenantSoc = typeof tenantRole?.["society_id"] === "string" ? tenantRole["society_id"].trim() : "";
           const isOwnerOnSociety =
             resolvedOwnerUid === tenantUid || allFlats.some((f) => f["resident_user_id"] === tenantUid);
@@ -443,11 +475,7 @@ export const approveFlatRegistration = createServerFn({ method: "POST" })
               );
               if (!hasOtherTenantFlat) {
                 try {
-                  await manageFirebaseAuthUser(context.firebaseToken, {
-                    action: "update",
-                    uid: tenantUid,
-                    password: tenantPhone,
-                  });
+                  await updateAuthPassword(tenantUid, tenantPhone);
                 } catch {
                   usedExistingTenantPassword = true;
                 }
@@ -456,7 +484,7 @@ export const approveFlatRegistration = createServerFn({ method: "POST" })
               }
             }
             if (!tenantRole) {
-              await fsPatchDoc(context.firebaseToken, `user_roles/${tenantUid}`, {
+              await writeUserRole(tenantUid, {
                 role: "resident",
                 roles: ["resident"],
                 society_id: societyId,
@@ -465,7 +493,7 @@ export const approveFlatRegistration = createServerFn({ method: "POST" })
               });
               await adminAuthSetCustomClaims(tenantUid, { role: "resident", society_id: societyId }).catch(() => {});
             }
-            await fsPatchDoc(context.firebaseToken, `flats/${flatId}`, {
+            await patchFlatRecord(flatId, {
               occupancy: "rented",
               tenant_user_id: tenantUid,
               tenant_email: tenantEmail,

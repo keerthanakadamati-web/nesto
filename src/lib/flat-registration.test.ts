@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { maskAadhaar, validateRegistration, type Registration } from "./flat-registration";
+import { canApproveFlatRegistration } from "./permissions";
 const base: Registration = { flat_number: "101", floor: "1", owner_name: "Ravi", mobile: "9876543210", owner_email: "owner@example.com", occupancy: "owner", tenant_name: "", tenant_phone: "", tenant_email: "", parking_slot: "", vehicle_type: "", vehicle_numbers: "", house_tax_number: "", aadhaar_number: "123412341234" };
 describe("flat registration", () => {
   it("accepts a complete owner entry", () => expect(validateRegistration(base)).toBeNull());
@@ -21,5 +22,16 @@ describe("owner email", () => {
   it("is required for the login", () => {
     expect(vr({ ...base, owner_email: "  " })).toBe("Please enter the owner email address.");
     expect(vr({ flat_number: "101", floor: "", owner_name: "A", mobile: "9876543210", owner_email: "bad", occupancy: "owner", tenant_name: "", tenant_phone: "", tenant_email: "", parking_slot: "", vehicle_type: "none", vehicle_numbers: "", house_tax_number: "", aadhaar_number: "123456789012" })).toBe("Please enter a valid email address.");
+  });
+});
+
+describe("flat registration approval roles", () => {
+  it("allows admin, president, and secretary to approve pending registrations", () => {
+    expect(canApproveFlatRegistration("admin")).toBe(true);
+    expect(canApproveFlatRegistration("president")).toBe(true);
+    expect(canApproveFlatRegistration("secretary")).toBe(true);
+    expect(canApproveFlatRegistration("treasurer")).toBe(false);
+    expect(canApproveFlatRegistration("resident")).toBe(false);
+    expect(canApproveFlatRegistration(null)).toBe(false);
   });
 });

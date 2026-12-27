@@ -7,7 +7,7 @@ import { Button } from "@/components/ui/button";
 import { getFirebaseFirestore, getFirebaseUser } from "@/integrations/firebase/client";
 import { fetchUserRole, useSessionRole } from "@/lib/session";
 import { belongsToSociety } from "@/lib/society-scope";
-import { canDecideModule } from "@/lib/permissions";
+import { canApproveFlatRegistration, canDecideModule } from "@/lib/permissions";
 import { maskAadhaar, whatsappInvite } from "@/lib/flat-registration";
 import { societyPath, useActiveSocietySlug } from "@/lib/society-url";
 import { useServerFn } from "@tanstack/react-start";
@@ -26,7 +26,7 @@ export function FlatRegistrations({
   const { role, userId } = useSessionRole();
   const activeSlug = useActiveSocietySlug();
   const visible = role === "president" || role === "secretary" || role === "admin";
-  const canImport = role === "president" || role === "admin";
+  const canImport = canApproveFlatRegistration(role);
   const [rows, setRows] = useState<Row[]>([]);
   const [proposalCount, setProposalCount] = useState(0);
   const [society, setSociety] = useState<{ slug: string; name: string } | null>(null);

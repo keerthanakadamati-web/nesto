@@ -2,6 +2,9 @@ export type Role = "admin" | "president" | "secretary" | "treasurer" | "resident
 export const committeeRoles = ["admin", "president", "secretary", "treasurer"] as const;
 export function isCommittee(role: Role) { return role !== null && role !== "resident"; }
 export function canWriteLive(role: Role) { return role === "admin" || role === "president"; }
+export function canApproveFlatRegistration(role: Role) {
+  return role === "admin" || role === "president" || role === "secretary";
+}
 export function canSubmitChanges(role: Role) { return canWriteLive(role) || role === "secretary"; }
 export function canConfirmPayments(role: Role) { return role === "treasurer" || role === "admin"; }
 export type PaymentDecisionTarget = {

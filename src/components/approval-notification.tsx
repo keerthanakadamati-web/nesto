@@ -79,7 +79,7 @@ export function ApprovalNotification() {
         }
         const [propSnap, regSnap, repList, hasSecretary, cmpDocs] = await Promise.all([
           getDocs(query(collection(db, "change_proposals"), where("society_id", "==", societyId))),
-          role === "president"
+          role === "president" || role === "secretary"
             ? getDocs(query(collection(db, "flat_registrations"), where("society_id", "==", societyId)))
             : Promise.resolve(null),
           loadSocietyFinancialReports(societyId).catch(() => []),

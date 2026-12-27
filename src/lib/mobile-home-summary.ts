@@ -229,7 +229,7 @@ export async function loadMobileHomeSummary(params: {
       : Promise.resolve(null),
     checkReports && societyId ? loadSocietyFinancialReports(societyId).catch(() => []) : Promise.resolve([]),
     checkReports && societyId ? loadSocietyHasSecretary(societyId).catch(() => false) : Promise.resolve(false),
-    showCommitteeStats && role === "president" && societyId
+    showCommitteeStats && (role === "president" || role === "secretary") && societyId
       ? getDocs(query(collection(db, "flat_registrations"), where("society_id", "==", societyId))).catch(() => null)
       : Promise.resolve(null),
     checkReports && societyId ? loadSocietyDocs("complaints", societyId).catch(() => []) : Promise.resolve([]),

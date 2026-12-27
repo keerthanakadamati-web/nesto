@@ -145,7 +145,7 @@ async function loadItems(
     }
   });
 
-  if (role === "president") {
+  if (role === "president" || role === "secretary") {
     const regDocs = await safeDocs(query(collection(db, "flat_registrations"), where("society_id", "==", scopeSoc)));
     regDocs.forEach((d) => {
       const r = d.data();
@@ -156,7 +156,7 @@ async function loadItems(
         title: "New self-onboarding submission",
         detail: `Flat ${String(r["flat_number"] ?? "—")} · ${String(r["owner_name"] ?? "Resident")}`,
         at: String(r["created_at"] ?? ""),
-        to: "/dashboard",
+        to: "/approvals",
       });
     });
   }
