@@ -22,7 +22,7 @@ export const Route = createFileRoute("/onboard/$slug")({
   component: Onboard,
 });
 
-const empty: Registration = { flat_number: "", floor: "", owner_name: "", mobile: "", owner_email: "", occupancy: "owner", tenant_name: "", tenant_phone: "", parking_slot: "", vehicle_type: "none", vehicle_numbers: "", house_tax_number: "", aadhaar_number: "" };
+const empty: Registration = { flat_number: "", floor: "", owner_name: "", mobile: "", owner_email: "", occupancy: "owner", tenant_name: "", tenant_phone: "", tenant_email: "", parking_slot: "", vehicle_type: "none", vehicle_numbers: "", house_tax_number: "", aadhaar_number: "" };
 const selectClass = "mt-1.5 w-full rounded-lg bg-card px-3 py-2.5 ring-1 ring-input";
 
 function Onboard() {
@@ -61,8 +61,9 @@ function Onboard() {
         owner_name: v.owner_name.trim(),
         mobile: v.mobile.trim(),
         owner_email: v.owner_email.trim().toLowerCase(),
-        tenant_name: v.tenant_name.trim(),
-        tenant_phone: v.tenant_phone.trim(),
+        tenant_name: v.occupancy === "rented" ? v.tenant_name.trim() : "",
+        tenant_phone: v.occupancy === "rented" ? v.tenant_phone.trim() : "",
+        tenant_email: v.occupancy === "rented" ? v.tenant_email.trim().toLowerCase() : "",
         parking_slot: v.parking_slot.trim(),
         vehicle_numbers: v.vehicle_numbers.trim(),
         house_tax_number: v.house_tax_number.trim(),
@@ -104,7 +105,31 @@ function Onboard() {
             <Field label="Owner email *" type="email" required value={v.owner_email} onChange={set("owner_email")} maxLength={200} hint="Required — you will log in with this email." />
             <label className="block"><span className="text-sm font-medium text-muted-foreground">Who lives in the flat?</span>
               <select className={selectClass} value={v.occupancy} onChange={set("occupancy")}><option value="owner">Owner lives here</option><option value="rented">Rented to tenant</option></select></label>
-            {v.occupancy === "rented" && <div className="grid grid-cols-2 gap-3"><Field label="Tenant name *" required value={v.tenant_name} onChange={set("tenant_name")} maxLength={100} /><Field label="Tenant mobile" inputMode="numeric" value={v.tenant_phone} onChange={set("tenant_phone")} maxLength={10} /></div>}
+            {v.occupancy === "rented" && (
+              <div className="space-y-4">
+                <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                  <Field label="Tenant name *" required value={v.tenant_name} onChange={set("tenant_name")} maxLength={100} />
+                  <Field
+                    label="Tenant mobile *"
+                    required
+                    inputMode="numeric"
+                    value={v.tenant_phone}
+                    onChange={set("tenant_phone")}
+                    maxLength={10}
+                    hint="Tenant's mobile number will be their first password."
+                  />
+                </div>
+                <Field
+                  label="Tenant email *"
+                  type="email"
+                  required
+                  value={v.tenant_email}
+                  onChange={set("tenant_email")}
+                  maxLength={200}
+                  hint="Required — tenant will log in with this email (isolated to this flat)."
+                />
+              </div>
+            )}
             <div className="grid grid-cols-2 gap-3"><Field label="Parking slot" value={v.parking_slot} onChange={set("parking_slot")} maxLength={30} />
               <label className="block"><span className="text-sm font-medium text-muted-foreground">Vehicle</span>
                 <select className={selectClass} value={v.vehicle_type} onChange={set("vehicle_type")}><option value="none">None</option><option value="2-wheeler">2-wheeler</option><option value="4-wheeler">4-wheeler</option><option value="both">Both</option></select></label></div>

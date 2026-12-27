@@ -396,6 +396,7 @@ function usePhonePeShellState() {
   const [pinOpen, setPinOpen] = useState(false);
   const [pinInput, setPinInput] = useState("");
   const [pinError, setPinError] = useState("");
+  const [tenantPickOpen, setTenantPickOpen] = useState(false);
   const [summary, setSummary] = useState<MobileHomeSummary | null>(null);
 
   const shellLoading = loading || (role === "resident" && portal.loading);
@@ -412,7 +413,13 @@ function usePhonePeShellState() {
     if (shellLoading || !userId) return;
     let active = true;
     const refresh = () => {
-      void loadMobileHomeSummary({ userId, role, societyId, isTenantView }).then((data) => {
+      void loadMobileHomeSummary({
+        userId,
+        role,
+        societyId,
+        isTenantView,
+        tenantFlatId: portal.activeTenantFlatId,
+      }).then((data) => {
         if (active) setSummary(data);
       });
     };
@@ -428,7 +435,7 @@ function usePhonePeShellState() {
       window.removeEventListener("registrations-changed", refresh);
       window.removeEventListener("complaints-changed", refresh);
     };
-  }, [shellLoading, userId, role, societyId, isTenantView]);
+  }, [shellLoading, userId, role, societyId, isTenantView, portal.activeTenantFlatId]);
 
   return {
     role,
@@ -449,6 +456,8 @@ function usePhonePeShellState() {
     setPinInput,
     pinError,
     setPinError,
+    tenantPickOpen,
+    setTenantPickOpen,
     summary,
     isTenantView,
     isSummaryView,
@@ -642,12 +651,26 @@ export function MobilePhonePeHeader() {
     setPinInput,
     pinError,
     setPinError,
+    tenantPickOpen,
+    setTenantPickOpen,
     summary,
     isTenantView,
     isSummaryView,
     home,
     isHome,
   } = usePhonePeShellState();
+
+  function enterTenantView() {
+    if (portal.rentedFlats.length > 1) {
+      setTenantPickOpen(true);
+      return;
+    }
+    portal.switchToTenant();
+    void navigate({
+      to: societyPath("/my-maintenance", activeSlug) as never,
+      replace: true,
+    });
+  }
 
   const { activeFestival, loading: festivalLoading } = useFestivalTheme();
   const [festivalDismissedTick, setFestivalDismissedTick] = useState(0);
@@ -993,13 +1016,7 @@ export function MobilePhonePeHeader() {
                       {portal.isTenantEligible ? (
                         <button
                           type="button"
-                          onClick={() => {
-                            portal.switchToTenant();
-                            void navigate({
-                              to: societyPath("/my-maintenance", activeSlug) as never,
-                              replace: true,
-                            });
-                          }}
+                          onClick={enterTenantView}
                           className="inline-flex shrink-0 items-center gap-1 rounded-full bg-white/15 px-2.5 py-1 text-[10.5px] font-semibold text-white hover:bg-white/25"
                         >
                           <KeyRound className="size-3" />
@@ -1029,11 +1046,7 @@ export function MobilePhonePeHeader() {
                               setPinError("");
                               setPinOpen(true);
                             } else {
-                              portal.switchToTenant();
-                              void navigate({
-                                to: societyPath("/my-maintenance", activeSlug) as never,
-                                replace: true,
-                              });
+                              enterTenantView();
                             }
                           }}
                           className="inline-flex shrink-0 items-center gap-1 rounded-full bg-white/15 px-2.5 py-1 text-[10.5px] font-semibold text-white hover:bg-white/25"
@@ -1134,6 +1147,55 @@ export function MobilePhonePeHeader() {
           </div>
         </header>
       )}
+
+      {tenantPickOpen ? (
+        <Modal title="Choose flat for Tenant Mode" onClose={() => setTenantPickOpen(false)}>
+          <div className="space-y-3">
+            <p className="text-sm text-muted-foreground">
+              You have multiple rented flats. Pick which flat to open in Tenant Mode (other rented and owner flats stay hidden):
+            </p>
+            <div className="space-y-2">
+              {portal.rentedFlats.map((rf) => {
+                const isDefault = rf.id === portal.activeTenantFlatId;
+                return (
+                  <button
+                    key={rf.id}
+                    type="button"
+                    onClick={() => {
+                      portal.switchToTenant(rf.id);
+                      setTenantPickOpen(false);
+                      void navigate({
+                        to: societyPath("/my-maintenance", activeSlug) as never,
+                        replace: true,
+                      });
+                    }}
+                    className={`flex w-full items-center justify-between gap-3 rounded-2xl border px-4 py-3 text-left transition ${
+                      isDefault
+                        ? "border-[#13234a] bg-sky-50 ring-2 ring-[#13234a]/20"
+                        : "border-slate-200 bg-white hover:bg-slate-50"
+                    }`}
+                  >
+                    <div className="min-w-0">
+                      <p className="font-bold text-[#13234a]">Flat {rf.flatNumber}</p>
+                      <p className="truncate text-xs text-slate-600">
+                        Tenant: {rf.tenantName ?? "Assigned tenant"}
+                      </p>
+                    </div>
+                    {isDefault ? (
+                      <span className="shrink-0 rounded-full bg-[#13234a] px-2.5 py-0.5 text-[10.5px] font-bold text-white">
+                        Active
+                      </span>
+                    ) : null}
+                  </button>
+                );
+              })}
+            </div>
+            <p className="text-xs text-muted-foreground">
+              Want both tenants to log in independently at the same time? Create an isolated tenant login per flat under Tenants (or ask the President/Admin under Flats &amp; Residents → Manage login).
+            </p>
+          </div>
+        </Modal>
+      ) : null}
 
       {pinOpen ? (
         <Modal title="Switch to Owner view" onClose={() => setPinOpen(false)}>

@@ -5,7 +5,15 @@ import { useSessionRole } from "@/lib/session";
 
 export type PortalMode = "owner" | "tenant";
 
+export type RentedFlatOption = {
+  id: string;
+  flatNumber: string;
+  tenantName: string | null;
+  isDefaultTenantFlat: boolean;
+};
+
 const STORAGE_PREFIX = "sadan.portalMode:";
+const FLAT_STORAGE_PREFIX = "sadan.tenantFlat:";
 const MODE_EVENT = "portal-mode-changed";
 
 export function getStoredPortalMode(userId: string | null | undefined): PortalMode | null {
@@ -21,11 +29,26 @@ export function setStoredPortalMode(userId: string | null | undefined, mode: Por
   window.dispatchEvent(new Event(MODE_EVENT));
 }
 
+export function getStoredTenantFlatId(userId: string | null | undefined): string | null {
+  if (!userId || typeof window === "undefined") return null;
+  const val = window.sessionStorage.getItem(`${FLAT_STORAGE_PREFIX}${userId}`);
+  return val && val.trim() ? val.trim() : null;
+}
+
+export function setStoredTenantFlatId(userId: string | null | undefined, flatId: string | null) {
+  if (!userId || typeof window === "undefined") return;
+  if (flatId) window.sessionStorage.setItem(`${FLAT_STORAGE_PREFIX}${userId}`, flatId);
+  else window.sessionStorage.removeItem(`${FLAT_STORAGE_PREFIX}${userId}`);
+  window.dispatchEvent(new Event(MODE_EVENT));
+}
+
 export type PortalFlatsInfo = {
   hasRentedFlat: boolean;
   isTenantAccount: boolean;
   ownerPin: string | null;
   flatIds: string[];
+  rentedFlats: RentedFlatOption[];
+  defaultTenantFlatId: string | null;
 };
 
 const portalFlatsCache = new Map<string, Promise<PortalFlatsInfo>>();
@@ -43,17 +66,40 @@ function loadPortalFlatsInfo(userId: string): Promise<PortalFlatsInfo> {
     let rented = false;
     let pin: string | null = null;
     const ids: string[] = [];
-    ownerSnap.docs.forEach((d) => {
+    const rentedFlats: RentedFlatOption[] = [];
+
+    const sortedOwnerDocs = [...ownerSnap.docs].sort((a, b) =>
+      String(a.data()["flat_number"] ?? "").localeCompare(String(b.data()["flat_number"] ?? ""), undefined, { numeric: true }),
+    );
+    sortedOwnerDocs.forEach((d) => {
       ids.push(d.id);
       const data = d.data();
-      if (data["occupancy"] === "rented") rented = true;
+      if (data["occupancy"] === "rented") {
+        rented = true;
+        rentedFlats.push({
+          id: d.id,
+          flatNumber: String(data["flat_number"] ?? ""),
+          tenantName: typeof data["tenant_name"] === "string" && data["tenant_name"].trim() ? data["tenant_name"].trim() : null,
+          isDefaultTenantFlat: data["tenant_mode_default"] === true,
+        });
+      }
       const p = typeof data["owner_pin"] === "string" ? data["owner_pin"].trim() : "";
       if (!pin && isValidOwnerPin(p)) pin = p;
     });
     if (tenantOnlyAccount && tenantSnap) {
       tenantSnap.docs.forEach((d) => ids.push(d.id));
     }
-    return { hasRentedFlat: rented, isTenantAccount: tenantOnlyAccount, ownerPin: pin, flatIds: ids };
+    const defaultTenantFlatId =
+      rentedFlats.find((f) => f.isDefaultTenantFlat)?.id ?? rentedFlats[0]?.id ?? null;
+
+    return {
+      hasRentedFlat: rented,
+      isTenantAccount: tenantOnlyAccount,
+      ownerPin: pin,
+      flatIds: ids,
+      rentedFlats,
+      defaultTenantFlatId,
+    };
   })();
   portalFlatsCache.set(userId, promise);
   promise.catch(() => { portalFlatsCache.delete(userId); });
@@ -66,7 +112,7 @@ export function clearPortalModeStorage() {
   const keys: string[] = [];
   for (let i = 0; i < window.sessionStorage.length; i++) {
     const k = window.sessionStorage.key(i);
-    if (k && k.startsWith(STORAGE_PREFIX)) keys.push(k);
+    if (k && (k.startsWith(STORAGE_PREFIX) || k.startsWith(FLAT_STORAGE_PREFIX))) keys.push(k);
   }
   keys.forEach((k) => window.sessionStorage.removeItem(k));
   window.dispatchEvent(new Event(MODE_EVENT));
@@ -82,6 +128,8 @@ export function usePortalMode() {
   const [isTenantAccount, setIsTenantAccount] = useState(false);
   const [ownerPin, setOwnerPin] = useState<string | null>(null);
   const [flatIds, setFlatIds] = useState<string[]>([]);
+  const [rentedFlats, setRentedFlats] = useState<RentedFlatOption[]>([]);
+  const [defaultTenantFlatId, setDefaultTenantFlatId] = useState<string | null>(null);
   const [loaded, setLoaded] = useState(false);
   const [, setTick] = useState(0);
 
@@ -92,6 +140,8 @@ export function usePortalMode() {
       setIsTenantAccount(false);
       setOwnerPin(null);
       setFlatIds([]);
+      setRentedFlats([]);
+      setDefaultTenantFlatId(null);
       setLoaded(true);
       return;
     }
@@ -102,11 +152,15 @@ export function usePortalMode() {
       setIsTenantAccount(res.isTenantAccount);
       setOwnerPin(res.ownerPin);
       setFlatIds(res.flatIds);
+      setRentedFlats(res.rentedFlats);
+      setDefaultTenantFlatId(res.defaultTenantFlatId);
     } catch {
       setHasRentedFlat(false);
       setIsTenantAccount(false);
       setOwnerPin(null);
       setFlatIds([]);
+      setRentedFlats([]);
+      setDefaultTenantFlatId(null);
     } finally {
       setLoaded(true);
     }
@@ -131,9 +185,16 @@ export function usePortalMode() {
   const isTenantEligible = role === "resident" && hasRentedFlat && hasPin && !isTenantAccount;
   const stored = getStoredPortalMode(userId);
   const mode: PortalMode = isTenantAccount ? "tenant" : isTenantEligible ? (stored ?? "tenant") : "owner";
+  const storedFlatId = getStoredTenantFlatId(userId);
+  const activeTenantFlatId = isTenantAccount
+    ? (flatIds[0] ?? null)
+    : storedFlatId && rentedFlats.some((f) => f.id === storedFlatId)
+      ? storedFlatId
+      : defaultTenantFlatId;
 
-  const switchToTenant = useCallback(() => {
+  const switchToTenant = useCallback((flatId?: string) => {
     if (!userId || !isTenantEligible) return;
+    if (flatId) setStoredTenantFlatId(userId, flatId);
     setStoredPortalMode(userId, "tenant");
   }, [userId, isTenantEligible]);
 
@@ -153,6 +214,9 @@ export function usePortalMode() {
     isTenantAccount,
     hasPin,
     flatIds,
+    rentedFlats,
+    defaultTenantFlatId,
+    activeTenantFlatId,
     mode,
     isTenantEligible,
     switchToTenant,

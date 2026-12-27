@@ -85,8 +85,21 @@ test.describe("Agent 5: Multi-Flat Owner (flat105 - Vikram Rao) QA (S0 Demo)", (
     await expect(page.getByRole("heading", { name: "My Daily Expenses" })).toBeVisible();
     await assertNoHorizontalOverflow(page);
 
-    // Back to Home and clean Sign out
+    // Back to Home -> verify Multi-Flat Tenant Mode flat picker (Flat 105 / Flat 202) -> unlock via Owner PIN
     await page.getByRole("link", { name: "Back to Home" }).click();
+    await expect(page.getByRole("banner").getByText("Welcome, Vikram Rao")).toBeVisible();
+
+    await page.getByRole("button", { name: /Tenant View/i }).click();
+    await expect(page.getByRole("heading", { name: /Choose flat for Tenant Mode/i })).toBeVisible();
+    await page.getByRole("button", { name: /Flat 202/i }).click();
+    await expect(page).toHaveURL(new RegExp(`/${DEMO_SLUG}/my-maintenance$`));
+    await expect(page.getByText("Welcome, Tenant")).toBeVisible();
+    await expect(page.locator("main").getByText("Flat 202", { exact: true })).toBeVisible();
+    await expect(page.getByRole("button", { name: "Flat 105", exact: true })).toHaveCount(0);
+
+    await page.getByRole("button", { name: /Owner PIN/i }).click();
+    await page.getByLabel(/4-digit Owner PIN/i).fill(DEMO_OWNER_PIN);
+    await page.getByRole("button", { name: /Unlock Owner view/i }).click();
     await expect(page.getByRole("banner").getByText("Welcome, Vikram Rao")).toBeVisible();
 
     await signOutFromApp(page);

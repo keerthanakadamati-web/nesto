@@ -3,9 +3,19 @@ import { z } from "zod";
 
 import { requireFirebaseAuth } from "@/integrations/firebase/auth-middleware";
 import { lookupFirebaseAuthUser, manageFirebaseAuthUser } from "@/integrations/firebase/auth-admin.server";
-import { adminAuthSetCustomClaims } from "@/integrations/firebase/admin-rest.server";
+import {
+  adminAuthSetCustomClaims,
+  adminCreateAuthUser,
+  adminDeleteAuthUser,
+  adminFsGetDoc,
+  adminFsPatchDoc,
+  adminFsQueryEqual,
+  adminLookupUserByEmail,
+  adminUpdateAuthPassword,
+} from "@/integrations/firebase/admin-rest.server";
 import { fsAddDoc, fsGetDoc, fsGetTargetUserRole, fsPatchDoc, fsQueryEqual } from "@/integrations/firebase/firestore-rest.server";
 import { belongsToSociety, extractRole } from "@/lib/society-scope";
+import { resolveTenantLoginCallerAccess, validateTenantLinkTarget } from "@/lib/tenant-login-policy";
 
 const schema = z.object({
   flatId: z.string().min(1),
@@ -231,8 +241,17 @@ export const approveFlatRegistration = createServerFn({ method: "POST" })
     if (caller.role === "president" && !belongsToSociety(societyId, caller.societyId)) {
       throw new Error("This submission belongs to another society.");
     }
+
+    const ownerEmail = typeof reg["owner_email"] === "string" ? reg["owner_email"].trim().toLowerCase() : "";
+    const occupancy = String(reg["occupancy"] ?? "owner");
+    const tenantEmail =
+      occupancy === "rented" && typeof reg["tenant_email"] === "string"
+        ? reg["tenant_email"].trim().toLowerCase()
+        : "";
+    const tenantPhone = occupancy === "rented" ? String(reg["tenant_phone"] ?? "").trim() : "";
+
     const allFlats = await fsQueryEqual(context.firebaseToken, "flats", "society_id", societyId);
-    let flat = allFlats.find(
+    const flat = allFlats.find(
       (f) =>
         String(f["society_id"] ?? "s1") === societyId &&
         String(f["flat_number"] ?? "").trim().toLowerCase() === flatNumber.toLowerCase(),
@@ -252,10 +271,11 @@ export const approveFlatRegistration = createServerFn({ method: "POST" })
         floor: reg["floor"] ?? null,
         resident_name: String(reg["owner_name"] ?? ""),
         mobile: String(reg["mobile"] ?? ""),
-        owner_email: reg["owner_email"] ?? null,
-        occupancy: String(reg["occupancy"] ?? "owner"),
+        owner_email: ownerEmail || null,
+        occupancy,
         tenant_name: reg["tenant_name"] ?? null,
         tenant_phone: reg["tenant_phone"] ?? null,
+        tenant_email: tenantEmail || null,
         parking_slot: reg["parking_slot"] ?? null,
         vehicle_type: reg["vehicle_type"] ?? "none",
         vehicle_numbers: reg["vehicle_numbers"] ?? null,
@@ -272,72 +292,201 @@ export const approveFlatRegistration = createServerFn({ method: "POST" })
       updated_at: now,
     });
 
-    const ownerEmail = typeof reg["owner_email"] === "string" ? reg["owner_email"].trim().toLowerCase() : "";
-    if (!ownerEmail) return { ok: true as const, login: "no-email" as const };
-    if (flat?.["resident_user_id"]) return { ok: true as const, login: "exists" as const };
+    // Step 1: Provision or link Owner login.
+    let loginStatus: "no-email" | "exists" | "failed" | "linked-existing" | "created" = "no-email";
+    let loginError: string | undefined;
+    let resolvedOwnerUid: string | null =
+      typeof flat?.["resident_user_id"] === "string" && flat["resident_user_id"].trim()
+        ? flat["resident_user_id"].trim()
+        : null;
 
-    const mobilePassword = String(reg["mobile"] ?? "").trim();
-    let userId: string | null = null;
-    try {
-      const existing = await lookupFirebaseAuthUser(context.firebaseToken, { email: ownerEmail });
-      userId = existing?.uid ?? null;
-    } catch {
-      userId = null;
-    }
-    let createdNewAuth = false;
-    if (!userId) {
-      userId = crypto.randomUUID();
+    if (flat?.["resident_user_id"]) {
+      loginStatus = "exists";
+    } else if (ownerEmail) {
+      const mobilePassword = String(reg["mobile"] ?? "").trim();
+      let userId: string | null = null;
       try {
-        const res = await manageFirebaseAuthUser(context.firebaseToken, {
-          action: "create",
-          uid: userId,
-          email: ownerEmail,
-          password: mobilePassword,
-        });
-        createdNewAuth = res.created !== false;
-      } catch (error) {
-        const msg = error instanceof Error ? error.message : "";
-        console.error("Firebase registration account provisioning failed", error);
-        return {
-          ok: true as const,
-          login: "failed" as const,
-          error: /weak|guess|pwned|common/i.test(msg)
-            ? "Flat added, but the mobile number is too common to use as a password. Use Create login to set another password."
-            : "Flat added, but its Firebase login could not be created.",
-        };
+        const existing = await lookupFirebaseAuthUser(context.firebaseToken, { email: ownerEmail });
+        userId = existing?.uid ?? null;
+      } catch {
+        userId = null;
       }
-    }
-    const { roleDoc: existingRole, crossSociety } = await fsGetTargetUserRole(context.firebaseToken, userId, createdNewAuth);
-    const existingSoc = typeof existingRole?.["society_id"] === "string" ? existingRole["society_id"].trim() : "";
-    if (crossSociety || (existingSoc && existingSoc !== societyId)) {
-      return {
-        ok: true as const,
-        login: "failed" as const,
-        error: "Flat added, but this email already belongs to another society.",
-      };
-    }
-    let usedExistingPassword = false;
-    if (!createdNewAuth) {
-      const hasOtherFlat = allFlats.some((f) => f["resident_user_id"] === userId && f["id"] !== flatId);
-      if (!hasOtherFlat && (!existingRole || extractRole(existingRole) === "resident") && mobilePassword.length >= 6) {
+      let createdNewAuth = false;
+      if (!userId) {
+        userId = crypto.randomUUID();
         try {
-          await manageFirebaseAuthUser(context.firebaseToken, {
-            action: "update",
+          const res = await manageFirebaseAuthUser(context.firebaseToken, {
+            action: "create",
             uid: userId,
+            email: ownerEmail,
             password: mobilePassword,
           });
-        } catch {
-          usedExistingPassword = true;
+          createdNewAuth = res.created !== false;
+        } catch (error) {
+          const msg = error instanceof Error ? error.message : "";
+          console.error("Firebase registration account provisioning failed", error);
+          loginStatus = "failed";
+          loginError = /weak|guess|pwned|common/i.test(msg)
+            ? "Flat added, but the mobile number is too common to use as a password. Use Create login to set another password."
+            : "Flat added, but its Firebase login could not be created.";
         }
-      } else {
-        usedExistingPassword = true;
+      }
+      if (loginStatus !== "failed" && userId) {
+        const { roleDoc: existingRole, crossSociety } = await fsGetTargetUserRole(
+          context.firebaseToken,
+          userId,
+          createdNewAuth,
+        );
+        const existingSoc = typeof existingRole?.["society_id"] === "string" ? existingRole["society_id"].trim() : "";
+        if (crossSociety || (existingSoc && existingSoc !== societyId)) {
+          loginStatus = "failed";
+          loginError = "Flat added, but this email already belongs to another society.";
+        } else {
+          let usedExistingPassword = false;
+          if (!createdNewAuth) {
+            const hasOtherFlat = allFlats.some((f) => f["resident_user_id"] === userId && f["id"] !== flatId);
+            if (!hasOtherFlat && (!existingRole || extractRole(existingRole) === "resident") && mobilePassword.length >= 6) {
+              try {
+                await manageFirebaseAuthUser(context.firebaseToken, {
+                  action: "update",
+                  uid: userId,
+                  password: mobilePassword,
+                });
+              } catch {
+                usedExistingPassword = true;
+              }
+            } else {
+              usedExistingPassword = true;
+            }
+          }
+          if (!existingRole) {
+            await fsPatchDoc(context.firebaseToken, `user_roles/${userId}`, {
+              role: "resident",
+              society_id: societyId,
+              must_change_password: true,
+              created_at: now,
+            });
+          }
+          await fsPatchDoc(context.firebaseToken, `flats/${flatId}`, { resident_user_id: userId, updated_at: now });
+          resolvedOwnerUid = userId;
+          loginStatus = usedExistingPassword ? "linked-existing" : "created";
+        }
       }
     }
-    if (!existingRole) {
-      await fsPatchDoc(context.firebaseToken, `user_roles/${userId}`, { role: "resident", society_id: societyId, must_change_password: true, created_at: now });
+
+    // Step 2: If rented with a tenant email, auto-provision isolated tenant login (mobile as initial password).
+    type TenantLoginOutcome = "none" | "exists" | "failed" | "linked-existing" | "created";
+    let tenantLogin: TenantLoginOutcome = "none";
+    let tenantError: string | undefined;
+
+    if (occupancy === "rented" && tenantEmail) {
+      if (flat?.["tenant_user_id"]) {
+        tenantLogin = "exists";
+      } else if (tenantEmail === ownerEmail) {
+        tenantLogin = "failed";
+        tenantError = "Tenant email matches owner email, so a separate tenant login could not be created.";
+      } else if (tenantPhone.length < 6) {
+        tenantLogin = "failed";
+        tenantError = "Tenant mobile number (min 6 digits) is needed to auto-create the tenant login. Use Manage login or My Tenants.";
+      } else {
+        let tenantUid: string | null = null;
+        try {
+          const existingTenant = await lookupFirebaseAuthUser(context.firebaseToken, { email: tenantEmail });
+          tenantUid = existingTenant?.uid ?? null;
+        } catch {
+          tenantUid = null;
+        }
+        let createdNewTenantAuth = false;
+        if (!tenantUid) {
+          tenantUid = crypto.randomUUID();
+          try {
+            const res = await manageFirebaseAuthUser(context.firebaseToken, {
+              action: "create",
+              uid: tenantUid,
+              email: tenantEmail,
+              password: tenantPhone,
+            });
+            createdNewTenantAuth = res.created !== false;
+          } catch (error) {
+            const msg = error instanceof Error ? error.message : "";
+            tenantLogin = "failed";
+            tenantError = /weak|guess|pwned|common/i.test(msg)
+              ? "Tenant mobile number is too common to use as a password. Use Manage login or My Tenants to set a tenant password."
+              : "Tenant Firebase login could not be created.";
+          }
+        }
+
+        if (tenantLogin !== "failed" && tenantUid) {
+          const { roleDoc: tenantRole, crossSociety: tenantCross } = await fsGetTargetUserRole(
+            context.firebaseToken,
+            tenantUid,
+            createdNewTenantAuth,
+          );
+          const tenantSoc = typeof tenantRole?.["society_id"] === "string" ? tenantRole["society_id"].trim() : "";
+          const isOwnerOnSociety =
+            resolvedOwnerUid === tenantUid || allFlats.some((f) => f["resident_user_id"] === tenantUid);
+
+          if (tenantCross || (tenantSoc && tenantSoc !== societyId)) {
+            tenantLogin = "failed";
+            tenantError = "Tenant email already belongs to another society.";
+          } else if (tenantRole && extractRole(tenantRole) !== "resident") {
+            tenantLogin = "failed";
+            tenantError = "Tenant email belongs to a committee or admin account.";
+          } else if (isOwnerOnSociety) {
+            tenantLogin = "failed";
+            tenantError = "Tenant email is already linked as a flat owner.";
+          } else {
+            let usedExistingTenantPassword = false;
+            if (!createdNewTenantAuth) {
+              const hasOtherTenantFlat = allFlats.some(
+                (f) => f["tenant_user_id"] === tenantUid && f["id"] !== flatId,
+              );
+              if (!hasOtherTenantFlat) {
+                try {
+                  await manageFirebaseAuthUser(context.firebaseToken, {
+                    action: "update",
+                    uid: tenantUid,
+                    password: tenantPhone,
+                  });
+                } catch {
+                  usedExistingTenantPassword = true;
+                }
+              } else {
+                usedExistingTenantPassword = true;
+              }
+            }
+            if (!tenantRole) {
+              await fsPatchDoc(context.firebaseToken, `user_roles/${tenantUid}`, {
+                role: "resident",
+                roles: ["resident"],
+                society_id: societyId,
+                must_change_password: true,
+                created_at: now,
+              });
+              await adminAuthSetCustomClaims(tenantUid, { role: "resident", society_id: societyId }).catch(() => {});
+            }
+            await fsPatchDoc(context.firebaseToken, `flats/${flatId}`, {
+              occupancy: "rented",
+              tenant_user_id: tenantUid,
+              tenant_email: tenantEmail,
+              ...(tenantPhone ? { tenant_phone: tenantPhone } : {}),
+              updated_at: now,
+            });
+            tenantLogin = usedExistingTenantPassword ? "linked-existing" : "created";
+          }
+        }
+      }
     }
-    await fsPatchDoc(context.firebaseToken, `flats/${flatId}`, { resident_user_id: userId, updated_at: now });
-    return { ok: true as const, login: usedExistingPassword ? ("linked-existing" as const) : ("created" as const), email: ownerEmail };
+
+    return {
+      ok: true as const,
+      login: loginStatus,
+      ...(ownerEmail ? { email: ownerEmail } : {}),
+      ...(loginError ? { error: loginError } : {}),
+      tenantLogin,
+      ...(tenantEmail ? { tenantEmail } : {}),
+      ...(tenantError ? { tenantError } : {}),
+    };
   });
 
 const tenantLoginSchema = z.object({
@@ -346,23 +495,40 @@ const tenantLoginSchema = z.object({
   email: z.string().email().optional(),
   password: z.string().min(6).optional(),
   mustChangePassword: z.boolean().optional(),
+  tenantName: z.string().optional(),
+  tenantPhone: z.string().optional(),
 });
 
-/** Links or removes an isolated per-flat tenant login (`tenant_user_id`) without sharing the owner's other flats. */
+/** Links or removes an isolated per-flat tenant login (`tenant_user_id`) by committee admin/president or the verified flat owner. */
 export const manageTenantLogin = createServerFn({ method: "POST" })
   .middleware([requireFirebaseAuth])
   .inputValidator((data: unknown) => tenantLoginSchema.parse(data))
   .handler(async ({ data, context }) => {
-    const caller = await requireRoleManager(context.firebaseToken, context.userId);
+    const caller = await getCallerInfo(context.firebaseToken, context.userId);
     const flat = await fsGetDoc(context.firebaseToken, `flats/${data.flatId}`);
     if (!flat) return { ok: false as const, error: "Flat not found." };
     const flatSocietyId = String(flat["society_id"] ?? caller.societyId ?? "s1");
-    if (caller.role === "president" && !belongsToSociety(flatSocietyId, caller.societyId)) {
-      return { ok: false as const, error: "This flat belongs to another society." };
+
+    const access = resolveTenantLoginCallerAccess({
+      callerRole: caller.role,
+      callerSocietyId: caller.societyId,
+      callerUserId: context.userId,
+      flatSocietyId,
+      flatResidentUserId: flat["resident_user_id"],
+    });
+    if (!access.allowed) {
+      return { ok: false as const, error: "Only the flat owner or committee admin can manage tenant logins." };
     }
+
     const now = new Date().toISOString();
+    const useOwnerAdminPath = !access.isCommitteeManager;
+    const patchFlatDoc = async (fields: Record<string, unknown>) => {
+      if (useOwnerAdminPath) await adminFsPatchDoc(`flats/${data.flatId}`, fields);
+      else await fsPatchDoc(context.firebaseToken, `flats/${data.flatId}`, fields);
+    };
+
     if (data.action === "unlink") {
-      await fsPatchDoc(context.firebaseToken, `flats/${data.flatId}`, {
+      await patchFlatDoc({
         tenant_user_id: null,
         updated_at: now,
       });
@@ -375,7 +541,18 @@ export const manageTenantLogin = createServerFn({ method: "POST" })
       return { ok: false as const, error: "Enter a valid tenant email and password (min 6 characters)." };
     }
 
-    const existing = await lookupFirebaseAuthUser(context.firebaseToken, { email });
+    let existing: { uid: string; email: string | null } | null = null;
+    try {
+      existing = useOwnerAdminPath
+        ? await adminLookupUserByEmail(email)
+        : await lookupFirebaseAuthUser(context.firebaseToken, { email });
+    } catch (error) {
+      return {
+        ok: false as const,
+        error: error instanceof Error ? error.message : "Could not look up the tenant email.",
+      };
+    }
+
     let tenantUid = existing?.uid ?? null;
     let linkedExisting = Boolean(tenantUid);
     let createdNewAuth = false;
@@ -383,14 +560,20 @@ export const manageTenantLogin = createServerFn({ method: "POST" })
     if (!tenantUid) {
       tenantUid = crypto.randomUUID();
       try {
-        const result = await manageFirebaseAuthUser(context.firebaseToken, {
-          action: "create",
-          uid: tenantUid,
-          email,
-          password,
-        });
-        linkedExisting = result.created === false;
-        createdNewAuth = result.created !== false;
+        if (useOwnerAdminPath) {
+          await adminCreateAuthUser({ uid: tenantUid, email, password });
+          createdNewAuth = true;
+          linkedExisting = false;
+        } else {
+          const result = await manageFirebaseAuthUser(context.firebaseToken, {
+            action: "create",
+            uid: tenantUid,
+            email,
+            password,
+          });
+          linkedExisting = result.created === false;
+          createdNewAuth = result.created !== false;
+        }
       } catch (error) {
         const msg = error instanceof Error ? error.message : "";
         if (/weak|easy to guess|pwned|common/i.test(msg)) {
@@ -404,45 +587,82 @@ export const manageTenantLogin = createServerFn({ method: "POST" })
     }
 
     try {
-      const { roleDoc: existingRole, crossSociety } = await fsGetTargetUserRole(context.firebaseToken, tenantUid, createdNewAuth);
-      const existingSoc = typeof existingRole?.["society_id"] === "string" ? existingRole["society_id"].trim() : "";
-      if (crossSociety || (existingSoc && existingSoc !== flatSocietyId)) {
-        return { ok: false as const, error: "This email is already registered under another society." };
+      let existingRole: Record<string, unknown> | null = null;
+      let crossSociety = false;
+      if (useOwnerAdminPath) {
+        existingRole = createdNewAuth ? null : await adminFsGetDoc(`user_roles/${tenantUid}`);
+      } else {
+        const res = await fsGetTargetUserRole(context.firebaseToken, tenantUid, createdNewAuth);
+        existingRole = res.roleDoc;
+        crossSociety = res.crossSociety;
       }
-      if (existingRole && extractRole(existingRole) !== "resident") {
-        return { ok: false as const, error: "This email belongs to a committee or admin account." };
+
+      const allFlats = useOwnerAdminPath
+        ? await adminFsQueryEqual("flats", "society_id", flatSocietyId).catch(() => [])
+        : await fsQueryEqual(context.firebaseToken, "flats", "society_id", flatSocietyId).catch(() => []);
+
+      const check = validateTenantLinkTarget({
+        isCommitteeManager: access.isCommitteeManager,
+        callerUserId: context.userId,
+        flatId: data.flatId,
+        flatSocietyId,
+        currentFlatTenantUserId: flat["tenant_user_id"],
+        tenantUid,
+        createdNewAuth,
+        crossSociety,
+        existingRoleDoc: existingRole,
+        societyFlats: allFlats,
+      });
+
+      if (!check.ok) {
+        return { ok: false as const, error: check.error ?? "Could not link tenant login to flat." };
       }
-      const allFlats = await fsQueryEqual(context.firebaseToken, "flats", "society_id", flatSocietyId).catch(() => []);
-      if (allFlats.some((f) => f["resident_user_id"] === tenantUid)) {
-        return { ok: false as const, error: "This email is already linked as a flat owner." };
-      }
-      if (!createdNewAuth && !allFlats.some((f) => f["tenant_user_id"] === tenantUid && f["id"] !== data.flatId)) {
-        await manageFirebaseAuthUser(context.firebaseToken, {
-          action: "update",
-          uid: tenantUid,
-          password,
-        });
+
+      linkedExisting = check.linkedExisting;
+      if (check.shouldUpdatePassword) {
+        if (useOwnerAdminPath) {
+          await adminUpdateAuthPassword(tenantUid, password);
+        } else {
+          await manageFirebaseAuthUser(context.firebaseToken, {
+            action: "update",
+            uid: tenantUid,
+            password,
+          });
+        }
         linkedExisting = false;
       }
+
       if (!existingRole) {
-        await fsPatchDoc(context.firebaseToken, `user_roles/${tenantUid}`, {
+        const rolePayload = {
           role: "resident",
           roles: ["resident"],
           society_id: flatSocietyId,
           must_change_password: data.mustChangePassword ?? true,
           created_at: now,
-        });
+        };
+        if (useOwnerAdminPath) {
+          await adminFsPatchDoc(`user_roles/${tenantUid}`, rolePayload);
+        } else {
+          await fsPatchDoc(context.firebaseToken, `user_roles/${tenantUid}`, rolePayload);
+        }
         await adminAuthSetCustomClaims(tenantUid, { role: "resident", society_id: flatSocietyId }).catch(() => {});
       }
-      await fsPatchDoc(context.firebaseToken, `flats/${data.flatId}`, {
+
+      await patchFlatDoc({
         occupancy: "rented",
         tenant_user_id: tenantUid,
         tenant_email: email,
+        ...(data.tenantName !== undefined ? { tenant_name: data.tenantName.trim() || null } : {}),
+        ...(data.tenantPhone !== undefined ? { tenant_phone: data.tenantPhone.trim() || null } : {}),
         updated_at: now,
       });
     } catch (err) {
       if (createdNewAuth) {
-        await manageFirebaseAuthUser(context.firebaseToken, { action: "rollback", uid: tenantUid }).catch(() => {});
+        if (useOwnerAdminPath) {
+          await adminDeleteAuthUser(tenantUid).catch(() => {});
+        } else {
+          await manageFirebaseAuthUser(context.firebaseToken, { action: "rollback", uid: tenantUid }).catch(() => {});
+        }
       }
       return { ok: false as const, error: err instanceof Error ? err.message : "Could not link tenant login to flat." };
     }

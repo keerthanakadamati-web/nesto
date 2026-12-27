@@ -82,6 +82,7 @@ export interface FlatRegistrationRow {
   parking_slot: string | null;
   society_id: string;
   status: string;
+  tenant_email?: string | null;
   tenant_name: string | null;
   tenant_phone: string | null;
   vehicle_numbers: string | null;

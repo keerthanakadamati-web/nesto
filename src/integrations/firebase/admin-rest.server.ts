@@ -177,6 +177,39 @@ export async function adminFsPatchDoc(docPath: string, data: Record<string, unkn
   if (!res.ok) throw new Error(`Firestore PATCH ${docPath} failed (${res.status})`);
 }
 
+export async function adminFsQueryEqual(
+  collectionPath: string,
+  field: string,
+  value: string,
+  limit = 500,
+): Promise<Array<Record<string, unknown>>> {
+  const token = await getAdminAccessToken();
+  const res = await fetch(`${BASE_URL}:runQuery`, {
+    method: "POST",
+    headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
+    body: JSON.stringify({
+      structuredQuery: {
+        from: [{ collectionId: collectionPath }],
+        where: {
+          fieldFilter: {
+            field: { fieldPath: field },
+            op: "EQUAL",
+            value: { stringValue: value },
+          },
+        },
+        limit,
+      },
+    }),
+  });
+  if (!res.ok) throw new Error(`Firestore QUERY ${collectionPath} failed (${res.status})`);
+  const rows = (await res.json()) as Array<{ document?: { name: string; fields?: Record<string, FirestoreValue> } }>;
+  const out: Array<Record<string, unknown>> = [];
+  for (const row of rows) {
+    if (row.document) out.push(fromDoc(row.document));
+  }
+  return out;
+}
+
 export async function adminFsDeleteDoc(docPath: string): Promise<void> {
   const token = await getAdminAccessToken();
   const res = await fetch(`${BASE_URL}/${docPath}`, {
@@ -184,6 +217,90 @@ export async function adminFsDeleteDoc(docPath: string): Promise<void> {
     headers: { Authorization: `Bearer ${token}` },
   });
   if (!res.ok && res.status !== 404) throw new Error(`Firestore DELETE ${docPath} failed (${res.status})`);
+}
+
+function mapIdentityToolkitError(rawMessage: string, fallback: string): Error {
+  if (/WEAK_PASSWORD|INVALID_PASSWORD|easy to guess|pwned|common/i.test(rawMessage)) {
+    return new Error("This password is too common. Please use a stronger password with letters, numbers and a symbol.");
+  }
+  if (/EMAIL_EXISTS/i.test(rawMessage)) {
+    return new Error("Another login already uses this email.");
+  }
+  if (/INVALID_EMAIL/i.test(rawMessage)) {
+    return new Error("Please enter a valid email address.");
+  }
+  return new Error(fallback);
+}
+
+export async function adminLookupUserByEmail(
+  email: string,
+): Promise<{ uid: string; email: string | null } | null> {
+  const token = await getAdminAccessToken();
+  const res = await fetch(
+    `https://identitytoolkit.googleapis.com/v1/projects/${PROJECT_ID}/accounts:lookup`,
+    {
+      method: "POST",
+      headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
+      body: JSON.stringify({ email: [email] }),
+    },
+  );
+  if (!res.ok) {
+    throw new Error(`Firebase user lookup failed (${res.status}).`);
+  }
+  const json = (await res.json()) as { users?: Array<{ localId?: string; email?: string }> };
+  const match = json.users?.[0];
+  if (!match?.localId) return null;
+  return { uid: match.localId, email: match.email ?? null };
+}
+
+export async function adminCreateAuthUser(input: {
+  uid: string;
+  email: string;
+  password: string;
+}): Promise<void> {
+  const token = await getAdminAccessToken();
+  const res = await fetch(
+    `https://identitytoolkit.googleapis.com/v1/projects/${PROJECT_ID}/accounts`,
+    {
+      method: "POST",
+      headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
+      body: JSON.stringify({
+        localId: input.uid,
+        email: input.email,
+        password: input.password,
+        emailVerified: true,
+      }),
+    },
+  );
+  if (!res.ok) {
+    const body = (await res.json().catch(() => null)) as { error?: { message?: string } } | null;
+    throw mapIdentityToolkitError(body?.error?.message ?? "", "Could not create the tenant login.");
+  }
+}
+
+export async function adminUpdateAuthPassword(uid: string, password: string): Promise<void> {
+  const token = await getAdminAccessToken();
+  const res = await fetch(
+    `https://identitytoolkit.googleapis.com/v1/projects/${PROJECT_ID}/accounts:update`,
+    {
+      method: "POST",
+      headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
+      body: JSON.stringify({ localId: uid, password }),
+    },
+  );
+  if (!res.ok) {
+    const body = (await res.json().catch(() => null)) as { error?: { message?: string } } | null;
+    throw mapIdentityToolkitError(body?.error?.message ?? "", "Could not update the tenant password.");
+  }
+}
+
+export async function adminDeleteAuthUser(uid: string): Promise<void> {
+  const token = await getAdminAccessToken();
+  await fetch(`https://identitytoolkit.googleapis.com/v1/projects/${PROJECT_ID}/accounts:delete`, {
+    method: "POST",
+    headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
+    body: JSON.stringify({ localId: uid }),
+  });
 }
 
 export async function adminLookupUserEmail(uid: string): Promise<string | null> {

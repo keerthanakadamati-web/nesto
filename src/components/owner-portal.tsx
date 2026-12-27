@@ -16,7 +16,9 @@ import {
   StatusPill,
 } from "@/components/app-ui";
 import { collection, doc, getDoc, getDocs, query, updateDoc, where } from "firebase/firestore";
+import { useServerFn } from "@tanstack/react-start";
 import { getFirebaseFirestore, getFirebaseUser } from "@/integrations/firebase/client";
+import { manageTenantLogin } from "@/lib/residents.functions";
 import { currentMonthLabel, monthName, rupees, shortDate } from "@/lib/format";
 import { loadBillingConfiguration, loadSocietySettings } from "@/lib/configuration";
 import { maintenanceStatement } from "@/lib/maintenance";
@@ -25,7 +27,7 @@ import { isCommittee, roleLabel } from "@/lib/permissions";
 import { downloadReceipt } from "@/lib/receipt";
 import { filterTenantVisiblePayments } from "@/lib/society-scope";
 import { useSessionRole } from "@/lib/session";
-import { isValidOwnerPin, setStoredPortalMode, usePortalMode } from "@/lib/portal-mode";
+import { isValidOwnerPin, setStoredPortalMode, setStoredTenantFlatId, usePortalMode } from "@/lib/portal-mode";
 import { societyPath, useActiveSocietySlug } from "@/lib/society-url";
 import { ProfileNameForm } from "@/components/profile-name-form";
 import { PushSettings } from "@/components/push-settings";
@@ -110,7 +112,16 @@ export function OwnerPortal({ view }: { view: OwnerView }) {
 
   const rentedAccounts = accounts.filter((a) => occupancyById[a.id] === "rented");
   const tenantSourceAccounts = rentedAccounts.length > 0 ? rentedAccounts : accounts;
-  const visibleAccounts = isTenantView ? tenantSourceAccounts.slice(0, 1) : accounts;
+  const chosenTenantFlat =
+    (portal.activeTenantFlatId
+      ? tenantSourceAccounts.find((a) => a.id === portal.activeTenantFlatId)
+      : undefined) ?? tenantSourceAccounts[0];
+  const visibleAccounts = isTenantView ? (chosenTenantFlat ? [chosenTenantFlat] : []) : accounts;
+  const rentedOptions = rentedAccounts.map((a) => ({
+    id: a.id,
+    flatNumber: a.flat_number,
+    tenantName: a.tenant_name,
+  }));
   const account = visibleAccounts.find((a) => a.id === selectedId) ?? visibleAccounts[0] ?? null;
 
   const load = useCallback(async () => {
@@ -355,7 +366,12 @@ export function OwnerPortal({ view }: { view: OwnerView }) {
             </div>
             {userId && <ProfileNameForm userId={userId} initialName={isTenantView ? (name ?? account.tenant_name) : (name ?? account.resident_name)} />}
             {userId && !portal.isTenantAccount && visibleAccounts.some((a) => occupancyById[a.id] === "rented") && (
-              <OwnerPinSettings userId={userId} flatIds={visibleAccounts.map((a) => a.id)} />
+              <OwnerPinSettings
+                userId={userId}
+                flatIds={visibleAccounts.map((a) => a.id)}
+                rentedFlats={rentedOptions}
+                activeTenantFlatId={portal.activeTenantFlatId}
+              />
             )}
             {userId && <PushSettings userId={userId} />}
           </Panel>
@@ -635,14 +651,46 @@ export function OwnerPortal({ view }: { view: OwnerView }) {
           </Panel>}
 
           {view === "tenants" && !portal.isTenantAccount && (
-            <div className="space-y-6">
-              <TenantPanel key={account.id} flatId={account.id} onSaved={load} />
-              {userId && occupancyById[account.id] === "rented" && (
-                <Panel>
-                  <OwnerPinSettings userId={userId} flatIds={accounts.map((a) => a.id)} />
+            <>
+              {visibleAccounts.length > 1 && (
+                <Panel className="lg:col-span-2 p-4 sm:p-5">
+                  <p className="text-xs font-bold uppercase tracking-wide text-slate-500">
+                    Select flat to manage
+                  </p>
+                  <div className="mt-2.5 flex flex-wrap gap-2" role="group" aria-label="Select flat">
+                    {visibleAccounts.map((a) => {
+                      const isRented = occupancyById[a.id] === "rented";
+                      const active = a.id === account.id;
+                      return (
+                        <button
+                          key={a.id}
+                          type="button"
+                          onClick={() => setSelectedId(a.id)}
+                          className={`rounded-xl px-3.5 py-2 text-left text-xs font-bold transition ${
+                            active
+                              ? "bg-[#13234a] text-white shadow-sm"
+                              : "border border-slate-200 bg-white text-slate-700 hover:bg-slate-50"
+                          }`}
+                        >
+                          Flat {a.flat_number} · {isRented ? (a.tenant_name || "Rented") : "Owner Occupied"}
+                        </button>
+                      );
+                    })}
+                  </div>
                 </Panel>
               )}
-            </div>
+              <TenantPanel key={account.id} flatId={account.id} flatNumber={account.flat_number} onSaved={load} />
+              {userId && (occupancyById[account.id] === "rented" || rentedOptions.length > 0) && (
+                <Panel>
+                  <OwnerPinSettings
+                    userId={userId}
+                    flatIds={accounts.map((a) => a.id)}
+                    rentedFlats={rentedOptions}
+                    activeTenantFlatId={portal.activeTenantFlatId}
+                  />
+                </Panel>
+              )}
+            </>
           )}
         </section>
         )}
@@ -1161,9 +1209,22 @@ function PayModal({
   );
 }
 
-function OwnerPinSettings({ userId, flatIds }: { userId: string; flatIds: string[] }) {
+function OwnerPinSettings({
+  userId,
+  flatIds,
+  rentedFlats,
+  activeTenantFlatId,
+}: {
+  userId: string;
+  flatIds: string[];
+  rentedFlats: { id: string; flatNumber: string; tenantName: string | null }[];
+  activeTenantFlatId: string | null;
+}) {
   const [pin, setPin] = useState("");
   const [hasPin, setHasPin] = useState(false);
+  const [defaultFlatId, setDefaultFlatId] = useState<string | null>(
+    activeTenantFlatId ?? rentedFlats[0]?.id ?? null,
+  );
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState("");
   const [err, setErr] = useState("");
@@ -1177,6 +1238,39 @@ function OwnerPinSettings({ userId, flatIds }: { userId: string; flatIds: string
     }).catch(() => {});
   }, [flatIds]);
 
+  useEffect(() => {
+    if (activeTenantFlatId) setDefaultFlatId(activeTenantFlatId);
+  }, [activeTenantFlatId]);
+
+  async function selectDefaultTenantFlat(chosenId: string) {
+    setMsg(""); setErr("");
+    setBusy(true);
+    try {
+      const db = getFirebaseFirestore();
+      await Promise.all(
+        rentedFlats.map((rf) =>
+          updateDoc(doc(db, "flats", rf.id), {
+            tenant_mode_default: rf.id === chosenId,
+            updated_at: new Date().toISOString(),
+          }),
+        ),
+      );
+      setDefaultFlatId(chosenId);
+      setStoredTenantFlatId(userId, chosenId);
+      window.dispatchEvent(new Event("portal-pin-updated"));
+      const picked = rentedFlats.find((r) => r.id === chosenId);
+      setMsg(
+        picked
+          ? `Default Tenant Mode flat set to Flat ${picked.flatNumber}. Locking into Tenant Mode opens Flat ${picked.flatNumber} only.`
+          : "Default Tenant Mode flat updated.",
+      );
+    } catch {
+      setErr("Could not update default flat for Tenant Mode.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
   async function savePin(e: React.FormEvent) {
     e.preventDefault();
     setMsg(""); setErr("");
@@ -1187,11 +1281,19 @@ function OwnerPinSettings({ userId, flatIds }: { userId: string; flatIds: string
     setBusy(true);
     try {
       const db = getFirebaseFirestore();
+      const chosenDefault = defaultFlatId ?? rentedFlats[0]?.id ?? null;
       await Promise.all(
         flatIds.map((id) =>
-          updateDoc(doc(db, "flats", id), { owner_pin: pin.trim(), updated_at: new Date().toISOString() }),
+          updateDoc(doc(db, "flats", id), {
+            owner_pin: pin.trim(),
+            ...(rentedFlats.length > 1 && chosenDefault
+              ? { tenant_mode_default: id === chosenDefault }
+              : {}),
+            updated_at: new Date().toISOString(),
+          }),
         ),
       );
+      if (chosenDefault) setStoredTenantFlatId(userId, chosenDefault);
       setStoredPortalMode(userId, "owner");
       window.dispatchEvent(new Event("portal-pin-updated"));
       setHasPin(true);
@@ -1209,9 +1311,43 @@ function OwnerPinSettings({ userId, flatIds }: { userId: string; flatIds: string
       <p className="font-display text-lg font-semibold">Tenant Mode &amp; Owner PIN</p>
       <p className="mt-1 text-sm text-muted-foreground">
         {hasPin
-          ? "Owner PIN is active. Tenants see only Maintenance, Receipts & Notifications; enter this PIN to switch to Owner view."
+          ? "Owner PIN is active. Tenants see only Bills, Receipts & Notices; enter this PIN to switch to Owner view."
           : "Set a 4-digit Owner PIN so your tenant can use this same login for payments & receipts without seeing Owner tabs."}
       </p>
+      {rentedFlats.length > 1 ? (
+        <div className="mt-4 rounded-2xl border border-sky-200 bg-sky-50/70 p-3.5">
+          <p className="text-xs font-bold uppercase tracking-wide text-[#13234a]">
+            Default flat opened in Tenant Mode
+          </p>
+          <p className="mt-1 text-xs text-slate-600">
+            Because you have {rentedFlats.length} rented flats on one login, pick which rented flat opens when locked in Tenant Mode (keeping other flats hidden):
+          </p>
+          <div className="mt-2.5 flex flex-wrap gap-2" role="group" aria-label="Default Tenant Mode flat">
+            {rentedFlats.map((rf) => {
+              const active = rf.id === (defaultFlatId ?? rentedFlats[0]?.id);
+              return (
+                <button
+                  key={rf.id}
+                  type="button"
+                  disabled={busy}
+                  onClick={() => void selectDefaultTenantFlat(rf.id)}
+                  className={`rounded-xl px-3.5 py-2 text-left text-xs font-bold transition ${
+                    active
+                      ? "bg-[#13234a] text-white shadow-xs"
+                      : "border border-slate-200 bg-white text-slate-700 hover:bg-slate-50"
+                  }`}
+                >
+                  Flat {rf.flatNumber}
+                  {rf.tenantName ? ` · ${rf.tenantName}` : ""}
+                </button>
+              );
+            })}
+          </div>
+          <p className="mt-2.5 text-[11.5px] text-slate-600">
+            To let <strong>all</strong> tenants log in separately at the same time, create an isolated tenant login per flat above (or ask your President/Admin under <strong>Flats &amp; Residents → Manage login</strong>).
+          </p>
+        </div>
+      ) : null}
       <div className="mt-3 flex flex-wrap items-end gap-3">
         <div className="w-44">
           <Field
@@ -1234,12 +1370,24 @@ function OwnerPinSettings({ userId, flatIds }: { userId: string; flatIds: string
   );
 }
 
-function TenantPanel({ flatId, onSaved }: { flatId: string; onSaved: () => void }) {
+function TenantPanel({
+  flatId,
+  flatNumber,
+  onSaved,
+}: {
+  flatId: string;
+  flatNumber: string;
+  onSaved: () => void;
+}) {
+  const runManageTenant = useServerFn(manageTenantLogin);
   const [occupancy, setOccupancy] = useState<"owner" | "rented">("owner");
   const [name, setName] = useState("");
   const [phone, setPhone] = useState("");
   const [email, setEmail] = useState("");
+  const [linkedEmail, setLinkedEmail] = useState<string | null>(null);
   const [tenantUserId, setTenantUserId] = useState<string | null>(null);
+  const [createLogin, setCreateLogin] = useState(false);
+  const [password, setPassword] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [ok, setOk] = useState("");
@@ -1248,11 +1396,19 @@ function TenantPanel({ flatId, onSaved }: { flatId: string; onSaved: () => void 
     getDoc(doc(getFirebaseFirestore(), "flats", flatId)).then((snap) => {
       if (!snap.exists()) return;
       const data = snap.data();
+      const emailVal = typeof data["tenant_email"] === "string" ? data["tenant_email"] : "";
+      const linkedUid =
+        typeof data["tenant_user_id"] === "string" && data["tenant_user_id"].trim()
+          ? data["tenant_user_id"].trim()
+          : null;
       setOccupancy(data["occupancy"] === "rented" ? "rented" : "owner");
       setName(typeof data["tenant_name"] === "string" ? data["tenant_name"] : "");
       setPhone(typeof data["tenant_phone"] === "string" ? data["tenant_phone"] : "");
-      setEmail(typeof data["tenant_email"] === "string" ? data["tenant_email"] : "");
-      setTenantUserId(typeof data["tenant_user_id"] === "string" && data["tenant_user_id"].trim() ? data["tenant_user_id"].trim() : null);
+      setEmail(emailVal);
+      setLinkedEmail(linkedUid ? (emailVal.trim().toLowerCase() || null) : null);
+      setTenantUserId(linkedUid);
+      setCreateLogin(false);
+      setPassword("");
     });
   }, [flatId]);
 
@@ -1262,15 +1418,87 @@ function TenantPanel({ flatId, onSaved }: { flatId: string; onSaved: () => void 
     setError("");
     setOk("");
     try {
+      const db = getFirebaseFirestore();
       const rented = occupancy === "rented";
-      await updateDoc(doc(getFirebaseFirestore(), "flats", flatId), {
-        occupancy,
-        tenant_name: rented ? name.trim() || null : null,
-        tenant_phone: rented ? phone.trim() || null : null,
-        tenant_email: rented ? email.trim() || null : null,
+      if (!rented) {
+        if (tenantUserId) {
+          const unlinkRes = await runManageTenant({ data: { flatId, action: "unlink" } });
+          if (!unlinkRes.ok) {
+            setError(unlinkRes.error);
+            return;
+          }
+        }
+        await updateDoc(doc(db, "flats", flatId), {
+          occupancy: "owner",
+          tenant_name: null,
+          tenant_phone: null,
+          tenant_email: null,
+          tenant_user_id: null,
+          updated_at: new Date().toISOString(),
+        });
+        setTenantUserId(null);
+        setLinkedEmail(null);
+        setPassword("");
+        setCreateLogin(false);
+        setOk("Saved as Owner Occupied. Any previous tenant login has been unlinked.");
+        window.dispatchEvent(new Event("portal-pin-updated"));
+        onSaved();
+        return;
+      }
+
+      const trimmedEmail = email.trim().toLowerCase();
+      const trimmedPassword = password.trim();
+      const emailChanged = Boolean(tenantUserId) && trimmedEmail !== (linkedEmail ?? "");
+      const wantsLinkOrPasswordUpdate =
+        (!tenantUserId && createLogin) ||
+        (Boolean(tenantUserId) && (emailChanged || trimmedPassword.length > 0));
+
+      if (wantsLinkOrPasswordUpdate) {
+        if (!trimmedEmail) {
+          setError("Enter the tenant's email address to create or update their login.");
+          return;
+        }
+        if (trimmedPassword.length < 6) {
+          setError("Enter a temporary password (at least 6 characters) for the tenant login.");
+          return;
+        }
+        const res = await runManageTenant({
+          data: {
+            flatId,
+            action: "link",
+            email: trimmedEmail,
+            password: trimmedPassword,
+            tenantName: name.trim(),
+            tenantPhone: phone.trim(),
+          },
+        });
+        if (!res.ok) {
+          setError(res.error);
+          return;
+        }
+        setTenantUserId("linked");
+        setLinkedEmail(res.email ?? trimmedEmail);
+        setPassword("");
+        setCreateLogin(false);
+        setOk(
+          res.linkedExisting
+            ? `Tenant details saved & existing login linked (${res.email ?? trimmedEmail}). Reflected in Flats & Residents.`
+            : `Tenant details saved & isolated login active (${res.email ?? trimmedEmail}). Reflected in Flats & Residents.`,
+        );
+        window.dispatchEvent(new Event("portal-pin-updated"));
+        onSaved();
+        return;
+      }
+
+      await updateDoc(doc(db, "flats", flatId), {
+        occupancy: "rented",
+        tenant_name: name.trim() || null,
+        tenant_phone: phone.trim() || null,
+        tenant_email: trimmedEmail || null,
         updated_at: new Date().toISOString(),
       });
-      setOk("Saved.");
+      setOk("Saved tenant details. Reflected in Flats & Residents.");
+      window.dispatchEvent(new Event("portal-pin-updated"));
       onSaved();
     } catch (err) {
       setError(err instanceof Error ? err.message : "Could not save tenant details.");
@@ -1279,16 +1507,42 @@ function TenantPanel({ flatId, onSaved }: { flatId: string; onSaved: () => void 
     }
   }
 
+  async function unlinkTenantLogin() {
+    setBusy(true);
+    setError("");
+    setOk("");
+    try {
+      const res = await runManageTenant({ data: { flatId, action: "unlink" } });
+      if (!res.ok) {
+        setError(res.error);
+        return;
+      }
+      setTenantUserId(null);
+      setLinkedEmail(null);
+      setPassword("");
+      setCreateLogin(false);
+      setOk("Tenant login unlinked. They can no longer access this flat.");
+      window.dispatchEvent(new Event("portal-pin-updated"));
+      onSaved();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Could not unlink tenant login.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
   return (
     <Panel>
-      <p className="font-display text-xl font-semibold tracking-tight">Tenant Details</p>
+      <p className="font-display text-xl font-semibold tracking-tight">
+        Tenant Details · Flat {flatNumber}
+      </p>
       <p className="mt-1 text-sm text-muted-foreground">
-        Tell the committee if your flat is rented. Tenants only get an isolated flat login if the committee links one under Flats &amp; Residents.
+        Mark this flat as Rented and create an isolated tenant login directly — everything updates automatically in Flats &amp; Residents.
       </p>
       {tenantUserId ? (
         <div className="mt-3">
           <Notice tone="ok">
-            Isolated tenant login linked{email ? ` (${email})` : ""}. They can see only this flat&apos;s maintenance and society notices.
+            Isolated tenant login active{linkedEmail || email ? ` (${linkedEmail || email})` : ""}. They can see only Flat {flatNumber}&apos;s bills, receipts, and society notices.
           </Notice>
         </div>
       ) : null}
@@ -1303,17 +1557,83 @@ function TenantPanel({ flatId, onSaved }: { flatId: string; onSaved: () => void 
             Rented
           </label>
         </div>
+        {occupancy === "owner" && tenantUserId ? (
+          <p className="rounded-xl border border-amber-200 bg-amber-50/70 px-3 py-2 text-xs text-amber-900">
+            Saving as <strong>Owner Occupied</strong> will automatically unlink the current tenant login so they lose access.
+          </p>
+        ) : null}
         {occupancy === "rented" ? (
           <>
             <Field label="Tenant name" value={name} required onChange={(e) => setName(e.target.value)} />
             <Field label="Tenant mobile number" type="tel" value={phone} required onChange={(e) => setPhone(e.target.value)} />
-            <Field label="Tenant email (optional)" type="email" value={email} onChange={(e) => setEmail(e.target.value)} />
+            <Field
+              label={createLogin || Boolean(tenantUserId) ? "Tenant login email *" : "Tenant email *"}
+              type="email"
+              value={email}
+              required
+              onChange={(e) => setEmail(e.target.value)}
+            />
+            {!tenantUserId ? (
+              <div className="rounded-2xl border border-slate-200 bg-slate-50/80 p-3.5 space-y-3">
+                <label className="flex cursor-pointer items-start gap-2.5 text-sm font-medium text-[#13234a]">
+                  <input
+                    type="checkbox"
+                    className="mt-0.5 size-4 rounded border-slate-300"
+                    checked={createLogin}
+                    onChange={(e) => setCreateLogin(e.target.checked)}
+                  />
+                  <span>
+                    Create isolated tenant login for Flat {flatNumber}
+                    <span className="block text-xs font-normal text-muted-foreground">
+                      Lets your tenant sign in on their own phone without seeing your other flats or Owner tabs.
+                    </span>
+                  </span>
+                </label>
+                {createLogin ? (
+                  <Field
+                    label="Tenant temporary password *"
+                    type="password"
+                    value={password}
+                    required
+                    minLength={6}
+                    hint="At least 6 characters. Tenant will be prompted to set their own password after signing in."
+                    onChange={(e) => setPassword(e.target.value)}
+                  />
+                ) : null}
+              </div>
+            ) : (
+              <div className="rounded-2xl border border-emerald-200 bg-emerald-50/60 p-3.5 space-y-3">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <p className="text-xs font-bold uppercase tracking-wide text-emerald-900">
+                    Tenant Login Access
+                  </p>
+                  <QuietButton type="button" onClick={unlinkTenantLogin} disabled={busy}>
+                    Unlink tenant login
+                  </QuietButton>
+                </div>
+                <Field
+                  label="Reset tenant password (optional)"
+                  type="password"
+                  value={password}
+                  minLength={6}
+                  placeholder="Leave blank to keep existing password"
+                  hint="Enter a new 6+ character password only if you want to reset their password or switch tenant emails."
+                  onChange={(e) => setPassword(e.target.value)}
+                />
+              </div>
+            )}
           </>
         ) : null}
         {error ? <Notice tone="error">{error}</Notice> : null}
         {ok ? <Notice tone="ok">{ok}</Notice> : null}
         <PrimaryButton type="submit" className="w-full" disabled={busy}>
-          {busy ? "Saving…" : "Save tenant details"}
+          {busy
+            ? "Saving…"
+            : occupancy === "rented" && createLogin && !tenantUserId
+              ? "Save & create tenant login"
+              : occupancy === "rented" && tenantUserId && password.trim().length > 0
+                ? "Save & update tenant login"
+                : "Save tenant details"}
         </PrimaryButton>
       </form>
     </Panel>

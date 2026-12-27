@@ -107,7 +107,31 @@ export function FlatRegistrations({
     if (ok) {
       try {
         const r = await approve({ data: { id } });
-        setMsg(r.login === "created" ? { tone: "ok", text: `Flat added. Login created: ${r.email} — password is their mobile number.` } : r.login === "linked-existing" ? { tone: "ok", text: `Flat added and linked to ${r.email} (existing password kept).` } : r.login === "exists" ? { tone: "ok", text: "Flat added. This flat already had a login." } : r.login === "no-email" ? { tone: "ok", text: "Flat added. No email given, so use Create login on Flats & Residents." } : { tone: "error", text: r.error ?? "Flat added, but login failed." });
+        const ownerPart =
+          r.login === "created"
+            ? `Owner login created: ${r.email} (password: owner mobile)`
+            : r.login === "linked-existing"
+              ? `Linked to owner ${r.email} (existing password kept)`
+              : r.login === "exists"
+                ? "Owner already had a login"
+                : r.login === "no-email"
+                  ? "No owner email given (use Create login)"
+                  : (r.error ?? "Owner login failed");
+        const tenantPart =
+          r.tenantLogin === "created"
+            ? `Tenant login created: ${r.tenantEmail} (password: tenant mobile)`
+            : r.tenantLogin === "linked-existing"
+              ? `Tenant linked to ${r.tenantEmail} (existing password kept)`
+              : r.tenantLogin === "exists"
+                ? "Tenant login already exists"
+                : r.tenantLogin === "failed"
+                  ? (r.tenantError ?? "Tenant login failed")
+                  : "";
+        const hasError = r.login === "failed" || r.tenantLogin === "failed";
+        setMsg({
+          tone: hasError ? "error" : "ok",
+          text: `Flat added. ${ownerPart}${tenantPart ? ` · ${tenantPart}` : ""}.`,
+        });
       } catch (e) { setMsg({ tone: "error", text: e instanceof Error && /15|limit|capacity|flats/i.test(e.message) ? e.message : "Could not add. Please try again." }); }
       await load();
       await onApproved?.();
@@ -126,7 +150,7 @@ export function FlatRegistrations({
   }
   async function exportExcel() {
     const XLSX = await import("xlsx");
-    const sheet = XLSX.utils.json_to_sheet(rows.map((r) => ({ "Flat": r.flat_number, "Floor": r.floor ?? "", "Owner": r.owner_name, "Mobile": r.mobile, "Email": r.owner_email ?? "", "Lives here": r.occupancy === "owner" ? "Owner" : "Tenant", "Tenant": r.tenant_name ?? "", "Tenant mobile": r.tenant_phone ?? "", "Parking": r.parking_slot ?? "", "Vehicle": r.vehicle_type ?? "", "Vehicle numbers": r.vehicle_numbers ?? "", "House tax no.": r.house_tax_number ?? "", "Aadhaar": maskAadhaar(r.aadhaar_number), "Status": r.status, "Sent on": String(r.created_at ?? "").slice(0, 10) })));
+    const sheet = XLSX.utils.json_to_sheet(rows.map((r) => ({ "Flat": r.flat_number, "Floor": r.floor ?? "", "Owner": r.owner_name, "Mobile": r.mobile, "Email": r.owner_email ?? "", "Lives here": r.occupancy === "owner" ? "Owner" : "Tenant", "Tenant": r.tenant_name ?? "", "Tenant mobile": r.tenant_phone ?? "", "Tenant email": r.tenant_email ?? "", "Parking": r.parking_slot ?? "", "Vehicle": r.vehicle_type ?? "", "Vehicle numbers": r.vehicle_numbers ?? "", "House tax no.": r.house_tax_number ?? "", "Aadhaar": maskAadhaar(r.aadhaar_number), "Status": r.status, "Sent on": String(r.created_at ?? "").slice(0, 10) })));
     const book = XLSX.utils.book_new(); XLSX.utils.book_append_sheet(book, sheet, "Flat details");
     XLSX.writeFile(book, `${(society?.name ?? "Apartment-Society").replace(/\s+/g, "-")}-flat-details.xlsx`);
   }
@@ -163,7 +187,7 @@ export function FlatRegistrations({
                     Flat {r.flat_number}{r.floor ? ` · Floor ${r.floor}` : ""} · {r.owner_name}
                   </p>
                   <p className="text-muted-foreground">
-                    {r.mobile}{r.owner_email ? ` · ${r.owner_email}` : ""} · {r.occupancy === "owner" ? "Owner lives here" : `Tenant: ${r.tenant_name}`} · Aadhaar {maskAadhaar(r.aadhaar_number)}{r.vehicle_numbers ? ` · ${r.vehicle_numbers}` : ""}
+                    {r.mobile}{r.owner_email ? ` · ${r.owner_email}` : ""} · {r.occupancy === "owner" ? "Owner lives here" : `Tenant: ${r.tenant_name}${r.tenant_email ? ` (${r.tenant_email})` : ""}`} · Aadhaar {maskAadhaar(r.aadhaar_number)}{r.vehicle_numbers ? ` · ${r.vehicle_numbers}` : ""}
                   </p>
                 </div>
                 {canImport && (
@@ -195,7 +219,7 @@ export function FlatRegistrations({
       {pending.length > 0 && <ul className="mt-3 divide-y divide-border">{pending.map((r) => (
         <li key={r.id} className="flex flex-wrap items-center justify-between gap-3 py-3">
           <div className="min-w-0 text-sm"><p className="font-semibold">Flat {r.flat_number}{r.floor ? ` · Floor ${r.floor}` : ""} · {r.owner_name}</p>
-            <p className="text-muted-foreground">{r.mobile}{r.owner_email ? ` · ${r.owner_email}` : ""} · {r.occupancy === "owner" ? "Owner lives here" : `Tenant: ${r.tenant_name}`} · Aadhaar {maskAadhaar(r.aadhaar_number)}{r.vehicle_numbers ? ` · ${r.vehicle_numbers}` : ""}</p></div>
+            <p className="text-muted-foreground">{r.mobile}{r.owner_email ? ` · ${r.owner_email}` : ""} · {r.occupancy === "owner" ? "Owner lives here" : `Tenant: ${r.tenant_name}${r.tenant_email ? ` (${r.tenant_email})` : ""}`} · Aadhaar {maskAadhaar(r.aadhaar_number)}{r.vehicle_numbers ? ` · ${r.vehicle_numbers}` : ""}</p></div>
           {canImport && <div className="flex gap-2"><Button size="sm" onClick={() => decide(r.id, true)}><Check />Add flat</Button><Button size="sm" variant="outline" onClick={() => decide(r.id, false)}><X />Reject</Button></div>}
         </li>))}</ul>}
     </Panel>

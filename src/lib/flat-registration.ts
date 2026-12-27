@@ -1,21 +1,27 @@
 // Rules for the shared flat registration form (mirrored by the database).
 export type Registration = {
   flat_number: string; floor: string; owner_name: string; mobile: string; owner_email: string;
-  occupancy: "owner" | "rented"; tenant_name: string; tenant_phone: string;
+  occupancy: "owner" | "rented"; tenant_name: string; tenant_phone: string; tenant_email: string;
   parking_slot: string; vehicle_type: string; vehicle_numbers: string;
   house_tax_number: string; aadhaar_number: string;
 };
 const MOBILE = /^[6-9]\d{9}$/;
+const EMAIL = /^[^@\s]+@[^@\s]+\.[^@\s]+$/;
 export function validateRegistration(v: Registration): string | null {
   if (!v.flat_number.trim()) return "Please enter your flat number.";
   if (!v.owner_name.trim()) return "Please enter the owner name.";
   if (!MOBILE.test(v.mobile.trim())) return "Please enter a valid 10-digit mobile number.";
   if (!v.owner_email.trim()) return "Please enter the owner email address.";
-  if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(v.owner_email.trim())) return "Please enter a valid email address.";
+  if (!EMAIL.test(v.owner_email.trim())) return "Please enter a valid email address.";
   if (!/^\d{12}$/.test(v.aadhaar_number.replace(/\s/g, ""))) return "Aadhaar number must be 12 digits.";
   if (v.occupancy === "rented") {
     if (!v.tenant_name.trim()) return "Please enter the tenant name.";
-    if (v.tenant_phone.trim() && !MOBILE.test(v.tenant_phone.trim())) return "Please enter a valid tenant mobile number.";
+    if (!MOBILE.test(v.tenant_phone.trim())) return "Please enter a valid 10-digit tenant mobile number.";
+    if (!v.tenant_email.trim()) return "Please enter the tenant email address.";
+    if (!EMAIL.test(v.tenant_email.trim())) return "Please enter a valid tenant email address.";
+    if (v.tenant_email.trim().toLowerCase() === v.owner_email.trim().toLowerCase()) {
+      return "Tenant email must be different from owner email.";
+    }
   }
   return null;
 }

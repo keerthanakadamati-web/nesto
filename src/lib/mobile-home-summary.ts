@@ -132,10 +132,11 @@ export async function loadMobileHomeSummary(params: {
   role: Role;
   societyId: string | null;
   isTenantView: boolean;
+  tenantFlatId?: string | null;
 }): Promise<MobileHomeSummary> {
   const today = societyDate();
   const month = today.slice(0, 7);
-  const { userId, role, societyId, isTenantView } = params;
+  const { userId, role, societyId, isTenantView, tenantFlatId } = params;
 
   if (!userId) {
     return {
@@ -169,9 +170,13 @@ export async function loadMobileHomeSummary(params: {
   if (isTenantView) {
     const rentedDocs = [...baseDocs]
       .filter((d) => String(d.data()["occupancy"] ?? "") === "rented")
-      .sort((a, b) => String(a.data()["flat_number"] ?? "").localeCompare(String(b.data()["flat_number"] ?? "")));
-    const singleDoc = rentedDocs[0] ?? baseDocs[0];
-    flatsDocs = singleDoc ? [singleDoc] : [];
+      .sort((a, b) => String(a.data()["flat_number"] ?? "").localeCompare(String(b.data()["flat_number"] ?? ""), undefined, { numeric: true }));
+    const chosenDoc =
+      (tenantFlatId ? baseDocs.find((d) => d.id === tenantFlatId) : undefined) ??
+      rentedDocs.find((d) => d.data()["tenant_mode_default"] === true) ??
+      rentedDocs[0] ??
+      baseDocs[0];
+    flatsDocs = chosenDoc ? [chosenDoc] : [];
   }
 
   const userFlats: UserFlatBillInput[] = flatsDocs.map((d) => {
