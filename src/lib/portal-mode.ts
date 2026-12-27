@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { collection, getDocs, query, where } from "firebase/firestore";
 import { getFirebaseFirestore } from "@/integrations/firebase/client";
+import { safeSessionClearByPrefixes, safeSessionGet, safeSessionRemove, safeSessionSet } from "@/lib/safe-storage";
 import { useSessionRole } from "@/lib/session";
 
 export type PortalMode = "owner" | "tenant";
@@ -18,27 +19,27 @@ const MODE_EVENT = "portal-mode-changed";
 
 export function getStoredPortalMode(userId: string | null | undefined): PortalMode | null {
   if (!userId || typeof window === "undefined") return null;
-  const val = window.sessionStorage.getItem(`${STORAGE_PREFIX}${userId}`);
+  const val = safeSessionGet(`${STORAGE_PREFIX}${userId}`);
   return val === "owner" || val === "tenant" ? val : null;
 }
 
 export function setStoredPortalMode(userId: string | null | undefined, mode: PortalMode | null) {
   if (!userId || typeof window === "undefined") return;
-  if (mode) window.sessionStorage.setItem(`${STORAGE_PREFIX}${userId}`, mode);
-  else window.sessionStorage.removeItem(`${STORAGE_PREFIX}${userId}`);
+  if (mode) safeSessionSet(`${STORAGE_PREFIX}${userId}`, mode);
+  else safeSessionRemove(`${STORAGE_PREFIX}${userId}`);
   window.dispatchEvent(new Event(MODE_EVENT));
 }
 
 export function getStoredTenantFlatId(userId: string | null | undefined): string | null {
   if (!userId || typeof window === "undefined") return null;
-  const val = window.sessionStorage.getItem(`${FLAT_STORAGE_PREFIX}${userId}`);
+  const val = safeSessionGet(`${FLAT_STORAGE_PREFIX}${userId}`);
   return val && val.trim() ? val.trim() : null;
 }
 
 export function setStoredTenantFlatId(userId: string | null | undefined, flatId: string | null) {
   if (!userId || typeof window === "undefined") return;
-  if (flatId) window.sessionStorage.setItem(`${FLAT_STORAGE_PREFIX}${userId}`, flatId);
-  else window.sessionStorage.removeItem(`${FLAT_STORAGE_PREFIX}${userId}`);
+  if (flatId) safeSessionSet(`${FLAT_STORAGE_PREFIX}${userId}`, flatId);
+  else safeSessionRemove(`${FLAT_STORAGE_PREFIX}${userId}`);
   window.dispatchEvent(new Event(MODE_EVENT));
 }
 
@@ -109,12 +110,7 @@ function loadPortalFlatsInfo(userId: string): Promise<PortalFlatsInfo> {
 export function clearPortalModeStorage() {
   portalFlatsCache.clear();
   if (typeof window === "undefined") return;
-  const keys: string[] = [];
-  for (let i = 0; i < window.sessionStorage.length; i++) {
-    const k = window.sessionStorage.key(i);
-    if (k && (k.startsWith(STORAGE_PREFIX) || k.startsWith(FLAT_STORAGE_PREFIX))) keys.push(k);
-  }
-  keys.forEach((k) => window.sessionStorage.removeItem(k));
+  safeSessionClearByPrefixes([STORAGE_PREFIX, FLAT_STORAGE_PREFIX]);
   window.dispatchEvent(new Event(MODE_EVENT));
 }
 

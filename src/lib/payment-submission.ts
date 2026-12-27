@@ -7,6 +7,7 @@ import { currentMonthLabel, rupees } from "@/lib/format";
 import { maintenanceStatement } from "@/lib/maintenance";
 import { canConfirmPayments, canWriteLive } from "@/lib/permissions";
 import { triggerPush } from "@/lib/push-client";
+import { safeSessionGet, safeSessionSet } from "@/lib/safe-storage";
 import { fetchUserRole } from "@/lib/session";
 
 export type PaymentScope = "current" | "previous" | "both" | "other";
@@ -122,8 +123,8 @@ export async function submitPayment(values: Record<string, Json | undefined>, ca
       if (value !== undefined) payload[key] = value;
     }
     const storageKey = `payment-request:${user.uid}:${JSON.stringify(payload)}:${cashReviewed}`;
-    const requestId = sessionStorage.getItem(storageKey) ?? crypto.randomUUID();
-    sessionStorage.setItem(storageKey, requestId);
+    const requestId = safeSessionGet(storageKey) ?? crypto.randomUUID();
+    safeSessionSet(storageKey, requestId);
 
     const db = getFirebaseFirestore();
     const payRef = doc(db, "payments", requestId);

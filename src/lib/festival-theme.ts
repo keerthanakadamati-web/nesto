@@ -1,4 +1,5 @@
 import { societyDate } from "@/lib/accounting-date";
+import { safeSessionGet, safeSessionSet } from "@/lib/safe-storage";
 
 export type FestivalPresetId =
   | "christmas"
@@ -432,10 +433,10 @@ const DISMISS_PREFIX = "sadan.festivalDismissed:";
 
 export function isFestivalModalDismissed(userId: string | null | undefined, festivalKey: string): boolean {
   if (!userId || typeof window === "undefined") return true;
-  return window.sessionStorage.getItem(`${DISMISS_PREFIX}${userId}:${festivalKey}`) === "1";
+  return safeSessionGet(`${DISMISS_PREFIX}${userId}:${festivalKey}`) === "1";
 }
 
 export function dismissFestivalModal(userId: string | null | undefined, festivalKey: string): void {
   if (!userId || typeof window === "undefined") return;
-  window.sessionStorage.setItem(`${DISMISS_PREFIX}${userId}:${festivalKey}`, "1");
+  safeSessionSet(`${DISMISS_PREFIX}${userId}:${festivalKey}`, "1");
 }

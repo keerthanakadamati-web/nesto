@@ -11,6 +11,7 @@ import { useEffect, useState, type ReactNode } from "react";
 
 import appCss from "../styles.css?url";
 import { reportLovableError } from "../lib/lovable-error-reporting";
+import { safeSessionGet, safeSessionSet } from "../lib/safe-storage";
 
 function NotFoundComponent() {
   return (
@@ -149,9 +150,9 @@ function isStaleChunkError(message: string) {
 }
 
 function reloadOnceForStaleChunk() {
-  const last = Number(sessionStorage.getItem(STALE_RELOAD_KEY) ?? 0);
+  const last = Number(safeSessionGet(STALE_RELOAD_KEY) ?? 0);
   if (Date.now() - last < 10_000) return;
-  sessionStorage.setItem(STALE_RELOAD_KEY, String(Date.now()));
+  safeSessionSet(STALE_RELOAD_KEY, String(Date.now()));
   window.location.reload();
 }
 

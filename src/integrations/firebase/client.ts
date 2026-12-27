@@ -1,5 +1,15 @@
 import { getApp, getApps, initializeApp } from "firebase/app";
-import { getAuth, type Auth, type User } from "firebase/auth";
+import {
+  browserLocalPersistence,
+  browserPopupRedirectResolver,
+  browserSessionPersistence,
+  getAuth,
+  indexedDBLocalPersistence,
+  initializeAuth,
+  inMemoryPersistence,
+  type Auth,
+  type User,
+} from "firebase/auth";
 import {
   getDoc,
   getFirestore,
@@ -39,7 +49,21 @@ export function getFirebaseAuth() {
   if (typeof window === "undefined") {
     throw new Error("Firebase Authentication is only available in the browser.");
   }
-  authInstance ??= getAuth(firebaseApp);
+  if (!authInstance) {
+    try {
+      authInstance = initializeAuth(firebaseApp, {
+        persistence: [
+          indexedDBLocalPersistence,
+          browserLocalPersistence,
+          browserSessionPersistence,
+          inMemoryPersistence,
+        ],
+        popupRedirectResolver: browserPopupRedirectResolver,
+      });
+    } catch {
+      authInstance = getAuth(firebaseApp);
+    }
+  }
   return authInstance;
 }
 

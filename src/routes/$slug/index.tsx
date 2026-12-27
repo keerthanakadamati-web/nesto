@@ -6,6 +6,7 @@ import { collection, getDocs, query, where } from "firebase/firestore";
 import { BrandLogo } from "@/components/brand-logo";
 import { Eyebrow, Panel } from "@/components/app-ui";
 import { getFirebaseFirestore } from "@/integrations/firebase/client";
+import { safeLocalSet } from "@/lib/safe-storage";
 
 type Society = { slug: string; code: string; name: string; city: string | null };
 
@@ -42,7 +43,7 @@ function SocietyEntry() {
           name: String(data["name"] ?? ""),
           city: typeof data["city"] === "string" ? data["city"] : null,
         };
-        localStorage.setItem("nil.society", row.slug);
+        safeLocalSet("nil.society", row.slug);
         setState(row);
       })
       .catch(() => {

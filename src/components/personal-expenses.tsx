@@ -10,6 +10,7 @@ import { getFirebaseFirestore } from "@/integrations/firebase/client";
 import { clampAccountingMonth, MIN_ACCOUNTING_MONTH, societyDate } from "@/lib/accounting-date";
 import { monthName, rupees, shortDate } from "@/lib/format";
 import { downloadReport } from "@/lib/report-downloads";
+import { safeLocalGet, safeLocalSet } from "@/lib/safe-storage";
 import { useSessionRole } from "@/lib/session";
 import { useActiveSocietySlug } from "@/lib/society-url";
 import {
@@ -147,7 +148,7 @@ export function PersonalExpensesPage() {
         ),
       ]);
       if (typeof window !== "undefined") {
-        localStorage.setItem(`s0-daily-seeded-${targetUserId}-${targetMonth}`, "1");
+        safeLocalSet(`s0-daily-seeded-${targetUserId}-${targetMonth}`, "1");
       }
       if (showFeedback) {
         setNotice(`Loaded ${rupees(DEMO_MONTHLY_BUDGET)} budget and ${samples.length} monthly sample expenses for ${monthName(targetMonth)}.`);
@@ -194,7 +195,7 @@ export function PersonalExpensesPage() {
     const hasMonthItems = items.some((it) => (it.expense_month || it.expense_date.slice(0, 7)) === month);
     if (hasMonthItems) return;
     const marker = `s0-daily-seeded-${userId}-${month}`;
-    if (typeof window !== "undefined" && localStorage.getItem(marker)) return;
+    if (typeof window !== "undefined" && safeLocalGet(marker)) return;
     let active = true;
     (async () => {
       try {

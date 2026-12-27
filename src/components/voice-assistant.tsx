@@ -14,6 +14,7 @@ import {
 } from "@/lib/assistant.functions";
 import { pickBestRecognitionAlternative, resolveAssistantDestination } from "@/lib/assistant-logic";
 import { triggerPush } from "@/lib/push-client";
+import { safeLocalGet, safeLocalSet } from "@/lib/safe-storage";
 import { fetchUserRole, useSessionRole } from "@/lib/session";
 import { usePortalMode } from "@/lib/portal-mode";
 import { useActiveSocietySlug } from "@/lib/society-url";
@@ -154,13 +155,13 @@ const UI_COPY: Record<
 
 function readInitialLang(): AssistantLang {
   if (typeof window === "undefined") return "en-IN";
-  const saved = window.localStorage.getItem(LANG_STORAGE_KEY);
+  const saved = safeLocalGet(LANG_STORAGE_KEY);
   return saved === "te-IN" || saved === "hi-IN" || saved === "en-IN" ? saved : "en-IN";
 }
 
 function readInitialVoiceOn(): boolean {
   if (typeof window === "undefined") return true;
-  return window.localStorage.getItem(VOICE_STORAGE_KEY) !== "false";
+  return safeLocalGet(VOICE_STORAGE_KEY) !== "false";
 }
 
 function blobToBase64(blob: Blob): Promise<string> {
@@ -723,7 +724,7 @@ export function VoiceAssistant() {
     stopSpeaking();
     setLang(next);
     if (typeof window !== "undefined") {
-      window.localStorage.setItem(LANG_STORAGE_KEY, next);
+      safeLocalSet(LANG_STORAGE_KEY, next);
     }
   }
 
@@ -946,7 +947,7 @@ export function VoiceAssistant() {
               else unlockAudio();
               setVoiceOn(nextVoice);
               if (typeof window !== "undefined") {
-                window.localStorage.setItem(VOICE_STORAGE_KEY, String(nextVoice));
+                safeLocalSet(VOICE_STORAGE_KEY, String(nextVoice));
               }
             }}
           >

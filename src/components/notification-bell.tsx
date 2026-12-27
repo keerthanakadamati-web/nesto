@@ -16,6 +16,7 @@ import {
 import { collection, doc, getDoc, getDocs, limit, orderBy, query, where, type Query } from "firebase/firestore";
 
 import { getFirebaseFirestore } from "@/integrations/firebase/client";
+import { safeLocalGet, safeLocalSet } from "@/lib/safe-storage";
 import { fetchUserRole, loadTreasurerUserIds, useSessionRole } from "@/lib/session";
 import { canConfirmPayments, canDecidePayment, isCommittee, type Role } from "@/lib/permissions";
 import { belongsToSociety } from "@/lib/society-scope";
@@ -514,7 +515,7 @@ export function NotificationBell({ className }: { className?: string }) {
   useEffect(() => {
     if (loading || !userId) return;
     let initialRead: string[] = [];
-    try { initialRead = JSON.parse(localStorage.getItem(key) ?? "[]"); } catch { initialRead = []; }
+    try { initialRead = JSON.parse(safeLocalGet(key) ?? "[]"); } catch { initialRead = []; }
     setRead(initialRead);
     let active = true;
     const refresh = async (force = false) => {
@@ -523,7 +524,7 @@ export function NotificationBell({ className }: { className?: string }) {
       if (!active) return;
       const readSet = new Set(initialRead);
       try {
-        for (const id of JSON.parse(localStorage.getItem(key) ?? "[]") as string[]) readSet.add(id);
+        for (const id of JSON.parse(safeLocalGet(key) ?? "[]") as string[]) readSet.add(id);
       } catch {
         // Ignore storage errors.
       }
@@ -564,7 +565,7 @@ export function NotificationBell({ className }: { className?: string }) {
     };
   }, [loading, userId, role, key]);
 
-  const save = (ids: string[]) => { const next = Array.from(new Set([...read, ...ids])).slice(-300); setRead(next); localStorage.setItem(key, JSON.stringify(next)); };
+  const save = (ids: string[]) => { const next = Array.from(new Set([...read, ...ids])).slice(-300); setRead(next); safeLocalSet(key, JSON.stringify(next)); };
   const unread = items.filter((i) => !read.includes(i.id)).length;
   const shownItems = tab === "unread" ? items.filter((i) => !read.includes(i.id)) : items;
   if (!userId) return null;
