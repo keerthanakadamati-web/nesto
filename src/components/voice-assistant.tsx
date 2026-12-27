@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { Link, useNavigate } from "@tanstack/react-router";
-import { Mic, MicOff, Send, Sparkles, Volume2, VolumeX, X } from "lucide-react";
+import { Mic, MicOff, Send, Volume2, VolumeX, X } from "lucide-react";
 import { addDoc, collection, doc, getDoc, getDocs, query, where } from "firebase/firestore";
 import { Button } from "@/components/ui/button";
 import { getFirebaseFirestore, getFirebaseUser } from "@/integrations/firebase/client";
@@ -174,6 +174,24 @@ function blobToBase64(blob: Blob): Promise<string> {
     reader.onerror = () => reject(new Error("Could not read audio recording"));
     reader.readAsDataURL(blob);
   });
+}
+
+function NainaAgentIcon({ className = "size-9" }: { className?: string }) {
+  return (
+    <svg className={className} viewBox="3 4 26 24" fill="none" aria-hidden="true">
+      <path
+        d="M6.5 16C6.5 10.75 10.75 6.5 16 6.5C21.25 6.5 25.5 10.75 25.5 16"
+        stroke="#ffffff"
+        strokeWidth="2.3"
+        strokeLinecap="round"
+      />
+      <rect x="4.5" y="14" width="4.4" height="7.6" rx="2.2" fill="#38bdf8" />
+      <rect x="23.1" y="14" width="4.4" height="7.6" rx="2.2" fill="#38bdf8" />
+      <path d="M25.2 21.6C25.2 24.3 22 26 18.2 26H16.5" stroke="#ffffff" strokeWidth="2.1" strokeLinecap="round" />
+      <circle cx="15.4" cy="26" r="1.8" fill="#fbbf24" />
+      <path d="M12.2 16.4C13.5 18.1 18.5 18.1 19.8 16.4" stroke="#ffffff" strokeWidth="2.1" strokeLinecap="round" />
+    </svg>
+  );
 }
 
 export function VoiceAssistant() {
@@ -568,17 +586,19 @@ export function VoiceAssistant() {
     const canRecord = typeof navigator !== "undefined" && Boolean(navigator.mediaDevices?.getUserMedia) && typeof MediaRecorder !== "undefined";
     const preferServerAudio = serverAudioReadyRef.current && canRecord;
     if (!Ctor || isIOS() || unsupportedSpeechLangsRef.current[lang] || preferServerAudio) {
-      if (canRecord) {
+      if (canRecord && serverAudioReadyRef.current) {
         void startAudioRecording();
         return;
       }
-      if (!Ctor) {
-        setMsgs((m) => [
-          ...m,
-          { from: "helper", text: "Voice input is not supported on this browser. Please type your question instead." },
-        ]);
-        return;
-      }
+      const langName = languages.find(([v]) => v === lang)?.[1] ?? "This language";
+      setMsgs((m) => [
+        ...m,
+        {
+          from: "helper",
+          text: `${langName} browser voice input is not supported on this device. Please tap your phone keyboard's mic button or type your question below!`,
+        },
+      ]);
+      return;
     }
     stopSpeaking();
     if (startingMic && retry === 0) {
@@ -675,7 +695,7 @@ export function VoiceAssistant() {
       clearTimeout(recTimerRef.current);
       clearTimeout(startReadyTimerRef.current);
       const err = e?.error;
-      if (!said.trim() && err === "language-not-supported" && canRecord) {
+      if (!said.trim() && err === "language-not-supported" && canRecord && serverAudioReadyRef.current) {
         unsupportedSpeechLangsRef.current[lang] = true;
         retrying = true;
         sent = true;
@@ -905,14 +925,15 @@ export function VoiceAssistant() {
   if (!open) {
     return (
       <Button
-        className="fixed bottom-20 right-4 z-40 size-14 rounded-full shadow-lg md:bottom-5 md:right-5"
+        className="fixed bottom-20 right-4 z-40 size-14 rounded-full bg-[#13234a] p-0 text-white shadow-lg ring-2 ring-[#38bdf8]/60 hover:bg-[#193168] [&_svg]:size-9 md:bottom-5 md:right-5"
         aria-label="Open Naina"
+        title="Ask Naina"
         onClick={() => {
           unlockAudio();
           setOpen(true);
         }}
       >
-        <Sparkles className="size-6" />
+        <NainaAgentIcon className="size-9" />
       </Button>
     );
   }
@@ -921,7 +942,9 @@ export function VoiceAssistant() {
     <div className="fixed bottom-20 right-4 z-40 flex h-[min(580px,78vh)] w-[min(390px,calc(100vw-2rem))] flex-col rounded-xl border border-border bg-card shadow-2xl md:bottom-4 md:h-[min(580px,82vh)]">
       <div className="flex items-center justify-between border-b border-border p-3">
         <div className="flex items-center gap-2">
-          <Sparkles className="size-4 text-primary" />
+          <span className="flex size-7 items-center justify-center rounded-full bg-[#13234a] ring-1 ring-[#38bdf8]/50">
+            <NainaAgentIcon className="size-5" />
+          </span>
           <p className="font-semibold">Naina</p>
         </div>
         <div className="flex items-center gap-2">

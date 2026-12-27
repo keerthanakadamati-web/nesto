@@ -149,6 +149,7 @@ export function sectionsForRole(opts: {
     return [
       ...adminBase,
       { path: "/daily-expenses", label: "My Daily Expenses", about: "your private monthly household daily expense tracker and budget" },
+      { path: "/house-tax", label: "House Tax Tracker", about: "municipal house tax status across all flats" },
       { path: "/flats", label: "Flats & Residents", about: "all flats, owners, tenants and logins in the active society" },
       { path: "/maintenance", label: "Maintenance", about: "maintenance billing and dues of all flats" },
       { path: "/payments", label: "Payments", about: "confirm payments and UPI setup" },
@@ -171,6 +172,7 @@ export function sectionsForRole(opts: {
       ...(hasOwnFlat
         ? [
             { path: "/my-flat", label: "My Flat", about: "your own flat details and house tax reminders" },
+            { path: "/my-house-tax", label: "My House Tax", about: "your own flat municipal house tax PTIN, reminders, and receipts" },
             { path: "/my-maintenance", label: "My Maintenance", about: "your own flat monthly dues" },
             { path: "/my-payments", label: "My Payments", about: "your own payments and receipts" },
           ]
@@ -198,11 +200,13 @@ export function sectionsForRole(opts: {
       ...(hasOwnFlat
         ? [
             { path: "/my-flat", label: "My Flat", about: "your own flat details and house tax reminders" },
+            { path: "/my-house-tax", label: "My House Tax", about: "your own flat municipal house tax PTIN, reminders, and receipts" },
             { path: "/my-maintenance", label: "My Maintenance", about: "your own flat monthly dues" },
             { path: "/my-payments", label: "My Payments", about: "your own payments and receipts" },
             { path: "/my-tenants", label: "My Tenants", about: "your own tenant details" },
           ]
         : []),
+      { path: "/house-tax", label: "House Tax Tracker", about: "municipal house tax compliance across all flats in the society" },
       { path: "/flats", label: "Flats & Residents", about: "all flats, owners, tenants and logins" },
       { path: "/maintenance", label: "Maintenance", about: "maintenance of all flats" },
       { path: "/payments", label: "Payments", about: "record and confirm payments, UPI setup" },
@@ -223,6 +227,7 @@ export function sectionsForRole(opts: {
   // Resident (Owner Mode)
   return [
     { path: "/my-flat", label: "Dashboard & My Flat", about: "your flat overview, house tax reminders, announcements, and committee board" },
+    { path: "/my-house-tax", label: "My House Tax", about: "your municipal house tax PTIN, reminders, and receipts" },
     { path: "/my-maintenance", label: "My Maintenance", about: "your monthly dues and statement" },
     { path: "/my-payments", label: "My Payments", about: "pay maintenance via UPI and download receipts" },
     { path: "/daily-expenses", label: "My Daily Expenses", about: "your private monthly household daily expense tracker and budget" },
@@ -251,14 +256,22 @@ export function isAffirmative(q: string): boolean {
 
 export function isDirectNavigateIntent(q: string): boolean {
   const s = q.trim();
+  const isInfoQuestion =
+    /^(does|do|did|is|are|was|were|will|would|what|why|when|where|which|who|how|any)\b/i.test(s) ||
+    /(?:ఎన్ని|ఎంత|ఏమిటి|ఉన్నాయా|ఎవరు|कितनी|कितने|क्या|कौन)/.test(s) ||
+    /\b(?:any|many|several|existing|pending|unresolved)\s+open\s+(?:complaints?|issues?|tickets?|approvals?|requests?|polls?)\b/i.test(s);
   const navShow =
-    !/^(does|do|did|is|are|was|were|will|would|what|why|when|where|which|how)\b/i.test(s) &&
-    /\bshow\s+(me\s+)?(the\s+)?(my\s+)?(admin\s+)?(dashboard|societies|flats|house tax|maintenance|payments|expenses|corpus|fund|approvals|proposals|complaints|announcements|polls|directory|documents|equipment|settings|profile|technical support|support|website renewal|license|daily expenses|tenants)\b/i.test(
+    !isInfoQuestion &&
+    /\bshow\s+(me\s+)?(the\s+)?(my\s+)?(admin\s+)?(dashboard|societies|flats|house tax|my house tax|house tax tracker|maintenance|payments|expenses|corpus|fund|approvals|proposals|complaints|announcements|polls|directory|documents|equipment|settings|profile|technical support|support|website renewal|license|daily expenses|tenants)\b/i.test(
       s,
     );
+  const explicitOpen =
+    !isInfoQuestion &&
+    /(?:\bopen\b|ఓపెన్)/i.test(s);
   return (
     navShow ||
-    /(\b(open|go to|take me( to)?|navigate( to)?|launch|switch to)\b|ఓపెన్|చూపించు|వెళ్ళు|తీసుకెళ్ళు|खोलो|खोलें|खोलिए|दिखाओ|दिखाएं|ले चलो|जाओ|kholo|dikhao|open chey|open cheyi|open cheyyi|chupinchu)/i.test(
+    explicitOpen ||
+    /(\b(go to|take me( to)?|navigate( to)?|launch|switch to)\b|చూపించు|వెళ్ళు|తీసుకెళ్ళు|खोलो|खोलें|खोलिए|दिखाओ|दिखाएं|ले चलो|जाओ|kholo|dikhao|open chey|open cheyi|open cheyyi|chupinchu)/i.test(
       s,
     )
   );
@@ -391,13 +404,13 @@ export function normalizeVoiceTranscript(raw: string): string {
 }
 
 function inferPersonalExpenseCategory(q: string): PersonalExpenseCategory {
-  if (/(milk|curd|paneer|butter|ghee|eggs?|bread|veg|vegetable|tomato|onion|fruit|doodh|sabzi|palu|paalu|kooragaya|పాలు|కూరగాయ|పండ్లు|दूध|सब्जी|फल)/.test(q)) {
+  if (/(milk|curd|paneer|butter|ghee|eggs?|bread|veg|vegetable|tomato|onion|fruit|doodh|sabzi|palu|paalu|kooragaya|పాలు|పాల(?:కు|ను|కి|కోసం)?|కూరగాయ(?:లు|లకు|ల)?|పండ్ల?(?:ు|కు|ల)?|दूध|सब्जी|फल)/.test(q)) {
     return "Milk & Veg";
   }
-  if (/(grocer|rice|dal|ration|supermarket|dmart|bigbasket|blinkit|zepto|kirana|provision|sugar|salt|flour|atta|oil|tea|coffee|snack|biscuit|samaan|sarukulu|సరుకులు|కిరాణా|రాషన్|राशन|किराना)/.test(q)) {
+  if (/(grocer|rice|dal|ration|supermarket|dmart|bigbasket|blinkit|zepto|kirana|provision|sugar|salt|flour|atta|oil|tea|coffee|snack|biscuit|samaan|sarukulu|సరుకు(?:లు|లకు|ల)?|కిరాణ(?:ా|కు)?|రాషన్(?:కు|లు)?|राशन|किराना)/.test(q)) {
     return "Groceries";
   }
-  if (/(maid|cook|servant|helper|househelp|panimanishi|vanta|bai|kamwali|పనిమనిషి|వంట|बाई|मेड|रसोइया)/.test(q)) {
+  if (/(maid|cook|servant|helper|househelp|panimanishi|vanta|bai|kamwali|పనిమనిషి(?:కి)?|వంట|बाई|मेड|रसोइया)/.test(q)) {
     return "Maid & Cook";
   }
   if (/(electricity|power|gas|cylinder|water bill|current|bescom|bijli|కరెంట్|గ్యాస్|బిల్|बिजली|गैस)/.test(q)) {
@@ -406,10 +419,10 @@ function inferPersonalExpenseCategory(q: string): PersonalExpenseCategory {
   if (/(wifi|broadband|internet|mobile|recharge|jio|airtel|act|రీఛార్జ్|వైఫై|रीचार्ज|इंटरनेट|मोबाइल)/.test(q)) {
     return "Internet & Mobile";
   }
-  if (/(petrol|diesel|fuel|auto|cab|uber|ola|metro|bus|rickshaw|పెట్రోల్|ఆటో|క్యాబ్|पेट्रोल|ऑटो|कैब)/.test(q)) {
+  if (/(petrol|diesel|fuel|auto|cab|uber|ola|metro|bus|rickshaw|పెట్రోల్(?:కు)?|ఆటో(?:కు)?|క్యాబ్|पेट्रोल|ऑटो|कैब)/.test(q)) {
     return "Transport";
   }
-  if (/(medicine|pharmacy|doctor|clinic|hospital|tablet|medical|dabba|dawai|మందు|డాక్టర్|ఆసుపత్రి|दवाई|डॉक्टर)/.test(q)) {
+  if (/(medicine|pharmacy|doctor|clinic|hospital|tablet|medical|dabba|dawai|మందు(?:లు|లకు)?|డాక్టర్(?:కు)?|ఆసుపత్రి|दवाई|डॉक्टर)/.test(q)) {
     return "Medical";
   }
   if (/(plumber|electrician|repair|carpenter|bulb|paint|sink|tap|రిపేర్|मरम्मत)/.test(q)) {
@@ -713,7 +726,7 @@ export function localAssistantReply(
 
   // 4. How SadanCloud features work (Application Q&A)
   if (
-    /((how (to|do i)|how does|steps to|guide|explain).*(pay|upi|receipt|ocr)|(ఎలా\s*(చెల్లించ|కట్ట|పే)|(చెల్లించ|కట్ట|పే|యూపీఐ).*ఎలా)|कैसे.*(भुगतान|पे|भर))/.test(q) &&
+    /((how (to|do i|do residents|do owners|can i|can residents|does)|steps to|guide|explain).*(pay|upi|receipt|ocr)|(ఎలా\s*(చెల్లించ|కట్ట|పే)|(చెల్లించ|కట్ట|పే|యూపీఐ).*ఎలా)|कैसे.*(भुगतान|पे|भर))/.test(q) &&
     !/(house\s*tax|property\s*tax|ptin|హౌస్\s*ట్యాక్స్|హౌస్\s*టాక్స్|హాస్\s*టాక్స్|ఇంటి\s*పన్ను|हाउस\s*टैक्स|हाउस\s*टेक्स|मकान\s*कर)/.test(q)
   ) {
     const upi = facts.maintenance_rate?.upi_id;
@@ -1035,17 +1048,18 @@ export function localAssistantReply(
   if (/(house\s*tax|property\s*tax|ptin|municipal\s*tax|intipannu|inti\s*pannu|మున్సిపల్|మునిసిపల్|హౌస్\s*ట్యాక్స్|హౌస్\s*టాక్స్|హాస్\s*టాక్స్|హౌజ్\s*టాక్స్|ఇంటి\s*పన్ను|हाउस\s*टैक्स|हाउस\s*टेक्स|प्रॉपर्टी\s*टैक्स|मकान\s*(कर|टैक्स)|संपत्ति\s*कर|नगर\s*निगम)/.test(q)) {
     const wantsPersonal = hasPersonalPronoun(q) && myFlats.length > 0;
     const fin = facts.society_finance_summary;
+    const htTrackerTarget = pick("/house-tax") ? "/house-tax" : "/dashboard";
     if ((facts.role === "president" || facts.role === "secretary" || facts.role === "admin") && !wantsPersonal && fin?.house_tax_unpaid_flats) {
       const paidCnt = fin.house_tax_paid_count ?? 0;
       const unpaid = fin.house_tax_unpaid_flats;
       return reply(
-        `House tax status: ${paidCnt} flat(s) marked paid; ${unpaid.length} unpaid${unpaid.length ? ` (${unpaid.slice(0, 12).join(", ")})` : ""}. You can send reminders or export CSV from Dashboard.`,
-        `హౌస్ ట్యాక్స్: ${paidCnt} ఫ్లాట్లు కట్టాయి, ${unpaid.length} ఫ్లాట్లు ఇంకా కట్టలేదు${unpaid.length ? ` (${unpaid.slice(0, 12).join(", ")})` : ""}. డాష్‌బోర్డ్ నుండి రిమైండర్ పంపవచ్చు.`,
-        `हाउस टैक्स स्थिति: ${paidCnt} फ्लैट्स का टैक्स भरा गया है और ${unpaid.length} बाकी हैं${unpaid.length ? ` (${unpaid.slice(0, 12).join(", ")})` : ""}। आप डैशबोर्ड से रिमाइंडर भेज सकते हैं।`,
-        "/dashboard",
+        `House tax status: ${paidCnt} flat(s) marked paid; ${unpaid.length} unpaid${unpaid.length ? ` (${unpaid.slice(0, 12).join(", ")})` : ""}. You can send reminders or export CSV from House Tax Tracker.`,
+        `హౌస్ ట్యాక్స్: ${paidCnt} ఫ్లాట్లు కట్టాయి, ${unpaid.length} ఫ్లాట్లు ఇంకా కట్టలేదు${unpaid.length ? ` (${unpaid.slice(0, 12).join(", ")})` : ""}. హౌస్ ట్యాక్స్ ట్రాకర్ నుండి రిమైండర్ పంపవచ్చు.`,
+        `हाउस टैक्स स्थिति: ${paidCnt} फ्लैट्स का टैक्स भरा गया है और ${unpaid.length} बाकी हैं${unpaid.length ? ` (${unpaid.slice(0, 12).join(", ")})` : ""}। आप हाउस टैक्स ट्रैकर से रिमाइंडर भेज सकते हैं।`,
+        htTrackerTarget,
       );
     }
-    const htTarget = pick("/my-flat") ? "/my-flat" : pick("/my-maintenance") ? "/my-maintenance" : null;
+    const htTarget = pick("/my-house-tax") ? "/my-house-tax" : pick("/my-flat") ? "/my-flat" : pick("/my-maintenance") ? "/my-maintenance" : null;
     if (htTarget) {
       const htSummary = myFlats
         .filter((f) => f.house_tax_number || f.house_tax_state)
@@ -1246,7 +1260,7 @@ export function localAssistantReply(
 
   // 20. Flats / Tenants / Owners / Parking / Vehicles / Floor
   if (/(flat|resident|tenant|owner|parking|vehicle|car|bike|floor|ఫ్లాట్|నివాస|యజమాని|ఓనర్|అద్దె|కిరాయి|టెనెంట్|పార్కింగ్|వాహనం|బైక్|కారు|ओनर|फ्लैट|निवासी|मकान मालिक|किराएदार|किरायेदार|पार्किंग|गाड़ी|बाइक|कार)/.test(q)) {
-    const wantsTenants = /(tenant|rented|\brent\b|అద్దె|కిరాయి|టెనెంట్|किराएदार|किरायेदार|किराया)/.test(q);
+    const wantsTenants = /(tenant|rented|\brent\b|అద్దె|కిరాయి|టెనెంట్|किराएदार|किरायेदार|किराया|किराए|किराये)/.test(q);
     const wantsPersonal = hasPersonalPronoun(q) && myFlats.length > 0;
     const target =
       wantsTenants && pick("/my-tenants")

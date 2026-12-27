@@ -348,11 +348,11 @@ describe("Naina flat-specific, committee-specific, and full app Q&A", () => {
 
     // Real Telugu & Hindi STT variants (including exact screenshot queries & non-ASCII pronoun boundary)
     const teHt1 = localAssistantReply("నాకు హౌస్ టాక్స్ ఎంతమంది కట్టారో చెప్పండి", "te-IN", facts, s, facts.own_flats);
-    expect(teHt1.link).toBe("/dashboard");
+    expect(teHt1.link).toBe("/house-tax");
     expect(teHt1.answer).toContain("1 ఫ్లాట్లు కట్టాయి, 3 ఫ్లాట్లు ఇంకా కట్టలేదు");
 
     const teHt2 = localAssistantReply("హౌస్ టాక్స్ ఎంతమంది కట్టారు", "te-IN", facts, s, facts.own_flats);
-    expect(teHt2.link).toBe("/dashboard");
+    expect(teHt2.link).toBe("/house-tax");
     expect(teHt2.answer).toContain("1 ఫ్లాట్లు కట్టాయి");
 
     const teMyMaint = localAssistantReply("నా మెయింటెనెన్స్", "te-IN", facts, s, facts.own_flats);
@@ -364,7 +364,7 @@ describe("Naina flat-specific, committee-specific, and full app Q&A", () => {
     expect(teFund.answer).toContain("86,500");
 
     const hiHt = localAssistantReply("हाउस टेक्स कितने लोगों ने भरा", "hi-IN", facts, s, facts.own_flats);
-    expect(hiHt.link).toBe("/dashboard");
+    expect(hiHt.link).toBe("/house-tax");
     expect(hiHt.answer).toContain("1 फ्लैट्स का टैक्स भरा गया है");
 
     const hiMyMaint = localAssistantReply("मेरा मेंटेनेंस", "hi-IN", facts, s, facts.own_flats);
@@ -406,7 +406,7 @@ describe("Naina flat-specific, committee-specific, and full app Q&A", () => {
     expect(tenglishRate.answer).toContain("1,500");
 
     const hinglishHt = localAssistantReply("House tax kitne logon ne bhara?", "hi-IN", facts, s, facts.own_flats);
-    expect(hinglishHt.link).toBe("/dashboard");
+    expect(hinglishHt.link).toBe("/house-tax");
     expect(hinglishHt.answer).toContain("1 फ्लैट्स का टैक्स");
 
     const tenglishFund = localAssistantReply("Corpus fund entha undi?", "te-IN", facts, s, facts.own_flats);
@@ -432,6 +432,33 @@ describe("Naina flat-specific, committee-specific, and full app Q&A", () => {
 
     const teMilk = localAssistantReply("₹200 పాలు ఖర్చు వేయ్", "te-IN", resFacts, s, resFacts.own_flats, today);
     expect(teMilk.expense).toMatchObject({ amount: 200, category: "Milk & Veg", expenseDate: today });
+
+    // Telugu dative suffixes (సరుకులకు / పాలకు) & free Naina QA regressions
+    const teGrocDative = localAssistantReply("సరుకులకు ₹350 ఖర్చు వేయి", "te-IN", resFacts, s, resFacts.own_flats, today);
+    expect(teGrocDative.expense).toMatchObject({ amount: 350, category: "Groceries", expenseDate: today });
+
+    const teMilkDative = localAssistantReply("పాలకు ₹200 ఖర్చు వేయి", "te-IN", resFacts, s, resFacts.own_flats, today);
+    expect(teMilkDative.expense).toMatchObject({ amount: 200, category: "Milk & Veg", expenseDate: today });
+
+    const enCmpCount = localAssistantReply("How many open complaints are there?", "en-IN", resFacts, s, resFacts.own_flats, today);
+    expect(enCmpCount.autoNavigate).toBe(false);
+    expect(enCmpCount.link).toBe("/complaints");
+
+    const teCmpCount = localAssistantReply("ఎన్ని ఓపెన్ ఫిర్యాదులు ఉన్నాయి?", "te-IN", resFacts, s, resFacts.own_flats, today);
+    expect(teCmpCount.autoNavigate).toBe(false);
+    expect(teCmpCount.link).toBe("/complaints");
+
+    const enUpiResidents = localAssistantReply("How do residents pay maintenance via UPI?", "en-IN", richFacts("president"), makeFacts("president", { hasOwnFlat: true }).app_sections, richFacts("president").own_flats, today);
+    expect(enUpiResidents.answer).toContain("sadan@upi");
+    expect(enUpiResidents.link).toBe("/payments");
+
+    const presFacts = richFacts("president");
+    expect(localAssistantReply("Open House Tax Tracker", "en-IN", presFacts, presFacts.app_sections, presFacts.own_flats, today)).toMatchObject({
+      link: "/house-tax",
+      autoNavigate: true,
+    });
+    expect(localAssistantReply("Check my own house tax details", "en-IN", presFacts, presFacts.app_sections, presFacts.own_flats, today).link).toBe("/my-house-tax");
+    expect(localAssistantReply("कौन से फ्लैट किराए पर हैं?", "hi-IN", presFacts, presFacts.app_sections, presFacts.own_flats, today).answer).toContain("2 किराए के फ्लैट");
 
     // Society maintenance payment must NOT turn into a personal expense draft
     expect(parseExpenseDraftFromText("Paid 1500 for monthly maintenance", today)).toBeNull();
@@ -470,7 +497,7 @@ describe("Naina flat-specific, committee-specific, and full app Q&A", () => {
     const today = "2026-12-14";
 
     expect(normalizeVoiceTranscript("హౌస్ టెక్స్ట్ ఎంతమంది కట్టారు")).toContain("హౌస్ టాక్స్");
-    expect(localAssistantReply("హౌస్ టెక్స్ట్ ఎంతమంది కట్టారు", "te-IN", facts, s, facts.own_flats, today).link).toBe("/dashboard");
+    expect(localAssistantReply("హౌస్ టెక్స్ట్ ఎంతమంది కట్టారు", "te-IN", facts, s, facts.own_flats, today).link).toBe("/house-tax");
     expect(localAssistantReply("మైంటెనెన్స్ ఎంత", "te-IN", facts, s, facts.own_flats, today).answer).toContain("1,500");
     expect(localAssistantReply("కార్పస్ ఫోన్ బ్యాలెన్స్ ఎంత", "te-IN", facts, s, facts.own_flats, today).answer).toContain("86,500");
     expect(localAssistantReply("ప్లాట్ 105 డ్యూ ఎంత", "te-IN", facts, s, facts.own_flats, today).answer).toContain("105");
@@ -478,7 +505,7 @@ describe("Naina flat-specific, committee-specific, and full app Q&A", () => {
       amount: 350,
       category: "Groceries",
     });
-    expect(localAssistantReply("हाउस टेक्स्ट कितने लोगों ने भरा", "hi-IN", facts, s, facts.own_flats, today).link).toBe("/dashboard");
+    expect(localAssistantReply("हाउस टेक्स्ट कितने लोगों ने भरा", "hi-IN", facts, s, facts.own_flats, today).link).toBe("/house-tax");
 
     expect(pickBestRecognitionAlternative(["హౌజ్ టక్", "house tax ఎంతమంది కట్టారు"])).toBe("house tax ఎంతమంది కట్టారు");
     expect(pickBestRecognitionAlternative(["good morning", "hello"])).toBe("good morning");
@@ -491,7 +518,7 @@ describe("Naina flat-specific, committee-specific, and full app Q&A", () => {
 
     // English STT mishearings
     expect(localAssistantReply("How much is corpse fund balance?", "en-IN", facts, s, facts.own_flats, today).answer).toContain("86,500");
-    expect(localAssistantReply("How many paid how stacks?", "en-IN", facts, s, facts.own_flats, today).link).toBe("/dashboard");
+    expect(localAssistantReply("How many paid how stacks?", "en-IN", facts, s, facts.own_flats, today).link).toBe("/house-tax");
     expect(localAssistantReply("What is monthly maintanence?", "en-IN", facts, s, facts.own_flats, today).answer).toContain("1,500");
     expect(localAssistantReply("Check plot 105 due", "en-IN", facts, s, facts.own_flats, today).answer).toContain("105");
     expect(localAssistantReply("Add 350 for gross series", "en-IN", facts, s, facts.own_flats, today).expense).toMatchObject({
