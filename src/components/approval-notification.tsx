@@ -172,14 +172,13 @@ export function ApprovalNotification() {
     });
   }
 
-  if (role === "president" && regCount > 0) {
+  if ((role === "president" || role === "secretary") && regCount > 0) {
     cards.push({
       key: "registrations",
-      to: societyPath("/dashboard", activeSlug),
-      search: { view: "summary" },
+      to: societyPath("/approvals", activeSlug),
       title: "New Flat Submissions",
       detail: `${regCount} self-onboarded flat ${regCount === 1 ? "submission" : "submissions"} waiting for your review`,
-      ctaLabel: "Verify →",
+      ctaLabel: "Review →",
       count: regCount,
       icon: UserPlus,
     });

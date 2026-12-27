@@ -13,6 +13,7 @@ const eventSchema = z.object({
     "announcement_published",
     "complaint_updated",
     "maintenance_reminder",
+    "flat_registration_submitted",
   ]),
   event_id: z.string().min(1),
 });
@@ -138,6 +139,25 @@ export const Route = createFileRoute("/api/public/hooks/push-event")({
           const n = await adminFsGetDoc(`complaint_notifications/${event_id}`);
           if (!n || typeof n["recipient_id"] !== "string") return Response.json({ skipped: "not found" });
           return Response.json(await sendPushToUsers([n["recipient_id"]], { title: "Complaint update", body: String(n["message"] ?? ""), url: "/complaints" }, { eventType: event_type, eventId: event_id }));
+        }
+
+        if (event_type === "flat_registration_submitted") {
+          const reg = await adminFsGetDoc(`flat_registrations/${event_id}`);
+          if (!reg || reg["status"] !== "pending") return Response.json({ skipped: "not pending" });
+          const soc = typeof reg["society_id"] === "string" ? reg["society_id"] : null;
+          const flatNo = String(reg["flat_number"] ?? "Flat");
+          const ownerName = String(reg["owner_name"] ?? "Resident");
+          return Response.json(
+            await sendPushToUsers(
+              await usersByRoles(["president", "secretary"], soc),
+              {
+                title: "New flat onboarding submitted",
+                body: `Flat ${flatNo} (${ownerName}) submitted details for review.`,
+                url: "/approvals",
+              },
+              { eventType: event_type, eventId: event_id },
+            ),
+          );
         }
 
         const run = await adminFsGetDoc(`reminder_runs/${event_id}`);

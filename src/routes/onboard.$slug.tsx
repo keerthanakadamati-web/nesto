@@ -7,6 +7,7 @@ import { Field, Notice, Panel } from "@/components/app-ui";
 import { Button } from "@/components/ui/button";
 import { getFirebaseFirestore } from "@/integrations/firebase/client";
 import { validateRegistration, type Registration } from "@/lib/flat-registration";
+import { notifyFlatRegistrationSubmitted } from "@/lib/push.functions";
 
 export const Route = createFileRoute("/onboard/$slug")({
   head: () => ({
@@ -54,7 +55,7 @@ function Onboard() {
     if (!societyId) { setError("This apartment link is not valid."); return; }
     setBusy(true); setError("");
     try {
-      await addDoc(collection(getFirebaseFirestore(), "flat_registrations"), {
+      const docRef = await addDoc(collection(getFirebaseFirestore(), "flat_registrations"), {
         ...v,
         flat_number: v.flat_number.trim(),
         floor: v.floor.trim(),
@@ -72,6 +73,7 @@ function Onboard() {
         status: "pending",
         created_at: new Date().toISOString(),
       });
+      void notifyFlatRegistrationSubmitted({ data: { registrationId: docRef.id } }).catch(() => {});
       setDone(true);
     } catch {
       setError("Could not send. Please check your details and try again.");

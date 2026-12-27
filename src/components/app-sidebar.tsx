@@ -7,6 +7,7 @@ import { Button } from "@/components/ui/button";
 import { Field, Modal, Notice, PrimaryButton } from "@/components/app-ui";
 import { Sidebar, SidebarContent, SidebarFooter, SidebarHeader, SidebarMenu, SidebarMenuButton, SidebarMenuItem, SidebarProvider, useSidebar } from "@/components/ui/sidebar";
 import { useSessionRole, signOutEverything } from "@/lib/session";
+import { OnboardingLivePopup } from "@/components/onboarding-live-popup";
 import { usePortalMode } from "@/lib/portal-mode";
 import { isCommittee, roleLabel } from "@/lib/permissions";
 import { MobilePhonePeHeader, PhonePeBottomNav } from "@/components/mobile-phonepe-home";
@@ -309,6 +310,7 @@ export function AppSidebarLayout({ children }: { children: ReactNode }) {
           </LicenseGate>
         </div>
         <PhonePeBottomNav />
+        <OnboardingLivePopup />
         <VoiceAssistant />
       </div>
     </SidebarProvider>

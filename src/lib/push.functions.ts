@@ -337,3 +337,52 @@ export const notifyPushEvent = createServerFn({ method: "POST" })
       return { sent: 0, skipped: 0, failed: 0 };
     }
   });
+
+/**
+ * Public self-onboarding webhook-free notification trigger.
+ * Reads `flat_registrations/{id}` via Admin Firestore so only genuine pending registrations notify President & Secretary.
+ */
+export const notifyFlatRegistrationSubmitted = createServerFn({ method: "POST" })
+  .inputValidator((data: unknown) => z.object({ registrationId: z.string().min(1) }).parse(data))
+  .handler(async ({ data }) => {
+    try {
+      const reg = await adminFsGetDoc(`flat_registrations/${data.registrationId}`).catch(() => null);
+      if (!reg || reg["status"] !== "pending") {
+        return { sent: 0, skipped: 0, failed: 0 };
+      }
+      const societyId = typeof reg["society_id"] === "string" ? reg["society_id"].trim() : "";
+      if (!societyId) return { sent: 0, skipped: 0, failed: 0 };
+
+      const [socDoc, allRoles] = await Promise.all([
+        adminFsGetDoc(`societies/${societyId}`).catch(() => null),
+        adminFsListCollection("user_roles").catch(() => []),
+      ]);
+
+      const targets = allRoles
+        .filter((d) => {
+          const r = extractRole(d);
+          return (r === "president" || r === "secretary") && belongsToSociety(d["society_id"], societyId);
+        })
+        .map((d) => String(d["user_id"] ?? d["id"] ?? ""))
+        .filter((uid) => uid.length > 0);
+
+      if (targets.length === 0) return { sent: 0, skipped: 0, failed: 0 };
+
+      const flatNumber = String(reg["flat_number"] ?? "Flat").trim() || "Flat";
+      const ownerName = String(reg["owner_name"] ?? "Resident").trim() || "Resident";
+      const socSlug = typeof socDoc?.["slug"] === "string" && socDoc["slug"].trim() ? socDoc["slug"].trim() : "";
+      const url = socSlug ? `/${socSlug}/approvals` : "/approvals";
+
+      return await sendPushToUsers(
+        targets,
+        {
+          title: "New flat onboarding submitted",
+          body: `Flat ${flatNumber} (${ownerName}) submitted details for review.`,
+          url,
+        },
+        { eventType: "flat_registration_submitted", eventId: data.registrationId },
+      );
+    } catch {
+      return { sent: 0, skipped: 0, failed: 0 };
+    }
+  });
