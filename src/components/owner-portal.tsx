@@ -24,6 +24,8 @@ import { loadBillingConfiguration, loadSocietySettings } from "@/lib/configurati
 import { maintenanceStatement } from "@/lib/maintenance";
 import { societyDate } from "@/lib/accounting-date";
 import { isCommittee, roleLabel } from "@/lib/permissions";
+import { loadUserMemberFlats } from "@/lib/flat-membership";
+import { loadSocietyDocs } from "@/lib/society-db";
 import { downloadReceipt } from "@/lib/receipt";
 import { filterTenantVisiblePayments } from "@/lib/society-scope";
 import { useSessionRole } from "@/lib/session";
@@ -129,25 +131,21 @@ export function OwnerPortal({ view }: { view: OwnerView }) {
     if (authLoading) return;
     if (!userId) { setLoading(false); return; }
     try {
-      const db = getFirebaseFirestore();
       const { societyId: roleSocId } = await fetchUserRole(userId);
-      const [ownerSnap, tenantSnap] = await Promise.all([
-        getDocs(query(collection(db, "flats"), where("resident_user_id", "==", userId))),
-        getDocs(query(collection(db, "flats"), where("tenant_user_id", "==", userId))),
-      ]);
-      const flatsDocs = !ownerSnap.empty ? ownerSnap.docs : tenantSnap.docs;
+      const { ownerDocs, tenantDocs } = await loadUserMemberFlats(userId, roleSocId);
+      const flatsDocs = ownerDocs.length > 0 ? ownerDocs : tenantDocs;
       const flatSocId = flatsDocs[0]?.data()?.["society_id"];
       const effectiveSocId = (typeof flatSocId === "string" && flatSocId.trim() ? flatSocId.trim() : roleSocId) ?? null;
-      const [paymentsSnap, loadedSettings, config] = await Promise.all([
+      const [paymentDocs, loadedSettings, config] = await Promise.all([
         effectiveSocId
-          ? getDocs(query(collection(db, "payments"), where("society_id", "==", effectiveSocId)))
-          : Promise.resolve(null),
+          ? loadSocietyDocs("payments", effectiveSocId)
+          : Promise.resolve([]),
         loadSocietySettings(effectiveSocId),
         loadBillingConfiguration(effectiveSocId),
       ]);
       const month = societyDate().slice(0, 7);
       const myFlatIds = new Set(flatsDocs.map((f) => f.id));
-      const allPayments: Payment[] = (paymentsSnap?.docs ?? [])
+      const allPayments: Payment[] = paymentDocs
         .filter((d) => myFlatIds.has(String(d.data()["flat_id"] ?? "")))
         .map((d) => {
         const data = d.data();
@@ -216,7 +214,6 @@ export function OwnerPortal({ view }: { view: OwnerView }) {
     const version = ++paymentVersion.current;
     setPayments([]);
     try {
-      const db = getFirebaseFirestore();
       const explicitSocId = typeof flatSocietyId === "string" && flatSocietyId.trim() ? flatSocietyId.trim() : null;
       let targetSocId = explicitSocId;
       if (!targetSocId) {
@@ -226,9 +223,9 @@ export function OwnerPortal({ view }: { view: OwnerView }) {
         }
       }
       if (!targetSocId) { setPayments([]); return; }
-      const snap = await getDocs(query(collection(db, "payments"), where("society_id", "==", targetSocId)));
+      const paymentDocs = await loadSocietyDocs("payments", targetSocId);
       if (version !== paymentVersion.current) return;
-      const pays = snap.docs
+      const pays = paymentDocs
         .filter((d) => String(d.data()["flat_id"] ?? "") === flatId)
         .map((d) => {
           const data = d.data();
@@ -287,11 +284,20 @@ export function OwnerPortal({ view }: { view: OwnerView }) {
           <Panel>
             <h1 className="font-display text-2xl font-bold">No flat linked yet</h1>
             <p className="mt-2 text-muted-foreground">
-              Your login is not linked to a flat yet. Please ask the committee to link it.
+              {isCommittee(role)
+                ? "Your committee login is not linked to a flat yet. Open Flats & Residents and tap Create login on your flat with your email to link it."
+                : "Your login is not linked to a flat yet. Please ask the committee to link it."}
             </p>
-            <QuietButton className="mt-5" onClick={signOut}>
-              Sign out
-            </QuietButton>
+            <div className="mt-5 flex flex-wrap gap-3">
+              {isCommittee(role) ? (
+                <PrimaryButton type="button" onClick={() => void navigate({ to: societyPath("/flats", activeSlug) as never })}>
+                  Open Flats &amp; Residents
+                </PrimaryButton>
+              ) : null}
+              <QuietButton onClick={signOut}>
+                Sign out
+              </QuietButton>
+            </div>
           </Panel>
         </div>
       </main>

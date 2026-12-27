@@ -4,6 +4,7 @@ import { requireFirebaseAuth } from "@/integrations/firebase/auth-middleware";
 import { lookupFirebaseAuthUser, manageFirebaseAuthUser } from "@/integrations/firebase/auth-admin.server";
 import { adminAuthSetCustomClaims } from "@/integrations/firebase/admin-rest.server";
 import { fsGetDoc, fsPatchDoc } from "@/integrations/firebase/firestore-rest.server";
+import { linkUnlinkedFlatsForUser } from "@/lib/flat-link.server";
 import { normalizeEmail } from "@/lib/account-actions";
 
 const schema = z.object({
@@ -99,6 +100,7 @@ export const saveSocietyCommitteeMember = createServerFn({ method: "POST" })
         society_id: data.societyId,
       }),
       adminAuthSetCustomClaims(userId, { role: data.role, society_id: data.societyId }),
+      linkUnlinkedFlatsForUser({ userId, verifiedEmail: email, societyId: data.societyId }).catch(() => []),
     ]);
 
     return { ok: true as const, active: true };

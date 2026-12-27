@@ -9,6 +9,7 @@ import { collection, doc, getDocs, query, updateDoc, where } from "firebase/fire
 import { getFirebaseFirestore, getFirebaseUser } from "@/integrations/firebase/client";
 import { canConfirmPayments, canDecidePayment, canSubmitChanges, isCommittee, roleLabel } from "@/lib/permissions";
 import { fetchUserRole, loadTreasurerUserIds, refreshSessionInfo, useSessionRole } from "@/lib/session";
+import { loadSocietyDocs } from "@/lib/society-db";
 import { belongsToSociety } from "@/lib/society-scope";
 import { ProfileNameForm } from "@/components/profile-name-form";
 import { PushSettings } from "@/components/push-settings";
@@ -113,25 +114,25 @@ export function AdministrativePage({ page }: { page: Page }) {
         societyId = socSnap?.docs[0]?.id ?? null;
       }
       setResolvedSocId(societyId);
-      const [configuration, flatsSnap, paymentsSnap, loadedSettings, loadedTreasurerIds] = await Promise.all([
+      const [configuration, flatDocs, paymentDocs, loadedSettings, loadedTreasurerIds] = await Promise.all([
         page === "settings" ? Promise.resolve({ rates: [], bills: [] }) : loadBillingConfiguration(societyId),
-        page === "settings" || !societyId ? Promise.resolve(null) : getDocs(query(collection(db, "flats"), where("society_id", "==", societyId))),
-        finance && societyId ? getDocs(query(collection(db, "payments"), where("society_id", "==", societyId))) : Promise.resolve(null),
+        page === "settings" || !societyId ? Promise.resolve([]) : loadSocietyDocs("flats", societyId),
+        finance && societyId ? loadSocietyDocs("payments", societyId) : Promise.resolve([]),
         page === "settings" || page === "payments" ? loadSocietySettings(societyId) : Promise.resolve(null),
         finance && societyId ? loadTreasurerUserIds(societyId) : Promise.resolve(new Set<string>()),
       ]);
       setRates(configuration.rates);
       setBills(configuration.bills);
       setTreasurerIds(loadedTreasurerIds);
-      if (flatsSnap) {
-        const list = flatsSnap.docs
+      if (flatDocs.length > 0 || (page !== "settings" && societyId)) {
+        const list = flatDocs
           .filter((d) => belongsToSociety(d.data()["society_id"], societyId))
           .map((d) => ({ id: d.id, ...d.data() }) as unknown as Flat)
           .sort((a, b) => String(a.flat_number ?? "").localeCompare(String(b.flat_number ?? "")));
         setFlats(list);
       }
-      if (paymentsSnap) {
-        const list = paymentsSnap.docs
+      if (paymentDocs.length > 0 || (finance && societyId)) {
+        const list = paymentDocs
           .filter((d) => belongsToSociety(d.data()["society_id"], societyId))
           .map((d) => ({ id: d.id, ...d.data() }) as unknown as Payment)
           .sort((a, b) => String(b.paid_on ?? "").localeCompare(String(a.paid_on ?? "")));
@@ -165,7 +166,15 @@ export function AdministrativePage({ page }: { page: Page }) {
     })();
     return () => { active = false; };
   }, [loading, role, page, finance, load, navigate]);
-  async function saved() { setEditing(null); setCash(null); setLogin(null); setManage(null); await load(); if (role === "secretary") setMessage("Submitted for President approval."); }
+  async function saved(directLoginMessage?: string) {
+    setEditing(null); setCash(null); setLogin(null); setManage(null);
+    await load();
+    if (directLoginMessage) {
+      setMessage(directLoginMessage);
+    } else if (role === "secretary") {
+      setMessage("Submitted for President approval.");
+    }
+  }
   async function decide(payment: Payment, confirmed: boolean) {
     setBusy(true);
     try {
@@ -239,7 +248,7 @@ export function AdministrativePage({ page }: { page: Page }) {
     </>}
   </div>
   {editing && <FlatForm title={editing === "new" ? "Add flat" : `Edit ${page === "tenants" ? "tenant" : page === "owners" ? "owner" : "flat"} · ${editing.flat_number}`} scope={page === "tenants" ? "tenant" : page === "owners" ? "owner" : "flat"} flat={editing === "new" ? undefined : editing} onClose={() => setEditing(null)} onSaved={saved} />}
-  {cash && <CashForm flat={cash} onClose={() => setCash(null)} onSaved={saved} />}{login && <LoginForm flat={login} onClose={() => setLogin(null)} onSaved={saved} />}{manage && <ManageLoginForm flat={manage} onClose={() => setManage(null)} onSaved={saved} />}
+  {cash && <CashForm flat={cash} onClose={() => setCash(null)} onSaved={saved} />}{login && <LoginForm flat={login} onClose={() => setLogin(null)} onSaved={() => saved("Flat login linked.")} />}{manage && <ManageLoginForm flat={manage} onClose={() => setManage(null)} onSaved={() => saved("Login updated.")} />}
   {selectedFlat && <Modal title={`Maintenance · ${selectedFlat.flat_number}`} onClose={() => setDetails(null)}><p>{monthName(month)} · Outstanding {rupees(maintenanceStatement(selectedFlat, payments, month, rates, bills).outstanding)}</p><h4 className="mt-4 font-semibold">Payment history</h4><ul className="divide-y divide-border">{payments.filter((p) => p.flat_id === selectedFlat.id && p.paid_on < next).map((p) => <li key={p.id} className="flex flex-wrap justify-between gap-2 py-3"><span>{shortDate(p.paid_on)} · {rupees(p.amount)} · {p.status}</span>{p.status === "confirmed" && <QuietButton onClick={() => receipt(p, selectedFlat, societyName)}>Receipt</QuietButton>}</li>)}</ul></Modal>}
   {selectedPayment && <Modal title="Payment details" onClose={() => setDetails(null)}><dl className="space-y-3 text-sm">{[["Flat", paymentFlat?.flat_number], ["Date", shortDate(selectedPayment.paid_on)], ["Amount", rupees(selectedPayment.amount)], ["Method", selectedPayment.method], ["Status", selectedPayment.status], ["Month covered", selectedPayment.month_covered], ["Reference", selectedPayment.reference], ["Receipt number", selectedPayment.status === "confirmed" ? selectedPayment.receipt_no : "Not issued"], ["Notes", selectedPayment.notes]].map(([label, value]) => <div key={label}><dt className="text-muted-foreground">{label}</dt><dd className="break-words">{value || "—"}</dd></div>)}</dl>{selectedPayment.method === "upi" && <div className="mt-5"><Button variant="outline" onClick={() => { setDetails(null); setProofTarget({ paymentId: selectedPayment.id, flatId: selectedPayment.flat_id, paidOn: selectedPayment.paid_on, ...(paymentFlat?.flat_number ? { flatNumber: paymentFlat.flat_number } : {}), amount: selectedPayment.amount, reference: selectedPayment.reference }); }}>View payment screenshot</Button></div>}</Modal>}
   <PaymentProofModal target={proofTarget} onClose={() => setProofTarget(null)} />

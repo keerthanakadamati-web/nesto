@@ -4,6 +4,7 @@ import { requireFirebaseAuth } from "@/integrations/firebase/auth-middleware";
 import { lookupFirebaseAuthUser } from "@/integrations/firebase/auth-admin.server";
 import { adminAuthSetCustomClaims } from "@/integrations/firebase/admin-rest.server";
 import { fsAddDoc, fsGetDoc, fsPatchDoc } from "@/integrations/firebase/firestore-rest.server";
+import { linkUnlinkedFlatsForUser } from "@/lib/flat-link.server";
 import { assignableRoles, normalizeEmail } from "@/lib/account-actions";
 import { extractRole } from "@/lib/society-scope";
 
@@ -63,6 +64,13 @@ export const assignRoleByEmail = createServerFn({ method: "POST" })
           role: data.role,
           society_id: data.role === "admin" ? null : callerSocietyId,
         }).catch(() => {});
+        if (callerSocietyId && data.role !== "admin") {
+          await linkUnlinkedFlatsForUser({
+            userId,
+            verifiedEmail: normalizeEmail(data.email),
+            societyId: callerSocietyId,
+          }).catch(() => []);
+        }
       }
       return { ok: true, pending, error: "" };
     } catch {

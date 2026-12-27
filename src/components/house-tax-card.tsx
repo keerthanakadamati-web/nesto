@@ -1,11 +1,13 @@
 import { useCallback, useEffect, useState } from "react";
 import { Building2, CalendarClock, Check, Copy, ExternalLink, ReceiptText, Settings2 } from "lucide-react";
-import { collection, doc, getDocs, query, updateDoc, where } from "firebase/firestore";
+import { doc, updateDoc } from "firebase/firestore";
 import { Field, Modal, Notice, Panel } from "@/components/app-ui";
 import { Button } from "@/components/ui/button";
 import { getFirebaseFirestore } from "@/integrations/firebase/client";
 import { societyDate } from "@/lib/accounting-date";
 import { rupees, shortDate } from "@/lib/format";
+import { loadUserMemberFlats } from "@/lib/flat-membership";
+import { useSessionRole } from "@/lib/session";
 import {
   evaluateHouseTaxReminder,
   normalizePaidCycles,
@@ -15,6 +17,7 @@ import {
 } from "@/lib/house-tax";
 
 export function HouseTaxCard({ userId }: { userId: string }) {
+  const { societyId } = useSessionRole();
   const [flats, setFlats] = useState<FlatHouseTaxInput[]>([]);
   const [loading, setLoading] = useState(true);
   const [copiedId, setCopiedId] = useState<string | null>(null);
@@ -24,9 +27,8 @@ export function HouseTaxCard({ userId }: { userId: string }) {
 
   const load = useCallback(async () => {
     try {
-      const db = getFirebaseFirestore();
-      const snap = await getDocs(query(collection(db, "flats"), where("resident_user_id", "==", userId)));
-      const rows: FlatHouseTaxInput[] = snap.docs
+      const { ownerDocs } = await loadUserMemberFlats(userId, societyId);
+      const rows: FlatHouseTaxInput[] = ownerDocs
         .map((d) => {
           const data = d.data();
           return {
@@ -48,13 +50,23 @@ export function HouseTaxCard({ userId }: { userId: string }) {
     } finally {
       setLoading(false);
     }
-  }, [userId]);
+  }, [userId, societyId]);
 
   useEffect(() => {
     void load();
   }, [load]);
 
-  if (loading || !flats.length) return null;
+  if (loading) return null;
+  if (!flats.length) {
+    return (
+      <Panel className="mt-6">
+        <p className="font-display text-lg font-semibold">No flat linked to your account yet</p>
+        <p className="mt-1 text-sm text-muted-foreground">
+          Once your flat is linked to this login (under Flats &amp; Residents → Create login), your personal house tax tracker will appear here.
+        </p>
+      </Panel>
+    );
+  }
 
   const today = societyDate();
 

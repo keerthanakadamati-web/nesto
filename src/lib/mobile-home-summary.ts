@@ -9,6 +9,7 @@ import { loadFund } from "@/lib/fund";
 import { evaluateHouseTaxReminder, normalizePaidCycles } from "@/lib/house-tax";
 import { maintenanceStatement, type BillingFlat, type BillingPayment } from "@/lib/maintenance";
 import { canDecideModule, canDecidePayment, canConfirmPayments, isCommittee, type Role } from "@/lib/permissions";
+import { loadUserMemberFlats } from "@/lib/flat-membership";
 import { loadTreasurerUserIds } from "@/lib/session";
 import { loadSocietyDocs } from "@/lib/society-db";
 import { belongsToSociety } from "@/lib/society-scope";
@@ -158,13 +159,7 @@ export async function loadMobileHomeSummary(params: {
   }
 
   const db = getFirebaseFirestore();
-  const [ownerSnap, tenantSnap] = await Promise.all([
-    getDocs(query(collection(db, "flats"), where("resident_user_id", "==", userId))).catch(() => null),
-    getDocs(query(collection(db, "flats"), where("tenant_user_id", "==", userId))).catch(() => null),
-  ]);
-
-  const ownerDocs = ownerSnap?.docs ?? [];
-  const tenantDocs = tenantSnap?.docs ?? [];
+  const { ownerDocs, tenantDocs } = await loadUserMemberFlats(userId, societyId);
   const baseDocs = isTenantView && tenantDocs.length > 0 ? tenantDocs : ownerDocs.length > 0 ? ownerDocs : tenantDocs;
   let flatsDocs = baseDocs;
   if (isTenantView) {
@@ -200,7 +195,7 @@ export async function loadMobileHomeSummary(params: {
   const queryPaySocId = effectiveSocId ?? (checkPaymentsQueue ? societyId : null);
 
   const [
-    paymentsSnap,
+    paymentsDocs,
     config,
     fundSummary,
     proposalSnap,
@@ -212,12 +207,12 @@ export async function loadMobileHomeSummary(params: {
     adminSocCount,
     adminTicketCount,
     adminLicenseSnap,
-    societyFlatsSnap,
+    societyFlatDocs,
     treasurerIds,
   ] = await Promise.all([
     queryPaySocId
-      ? getDocs(query(collection(db, "payments"), where("society_id", "==", queryPaySocId))).catch(() => null)
-      : Promise.resolve(null),
+      ? loadSocietyDocs("payments", queryPaySocId).catch(() => [])
+      : Promise.resolve([]),
     userFlats.length > 0 && effectiveSocId
       ? loadBillingConfiguration(effectiveSocId).catch(() => ({ rates: [], bills: [] }))
       : Promise.resolve({ rates: [], bills: [] }),
@@ -242,13 +237,13 @@ export async function loadMobileHomeSummary(params: {
       : Promise.resolve(null),
     checkAdminStats ? getDoc(doc(db, "society_license", "current")).catch(() => null) : Promise.resolve(null),
     checkPaymentsQueue && societyId
-      ? getDocs(query(collection(db, "flats"), where("society_id", "==", societyId))).catch(() => null)
-      : Promise.resolve(null),
+      ? loadSocietyDocs("flats", societyId).catch(() => [])
+      : Promise.resolve([]),
     checkPaymentsQueue && societyId ? loadTreasurerUserIds(societyId).catch(() => new Set<string>()) : Promise.resolve(new Set<string>()),
   ]);
 
   const myFlatIds = new Set(userFlats.map((f) => f.id));
-  const payments: BillingPayment[] = (paymentsSnap?.docs ?? [])
+  const payments: BillingPayment[] = paymentsDocs
     .map((d) => d.data() as Record<string, unknown>)
     .filter((p) => myFlatIds.has(String(p["flat_id"] ?? "")))
     .map((p) => ({
@@ -276,15 +271,15 @@ export async function loadMobileHomeSummary(params: {
       ).length
     : 0;
   let pendingPaymentsCount = 0;
-  if (checkPaymentsQueue && paymentsSnap && societyId) {
+  if (checkPaymentsQueue && societyId) {
     const flatOwners = new Map<string, string | null>();
     const flatTenants = new Map<string, string | null>();
-    for (const fd of societyFlatsSnap?.docs ?? []) {
+    for (const fd of societyFlatDocs) {
       const fdata = fd.data();
       flatOwners.set(fd.id, typeof fdata["resident_user_id"] === "string" ? fdata["resident_user_id"] : null);
       flatTenants.set(fd.id, typeof fdata["tenant_user_id"] === "string" ? fdata["tenant_user_id"] : null);
     }
-    for (const pd of paymentsSnap.docs) {
+    for (const pd of paymentsDocs) {
       const pdata = pd.data();
       if (pdata["status"] !== "pending") continue;
       if (!belongsToSociety(pdata["society_id"], societyId)) continue;

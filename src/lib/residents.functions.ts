@@ -11,10 +11,12 @@ import {
   adminFsPatchDoc,
   adminFsQueryEqual,
   adminLookupUserByEmail,
+  adminLookupUserEmail,
   adminUpdateAuthPassword,
 } from "@/integrations/firebase/admin-rest.server";
 import { fsAddDoc, fsGetDoc, fsGetTargetUserRole, fsPatchDoc, fsQueryEqual } from "@/integrations/firebase/firestore-rest.server";
 import { belongsToSociety, extractRole } from "@/lib/society-scope";
+import { linkUnlinkedFlatsForUser } from "@/lib/flat-link.server";
 import { canApproveFlatRegistration } from "@/lib/permissions";
 import { resolveTenantLoginCallerAccess, validateTenantLinkTarget } from "@/lib/tenant-login-policy";
 
@@ -736,4 +738,36 @@ export const manageTenantLogin = createServerFn({ method: "POST" })
       return { ok: false as const, error: err instanceof Error ? err.message : "Could not link tenant login to flat." };
     }
     return { ok: true as const, email, linkedExisting };
+  });
+
+/**
+ * Verifies the caller's Firebase Auth email and auto-links any unlinked flats
+ * in their society whose `owner_email` matches, including committee members' own flats.
+ */
+export const syncMyFlatLinks = createServerFn({ method: "POST" })
+  .middleware([requireFirebaseAuth])
+  .handler(async ({ context }) => {
+    try {
+      const [roleDoc, verifiedEmail] = await Promise.all([
+        adminFsGetDoc(`user_roles/${context.userId}`).catch(() =>
+          fsGetDoc(context.firebaseToken, `user_roles/${context.userId}`).catch(() => null),
+        ),
+        adminLookupUserEmail(context.userId),
+      ]);
+      const societyId =
+        typeof roleDoc?.["society_id"] === "string" && roleDoc["society_id"].trim()
+          ? roleDoc["society_id"].trim()
+          : null;
+      if (!societyId || !verifiedEmail) {
+        return { linked: 0, flatIds: [] as string[] };
+      }
+      const flatIds = await linkUnlinkedFlatsForUser({
+        userId: context.userId,
+        verifiedEmail,
+        societyId,
+      });
+      return { linked: flatIds.length, flatIds };
+    } catch {
+      return { linked: 0, flatIds: [] as string[] };
+    }
   });

@@ -21,6 +21,7 @@ import { usePortalMode } from "@/lib/portal-mode";
 import { downloadReport } from "@/lib/report-downloads";
 import { sendHouseTaxReminderMessage } from "@/lib/resident-messages";
 import { fetchUserRole, useSessionRole } from "@/lib/session";
+import { loadSocietyDocs } from "@/lib/society-db";
 import { belongsToSociety } from "@/lib/society-scope";
 import { societyPath, useActiveSocietySlug } from "@/lib/society-url";
 
@@ -305,15 +306,14 @@ export function HouseTaxTrackerPage() {
   const load = useCallback(async () => {
     setError("");
     try {
-      const db = getFirebaseFirestore();
       const targetSocietyId = societyId ?? (userId ? (await fetchUserRole(userId)).societyId : null);
       setResolvedSocietyId(targetSocietyId);
       if (!targetSocietyId) {
         setFlats([]);
         return;
       }
-      const snap = await getDocs(query(collection(db, "flats"), where("society_id", "==", targetSocietyId)));
-      const list = snap.docs
+      const flatDocs = await loadSocietyDocs("flats", targetSocietyId);
+      const list = flatDocs
         .filter((d) => belongsToSociety(d.data()["society_id"], targetSocietyId))
         .map((d) => ({ id: d.id, ...d.data() }) as unknown as SocietyHouseTaxFlat)
         .sort((a, b) => String(a.flat_number ?? "").localeCompare(String(b.flat_number ?? "")));
