@@ -39,7 +39,7 @@ test.describe("Agent 5: Multi-Flat Owner (flat105 - Vikram Rao) QA (S0 Demo)", (
     await expect(
       page.getByRole("navigation", { name: "Quick services" }).getByRole("link", { name: "Settings" }),
     ).toHaveCount(1);
-    await expect(page.getByRole("button", { name: /Sign out/i })).toBeVisible();
+    await expect(header.getByRole("button", { name: /Sign out/i })).toHaveCount(0);
     await assertNoHorizontalOverflow(page);
 
     // Bottom Nav -> My Flat (?view=summary) -> Flat Identity Strip & Per-Flat Status Cards (no repeated Welcome)

@@ -14,6 +14,8 @@ import { loadSocietyDocs } from "@/lib/society-db";
 import { belongsToSociety } from "@/lib/society-scope";
 import { ProfileNameForm } from "@/components/profile-name-form";
 import { PushSettings } from "@/components/push-settings";
+import { MyFlatDetails } from "@/components/my-flat-details";
+import { SignOutPanel } from "@/components/sign-out-panel";
 import { saveAdministrativeChange } from "@/lib/approval";
 import { fyLabel, fyStartOf, monthName, rupees, shortDate } from "@/lib/format";
 import { maintenanceStatement, monthBounds } from "@/lib/maintenance";
@@ -120,8 +122,8 @@ export function AdministrativePage({ page }: { page: Page }) {
       setResolvedSocId(societyId);
       const [configuration, flatDocs, paymentDocs, loadedSettings, loadedTreasurerIds] = await Promise.all([
         page === "settings" ? Promise.resolve({ rates: [], bills: [] }) : loadBillingConfiguration(societyId),
-        page === "settings" || !societyId ? Promise.resolve([]) : loadSocietyDocs("flats", societyId),
-        finance && societyId ? loadSocietyDocs("payments", societyId) : Promise.resolve([]),
+        page === "settings" || !societyId ? Promise.resolve([]) : loadSocietyDocs("flats", societyId, { fromServer: true }),
+        finance && societyId ? loadSocietyDocs("payments", societyId, { fromServer: true }) : Promise.resolve([]),
         page === "settings" || page === "payments" ? loadSocietySettings(societyId) : Promise.resolve(null),
         finance && societyId ? loadTreasurerUserIds(societyId) : Promise.resolve(new Set<string>()),
       ]);
@@ -132,7 +134,7 @@ export function AdministrativePage({ page }: { page: Page }) {
         const list = flatDocs
           .filter((d) => belongsToSociety(d.data()["society_id"], societyId))
           .map((d) => ({ id: d.id, ...d.data() }) as unknown as Flat)
-          .sort((a, b) => String(a.flat_number ?? "").localeCompare(String(b.flat_number ?? "")));
+          .sort((a, b) => String(a.flat_number ?? "").localeCompare(String(b.flat_number ?? ""), undefined, { numeric: true }));
         setFlats(list);
       }
       if (paymentDocs.length > 0 || (finance && societyId)) {
@@ -264,10 +266,12 @@ export function AdministrativePage({ page }: { page: Page }) {
         {userId && <ProfileNameForm userId={userId} initialName={name} />}
         {userId && <PushSettings userId={userId} />}
       </Panel>
+      {userId && <MyFlatDetails userId={userId} />}
       {sections.roles && <Panel><RoleSettings /></Panel>}
       {sections.acknowledgments && <PilotAcknowledgments role={role} />}
       {sections.recurring && <RecurringSchedulesSettings role={role} writable />}
       {sections.apartment && settings && <Panel><GeneralSettings settings={settings} rates={rates} onSaved={load} writable={writable} role={role} /></Panel>}
+      <SignOutPanel />
     </> : <>
       <Panel className="p-4 sm:p-5">
         <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">

@@ -36,7 +36,7 @@ test.describe("Agent 2 — President (flat101) QA flows (S0 Demo)", () => {
     await page.keyboard.press("Escape");
     await expect(page.getByText("Notifications", { exact: true })).toHaveCount(0);
 
-    await expect(header.getByRole("button", { name: /Sign out/i })).toBeVisible();
+    await expect(header.getByRole("button", { name: /Sign out/i })).toHaveCount(0);
     await assertNoHorizontalOverflow(page);
 
     // 2. House Tax Tracker (/sadan-demo/house-tax): filters All / Not Paid / Paid + Export CSV

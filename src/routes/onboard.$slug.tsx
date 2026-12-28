@@ -6,8 +6,10 @@ import { BrandLogo } from "@/components/brand-logo";
 import { Field, Notice, Panel } from "@/components/app-ui";
 import { Button } from "@/components/ui/button";
 import { getFirebaseFirestore } from "@/integrations/firebase/client";
+import { useServerFn } from "@tanstack/react-start";
 import { parseMembersCount, validateRegistration, type Registration } from "@/lib/flat-registration";
 import { notifyFlatRegistrationSubmitted } from "@/lib/push.functions";
+import { checkFlatRegistrationDuplicate } from "@/lib/residents.functions";
 
 export const Route = createFileRoute("/onboard/$slug")({
   head: () => ({
@@ -34,6 +36,7 @@ function Onboard() {
   const [busy, setBusy] = useState(false);
   const [done, setDone] = useState(false);
   const [societyId, setSocietyId] = useState<string | null>(null);
+  const checkDuplicate = useServerFn(checkFlatRegistrationDuplicate);
   useEffect(() => {
     const db = getFirebaseFirestore();
     getDocs(query(collection(db, "societies"), where("slug", "==", slug)))
@@ -55,6 +58,16 @@ function Onboard() {
     if (!societyId) { setError("This apartment link is not valid."); return; }
     setBusy(true); setError("");
     try {
+      const dupCheck = await checkDuplicate({ data: { societyId, flatNumber: v.flat_number.trim() } });
+      if (dupCheck.duplicate) {
+        setError(
+          dupCheck.reason === "registered"
+            ? `Flat ${v.flat_number.trim()} is already registered in ${name ?? "this society"}. Duplicate submission is not allowed.`
+            : `Flat ${v.flat_number.trim()} has already been submitted and is waiting/imported. Duplicate submission is not allowed.`,
+        );
+        setBusy(false);
+        return;
+      }
       const docRef = await addDoc(collection(getFirebaseFirestore(), "flat_registrations"), {
         ...v,
         flat_number: v.flat_number.trim(),

@@ -8,8 +8,9 @@ import { Button } from "@/components/ui/button";
 import { getFirebaseFirestore, getFirebaseUser } from "@/integrations/firebase/client";
 import { fetchUserRole, useSessionRole } from "@/lib/session";
 import { belongsToSociety } from "@/lib/society-scope";
+import { loadSocietyDocs } from "@/lib/society-db";
 import { canApproveFlatRegistration, canDecideModule } from "@/lib/permissions";
-import { maskAadhaar, whatsappInvite } from "@/lib/flat-registration";
+import { findDuplicateRegistrationGroups, maskAadhaar, normalizeFlatKey, whatsappInvite } from "@/lib/flat-registration";
 import { societyPath, useActiveSocietySlug } from "@/lib/society-url";
 import { useServerFn } from "@tanstack/react-start";
 import { approveFlatRegistration } from "@/lib/residents.functions";
@@ -29,6 +30,7 @@ export function FlatRegistrations({
   const visible = role === "president" || role === "secretary" || role === "admin";
   const canImport = canApproveFlatRegistration(role);
   const [rows, setRows] = useState<Row[]>([]);
+  const [existingFlatKeys, setExistingFlatKeys] = useState<Set<string>>(() => new Set());
   const [proposalCount, setProposalCount] = useState(0);
   const [society, setSociety] = useState<{ slug: string; name: string } | null>(null);
   const approve = useServerFn(approveFlatRegistration);
@@ -53,12 +55,21 @@ export function FlatRegistrations({
         setSociety(null);
       }
       const regQuery = query(collection(db, "flat_registrations"), where("society_id", "==", societyId));
-      const [regSnap, propSnap] = await Promise.all([
+      const [regSnap, flatDocs, propSnap] = await Promise.all([
         getDocsFromServer(regQuery).catch(() => getDocs(regQuery)),
+        loadSocietyDocs("flats", societyId, { fromServer: true }).catch(() => []),
         mode === "approvals"
           ? getDocs(query(collection(db, "change_proposals"), where("society_id", "==", societyId))).catch(() => null)
           : Promise.resolve(null),
       ]);
+      setExistingFlatKeys(
+        new Set(
+          flatDocs
+            .filter((d) => belongsToSociety(d.data()["society_id"], societyId))
+            .map((d) => normalizeFlatKey(d.data()["flat_number"]))
+            .filter(Boolean),
+        ),
+      );
       const list = regSnap.docs
         .map((d) => ({ id: d.id, ...d.data() }) as unknown as Row)
         .filter((r) => belongsToSociety(r.society_id, societyId))
@@ -104,6 +115,11 @@ export function FlatRegistrations({
   const localPath = society?.slug ? `/onboard/${society.slug}` : "";
   const link = localPath ? `${origin}${localPath}` : "";
   const pending = rows.filter((r) => r.status === "pending");
+  const importedRows = rows.filter((r) => r.status === "imported");
+  const duplicateGroups = findDuplicateRegistrationGroups(rows);
+  const uniqueImported = new Set(
+    importedRows.map((r) => normalizeFlatKey(r.flat_number)).filter(Boolean),
+  ).size;
 
   async function decide(id: string, ok: boolean) {
     if (ok) {
@@ -132,9 +148,9 @@ export function FlatRegistrations({
         const hasError = r.login === "failed" || r.tenantLogin === "failed";
         setMsg({
           tone: hasError ? "error" : "ok",
-          text: `Flat added. ${ownerPart}${tenantPart ? ` · ${tenantPart}` : ""}.`,
+          text: `${r.flatExisted ? "Matched existing flat" : "Flat added"}. ${ownerPart}${tenantPart ? ` · ${tenantPart}` : ""}.`,
         });
-      } catch (e) { setMsg({ tone: "error", text: e instanceof Error && /15|limit|capacity|flats/i.test(e.message) ? e.message : "Could not add. Please try again." }); }
+      } catch (e) { setMsg({ tone: "error", text: e instanceof Error && /15|limit|capacity|flats|duplicate/i.test(e.message) ? e.message : "Could not add. Please try again." }); }
       await load();
       await onApproved?.();
       window.dispatchEvent(new Event("registrations-changed"));
@@ -195,24 +211,34 @@ export function FlatRegistrations({
         {msg && <div className="mt-3"><Notice tone={msg.tone}>{msg.text}</Notice></div>}
         {pending.length > 0 && (
           <ul className="mt-3 divide-y divide-border">
-            {pending.map((r) => (
+            {pending.map((r) => {
+              const isDup = existingFlatKeys.has(normalizeFlatKey(r.flat_number));
+              return (
               <li key={r.id} className="flex flex-wrap items-center justify-between gap-3 py-3">
                 <div className="min-w-0 text-sm">
-                  <p className="font-semibold">
-                    Flat {r.flat_number}{r.floor ? ` · Floor ${r.floor}` : ""} · {r.owner_name}
-                  </p>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <p className="font-semibold">
+                      Flat {r.flat_number}{r.floor ? ` · Floor ${r.floor}` : ""} · {r.owner_name}
+                    </p>
+                    {isDup && (
+                      <span className="rounded-full border border-rose-200 bg-rose-50 px-2 py-0.5 text-[11px] font-bold text-rose-700">
+                        Duplicate · Flat {r.flat_number} already exists
+                      </span>
+                    )}
+                  </div>
                   <p className="text-muted-foreground">
                     {r.mobile}{r.owner_email ? ` · ${r.owner_email}` : ""} · {r.occupancy === "owner" ? "Owner lives here" : `Tenant: ${r.tenant_name}${r.tenant_email ? ` (${r.tenant_email})` : ""}`}{r.members_count ? ` · ${r.members_count} ${r.members_count === 1 ? "member" : "members"}` : ""} · Aadhaar {maskAadhaar(r.aadhaar_number)}{r.vehicle_numbers ? ` · ${r.vehicle_numbers}` : ""}
                   </p>
                 </div>
                 {canImport && (
                   <div className="flex gap-2">
-                    <Button size="sm" onClick={() => decide(r.id, true)}><Check />Add flat</Button>
-                    <Button size="sm" variant="outline" onClick={() => decide(r.id, false)}><X />Reject</Button>
+                    {!isDup && <Button size="sm" onClick={() => decide(r.id, true)}><Check />Add flat</Button>}
+                    <Button size="sm" variant="outline" onClick={() => decide(r.id, false)}><X />{isDup ? "Reject duplicate" : "Reject"}</Button>
                   </div>
                 )}
               </li>
-            ))}
+              );
+            })}
           </ul>
         )}
       </Panel>
@@ -239,14 +265,74 @@ export function FlatRegistrations({
           onClose={() => setExportOpen(false)}
         />
       )}
-      <p className="mt-3 text-sm"><b>{pending.length}</b> waiting · <b>{rows.filter((r) => r.status === "imported").length}</b> added</p>
+      <p className="mt-3 text-sm">
+        <b>{pending.length}</b> waiting · <b>{importedRows.length}</b> added
+        {uniqueImported !== importedRows.length ? ` (${uniqueImported} unique flats)` : ""}
+      </p>
+      {duplicateGroups.length > 0 && (
+        <div className="mt-3 rounded-2xl border border-amber-200 bg-amber-50/80 p-3.5 text-sm">
+          <p className="font-bold text-amber-950">
+            Duplicate onboarding forms found ({duplicateGroups.length}{" "}
+            {duplicateGroups.length === 1 ? "flat" : "flats"} submitted more than once)
+          </p>
+          <p className="mt-0.5 text-xs text-amber-900">
+            This is why added forms ({importedRows.length}) are higher than unique flats ({uniqueImported}). Keep the original entry and remove the extra duplicate form below (your flat record stays safe):
+          </p>
+          <ul className="mt-2.5 space-y-2">
+            {duplicateGroups.map((grp) => (
+              <li key={grp.key} className="rounded-xl border border-amber-200 bg-white p-2.5 text-xs">
+                <p className="font-bold text-[#13234a]">
+                  Flat {grp.flatNumber} · submitted {grp.entries.length} times
+                </p>
+                <ul className="mt-1.5 divide-y divide-slate-100">
+                  {grp.entries.map((entry, idx) => (
+                    <li key={entry.id} className="flex flex-wrap items-center justify-between gap-2 py-1.5">
+                      <span className="text-slate-700">
+                        <strong>{idx === 0 ? "Original" : `Duplicate #${idx}`}</strong> · {entry.owner_name} · {entry.mobile}
+                        {entry.created_at ? ` · ${String(entry.created_at).slice(0, 10)}` : ""}
+                      </span>
+                      {idx > 0 && canImport ? (
+                        <Button
+                          type="button"
+                          size="sm"
+                          variant="outline"
+                          onClick={() => void decide(entry.id, false)}
+                          className="h-7 px-2.5 text-xs text-rose-700 hover:bg-rose-50"
+                        >
+                          <X className="size-3.5" />
+                          Remove duplicate
+                        </Button>
+                      ) : idx === 0 ? (
+                        <span className="rounded-full bg-emerald-50 px-2 py-0.5 text-[10px] font-bold text-emerald-700">
+                          Keep
+                        </span>
+                      ) : null}
+                    </li>
+                  ))}
+                </ul>
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
       {msg && <Notice tone={msg.tone}>{msg.text}</Notice>}
-      {pending.length > 0 && <ul className="mt-3 divide-y divide-border">{pending.map((r) => (
+      {pending.length > 0 && <ul className="mt-3 divide-y divide-border">{pending.map((r) => {
+        const isDup = existingFlatKeys.has(normalizeFlatKey(r.flat_number));
+        return (
         <li key={r.id} className="flex flex-wrap items-center justify-between gap-3 py-3">
-          <div className="min-w-0 text-sm"><p className="font-semibold">Flat {r.flat_number}{r.floor ? ` · Floor ${r.floor}` : ""} · {r.owner_name}</p>
+          <div className="min-w-0 text-sm">
+            <div className="flex flex-wrap items-center gap-2">
+              <p className="font-semibold">Flat {r.flat_number}{r.floor ? ` · Floor ${r.floor}` : ""} · {r.owner_name}</p>
+              {isDup && (
+                <span className="rounded-full border border-rose-200 bg-rose-50 px-2 py-0.5 text-[11px] font-bold text-rose-700">
+                  Duplicate · Flat {r.flat_number} already exists
+                </span>
+              )}
+            </div>
             <p className="text-muted-foreground">{r.mobile}{r.owner_email ? ` · ${r.owner_email}` : ""} · {r.occupancy === "owner" ? "Owner lives here" : `Tenant: ${r.tenant_name}${r.tenant_email ? ` (${r.tenant_email})` : ""}`}{r.members_count ? ` · ${r.members_count} ${r.members_count === 1 ? "member" : "members"}` : ""} · Aadhaar {maskAadhaar(r.aadhaar_number)}{r.vehicle_numbers ? ` · ${r.vehicle_numbers}` : ""}</p></div>
-          {canImport && <div className="flex gap-2"><Button size="sm" onClick={() => decide(r.id, true)}><Check />Add flat</Button><Button size="sm" variant="outline" onClick={() => decide(r.id, false)}><X />Reject</Button></div>}
-        </li>))}</ul>}
+          {canImport && <div className="flex gap-2">{!isDup && <Button size="sm" onClick={() => decide(r.id, true)}><Check />Add flat</Button>}<Button size="sm" variant="outline" onClick={() => decide(r.id, false)}><X />{isDup ? "Reject duplicate" : "Reject"}</Button></div>}
+        </li>);
+      })}</ul>}
     </Panel>
   );
 }

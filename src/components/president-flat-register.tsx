@@ -1,11 +1,10 @@
 import { useState } from "react";
 import { Eye, EyeOff, Download } from "lucide-react";
-import { collection, getDocs, query, where } from "firebase/firestore";
-import { getFirebaseFirestore } from "@/integrations/firebase/client";
 import { Button } from "@/components/ui/button";
 import { FlatExcelExportModal } from "@/components/flat-excel-export-modal";
 import type { FlatExportRecord } from "@/lib/flat-excel-export";
 import { useSessionRole } from "@/lib/session";
+import { loadSocietyDocs } from "@/lib/society-db";
 import { belongsToSociety } from "@/lib/society-scope";
 
 // President-only: full Aadhaar reveal and complete/column-selectable flat register download.
@@ -13,8 +12,8 @@ export type RegisterRow = { id: string; flat_number: string; floor: string | nul
 
 async function fetchRegister(societyId: string | null) {
   if (!societyId) return [];
-  const snap = await getDocs(query(collection(getFirebaseFirestore(), "flats"), where("society_id", "==", societyId)));
-  return snap.docs
+  const docs = await loadSocietyDocs("flats", societyId, { fromServer: true });
+  return docs
     .filter((d) => belongsToSociety(d.data()["society_id"], societyId))
     .map((d) => ({ id: d.id, ...d.data() }) as unknown as RegisterRow)
     .sort((a, b) => String(a.flat_number ?? "").localeCompare(String(b.flat_number ?? ""), undefined, { numeric: true }));

@@ -108,9 +108,16 @@ export async function signInAsDemo(
   }
 }
 
-/** Sign out via the Home header Sign out button. */
+/** Sign out from Settings (or Home Sign out button if visible, e.g. Tenant View). */
 export async function signOutFromApp(page: Page) {
-  const signOutBtn = page.getByRole("button", { name: /Sign out/i });
+  let signOutBtn = page.getByRole("button", { name: /Sign out/i }).first();
+  if (!(await signOutBtn.isVisible().catch(() => false))) {
+    const settingsLink = page.getByRole("link", { name: /Settings/i }).first();
+    if (await settingsLink.isVisible().catch(() => false)) {
+      await settingsLink.click();
+    }
+    signOutBtn = page.getByRole("button", { name: /Sign out/i }).first();
+  }
   await expect(signOutBtn).toBeVisible();
   await signOutBtn.click();
   await page.waitForURL((url) => url.pathname.endsWith("/auth"), { timeout: 20_000 });

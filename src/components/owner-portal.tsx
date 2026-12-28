@@ -1,4 +1,5 @@
 import { MyFlatDetails } from "@/components/my-flat-details";
+import { SignOutPanel } from "@/components/sign-out-panel";
 import { PageLoader } from "@/components/page-loader";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { useCallback, useEffect, useRef, useState } from "react";
@@ -385,6 +386,7 @@ export function OwnerPortal({ view }: { view: OwnerView }) {
             {userId && <PushSettings userId={userId} />}
           </Panel>
           {userId && !isTenantView && <MyFlatDetails userId={userId} />}
+          <SignOutPanel />
           </>
         ) : (<>
         {view === "dashboard" ? (

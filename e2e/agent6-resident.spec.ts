@@ -17,7 +17,7 @@ test.describe("Agent 6 — Resident Role QA (flat205 / Kiran Kumar)", () => {
 
     // Home greeting & resident-only quick services
     await expect(page.getByRole("banner").getByText("Welcome, Kiran Kumar")).toBeVisible();
-    await expect(page.getByRole("button", { name: /Sign out/i })).toBeVisible();
+    await expect(page.locator("header").first().getByRole("button", { name: /Sign out/i })).toHaveCount(0);
 
     const quickNav = page.getByRole("navigation", { name: "Quick services" });
     await expect(quickNav.getByRole("link", { name: "House Tax" })).toBeVisible();

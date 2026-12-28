@@ -43,7 +43,7 @@ import { createResidentLogin } from "@/lib/residents.functions";
 import { fetchUserRole, loadTreasurerUserIds, useSessionRole } from "@/lib/session";
 import { belongsToSociety } from "@/lib/society-scope";
 import { canConfirmPayments, canDecidePayment, canSubmitChanges, isCommittee, roleLabel } from "@/lib/permissions";
-import { parseMembersCount } from "@/lib/flat-registration";
+import { normalizeFlatKey, parseMembersCount } from "@/lib/flat-registration";
 import { saveAdministrativeChange } from "@/lib/approval";
 import { loadBillingConfiguration, loadSocietySettings, saveSocietySettings } from "@/lib/configuration";
 import { loadSocietyDocs } from "@/lib/society-db";
@@ -162,8 +162,8 @@ export function CommitteeConsole({ view }: { view: "overview" | "flats" | "owner
     const user = await getFirebaseUser();
     const { societyId } = user ? await fetchUserRole(user.uid) : { societyId: null };
     const [flatDocs, paymentDocs, loadedSettings, expenseDocs, config, loadedTreasurerIds] = await Promise.all([
-      loadSocietyDocs("flats", societyId),
-      loadSocietyDocs("payments", societyId),
+      loadSocietyDocs("flats", societyId, { fromServer: true }),
+      loadSocietyDocs("payments", societyId, { fromServer: true }),
       loadSocietySettings(societyId),
       loadSocietyDocs("expenses", societyId),
       loadBillingConfiguration(societyId),
@@ -1282,6 +1282,21 @@ export function FlatForm({
     }
     setBusy(true);
     setError("");
+    if (scope === "flat" && flatNumber.trim()) {
+      const targetKey = normalizeFlatKey(flatNumber);
+      const existingFlats = await loadSocietyDocs("flats", societyId, { fromServer: true }).catch(() => []);
+      const conflict = existingFlats.some(
+        (d) =>
+          d.id !== flat?.id &&
+          belongsToSociety(d.data()["society_id"], societyId) &&
+          normalizeFlatKey(d.data()["flat_number"]) === targetKey,
+      );
+      if (conflict) {
+        setBusy(false);
+        setError(`Flat ${flatNumber.trim()} already exists in this society. Duplicate flat numbers are not allowed.`);
+        return;
+      }
+    }
     const rented = occupancy === "rented";
     const values = {
       society_id: societyId,

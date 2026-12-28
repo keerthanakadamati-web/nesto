@@ -18,7 +18,7 @@ import { fsAddDoc, fsGetDoc, fsGetTargetUserRole, fsPatchDoc, fsQueryEqual } fro
 import { belongsToSociety, extractRole } from "@/lib/society-scope";
 import { linkUnlinkedFlatsForUser } from "@/lib/flat-link.server";
 import { canApproveFlatRegistration } from "@/lib/permissions";
-import { parseMembersCount } from "@/lib/flat-registration";
+import { normalizeFlatKey, parseMembersCount } from "@/lib/flat-registration";
 import { resolveTenantLoginCallerAccess, validateTenantLinkTarget } from "@/lib/tenant-login-policy";
 
 const schema = z.object({
@@ -352,13 +352,15 @@ export const approveFlatRegistration = createServerFn({ method: "POST" })
     const allFlats = await fsQueryEqual(context.firebaseToken, "flats", "society_id", societyId);
     const flat = allFlats.find(
       (f) =>
-        String(f["society_id"] ?? "s1") === societyId &&
-        String(f["flat_number"] ?? "").trim().toLowerCase() === flatNumber.toLowerCase(),
+        belongsToSociety(f["society_id"], societyId) &&
+        normalizeFlatKey(f["flat_number"]) === normalizeFlatKey(flatNumber),
     );
-    let flatId = flat ? String(flat["id"]) : "";
-    if (flatId && membersCount !== null && flat?.["members_count"] == null) {
-      await patchFlatRecord(flatId, { members_count: membersCount, updated_at: now });
+    if (flat) {
+      throw new Error(
+        `Duplicate flat: Flat ${flatNumber} already exists in Flats & Residents. Reject this duplicate submission instead.`,
+      );
     }
+    let flatId = "";
     if (!flatId) {
       const limit = await getSocietyFlatLimit(context.firebaseToken, societyId);
       if (limit !== null) {
@@ -398,14 +400,8 @@ export const approveFlatRegistration = createServerFn({ method: "POST" })
     // Step 1: Provision or link Owner login.
     let loginStatus: "no-email" | "exists" | "failed" | "linked-existing" | "created" = "no-email";
     let loginError: string | undefined;
-    let resolvedOwnerUid: string | null =
-      typeof flat?.["resident_user_id"] === "string" && flat["resident_user_id"].trim()
-        ? flat["resident_user_id"].trim()
-        : null;
-
-    if (flat?.["resident_user_id"]) {
-      loginStatus = "exists";
-    } else if (ownerEmail) {
+    let resolvedOwnerUid: string | null = null;
+    if (ownerEmail) {
       const mobilePassword = String(reg["mobile"] ?? "").trim();
       let userId: string | null = null;
       try {
@@ -557,6 +553,7 @@ export const approveFlatRegistration = createServerFn({ method: "POST" })
 
     return {
       ok: true as const,
+      flatExisted: Boolean(flat),
       login: loginStatus,
       ...(ownerEmail ? { email: ownerEmail } : {}),
       ...(loginError ? { error: loginError } : {}),
@@ -776,4 +773,34 @@ export const syncMyFlatLinks = createServerFn({ method: "POST" })
     } catch {
       return { linked: 0, flatIds: [] as string[] };
     }
+  });
+
+/** Public boolean duplicate-flat check for `/onboard/$slug` — returns only `{ duplicate, reason }`, zero PII. */
+export const checkFlatRegistrationDuplicate = createServerFn({ method: "POST" })
+  .inputValidator((data: unknown) => z.object({ societyId: z.string().min(1), flatNumber: z.string().min(1) }).parse(data))
+  .handler(async ({ data }) => {
+    const key = normalizeFlatKey(data.flatNumber);
+    if (!key) return { duplicate: false as const, reason: null };
+    try {
+      const [flatDocs, regDocs] = await Promise.all([
+        adminFsQueryEqual("flats", "society_id", data.societyId).catch(() => []),
+        adminFsQueryEqual("flat_registrations", "society_id", data.societyId).catch(() => []),
+      ]);
+      if (flatDocs.some((f) => belongsToSociety(f["society_id"], data.societyId) && normalizeFlatKey(f["flat_number"]) === key)) {
+        return { duplicate: true as const, reason: "registered" as const };
+      }
+      if (
+        regDocs.some(
+          (r) =>
+            belongsToSociety(r["society_id"], data.societyId) &&
+            (r["status"] === "pending" || r["status"] === "imported") &&
+            normalizeFlatKey(r["flat_number"]) === key,
+        )
+      ) {
+        return { duplicate: true as const, reason: "pending" as const };
+      }
+    } catch {
+      // Fail open only on transient lookup errors; committee approval still enforces uniqueness.
+    }
+    return { duplicate: false as const, reason: null };
   });

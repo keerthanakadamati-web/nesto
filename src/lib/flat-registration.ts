@@ -42,6 +42,41 @@ export function validateRegistration(v: Registration): string | null {
   }
   return null;
 }
+export function normalizeFlatKey(raw: unknown): string {
+  return String(raw ?? "")
+    .trim()
+    .replace(/\s+/g, " ")
+    .toLowerCase();
+}
+
+export function findDuplicateRegistrationGroups<
+  T extends { flat_number: string; status?: string | null; created_at?: string | null },
+>(rows: readonly T[]): { key: string; flatNumber: string; entries: T[] }[] {
+  const byKey = new Map<string, T[]>();
+  for (const r of rows) {
+    if (r.status !== "imported") continue;
+    const key = normalizeFlatKey(r.flat_number);
+    if (!key) continue;
+    const list = byKey.get(key) ?? [];
+    list.push(r);
+    byKey.set(key, list);
+  }
+  const groups: { key: string; flatNumber: string; entries: T[] }[] = [];
+  for (const [key, list] of byKey.entries()) {
+    if (list.length > 1) {
+      const sorted = [...list].sort((a, b) =>
+        String(a.created_at ?? "").localeCompare(String(b.created_at ?? "")),
+      );
+      groups.push({
+        key,
+        flatNumber: String(sorted[0]?.flat_number ?? key).trim(),
+        entries: sorted,
+      });
+    }
+  }
+  return groups.sort((a, b) => a.flatNumber.localeCompare(b.flatNumber, undefined, { numeric: true }));
+}
+
 export const maskAadhaar = (a: string) => `XXXX XXXX ${a.slice(-4)}`;
 export function whatsappInvite(societyName: string, link: string) {
   const text = [
