@@ -788,8 +788,8 @@ export function MobilePhonePeHeader() {
                 </div>
               </div>
 
-              <div className="flex shrink-0 items-center gap-1.5">
-                <NotificationBell className="size-8 rounded-full bg-white/10 text-white hover:bg-white/20 hover:text-white sm:size-9" />
+              <div className="flex shrink-0 items-center gap-2">
+                <NotificationBell className="size-9 rounded-full bg-white/10 text-white hover:bg-white/20 hover:text-white [&_svg]:size-5 sm:size-10" />
                 <Button
                   type="button"
                   variant="ghost"
@@ -798,20 +798,20 @@ export function MobilePhonePeHeader() {
                   onClick={logout}
                   aria-label="Sign out"
                   title="Sign out"
-                  className="size-8 rounded-full border border-white/20 bg-white/10 text-white hover:bg-white/20 hover:text-white sm:size-9"
+                  className="size-9 rounded-full border border-white/25 bg-white/10 text-white hover:bg-white/20 hover:text-white [&_svg]:size-6 sm:size-10 sm:[&_svg]:size-7"
                 >
-                  <svg className="size-5" viewBox="0 0 24 24" aria-hidden="true">
+                  <svg className="size-6 sm:size-7" viewBox="1 2 22 20" aria-hidden="true">
                     {/* Crisp white house frame with open doorway on right */}
                     <path
                       fill="#ffffff"
                       d="M8 3.2 1.8 8.6v1.4h1.6V19.6a1 1 0 0 0 1 1h5.8v-2H5.4V9.0L8 6.7l2.8 2.5V11h2V8.6L8 3.2Z"
                     />
                     {/* Warm amber person actively stepping out of home */}
-                    <circle cx="16.8" cy="7.2" r="1.95" fill="#fbbf24" />
+                    <circle cx="16.8" cy="7.2" r="2.05" fill="#fbbf24" />
                     <path
                       fill="none"
                       stroke="#fbbf24"
-                      strokeWidth="2.2"
+                      strokeWidth="2.35"
                       strokeLinecap="round"
                       strokeLinejoin="round"
                       d="M16.2 9.8 15.2 14.5M12.2 13.3l3.6-2 3.8 1.9M15.2 14.5l-3.4 3.1-.4 2.8M15.2 14.5l3.3 2.2 1.5 3.7"

@@ -2,6 +2,7 @@ import { PaymentProofModal, type PaymentProofTarget } from "@/components/payment
 import { PageLoader } from "@/components/page-loader";
 import { useCallback, useEffect, useState } from "react";
 import { Link, useNavigate } from "@tanstack/react-router";
+import { Plus } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Field, Modal, Notice, PageHero, Panel, QuietButton, StatusPill, Tile } from "@/components/app-ui";
 import { Account, Payment, CashForm, FlatForm, LoginForm, SettingsForm } from "@/components/committee-console";
@@ -98,6 +99,8 @@ export function AdministrativePage({ page }: { page: Page }) {
   const [flatId, setFlatId] = useState("all");
   const [editing, setEditing] = useState<Flat | "new" | null>(null);
   const [cash, setCash] = useState<Flat | null>(null);
+  const [forcePickOpen, setForcePickOpen] = useState(false);
+  const [forceSearch, setForceSearch] = useState("");
   const [login, setLogin] = useState<Flat | null>(null);
   const [manage, setManage] = useState<Flat | null>(null);
   const [details, setDetails] = useState<Flat | Payment | null>(null);
@@ -201,16 +204,53 @@ export function AdministrativePage({ page }: { page: Page }) {
   const paymentFlat = selectedPayment ? flats.find((f) => f.id === selectedPayment.flat_id) : undefined;
   const suspects = suspectedPaymentGroups(payments);
   const sections = settingsSections(role, settings !== null);
+  const forceFlatOptions =
+    page === "payments" && canConfirmPayments(role)
+      ? (role === "treasurer"
+          ? flats.filter((f) => f.resident_user_id !== userId && f.tenant_user_id !== userId)
+          : flats
+        )
+          .map((f) => {
+            const st = maintenanceStatement(f, payments, maxMonth, rates, bills);
+            return {
+              ...f,
+              flat_number: String(f.flat_number ?? "").trim(),
+              ...st,
+              current_month_amount: st.billed,
+            };
+          })
+          .sort((a, b) => {
+            const aDue = a.outstanding > 0 ? 0 : 1;
+            const bDue = b.outstanding > 0 ? 0 : 1;
+            if (aDue !== bDue) return aDue - bDue;
+            return a.flat_number.localeCompare(b.flat_number, undefined, { numeric: true });
+          })
+      : [];
+  const filteredForceFlats = forceFlatOptions.filter((f) =>
+    `${f.flat_number} ${f.resident_name ?? ""}`.toLowerCase().includes(forceSearch.trim().toLowerCase()),
+  );
 
   return <main className="min-h-screen px-3 py-4 md:px-10 md:py-8"><div className="mx-auto max-w-6xl space-y-5">
     <PageHero
       eyebrow={societyName ?? "Your apartment"}
       title={<span className="capitalize">{page === "flats" ? "Flats & Residents" : page}</span>}
-      subtitle={page === "flats" ? "Flat, owner, login and tenant details in one place." : page === "settings" ? "Society configuration, roles and preferences." : undefined}
+      subtitle={page === "flats" ? "Flat, owner, login and tenant details in one place." : page === "settings" ? "Society configuration, roles and preferences." : page === "payments" && canConfirmPayments(role) ? "Use the button to record cash or confirm offline UPI payments." : undefined}
       actions={
         <>
           {page === "flats" && role === "president" ? <div className="[&_button]:border-white/25 [&_button]:bg-white/15 [&_button]:text-white [&_button:hover]:bg-white/25"><PresidentFlatTools onReveal={setFullAadhaar} /></div> : null}
-          {page === "payments" && canConfirmPayments(role) ? <div className="min-w-[200px] [&_span]:text-sky-100"><Selector label="Force confirm receipt for flat" value="" onChange={(id) => setCash(flats.find((f) => f.id === id) ?? null)} options={[{ value: "", label: "Select flat" }, ...(role === "treasurer" ? flats.filter((f) => f.resident_user_id !== userId && f.tenant_user_id !== userId) : flats).map((f) => ({ value: f.id, label: f.flat_number }))]} /></div> : null}
+          {page === "payments" && canConfirmPayments(role) ? (
+            <Button
+              type="button"
+              onClick={() => {
+                setForceSearch("");
+                setForcePickOpen(true);
+              }}
+              className="rounded-xl bg-white px-4 py-2.5 text-sm font-bold text-[#13234a] shadow-sm hover:bg-sky-50"
+            >
+              <Plus className="size-4" />
+              Record Cash / Force Confirm
+            </Button>
+          ) : null}
         </>
       }
     />
@@ -248,6 +288,69 @@ export function AdministrativePage({ page }: { page: Page }) {
     </>}
   </div>
   {editing && <FlatForm title={editing === "new" ? "Add flat" : `Edit ${page === "tenants" ? "tenant" : page === "owners" ? "owner" : "flat"} · ${editing.flat_number}`} scope={page === "tenants" ? "tenant" : page === "owners" ? "owner" : "flat"} flat={editing === "new" ? undefined : editing} onClose={() => setEditing(null)} onSaved={saved} />}
+  {forcePickOpen && (
+    <Modal title="Force confirm payment · Select flat" onClose={() => setForcePickOpen(false)}>
+      <div className="space-y-3">
+        <p className="text-sm text-muted-foreground">
+          Resident paid in cash or needs help submitting? Pick a flat with pending dues to confirm their receipt now.
+        </p>
+        <Field
+          label="Search flat or owner"
+          value={forceSearch}
+          placeholder="e.g. 102 or owner name"
+          onChange={(e) => setForceSearch(e.target.value)}
+        />
+        <ul className="max-h-80 space-y-2 overflow-y-auto pr-1">
+          {filteredForceFlats.length === 0 ? (
+            <li className="rounded-xl bg-slate-50 px-4 py-4 text-center text-sm text-slate-500">
+              No matching flats found.
+            </li>
+          ) : (
+            filteredForceFlats.map((f) => {
+              const hasDue = f.outstanding > 0;
+              return (
+                <li key={f.id}>
+                  <button
+                    type="button"
+                    disabled={!hasDue}
+                    onClick={() => {
+                      setForcePickOpen(false);
+                      setCash(f);
+                    }}
+                    className={`flex w-full items-center justify-between gap-3 rounded-2xl border px-3.5 py-2.5 text-left transition ${
+                      hasDue
+                        ? "border-amber-200 bg-amber-50/60 hover:border-amber-300 hover:bg-amber-50"
+                        : "cursor-not-allowed border-slate-200/80 bg-slate-50 opacity-65"
+                    }`}
+                  >
+                    <div className="min-w-0">
+                      <p className="truncate text-sm font-bold text-[#13234a]">
+                        Flat {f.flat_number}{f.resident_name ? ` · ${f.resident_name}` : ""}
+                      </p>
+                      <p className={`text-xs font-semibold ${hasDue ? "text-amber-800" : "text-emerald-700"}`}>
+                        {hasDue
+                          ? `${rupees(f.outstanding)} pending${f.previous > 0 ? ` (${rupees(f.previous)} prev)` : ""}`
+                          : "Paid · No dues pending"}
+                      </p>
+                    </div>
+                    {hasDue ? (
+                      <span className="shrink-0 rounded-xl bg-[#13234a] px-3 py-1.5 text-xs font-bold text-white">
+                        Select →
+                      </span>
+                    ) : (
+                      <span className="shrink-0 rounded-xl bg-emerald-100 px-2.5 py-1 text-xs font-bold text-emerald-800">
+                        Paid
+                      </span>
+                    )}
+                  </button>
+                </li>
+              );
+            })
+          )}
+        </ul>
+      </div>
+    </Modal>
+  )}
   {cash && <CashForm flat={cash} onClose={() => setCash(null)} onSaved={saved} />}{login && <LoginForm flat={login} onClose={() => setLogin(null)} onSaved={() => saved("Flat login linked.")} />}{manage && <ManageLoginForm flat={manage} onClose={() => setManage(null)} onSaved={() => saved("Login updated.")} />}
   {selectedFlat && <Modal title={`Maintenance · ${selectedFlat.flat_number}`} onClose={() => setDetails(null)}><p>{monthName(month)} · Outstanding {rupees(maintenanceStatement(selectedFlat, payments, month, rates, bills).outstanding)}</p><h4 className="mt-4 font-semibold">Payment history</h4><ul className="divide-y divide-border">{payments.filter((p) => p.flat_id === selectedFlat.id && p.paid_on < next).map((p) => <li key={p.id} className="flex flex-wrap justify-between gap-2 py-3"><span>{shortDate(p.paid_on)} · {rupees(p.amount)} · {p.status}</span>{p.status === "confirmed" && <QuietButton onClick={() => receipt(p, selectedFlat, societyName)}>Receipt</QuietButton>}</li>)}</ul></Modal>}
   {selectedPayment && <Modal title="Payment details" onClose={() => setDetails(null)}><dl className="space-y-3 text-sm">{[["Flat", paymentFlat?.flat_number], ["Date", shortDate(selectedPayment.paid_on)], ["Amount", rupees(selectedPayment.amount)], ["Method", selectedPayment.method], ["Status", selectedPayment.status], ["Month covered", selectedPayment.month_covered], ["Reference", selectedPayment.reference], ["Receipt number", selectedPayment.status === "confirmed" ? selectedPayment.receipt_no : "Not issued"], ["Notes", selectedPayment.notes]].map(([label, value]) => <div key={label}><dt className="text-muted-foreground">{label}</dt><dd className="break-words">{value || "—"}</dd></div>)}</dl>{selectedPayment.method === "upi" && <div className="mt-5"><Button variant="outline" onClick={() => { setDetails(null); setProofTarget({ paymentId: selectedPayment.id, flatId: selectedPayment.flat_id, paidOn: selectedPayment.paid_on, ...(paymentFlat?.flat_number ? { flatNumber: paymentFlat.flat_number } : {}), amount: selectedPayment.amount, reference: selectedPayment.reference }); }}>View payment screenshot</Button></div>}</Modal>}
