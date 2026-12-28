@@ -20,7 +20,7 @@ export function formatVoiceDuration(seconds: number | null | undefined): string 
 export function validateVoiceFile(file: Pick<File, "name" | "type" | "size">): string | null {
   if (file.size <= 0) return "Selected audio file is empty.";
   if (file.size > MAX_VOICE_BYTES) return "Voice file must be 5 MB or smaller.";
-  const isAudioMime = file.type.startsWith("audio/") || file.type === "video/webm";
+  const isAudioMime = file.type.startsWith("audio/") || file.type === "video/webm" || file.type === "video/mp4";
   const hasAudioExt = ALLOWED_AUDIO_EXT_RE.test(file.name);
   if (!isAudioMime && !hasAudioExt) {
     return "Please choose a valid audio file (MP3, M4A, WAV, AAC, OGG, or WEBM).";
@@ -39,21 +39,33 @@ export function announcementVoiceStoragePath(
   return `societies/${safeSoc}/announcements/${fileId}.${cleanExt}`;
 }
 
-/** Chooses the best supported MediaRecorder MIME type for the current browser. */
+/** Chooses a fallback MediaRecorder MIME type for browsers where live PCM capture isn't used. */
 export function pickRecorderMimeType(): string {
   if (typeof MediaRecorder === "undefined" || typeof MediaRecorder.isTypeSupported !== "function") {
     return "";
   }
   const candidates = [
-    "audio/mp4",
     "audio/webm;codecs=opus",
     "audio/webm",
     "audio/ogg;codecs=opus",
+    "audio/mp4",
   ];
   for (const mime of candidates) {
     if (MediaRecorder.isTypeSupported(mime)) return mime;
   }
   return "";
+}
+
+/** Concatenates captured PCM Float32 chunks into a single contiguous array. */
+export function concatFloat32Chunks(chunks: readonly Float32Array[]): Float32Array {
+  const total = chunks.reduce((sum, c) => sum + c.length, 0);
+  const out = new Float32Array(total);
+  let offset = 0;
+  for (const chunk of chunks) {
+    out.set(chunk, offset);
+    offset += chunk.length;
+  }
+  return out;
 }
 
 /** Linearly resamples mono audio PCM samples to a target sample rate. */
@@ -116,31 +128,28 @@ export function encodeMonoWav(samples: Float32Array, sampleRate: number): Blob {
 function extensionFromMimeOrName(mimeType: string, fileName?: string): string {
   const lower = mimeType.toLowerCase();
   if (lower.includes("wav")) return "wav";
-  if (lower.includes("mp4") || lower.includes("m4a")) return "m4a";
   if (lower.includes("mpeg") || lower.includes("mp3")) return "mp3";
+  if (lower.includes("mp4") || lower.includes("m4a")) return "m4a";
   if (lower.includes("aac")) return "aac";
   if (lower.includes("ogg")) return "ogg";
   if (lower.includes("webm")) return "webm";
   const match = fileName?.match(/\.([a-z0-9]+)$/i);
-  return match?.[1]?.toLowerCase() || "m4a";
+  return match?.[1]?.toLowerCase() || "wav";
 }
 
 /**
- * Converts browser-specific `.webm`/`.ogg` recordings into universal 16 kHz mono WAV
- * so announcements recorded on Android or Desktop play reliably on iPhone Safari too.
+ * Converts recorded audio (`webm`, `ogg`, or Chromium fragmented `mp4`) into standard
+ * 16 kHz mono 16-bit PCM WAV so every phone (iPhone Safari + Android Chrome + Desktop) plays cleanly.
  */
 export async function normalizeRecordedAudio(
   blob: Blob,
   fallbackDurationSec: number,
+  alwaysConvertRecorded = false,
 ): Promise<{ blob: Blob; ext: string; durationSec: number }> {
   const mime = (blob.type || "").toLowerCase();
-  const isUniversal =
-    mime.includes("mp4") ||
-    mime.includes("mpeg") ||
-    mime.includes("wav") ||
-    mime.includes("aac");
+  const skipConvert = !alwaysConvertRecorded && (mime.includes("wav") || mime.includes("mpeg") || mime.includes("mp3"));
 
-  if (!isUniversal && typeof window !== "undefined") {
+  if (!skipConvert && typeof window !== "undefined") {
     const AudioCtx =
       window.AudioContext ||
       (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
@@ -171,7 +180,7 @@ export async function normalizeRecordedAudio(
           };
         }
       } catch {
-        // Fall back to original recorded blob cleanly if Web Audio decoding fails
+        // Fall back to original blob cleanly if Web Audio decoding fails
       } finally {
         await ctx?.close().catch(() => {});
       }
@@ -182,6 +191,144 @@ export async function normalizeRecordedAudio(
     blob,
     ext: extensionFromMimeOrName(mime),
     durationSec: Math.max(1, Math.round(fallbackDurationSec)),
+  };
+}
+
+export type UniversalVoiceRecorder = {
+  stop: (fallbackDurationSec: number) => Promise<{ blob: Blob; ext: string; durationSec: number } | null>;
+  cancel: () => void;
+};
+
+/**
+ * Captures universal 16 kHz mono 16-bit PCM WAV directly via Web Audio API
+ * (eliminating Chromium fMP4 / WebM incompatibility on iOS Safari), with MediaRecorder fallback.
+ */
+export function startUniversalVoiceCapture(stream: MediaStream): UniversalVoiceRecorder {
+  const AudioCtx =
+    typeof window !== "undefined"
+      ? window.AudioContext || (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext
+      : undefined;
+
+  let ctx: AudioContext | null = null;
+  let source: MediaStreamAudioSourceNode | null = null;
+  let processor: ScriptProcessorNode | null = null;
+  let muteGain: GainNode | null = null;
+  const pcmChunks: Float32Array[] = [];
+  let capturedRate = TARGET_WAV_SAMPLE_RATE;
+
+  if (AudioCtx) {
+    try {
+      ctx = new AudioCtx();
+      if (ctx.state === "suspended") {
+        void ctx.resume().catch(() => {});
+      }
+      capturedRate = ctx.sampleRate || TARGET_WAV_SAMPLE_RATE;
+      source = ctx.createMediaStreamSource(stream);
+      processor = ctx.createScriptProcessor(4096, 1, 1);
+      muteGain = ctx.createGain();
+      muteGain.gain.value = 0;
+
+      processor.onaudioprocess = (ev) => {
+        const input = ev.inputBuffer.getChannelData(0);
+        if (input && input.length > 0) {
+          pcmChunks.push(new Float32Array(input));
+        }
+      };
+
+      source.connect(processor);
+      processor.connect(muteGain);
+      muteGain.connect(ctx.destination);
+    } catch {
+      ctx = null;
+    }
+  }
+
+  // Backup MediaRecorder in case Web Audio captured zero buffers on a restricted device
+  let mediaRecorder: MediaRecorder | null = null;
+  const mediaChunks: BlobPart[] = [];
+  const mimeType = pickRecorderMimeType();
+  if (typeof MediaRecorder !== "undefined") {
+    try {
+      mediaRecorder = mimeType ? new MediaRecorder(stream, { mimeType }) : new MediaRecorder(stream);
+      mediaRecorder.ondataavailable = (ev) => {
+        if (ev.data && ev.data.size > 0) mediaChunks.push(ev.data);
+      };
+      mediaRecorder.start(250);
+    } catch {
+      mediaRecorder = null;
+    }
+  }
+
+  const cleanupNodes = async () => {
+    try {
+      if (processor) processor.onaudioprocess = null;
+      source?.disconnect();
+      processor?.disconnect();
+      muteGain?.disconnect();
+    } catch {
+      // ignore
+    }
+    if (ctx) {
+      await ctx.close().catch(() => {});
+      ctx = null;
+    }
+  };
+
+  return {
+    cancel() {
+      if (mediaRecorder && mediaRecorder.state !== "inactive") {
+        try {
+          mediaRecorder.stop();
+        } catch {
+          // ignore
+        }
+      }
+      void cleanupNodes();
+    },
+    async stop(fallbackDurationSec: number) {
+      const stopRecorder = new Promise<Blob | null>((resolve) => {
+        if (!mediaRecorder || mediaRecorder.state === "inactive") {
+          resolve(
+            mediaChunks.length > 0
+              ? new Blob(mediaChunks, { type: mimeType || "audio/webm" })
+              : null,
+          );
+          return;
+        }
+        const rec = mediaRecorder;
+        rec.onstop = () => {
+          resolve(
+            mediaChunks.length > 0
+              ? new Blob(mediaChunks, { type: rec.mimeType || mimeType || "audio/webm" })
+              : null,
+          );
+        };
+        try {
+          rec.stop();
+        } catch {
+          resolve(null);
+        }
+      });
+
+      const [, fallbackBlob] = await Promise.all([cleanupNodes(), stopRecorder]);
+
+      if (pcmChunks.length > 0) {
+        const merged = concatFloat32Chunks(pcmChunks);
+        const hasSignal = merged.some((v) => Math.abs(v) > 0.0001);
+        if (hasSignal && merged.length > 0) {
+          const resampled = downsampleFloat32(merged, capturedRate, TARGET_WAV_SAMPLE_RATE);
+          const outRate = Math.min(capturedRate, TARGET_WAV_SAMPLE_RATE);
+          const wavBlob = encodeMonoWav(resampled, outRate);
+          const actualDuration = Math.max(1, Math.round(merged.length / capturedRate || fallbackDurationSec));
+          if (wavBlob.size <= MAX_VOICE_BYTES) {
+            return { blob: wavBlob, ext: "wav", durationSec: actualDuration };
+          }
+        }
+      }
+
+      if (!fallbackBlob || fallbackBlob.size === 0) return null;
+      return normalizeRecordedAudio(fallbackBlob, fallbackDurationSec, true);
+    },
   };
 }
 

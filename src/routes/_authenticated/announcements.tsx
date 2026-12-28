@@ -12,9 +12,10 @@ import {
   loadAnnouncementVoiceUrl,
   MAX_VOICE_DURATION_SEC,
   normalizeRecordedAudio,
-  pickRecorderMimeType,
+  startUniversalVoiceCapture,
   uploadAnnouncementVoice,
   validateVoiceFile,
+  type UniversalVoiceRecorder,
 } from "@/lib/announcement-voice";
 import { societyCol, societyDocRef } from "@/lib/society-db";
 import { backupAndDelete } from "@/lib/recycle-bin";
@@ -245,9 +246,8 @@ function AnnouncementForm({
   const [keptVoiceUrl, setKeptVoiceUrl] = useState<string>("");
   const [keptDurationSec, setKeptDurationSec] = useState<number>(initial?.voice_duration_sec ?? 0);
 
-  const recorderRef = useRef<MediaRecorder | null>(null);
+  const recorderRef = useRef<UniversalVoiceRecorder | null>(null);
   const streamRef = useRef<MediaStream | null>(null);
-  const chunksRef = useRef<BlobPart[]>([]);
   const timerRef = useRef<number | null>(null);
   const elapsedRef = useRef(0);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
@@ -279,13 +279,8 @@ function AnnouncementForm({
 
   useEffect(() => {
     return () => {
-      if (recorderRef.current && recorderRef.current.state !== "inactive") {
-        try {
-          recorderRef.current.stop();
-        } catch {
-          // ignore
-        }
-      }
+      recorderRef.current?.cancel();
+      recorderRef.current = null;
       stopRecordingTracks();
     };
   }, [stopRecordingTracks]);
@@ -297,61 +292,53 @@ function AnnouncementForm({
     };
   }, [pendingVoice?.previewUrl]);
 
+  async function finishRecording() {
+    const rec = recorderRef.current;
+    if (!rec) return;
+    recorderRef.current = null;
+    stopRecordingTracks();
+    setRecording(false);
+    setProcessingAudio(true);
+    try {
+      const result = await rec.stop(Math.max(1, elapsedRef.current));
+      if (!result) {
+        setVoiceError("No audio captured. Please try recording again.");
+        return;
+      }
+      const previewUrl = URL.createObjectURL(result.blob);
+      setPendingVoice({
+        blob: result.blob,
+        previewUrl,
+        durationSec: result.durationSec,
+        fileName: `voice-note.${result.ext}`,
+      });
+      setKeptVoicePath(null);
+    } catch {
+      setVoiceError("Could not process your recording. Please try again.");
+    } finally {
+      setProcessingAudio(false);
+    }
+  }
+
   async function startRecording() {
     setVoiceError("");
-    if (typeof navigator === "undefined" || !navigator.mediaDevices?.getUserMedia || typeof MediaRecorder === "undefined") {
+    if (typeof navigator === "undefined" || !navigator.mediaDevices?.getUserMedia) {
       setVoiceError("Voice recording is not supported in this browser. You can upload an audio file instead.");
       return;
     }
     try {
       const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
       streamRef.current = stream;
-      const mimeType = pickRecorderMimeType();
-      const recorder = mimeType ? new MediaRecorder(stream, { mimeType }) : new MediaRecorder(stream);
-      recorderRef.current = recorder;
-      chunksRef.current = [];
+      recorderRef.current = startUniversalVoiceCapture(stream);
       elapsedRef.current = 0;
       setElapsedSec(0);
       setRecording(true);
 
-      recorder.ondataavailable = (ev) => {
-        if (ev.data && ev.data.size > 0) chunksRef.current.push(ev.data);
-      };
-
-      recorder.onstop = async () => {
-        stopRecordingTracks();
-        setRecording(false);
-        const rawType = recorder.mimeType || mimeType || "audio/webm";
-        const rawBlob = new Blob(chunksRef.current, { type: rawType });
-        chunksRef.current = [];
-        if (rawBlob.size === 0) {
-          setVoiceError("No audio captured. Please try recording again.");
-          return;
-        }
-        setProcessingAudio(true);
-        try {
-          const normalized = await normalizeRecordedAudio(rawBlob, Math.max(1, elapsedRef.current));
-          const previewUrl = URL.createObjectURL(normalized.blob);
-          setPendingVoice({
-            blob: normalized.blob,
-            previewUrl,
-            durationSec: normalized.durationSec,
-            fileName: `voice-note.${normalized.ext}`,
-          });
-          setKeptVoicePath(null);
-        } catch {
-          setVoiceError("Could not process your recording. Please try again.");
-        } finally {
-          setProcessingAudio(false);
-        }
-      };
-
-      recorder.start(250);
       timerRef.current = window.setInterval(() => {
         elapsedRef.current += 1;
         setElapsedSec(elapsedRef.current);
-        if (elapsedRef.current >= MAX_VOICE_DURATION_SEC && recorder.state !== "inactive") {
-          recorder.stop();
+        if (elapsedRef.current >= MAX_VOICE_DURATION_SEC) {
+          void finishRecording();
         }
       }, 1000);
     } catch {
@@ -362,12 +349,10 @@ function AnnouncementForm({
   }
 
   function stopRecording() {
-    if (recorderRef.current && recorderRef.current.state !== "inactive") {
-      recorderRef.current.stop();
-    }
+    void finishRecording();
   }
 
-  function pickAudioFile(file: File | undefined) {
+  async function pickAudioFile(file: File | undefined) {
     if (!file) return;
     setVoiceError("");
     const err = validateVoiceFile(file);
@@ -375,24 +360,32 @@ function AnnouncementForm({
       setVoiceError(err);
       return;
     }
-    const previewUrl = URL.createObjectURL(file);
-    const probe = new Audio(previewUrl);
-    probe.addEventListener("loadedmetadata", () => {
-      if (Number.isFinite(probe.duration) && probe.duration > 0) {
-        setPendingVoice((prev) =>
-          prev && prev.previewUrl === previewUrl
-            ? { ...prev, durationSec: Math.round(probe.duration) }
-            : prev,
-        );
-      }
-    });
-    setPendingVoice({
-      blob: file,
-      previewUrl,
-      durationSec: 1,
-      fileName: file.name,
-    });
-    setKeptVoicePath(null);
+    setProcessingAudio(true);
+    try {
+      const normalized = await normalizeRecordedAudio(file, 1, false);
+      const previewUrl = URL.createObjectURL(normalized.blob);
+      const probe = new Audio(previewUrl);
+      probe.addEventListener("loadedmetadata", () => {
+        if (Number.isFinite(probe.duration) && probe.duration > 0) {
+          setPendingVoice((prev) =>
+            prev && prev.previewUrl === previewUrl
+              ? { ...prev, durationSec: Math.round(probe.duration) }
+              : prev,
+          );
+        }
+      });
+      setPendingVoice({
+        blob: normalized.blob,
+        previewUrl,
+        durationSec: normalized.durationSec,
+        fileName: `voice-note.${normalized.ext}`,
+      });
+      setKeptVoicePath(null);
+    } catch {
+      setVoiceError("Could not read that audio file.");
+    } finally {
+      setProcessingAudio(false);
+    }
   }
 
   function clearVoice() {
@@ -538,7 +531,7 @@ function AnnouncementForm({
             type="file"
             accept="audio/*,.mp3,.m4a,.wav,.aac,.ogg,.webm"
             className="hidden"
-            onChange={(e) => pickAudioFile(e.target.files?.[0])}
+            onChange={(e) => void pickAudioFile(e.target.files?.[0])}
           />
           {recording ? (
             <div className="mt-3 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-rose-200 bg-rose-50 px-3 py-2.5">
@@ -558,6 +551,7 @@ function AnnouncementForm({
               {(pendingVoice?.previewUrl || keptVoiceUrl) ? (
                 <audio
                   controls
+                  playsInline
                   src={pendingVoice?.previewUrl || keptVoiceUrl}
                   className="h-10 w-full"
                 />

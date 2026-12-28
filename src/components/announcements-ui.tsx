@@ -190,6 +190,7 @@ function AnnouncementVoicePlayer({
   const audioRef = useRef<HTMLAudioElement | null>(null);
   const [url, setUrl] = useState<string>("");
   const [loadError, setLoadError] = useState<string>("");
+  const [playError, setPlayError] = useState<string>("");
   const [playing, setPlaying] = useState(false);
   const [currentTime, setCurrentTime] = useState(0);
   const [duration, setDuration] = useState<number>(
@@ -200,6 +201,7 @@ function AnnouncementVoicePlayer({
     let active = true;
     setUrl("");
     setLoadError("");
+    setPlayError("");
     loadAnnouncementVoiceUrl(voicePath)
       .then((resolved) => {
         if (active) setUrl(resolved);
@@ -232,12 +234,16 @@ function AnnouncementVoicePlayer({
       setPlaying(false);
       return;
     }
+    setPlayError("");
     window.dispatchEvent(new CustomEvent(VOICE_PLAY_EVENT, { detail: playerId }));
     try {
+      if (audio.error) {
+        audio.load();
+      }
       await audio.play();
       setPlaying(true);
     } catch {
-      setLoadError("Could not play this audio on your browser.");
+      setPlayError("Tap 'Open audio' to listen on this device.");
     }
   }
 
@@ -248,8 +254,10 @@ function AnnouncementVoicePlayer({
     <div className="mt-3 rounded-2xl border border-sky-200/80 bg-sky-50/70 px-3 py-2.5">
       {url ? (
         <audio
+          key={url}
           ref={audioRef}
           src={url}
+          playsInline
           preload="metadata"
           onLoadedMetadata={(e) => {
             const d = e.currentTarget.duration;
@@ -261,6 +269,10 @@ function AnnouncementVoicePlayer({
             setCurrentTime(0);
           }}
           onPause={() => setPlaying(false)}
+          onError={() => {
+            setPlaying(false);
+            setPlayError("Inline playback unsupported for this older recording. Tap 'Open audio'.");
+          }}
         />
       ) : null}
       <div className="flex items-center gap-3">
@@ -292,26 +304,41 @@ function AnnouncementVoicePlayer({
           {loadError ? (
             <p className="mt-1 text-xs text-destructive">{loadError}</p>
           ) : (
-            <div className="mt-1.5 flex items-center gap-2">
-              <input
-                type="range"
-                min={0}
-                max={totalSec || 1}
-                step={0.1}
-                value={Math.min(currentTime, totalSec || 1)}
-                disabled={!url || totalSec <= 0}
-                aria-label="Seek voice message"
-                onChange={(e) => {
-                  const next = Number(e.target.value);
-                  setCurrentTime(next);
-                  if (audioRef.current) audioRef.current.currentTime = next;
-                }}
-                style={{
-                  background: `linear-gradient(to right, #13234a ${pct}%, #cbd5e1 ${pct}%)`,
-                }}
-                className="h-1.5 w-full cursor-pointer appearance-none rounded-full accent-[#13234a]"
-              />
-            </div>
+            <>
+              <div className="mt-1.5 flex items-center gap-2">
+                <input
+                  type="range"
+                  min={0}
+                  max={totalSec || 1}
+                  step={0.1}
+                  value={Math.min(currentTime, totalSec || 1)}
+                  disabled={!url || totalSec <= 0}
+                  aria-label="Seek voice message"
+                  onChange={(e) => {
+                    const next = Number(e.target.value);
+                    setCurrentTime(next);
+                    if (audioRef.current) audioRef.current.currentTime = next;
+                  }}
+                  style={{
+                    background: `linear-gradient(to right, #13234a ${pct}%, #cbd5e1 ${pct}%)`,
+                  }}
+                  className="h-1.5 w-full cursor-pointer appearance-none rounded-full accent-[#13234a]"
+                />
+              </div>
+              {playError && url ? (
+                <div className="mt-1.5 flex flex-wrap items-center justify-between gap-2 text-xs">
+                  <span className="text-destructive">{playError}</span>
+                  <a
+                    href={url}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="font-semibold text-[#13234a] underline"
+                  >
+                    Open audio
+                  </a>
+                </div>
+              ) : null}
+            </>
           )}
         </div>
       </div>

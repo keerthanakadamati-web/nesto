@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   announcementVoiceStoragePath,
+  concatFloat32Chunks,
   downsampleFloat32,
   encodeMonoWav,
   formatVoiceDuration,
@@ -40,8 +41,11 @@ describe("announcement voice helpers", () => {
   });
 
   it("downsamples and encodes valid 16-bit mono RIFF WAV headers", async () => {
-    const src = new Float32Array([0, 0.5, 1, 0.5, 0, -0.5, -1, -0.5]);
-    const resampled = downsampleFloat32(src, 32000, 16000);
+    const resampled = downsampleFloat32(
+      concatFloat32Chunks([new Float32Array([0, 0.5, 1, 0.5]), new Float32Array([0, -0.5, -1, -0.5])]),
+      32000,
+      16000,
+    );
     expect(resampled.length).toBe(4);
 
     const wav = encodeMonoWav(new Float32Array([0, 1.5, -1.5, 0.25]), 16000);
