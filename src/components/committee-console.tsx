@@ -404,11 +404,6 @@ export function CommitteeConsole({ view }: { view: "overview" | "flats" | "owner
                   <p className="text-xs text-muted-foreground">
                     {p.method === "upi" ? "UPI" : "Cash"} · Reference {p.reference || "—"} · {shortDate(p.paid_on)}
                   </p>
-                  {canConfirmPayments(role) && !canDecide ? (
-                    <p className="mt-1 text-xs font-medium text-clay-deep">
-                      Own flat payment — President must confirm
-                    </p>
-                  ) : null}
                 </div>
                 <div className="flex flex-wrap gap-2">
                   {p.method === "upi" && (

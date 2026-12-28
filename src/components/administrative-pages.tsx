@@ -209,10 +209,7 @@ export function AdministrativePage({ page }: { page: Page }) {
   const sections = settingsSections(role, settings !== null);
   const forceFlatOptions =
     page === "payments" && canConfirmPayments(role)
-      ? (role === "treasurer"
-          ? flats.filter((f) => f.resident_user_id !== userId && f.tenant_user_id !== userId)
-          : flats
-        )
+      ? flats
           .map((f) => {
             const st = maintenanceStatement(f, payments, maxMonth, rates, bills);
             return {

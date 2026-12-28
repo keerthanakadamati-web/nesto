@@ -162,7 +162,7 @@ describe("submitPayment", () => {
     expect(res.pending).toBe(false);
   });
 
-  it("forces Treasurer own-flat payment to pending with requires_president_approval even if status=confirmed", async () => {
+  it("allows Treasurer to force-confirm own-flat payment immediately without President approval", async () => {
     getFirebaseUserMock.mockResolvedValueOnce({ uid: "treasurer-1" });
     fetchUserRoleMock.mockResolvedValueOnce({ role: "treasurer", societyId: "s3" });
     getDocMock
@@ -179,14 +179,39 @@ describe("submitPayment", () => {
     });
 
     expect(res.error).toBeNull();
+    expect(res.pending).toBe(false);
+    const written = setDocMock.mock.calls[0]?.[1] as Record<string, unknown>;
+    expect(written["status"]).toBe("confirmed");
+    expect(written["requires_president_approval"]).toBeUndefined();
+    expect(triggerPushMock).not.toHaveBeenCalled();
+  });
+
+  it("submits Treasurer own-flat regular payment as pending without requires_president_approval", async () => {
+    getFirebaseUserMock.mockResolvedValueOnce({ uid: "treasurer-1" });
+    fetchUserRoleMock.mockResolvedValueOnce({ role: "treasurer", societyId: "s3" });
+    getDocMock
+      .mockResolvedValueOnce({ exists: () => false })
+      .mockResolvedValueOnce({ exists: () => true, data: () => ({ society_id: "s3", resident_user_id: "treasurer-1" }) });
+
+    const res = await submitPayment({
+      flat_id: "flat-treasurer",
+      society_id: "s3",
+      amount: 1500,
+      method: "upi",
+      status: "pending",
+      paid_on: "2026-12-05",
+      reference: "T261205999",
+    });
+
+    expect(res.error).toBeNull();
     expect(res.pending).toBe(true);
     const written = setDocMock.mock.calls[0]?.[1] as Record<string, unknown>;
     expect(written["status"]).toBe("pending");
-    expect(written["requires_president_approval"]).toBe(true);
+    expect(written["requires_president_approval"]).toBeUndefined();
     expect(triggerPushMock).toHaveBeenCalledWith(
       expect.objectContaining({
         eventType: "payment_submitted",
-        title: "Treasurer payment to approve",
+        title: "Payment to confirm",
       }),
     );
   });

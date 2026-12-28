@@ -195,23 +195,15 @@ export async function submitPayment(values: Record<string, Json | undefined>, ca
         return { error: { message: dupError }, pending: false };
       }
     }
-    const isTreasurerOwnFlat =
-      role === "treasurer" &&
-      Boolean(
-        flatData &&
-          (flatData["resident_user_id"] === user.uid || flatData["tenant_user_id"] === user.uid),
-      );
-    const canConfirmNow = role === "admin" || canWriteLive(role) || (canConfirmPayments(role) && !isTreasurerOwnFlat);
-    const pending = isTreasurerOwnFlat || !canConfirmNow || payload["status"] === "pending";
+    const canConfirmNow = role === "admin" || canWriteLive(role) || canConfirmPayments(role);
+    const pending = !canConfirmNow || payload["status"] === "pending";
     const status = pending ? "pending" : String(payload["status"] ?? "confirmed");
-    const requiresPresidentApproval = pending && role === "treasurer";
     const now = new Date().toISOString();
     const receiptNo = `NL-${now.slice(0, 7).replace("-", "")}-${requestId.slice(0, 6).toUpperCase()}`;
 
     await setDoc(payRef, {
       ...payload,
       ...(effectiveSocietyId ? { society_id: effectiveSocietyId } : {}),
-      ...(requiresPresidentApproval ? { requires_president_approval: true } : {}),
       status,
       receipt_no: receiptNo,
       cash_reviewed: cashReviewed,
@@ -225,10 +217,8 @@ export async function submitPayment(values: Record<string, Json | undefined>, ca
         eventType: "payment_submitted",
         eventId: requestId,
         societyId: effectiveSocietyId ?? null,
-        title: requiresPresidentApproval ? "Treasurer payment to approve" : "Payment to confirm",
-        body: requiresPresidentApproval
-          ? `₹${Number(payload["amount"] ?? 0)} from Treasurer's flat waiting for President.`
-          : `₹${Number(payload["amount"] ?? 0)} waiting for Treasurer.`,
+        title: "Payment to confirm",
+        body: `₹${Number(payload["amount"] ?? 0)} waiting for Treasurer.`,
       });
     }
     return { error: null, pending, paymentId: requestId };

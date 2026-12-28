@@ -259,18 +259,8 @@ service cloud.firestore {
         );
         allow update: if isAuthenticated() &&
           belongsToCallerSociety(societyId) &&
-          request.resource.data.get('society_id', societyId) == resource.data.get('society_id', societyId) && (
-            isAdmin() ||
-            (resource.data.get('recorded_by', '') != request.auth.uid &&
-              !(resource.data.get('flat_id', '') is string &&
-                resource.data.get('flat_id', '') != '' &&
-                exists(/databases/$(database)/documents/flats/$(resource.data.flat_id)) &&
-                (get(/databases/$(database)/documents/flats/$(resource.data.flat_id)).data.get('resident_user_id', '') == request.auth.uid ||
-                 get(/databases/$(database)/documents/flats/$(resource.data.flat_id)).data.get('tenant_user_id', '') == request.auth.uid)) && (
-                (hasRole('treasurer') && !isTreasurerPayment(resource.data)) ||
-                (hasRole('president') && isTreasurerPayment(resource.data))
-              ))
-          );
+          request.resource.data.get('society_id', societyId) == resource.data.get('society_id', societyId) &&
+          (isAdmin() || hasRole('treasurer'));
         allow delete: if isCommittee() && belongsToCallerSociety(societyId);
       }
 
@@ -648,18 +638,8 @@ service cloud.firestore {
       );
       allow update: if isAuthenticated() &&
         docMatchesCallerSociety(resource.data) &&
-        request.resource.data.get('society_id', '') == resource.data.get('society_id', '') && (
-          isAdmin() ||
-          (resource.data.get('recorded_by', '') != request.auth.uid &&
-            !(resource.data.get('flat_id', '') is string &&
-              resource.data.get('flat_id', '') != '' &&
-              exists(/databases/$(database)/documents/flats/$(resource.data.flat_id)) &&
-              (get(/databases/$(database)/documents/flats/$(resource.data.flat_id)).data.get('resident_user_id', '') == request.auth.uid ||
-               get(/databases/$(database)/documents/flats/$(resource.data.flat_id)).data.get('tenant_user_id', '') == request.auth.uid)) && (
-              (hasRole('treasurer') && !isTreasurerPayment(resource.data)) ||
-              (hasRole('president') && isTreasurerPayment(resource.data))
-            ))
-        );
+        request.resource.data.get('society_id', '') == resource.data.get('society_id', '') &&
+        (isAdmin() || hasRole('treasurer'));
       allow delete: if isCommittee() && docMatchesCallerSociety(resource.data);
     }
 

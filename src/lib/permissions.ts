@@ -15,36 +15,19 @@ export type PaymentDecisionTarget = {
 };
 
 export function isTreasurerOwnedPayment(
-  payment: PaymentDecisionTarget,
-  treasurerUserIds?: ReadonlySet<string> | string[] | null,
+  _payment: PaymentDecisionTarget,
+  _treasurerUserIds?: ReadonlySet<string> | string[] | null,
 ): boolean {
-  if (payment.requires_president_approval === true) return true;
-  if (!treasurerUserIds) return false;
-  const ids = Array.isArray(treasurerUserIds) ? new Set(treasurerUserIds) : treasurerUserIds;
-  return Boolean(
-    (payment.recorded_by && ids.has(payment.recorded_by)) ||
-      (payment.flat_owner_user_id && ids.has(payment.flat_owner_user_id)) ||
-      (payment.flat_tenant_user_id && ids.has(payment.flat_tenant_user_id)),
-  );
+  return false;
 }
 
 export function canDecidePayment(
   role: Role,
-  payment: PaymentDecisionTarget,
-  currentUserId: string | null | undefined,
-  treasurerUserIds?: ReadonlySet<string> | string[] | null,
+  _payment: PaymentDecisionTarget,
+  _currentUserId: string | null | undefined,
+  _treasurerUserIds?: ReadonlySet<string> | string[] | null,
 ): boolean {
-  if (role === "admin") return true;
-  const isOwn = Boolean(
-    currentUserId &&
-      (payment.recorded_by === currentUserId ||
-        payment.flat_owner_user_id === currentUserId ||
-        payment.flat_tenant_user_id === currentUserId),
-  );
-  const forPresident = isTreasurerOwnedPayment(payment, treasurerUserIds);
-  if (role === "treasurer") return !isOwn && !forPresident;
-  if (role === "president") return forPresident && !isOwn;
-  return false;
+  return role === "admin" || role === "treasurer";
 }
 export function canAddExpenses(role: Role) { return canSubmitChanges(role) || role === "treasurer"; }
 export function primaryRole(roles: { role: string }[]): Role {
