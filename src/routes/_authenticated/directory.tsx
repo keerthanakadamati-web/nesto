@@ -32,6 +32,7 @@ function Directory() {
   const { role, loading, societyId } = useSessionRole();
   const canEdit = canSubmitChanges(role);
   const [items, setItems] = useState<Contact[]>([]);
+  const [ready, setReady] = useState(false);
   const [tab, setTab] = useState("all");
   const [q, setQ] = useState("");
   const [msg, setMsg] = useState("");
@@ -57,6 +58,8 @@ function Directory() {
       setItems(rows);
     } catch (err) {
       setMsg(err instanceof Error ? err.message : "Could not load directory.");
+    } finally {
+      setReady(true);
     }
   }, [societyId]);
   useEffect(() => { if (!loading) refresh(); }, [loading, refresh]);
@@ -123,7 +126,9 @@ function Directory() {
         <Search className="absolute left-3 top-3 size-4 text-muted-foreground" aria-hidden="true" />
         <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search by name or service" aria-label="Search contacts" className="w-full rounded-lg bg-card py-2.5 pl-9 pr-3 ring-1 ring-input outline-none focus:ring-2 focus:ring-ring" />
       </label>
-      {shown.length === 0 ? (
+      {!ready ? (
+        <Panel><p className="text-muted-foreground">Loading directory…</p></Panel>
+      ) : shown.length === 0 ? (
         <Panel><p className="text-muted-foreground">{items.length === 0 ? (canEdit ? "No contacts yet. Tap “Add contact” to add the security desk, lift service, plumber and others." : "No contacts added yet.") : "No contacts match."}</p></Panel>
       ) : (
         <div className="grid gap-4 sm:grid-cols-2">

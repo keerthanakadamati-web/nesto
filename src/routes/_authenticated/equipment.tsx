@@ -46,6 +46,7 @@ function Equipment() {
   const canEdit = canSubmitChanges(role);
   const [items, setItems] = useState<Item[]>([]);
   const [logs, setLogs] = useState<Log[]>([]);
+  const [ready, setReady] = useState(false);
   const [msg, setMsg] = useState("");
   const [editing, setEditing] = useState<Form | null>(null);
   const [logFor, setLogFor] = useState<Item | null>(null);
@@ -70,6 +71,8 @@ function Equipment() {
       );
     } catch (e) {
       setMsg(e instanceof Error ? e.message : "Could not load equipment.");
+    } finally {
+      setReady(true);
     }
   }, [societyId]);
   useEffect(() => { if (!loading) refresh(); }, [loading, refresh]);
@@ -161,7 +164,7 @@ function Equipment() {
           <p className="text-sm text-muted-foreground">{alerts.map((a) => a.name).join(", ")} — service or contract is due within 15 days or overdue.</p>
         </Panel>
       )}
-      {items.length === 0 ? <Panel><p className="text-muted-foreground">No equipment added yet.</p></Panel> : (
+      {!ready ? <Panel><p className="text-muted-foreground">Loading equipment…</p></Panel> : items.length === 0 ? <Panel><p className="text-muted-foreground">No equipment added yet.</p></Panel> : (
         <div className="grid gap-4 sm:grid-cols-2">
           {items.map((i) => {
             const history = logs.filter((l) => l.equipment_id === i.id);

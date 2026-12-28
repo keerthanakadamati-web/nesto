@@ -47,20 +47,23 @@ function OwnerPicker({ member, owners, loading, onChange }: { member: Member; ow
 
 const SENIOR_ROLES = ["president", "secretary", "treasurer"];
 
-function memberInitials(name: string): string {
-  return (
-    name
-      .split(/\s+/)
-      .filter(Boolean)
-      .slice(0, 2)
-      .map((part) => part[0]?.toUpperCase() ?? "")
-      .join("") || "MC"
-  );
-}
-
 function isPrimaryOfficeBearer(designation: string): boolean {
   const lower = designation.trim().toLowerCase();
   return SENIOR_ROLES.some((r) => lower === r || lower.startsWith(`${r} `));
+}
+
+function postToneClass(designation: string): string {
+  const lower = designation.trim().toLowerCase();
+  if (lower === "president" || lower.startsWith("president ")) return "font-bold text-[#13234a]";
+  if (
+    lower === "secretary" ||
+    lower.startsWith("secretary ") ||
+    lower === "treasurer" ||
+    lower.startsWith("treasurer ")
+  ) {
+    return "font-bold text-sky-700";
+  }
+  return "font-medium text-slate-600";
 }
 
 export function CommitteeBoard({
@@ -198,139 +201,107 @@ export function CommitteeBoard({
             </p>
           </Panel>
         ) : (
-          <div className="space-y-4">
-            <section className="overflow-hidden rounded-3xl bg-gradient-to-br from-[#13234a] via-[#1a3166] to-[#122854] p-5 text-white shadow-md sm:p-6 print:bg-white print:text-slate-900 print:shadow-none print:ring-1 print:ring-slate-300">
-              <div className="flex flex-wrap items-start justify-between gap-3">
-                <div className="min-w-0">
-                  <div className="flex flex-wrap items-center gap-2">
-                    <span className="inline-flex items-center gap-1.5 rounded-full bg-white/15 px-3 py-1 text-[11px] font-bold uppercase tracking-wider text-sky-100 print:bg-slate-100 print:text-slate-800">
-                      <Award className="size-3.5" />
-                      {standalone && societyName ? `${societyName} · Managing Committee` : "Elected Managing Committee"}
-                    </span>
-                    {board.term ? (
-                      <span className="rounded-full border border-white/25 bg-white/10 px-2.5 py-0.5 text-[11px] font-bold text-white print:border-slate-300 print:text-slate-800">
-                        Term {board.term}
+          <section className="overflow-hidden rounded-2xl border border-slate-300 bg-white text-slate-900 shadow-sm print:border-slate-400 print:shadow-none">
+            <div className="h-1.5 w-full bg-gradient-to-r from-[#13234a] via-amber-400 to-[#13234a]" />
+            <div className="relative border-b border-slate-200 px-4 py-5 sm:px-6">
+              <div className="flex flex-wrap items-center justify-end gap-2 pb-3 sm:absolute sm:right-5 sm:top-4 sm:pb-0 print:hidden">
+                <Button
+                  variant="outline"
+                  size="sm"
+                  onClick={printCommitteeBoard}
+                  className="h-8 gap-1.5 rounded-lg border-slate-200 text-xs font-semibold text-slate-700 hover:bg-slate-50"
+                >
+                  <Printer className="size-3.5" />
+                  Print
+                </Button>
+                {canEdit ? (
+                  <Button
+                    size="sm"
+                    onClick={() => setEditing(structuredClone(board))}
+                    className="h-8 gap-1.5 rounded-lg bg-[#13234a] text-xs font-bold text-white hover:bg-[#193168]"
+                  >
+                    <Pencil className="size-3.5" />
+                    Edit
+                  </Button>
+                ) : null}
+              </div>
+
+              <div className="text-center sm:px-28">
+                <p className="inline-flex items-center justify-center gap-1.5 text-[11px] font-bold uppercase tracking-[0.2em] text-amber-700">
+                  <Award className="size-3.5" />
+                  {standalone && societyName
+                    ? `${societyName} · Managing Committee Directory`
+                    : "Managing Committee Directory"}
+                </p>
+                <h2 className="mt-1 font-display text-lg font-extrabold tracking-tight text-[#13234a] sm:text-2xl">
+                  {board.association_name || "Managing Committee"}
+                  {board.term ? ` · Term ${board.term}` : ""}
+                </h2>
+                {(board.registration_details || board.meeting_date || board.office_address) ? (
+                  <div className="mt-2 flex flex-wrap items-center justify-center gap-x-3 gap-y-1 text-xs text-slate-500">
+                    {board.registration_details ? (
+                      <span className="font-medium text-slate-600">{board.registration_details}</span>
+                    ) : null}
+                    {board.meeting_date ? (
+                      <span className="inline-flex items-center gap-1">
+                        <CalendarDays className="size-3.5 text-slate-400" />
+                        GBM {fmt(board.meeting_date)}
+                      </span>
+                    ) : null}
+                    {board.office_address ? (
+                      <span className="inline-flex items-center gap-1">
+                        <MapPin className="size-3.5 text-slate-400" />
+                        {board.office_address}
                       </span>
                     ) : null}
                   </div>
-                  <h2 className="mt-3 font-display text-xl font-extrabold tracking-tight text-white sm:text-2xl print:text-slate-900">
-                    {board.association_name || "Managing Committee"}
-                  </h2>
-                  {board.registration_details ? (
-                    <p className="mt-1 text-xs font-medium text-sky-100/90 sm:text-sm print:text-slate-600">
-                      {board.registration_details}
-                    </p>
-                  ) : null}
-                </div>
-                <div className="flex gap-2 print:hidden">
-                  <Button
-                    variant="outline"
-                    size="sm"
-                    onClick={printCommitteeBoard}
-                    className="border-white/25 bg-white/10 text-white hover:bg-white/20 hover:text-white"
-                  >
-                    <Printer className="size-4" />
-                    Print
-                  </Button>
-                  {canEdit ? (
-                    <Button
-                      size="sm"
-                      onClick={() => setEditing(structuredClone(board))}
-                      className="bg-amber-400 font-bold text-slate-950 hover:bg-amber-300"
-                    >
-                      <Pencil className="size-4" />
-                      Edit
-                    </Button>
-                  ) : null}
-                </div>
+                ) : null}
               </div>
-
-              {(board.meeting_date || board.office_address) ? (
-                <div className="mt-4 flex flex-wrap gap-x-5 gap-y-2 border-t border-white/15 pt-3 text-xs text-sky-100/90 print:border-slate-200 print:text-slate-600">
-                  {board.meeting_date ? (
-                    <span className="inline-flex items-center gap-1.5">
-                      <CalendarDays className="size-3.5 shrink-0" />
-                      General body meeting held on <strong className="text-white print:text-slate-900">{fmt(board.meeting_date)}</strong>
-                    </span>
-                  ) : null}
-                  {board.office_address ? (
-                    <span className="inline-flex items-center gap-1.5">
-                      <MapPin className="size-3.5 shrink-0" />
-                      {board.office_address}
-                    </span>
-                  ) : null}
-                </div>
-              ) : null}
-            </section>
+            </div>
 
             {board.members.length === 0 ? (
-              <Panel>
-                <p className="text-sm text-muted-foreground">No committee members listed yet.</p>
-              </Panel>
+              <p className="px-6 py-8 text-center text-sm text-muted-foreground">
+                No committee members listed yet.
+              </p>
             ) : (
-              <div className="overflow-hidden rounded-2xl border border-slate-200/90 bg-white shadow-sm print:border-slate-300 print:shadow-none">
-                <div className="flex items-center justify-between gap-3 border-b border-slate-200/80 bg-slate-50/80 px-4 py-3 sm:px-5">
-                  <h3 className="text-sm font-extrabold tracking-tight text-[#13234a] sm:text-base">
-                    Committee Office Bearers &amp; Members
-                  </h3>
-                  <span className="rounded-full bg-[#13234a]/10 px-2.5 py-0.5 text-xs font-bold text-[#13234a]">
-                    {board.members.length} {board.members.length === 1 ? "member" : "members"}
-                  </span>
-                </div>
-                <div className="overflow-x-auto">
-                  <table className="w-full border-collapse text-left text-sm">
-                    <thead>
-                      <tr className="border-b border-slate-200 bg-slate-50/50 text-[11px] font-bold uppercase tracking-wider text-slate-500">
-                        <th className="w-14 px-4 py-3 text-center sm:px-5">#</th>
-                        <th className="px-3 py-3 sm:px-5">Member Name</th>
-                        <th className="px-4 py-3 sm:px-5">Designation</th>
-                      </tr>
-                    </thead>
-                    <tbody className="divide-y divide-slate-100">
-                      {board.members.map((m, i) => {
-                        const primary = isPrimaryOfficeBearer(m.designation);
-                        return (
-                          <tr
-                            key={`${m.name}-${m.designation}-${i}`}
-                            className="transition-colors hover:bg-sky-50/40"
+              <div className="overflow-x-auto">
+                <table className="w-full border-collapse text-left text-sm">
+                  <thead>
+                    <tr className="border-b border-slate-200 bg-amber-50/50 text-[11px] font-bold uppercase tracking-wider text-slate-600">
+                      <th className="w-14 px-4 py-3 text-center sm:px-6">No.</th>
+                      <th className="px-3 py-3 sm:px-6">Name</th>
+                      <th className="px-4 py-3 text-right sm:px-6">Post Held</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-slate-100">
+                    {board.members.map((m, i) => {
+                      const primary = isPrimaryOfficeBearer(m.designation);
+                      return (
+                        <tr
+                          key={`${m.name}-${m.designation}-${i}`}
+                          className={i % 2 === 1 ? "bg-slate-50/60" : "bg-white"}
+                        >
+                          <td className="px-4 py-3.5 text-center font-mono text-xs font-semibold text-slate-500 tabular-nums sm:px-6">
+                            {i + 1}
+                          </td>
+                          <td
+                            className={`px-3 py-3.5 sm:px-6 sm:text-[15px] ${
+                              primary ? "font-bold text-[#13234a]" : "font-medium text-slate-800"
+                            }`}
                           >
-                            <td className="px-4 py-3.5 text-center font-mono text-xs font-bold text-slate-400 tabular-nums sm:px-5">
-                              {String(i + 1).padStart(2, "0")}
-                            </td>
-                            <td className="px-3 py-3.5 sm:px-5">
-                              <div className="flex items-center gap-3">
-                                <div
-                                  className={`flex size-9 shrink-0 items-center justify-center rounded-full text-xs font-extrabold sm:size-10 ${
-                                    primary
-                                      ? "bg-[#13234a] text-white shadow-xs print:bg-slate-200 print:text-slate-900"
-                                      : "bg-sky-50 text-sky-700 ring-1 ring-sky-200"
-                                  }`}
-                                >
-                                  {memberInitials(m.name)}
-                                </div>
-                                <span className="font-bold text-slate-900 sm:text-[15px]">{m.name}</span>
-                              </div>
-                            </td>
-                            <td className="px-4 py-3.5 sm:px-5">
-                              <span
-                                className={`inline-flex items-center rounded-full px-3 py-1 text-xs font-bold whitespace-nowrap ${
-                                  primary
-                                    ? "bg-[#13234a] text-white shadow-2xs print:bg-slate-200 print:text-slate-900"
-                                    : "border border-sky-200 bg-sky-50 text-sky-800"
-                                }`}
-                              >
-                                {m.designation}
-                              </span>
-                            </td>
-                          </tr>
-                        );
-                      })}
-                    </tbody>
-                  </table>
-                </div>
+                            {m.name}
+                          </td>
+                          <td className={`px-4 py-3.5 text-right whitespace-nowrap sm:px-6 ${postToneClass(m.designation)}`}>
+                            {m.designation}
+                          </td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
               </div>
             )}
-          </div>
+          </section>
         )}
       </div>
       {editing && (

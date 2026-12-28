@@ -17,6 +17,7 @@ export function SocietyDocuments() {
   const { role, userId, societyId, loading } = useSessionRole();
   const canManage = role === "admin" || role === "president" || role === "secretary" || role === "treasurer";
   const [docs, setDocs] = useState<Doc[]>([]);
+  const [ready, setReady] = useState(false);
   const [open, setOpen] = useState(false);
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState("");
@@ -34,6 +35,8 @@ export function SocietyDocuments() {
       setDocs(rows);
     } catch {
       setDocs([]);
+    } finally {
+      setReady(true);
     }
   }, [loading, societyId]);
   useEffect(() => { load(); }, [load]);
@@ -107,7 +110,11 @@ export function SocietyDocuments() {
           <div className="md:col-span-2"><Button type="submit" disabled={busy}>{busy ? "Uploading…" : "Save document"}</Button></div>
         </form>
       )}
-      {!docs.length && <p className="py-6 text-muted-foreground">No documents uploaded yet.</p>}
+      {!ready ? (
+        <p className="py-6 text-sm text-muted-foreground">Loading documents…</p>
+      ) : !docs.length ? (
+        <p className="py-6 text-muted-foreground">No documents uploaded yet.</p>
+      ) : null}
       <div className="mt-4 divide-y divide-border">
         {docs.map((d) => (
           <article key={d.id} className="flex flex-wrap items-center justify-between gap-4 py-4">
