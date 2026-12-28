@@ -43,6 +43,7 @@ import { createResidentLogin } from "@/lib/residents.functions";
 import { fetchUserRole, loadTreasurerUserIds, useSessionRole } from "@/lib/session";
 import { belongsToSociety } from "@/lib/society-scope";
 import { canConfirmPayments, canDecidePayment, canSubmitChanges, isCommittee, roleLabel } from "@/lib/permissions";
+import { parseMembersCount } from "@/lib/flat-registration";
 import { saveAdministrativeChange } from "@/lib/approval";
 import { loadBillingConfiguration, loadSocietySettings, saveSocietySettings } from "@/lib/configuration";
 import { loadSocietyDocs } from "@/lib/society-db";
@@ -70,6 +71,7 @@ export type Account = {
   tenant_name?: string | null;
   tenant_phone?: string | null;
   tenant_email?: string | null;
+  members_count?: number | null;
 };
 
 export type Payment = {
@@ -1241,6 +1243,7 @@ export function FlatForm({
   const [name, setName] = useState(flat?.resident_name ?? "");
   const [mobile, setMobile] = useState(flat?.mobile ?? "");
   const [occupancy, setOccupancy] = useState<"owner" | "rented">("owner");
+  const [membersCount, setMembersCount] = useState("");
   const [tName, setTName] = useState("");
   const [tPhone, setTPhone] = useState("");
   const [tEmail, setTEmail] = useState("");
@@ -1256,6 +1259,8 @@ export function FlatForm({
         if (!snap.exists()) return;
         const data = snap.data();
         setOccupancy(data["occupancy"] === "rented" ? "rented" : "owner");
+        const parsedMembers = parseMembersCount(data["members_count"]);
+        setMembersCount(parsedMembers !== null ? String(parsedMembers) : "");
         setTName(typeof data["tenant_name"] === "string" ? data["tenant_name"] : "");
         setTPhone(typeof data["tenant_phone"] === "string" ? data["tenant_phone"] : "");
         setTEmail(typeof data["tenant_email"] === "string" ? data["tenant_email"] : "");
@@ -1270,6 +1275,11 @@ export function FlatForm({
       setError("No active society selected. Please reload or open your society first.");
       return;
     }
+    const parsedMembers = membersCount.trim() ? parseMembersCount(membersCount) : null;
+    if (membersCount.trim() && parsedMembers === null) {
+      setError("Family members count must be between 1 and 50.");
+      return;
+    }
     setBusy(true);
     setError("");
     const rented = occupancy === "rented";
@@ -1278,6 +1288,7 @@ export function FlatForm({
       ...(scope === "flat" ? { flat_number: flatNumber.trim() } : {}),
       ...(scope !== "tenant" ? { resident_name: name.trim(), mobile: mobile.trim() } : {}),
       ...(scope !== "owner" ? { occupancy,
+      ...(parsedMembers !== null ? { members_count: parsedMembers } : {}),
       tenant_name: rented ? tName.trim() || null : null,
       tenant_phone: rented ? tPhone.trim() || null : null,
       tenant_email: rented ? tEmail.trim() || null : null,
@@ -1356,6 +1367,16 @@ export function FlatForm({
             </label>
           </div>
         </div>
+        <Field
+          label="Family members living in flat"
+          type="number"
+          inputMode="numeric"
+          min={1}
+          max={50}
+          value={membersCount}
+          placeholder="e.g. 4"
+          onChange={(e) => setMembersCount(e.target.value)}
+        />
         {occupancy === "rented" ? (
           <div className="space-y-4 rounded-2xl bg-muted p-4 ring-1 ring-border">
             <p className="text-sm font-semibold">Tenant details</p>

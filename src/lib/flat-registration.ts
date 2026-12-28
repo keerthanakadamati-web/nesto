@@ -2,17 +2,34 @@
 export type Registration = {
   flat_number: string; floor: string; owner_name: string; mobile: string; owner_email: string;
   occupancy: "owner" | "rented"; tenant_name: string; tenant_phone: string; tenant_email: string;
+  members_count: string;
   parking_slot: string; vehicle_type: string; vehicle_numbers: string;
   house_tax_number: string; aadhaar_number: string;
 };
 const MOBILE = /^[6-9]\d{9}$/;
 const EMAIL = /^[^@\s]+@[^@\s]+\.[^@\s]+$/;
+
+/** Parse whole-number household member count (1..50); returns null when missing or invalid. */
+export function parseMembersCount(raw: unknown): number | null {
+  if (typeof raw === "number") {
+    return Number.isInteger(raw) && raw >= 1 && raw <= 50 ? raw : null;
+  }
+  if (typeof raw === "string") {
+    const trimmed = raw.trim();
+    if (!/^\d+$/.test(trimmed)) return null;
+    const n = Number(trimmed);
+    return Number.isInteger(n) && n >= 1 && n <= 50 ? n : null;
+  }
+  return null;
+}
+
 export function validateRegistration(v: Registration): string | null {
   if (!v.flat_number.trim()) return "Please enter your flat number.";
   if (!v.owner_name.trim()) return "Please enter the owner name.";
   if (!MOBILE.test(v.mobile.trim())) return "Please enter a valid 10-digit mobile number.";
   if (!v.owner_email.trim()) return "Please enter the owner email address.";
   if (!EMAIL.test(v.owner_email.trim())) return "Please enter a valid email address.";
+  if (parseMembersCount(v.members_count) === null) return "Please enter the number of family members (1 to 50).";
   if (!/^\d{12}$/.test(v.aadhaar_number.replace(/\s/g, ""))) return "Aadhaar number must be 12 digits.";
   if (v.occupancy === "rented") {
     if (!v.tenant_name.trim()) return "Please enter the tenant name.";

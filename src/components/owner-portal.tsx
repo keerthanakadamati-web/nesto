@@ -24,6 +24,7 @@ import { loadBillingConfiguration, loadSocietySettings } from "@/lib/configurati
 import { maintenanceStatement } from "@/lib/maintenance";
 import { societyDate } from "@/lib/accounting-date";
 import { isCommittee, roleLabel } from "@/lib/permissions";
+import { parseMembersCount } from "@/lib/flat-registration";
 import { loadUserMemberFlats } from "@/lib/flat-membership";
 import { loadSocietyDocs } from "@/lib/society-db";
 import { downloadReceipt } from "@/lib/receipt";
@@ -45,6 +46,7 @@ type Account = {
   tenant_name: string | null;
   tenant_phone: string | null;
   tenant_start: string | null;
+  members_count: number | null;
   mobile: string;
   outstanding: number;
   previous_outstanding: number;
@@ -186,6 +188,7 @@ export function OwnerPortal({ view }: { view: OwnerView }) {
             tenant_name: typeof data["tenant_name"] === "string" && data["tenant_name"].trim() ? data["tenant_name"].trim() : null,
             tenant_phone: typeof data["tenant_phone"] === "string" && data["tenant_phone"].trim() ? data["tenant_phone"].trim() : null,
             tenant_start: typeof data["tenant_start"] === "string" && data["tenant_start"].trim() ? data["tenant_start"].trim() : null,
+            members_count: parseMembersCount(data["members_count"]),
             mobile: flatBase.mobile,
             outstanding: st.outstanding,
             previous_outstanding: st.previous,
@@ -389,6 +392,7 @@ export function OwnerPortal({ view }: { view: OwnerView }) {
             accounts={visibleAccounts}
             occupancyById={occupancyById}
             activeSlug={activeSlug}
+            onUpdated={load}
           />
         ) : null}
         {view !== "dashboard" && (<>
@@ -730,11 +734,17 @@ function AccountOverview({
   accounts,
   occupancyById,
   activeSlug,
+  onUpdated,
 }: {
   accounts: Account[];
   occupancyById: Record<string, string>;
   activeSlug: string | null;
+  onUpdated: () => Promise<void>;
 }) {
+  const [editingMembersId, setEditingMembersId] = useState<string | null>(null);
+  const [membersDraft, setMembersDraft] = useState("");
+  const [membersBusy, setMembersBusy] = useState(false);
+  const [membersError, setMembersError] = useState("");
   const total = accounts.length;
   const rented = accounts.filter((a) => occupancyById[a.id] === "rented").length;
   const ownerOccupied = total - rented;
@@ -835,14 +845,92 @@ function AccountOverview({
                 </div>
               </div>
 
-              <div className="flex justify-end">
-                <Link
-                  to={societyPath(hasFlatDue ? "/my-maintenance" : "/my-payments", activeSlug) as never}
-                  className="inline-flex items-center gap-1.5 rounded-xl bg-[#13234a] px-3.5 py-2 text-xs font-bold text-white shadow-xs hover:bg-[#1a3166]"
-                >
-                  {hasFlatDue ? "Pay Bill" : "View Receipts"}
-                  <ArrowRight className="size-3.5" />
-                </Link>
+              <div className="flex flex-wrap items-center justify-between gap-2 border-t border-border pt-3">
+                {editingMembersId === a.id ? (
+                  <form
+                    className="flex w-full flex-wrap items-center gap-2"
+                    onSubmit={async (e) => {
+                      e.preventDefault();
+                      const parsed = parseMembersCount(membersDraft);
+                      if (parsed === null) {
+                        setMembersError("Enter 1 to 50.");
+                        return;
+                      }
+                      setMembersBusy(true);
+                      setMembersError("");
+                      try {
+                        await updateDoc(doc(getFirebaseFirestore(), "flats", a.id), {
+                          members_count: parsed,
+                          updated_at: new Date().toISOString(),
+                        });
+                        setEditingMembersId(null);
+                        await onUpdated();
+                      } catch {
+                        setMembersError("Could not update.");
+                      } finally {
+                        setMembersBusy(false);
+                      }
+                    }}
+                  >
+                    <input
+                      type="number"
+                      inputMode="numeric"
+                      min={1}
+                      max={50}
+                      required
+                      aria-label={`Family members for Flat ${a.flat_number}`}
+                      value={membersDraft}
+                      onChange={(e) => setMembersDraft(e.target.value)}
+                      placeholder="Members"
+                      className="h-9 w-24 rounded-xl border border-slate-300 bg-white px-2.5 text-xs font-bold text-[#13234a]"
+                    />
+                    <Button type="submit" size="sm" disabled={membersBusy}>
+                      {membersBusy ? "Saving…" : "Save"}
+                    </Button>
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="outline"
+                      disabled={membersBusy}
+                      onClick={() => {
+                        setEditingMembersId(null);
+                        setMembersError("");
+                      }}
+                    >
+                      Cancel
+                    </Button>
+                    {membersError ? <span className="text-xs text-rose-600">{membersError}</span> : null}
+                  </form>
+                ) : (
+                  <>
+                    <div className="flex items-center gap-2 text-xs text-slate-600">
+                      <span>
+                        Members:{" "}
+                        <strong className="text-[#13234a]">
+                          {a.members_count ? a.members_count : "Not set"}
+                        </strong>
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setEditingMembersId(a.id);
+                          setMembersDraft(a.members_count ? String(a.members_count) : "");
+                          setMembersError("");
+                        }}
+                        className="rounded-lg border border-slate-200 bg-slate-50 px-2 py-0.5 text-[11px] font-bold text-[#13234a] hover:bg-slate-100"
+                      >
+                        {a.members_count ? "Edit" : "+ Add"}
+                      </button>
+                    </div>
+                    <Link
+                      to={societyPath(hasFlatDue ? "/my-maintenance" : "/my-payments", activeSlug) as never}
+                      className="inline-flex items-center gap-1.5 rounded-xl bg-[#13234a] px-3.5 py-2 text-xs font-bold text-white shadow-xs hover:bg-[#1a3166]"
+                    >
+                      {hasFlatDue ? "Pay Bill" : "View Receipts"}
+                      <ArrowRight className="size-3.5" />
+                    </Link>
+                  </>
+                )}
               </div>
             </Panel>
           );
@@ -1379,6 +1467,7 @@ function TenantPanel({
 }) {
   const runManageTenant = useServerFn(manageTenantLogin);
   const [occupancy, setOccupancy] = useState<"owner" | "rented">("owner");
+  const [membersCount, setMembersCount] = useState("");
   const [name, setName] = useState("");
   const [phone, setPhone] = useState("");
   const [email, setEmail] = useState("");
@@ -1399,7 +1488,9 @@ function TenantPanel({
         typeof data["tenant_user_id"] === "string" && data["tenant_user_id"].trim()
           ? data["tenant_user_id"].trim()
           : null;
+      const parsedCount = parseMembersCount(data["members_count"]);
       setOccupancy(data["occupancy"] === "rented" ? "rented" : "owner");
+      setMembersCount(parsedCount !== null ? String(parsedCount) : "");
       setName(typeof data["tenant_name"] === "string" ? data["tenant_name"] : "");
       setPhone(typeof data["tenant_phone"] === "string" ? data["tenant_phone"] : "");
       setEmail(emailVal);
@@ -1412,6 +1503,11 @@ function TenantPanel({
 
   async function save(e: React.FormEvent) {
     e.preventDefault();
+    const parsedMembers = parseMembersCount(membersCount);
+    if (membersCount.trim() && parsedMembers === null) {
+      setError("Family members count must be between 1 and 50.");
+      return;
+    }
     setBusy(true);
     setError("");
     setOk("");
@@ -1428,6 +1524,7 @@ function TenantPanel({
         }
         await updateDoc(doc(db, "flats", flatId), {
           occupancy: "owner",
+          ...(parsedMembers !== null ? { members_count: parsedMembers } : {}),
           tenant_name: null,
           tenant_phone: null,
           tenant_email: null,
@@ -1474,6 +1571,12 @@ function TenantPanel({
           setError(res.error);
           return;
         }
+        if (parsedMembers !== null) {
+          await updateDoc(doc(db, "flats", flatId), {
+            members_count: parsedMembers,
+            updated_at: new Date().toISOString(),
+          });
+        }
         setTenantUserId("linked");
         setLinkedEmail(res.email ?? trimmedEmail);
         setPassword("");
@@ -1490,6 +1593,7 @@ function TenantPanel({
 
       await updateDoc(doc(db, "flats", flatId), {
         occupancy: "rented",
+        ...(parsedMembers !== null ? { members_count: parsedMembers } : {}),
         tenant_name: name.trim() || null,
         tenant_phone: phone.trim() || null,
         tenant_email: trimmedEmail || null,
@@ -1560,6 +1664,21 @@ function TenantPanel({
             Saving as <strong>Owner Occupied</strong> will automatically unlink the current tenant login so they lose access.
           </p>
         ) : null}
+        <Field
+          label="Family members living in flat"
+          type="number"
+          inputMode="numeric"
+          min={1}
+          max={50}
+          value={membersCount}
+          placeholder="e.g. 4"
+          hint={
+            occupancy === "rented"
+              ? "Total tenant / household members living in this flat — updates Flats & Residents directly."
+              : "Total family members living in this flat — updates Flats & Residents directly."
+          }
+          onChange={(e) => setMembersCount(e.target.value)}
+        />
         {occupancy === "rented" ? (
           <>
             <Field label="Tenant name" value={name} required onChange={(e) => setName(e.target.value)} />

@@ -75,6 +75,7 @@ export interface FlatRegistrationRow {
   floor: string | null;
   house_tax_number: string | null;
   id: string;
+  members_count?: number | null;
   mobile: string;
   occupancy: string;
   owner_email: string | null;

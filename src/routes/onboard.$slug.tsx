@@ -6,7 +6,7 @@ import { BrandLogo } from "@/components/brand-logo";
 import { Field, Notice, Panel } from "@/components/app-ui";
 import { Button } from "@/components/ui/button";
 import { getFirebaseFirestore } from "@/integrations/firebase/client";
-import { validateRegistration, type Registration } from "@/lib/flat-registration";
+import { parseMembersCount, validateRegistration, type Registration } from "@/lib/flat-registration";
 import { notifyFlatRegistrationSubmitted } from "@/lib/push.functions";
 
 export const Route = createFileRoute("/onboard/$slug")({
@@ -23,7 +23,7 @@ export const Route = createFileRoute("/onboard/$slug")({
   component: Onboard,
 });
 
-const empty: Registration = { flat_number: "", floor: "", owner_name: "", mobile: "", owner_email: "", occupancy: "owner", tenant_name: "", tenant_phone: "", tenant_email: "", parking_slot: "", vehicle_type: "none", vehicle_numbers: "", house_tax_number: "", aadhaar_number: "" };
+const empty: Registration = { flat_number: "", floor: "", owner_name: "", mobile: "", owner_email: "", occupancy: "owner", tenant_name: "", tenant_phone: "", tenant_email: "", members_count: "", parking_slot: "", vehicle_type: "none", vehicle_numbers: "", house_tax_number: "", aadhaar_number: "" };
 const selectClass = "mt-1.5 w-full rounded-lg bg-card px-3 py-2.5 ring-1 ring-input";
 
 function Onboard() {
@@ -65,6 +65,7 @@ function Onboard() {
         tenant_name: v.occupancy === "rented" ? v.tenant_name.trim() : "",
         tenant_phone: v.occupancy === "rented" ? v.tenant_phone.trim() : "",
         tenant_email: v.occupancy === "rented" ? v.tenant_email.trim().toLowerCase() : "",
+        members_count: parseMembersCount(v.members_count),
         parking_slot: v.parking_slot.trim(),
         vehicle_numbers: v.vehicle_numbers.trim(),
         house_tax_number: v.house_tax_number.trim(),
@@ -132,6 +133,22 @@ function Onboard() {
                 />
               </div>
             )}
+            <Field
+              label="Family members living in flat *"
+              type="number"
+              inputMode="numeric"
+              min={1}
+              max={50}
+              required
+              placeholder="e.g. 4"
+              value={v.members_count}
+              onChange={set("members_count")}
+              hint={
+                v.occupancy === "rented"
+                  ? "Total tenant / household members living in this flat."
+                  : "Total family members living in this flat."
+              }
+            />
             <div className="grid grid-cols-2 gap-3"><Field label="Parking slot" value={v.parking_slot} onChange={set("parking_slot")} maxLength={30} />
               <label className="block"><span className="text-sm font-medium text-muted-foreground">Vehicle</span>
                 <select className={selectClass} value={v.vehicle_type} onChange={set("vehicle_type")}><option value="none">None</option><option value="2-wheeler">2-wheeler</option><option value="4-wheeler">4-wheeler</option><option value="both">Both</option></select></label></div>

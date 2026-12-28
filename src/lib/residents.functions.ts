@@ -18,6 +18,7 @@ import { fsAddDoc, fsGetDoc, fsGetTargetUserRole, fsPatchDoc, fsQueryEqual } fro
 import { belongsToSociety, extractRole } from "@/lib/society-scope";
 import { linkUnlinkedFlatsForUser } from "@/lib/flat-link.server";
 import { canApproveFlatRegistration } from "@/lib/permissions";
+import { parseMembersCount } from "@/lib/flat-registration";
 import { resolveTenantLoginCallerAccess, validateTenantLinkTarget } from "@/lib/tenant-login-policy";
 
 const schema = z.object({
@@ -341,6 +342,7 @@ export const approveFlatRegistration = createServerFn({ method: "POST" })
 
     const ownerEmail = typeof reg["owner_email"] === "string" ? reg["owner_email"].trim().toLowerCase() : "";
     const occupancy = String(reg["occupancy"] ?? "owner");
+    const membersCount = parseMembersCount(reg["members_count"]);
     const tenantEmail =
       occupancy === "rented" && typeof reg["tenant_email"] === "string"
         ? reg["tenant_email"].trim().toLowerCase()
@@ -354,6 +356,9 @@ export const approveFlatRegistration = createServerFn({ method: "POST" })
         String(f["flat_number"] ?? "").trim().toLowerCase() === flatNumber.toLowerCase(),
     );
     let flatId = flat ? String(flat["id"]) : "";
+    if (flatId && membersCount !== null && flat?.["members_count"] == null) {
+      await patchFlatRecord(flatId, { members_count: membersCount, updated_at: now });
+    }
     if (!flatId) {
       const limit = await getSocietyFlatLimit(context.firebaseToken, societyId);
       if (limit !== null) {
@@ -370,6 +375,7 @@ export const approveFlatRegistration = createServerFn({ method: "POST" })
         mobile: String(reg["mobile"] ?? ""),
         owner_email: ownerEmail || null,
         occupancy,
+        members_count: membersCount,
         tenant_name: reg["tenant_name"] ?? null,
         tenant_phone: reg["tenant_phone"] ?? null,
         tenant_email: tenantEmail || null,

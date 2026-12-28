@@ -5,8 +5,9 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { collection, doc, getDocs, query, updateDoc, where } from "firebase/firestore";
 import { getFirebaseFirestore } from "@/integrations/firebase/client";
+import { parseMembersCount } from "@/lib/flat-registration";
 
-type Details = { id: string; flat_number: string; mobile: string; floor: string | null; parking_slot: string | null; vehicle_type: string | null; vehicle_numbers: string | null; house_tax_number: string | null; aadhaar_number: string | null };
+type Details = { id: string; flat_number: string; mobile: string; floor: string | null; members_count: number | null; parking_slot: string | null; vehicle_type: string | null; vehicle_numbers: string | null; house_tax_number: string | null; aadhaar_number: string | null };
 const vehicleLabel: Record<string, string> = { none: "No vehicle", "2-wheeler": "2-wheeler", "4-wheeler": "4-wheeler", both: "2 & 4-wheeler" };
 
 export function MyFlatDetails({ userId }: { userId: string }) {
@@ -23,6 +24,7 @@ export function MyFlatDetails({ userId }: { userId: string }) {
           flat_number: String(data["flat_number"] ?? ""),
           mobile: String(data["mobile"] ?? ""),
           floor: typeof data["floor"] === "string" ? data["floor"] : null,
+          members_count: parseMembersCount(data["members_count"]),
           parking_slot: typeof data["parking_slot"] === "string" ? data["parking_slot"] : null,
           vehicle_type: typeof data["vehicle_type"] === "string" ? data["vehicle_type"] : null,
           vehicle_numbers: typeof data["vehicle_numbers"] === "string" ? data["vehicle_numbers"] : null,
@@ -39,13 +41,13 @@ export function MyFlatDetails({ userId }: { userId: string }) {
     ? <EditForm key={f.id} flat={f} onDone={async () => { setEditing(null); await load(); }} />
     : <Panel key={f.id} className="mt-6">
       <div className="flex items-center justify-between gap-3"><p className="font-display text-xl font-semibold tracking-tight">Flat {f.flat_number} details</p><Button size="sm" variant="outline" onClick={() => setEditing(f.id)}><Pencil />Edit</Button></div>
-      <dl className="mt-4 space-y-3 text-sm">{[["Mobile", f.mobile], ["Floor", f.floor], ["Parking slot", f.parking_slot], ["Vehicle", f.vehicle_type ? vehicleLabel[f.vehicle_type] ?? f.vehicle_type : null], ["Vehicle numbers", f.vehicle_numbers], ["House tax number", f.house_tax_number], ["Aadhaar", f.aadhaar_number ? `XXXX XXXX ${f.aadhaar_number.slice(-4)}` : null]].map(([k, v]) => <div key={k} className="flex flex-wrap justify-between gap-3"><dt className="text-muted-foreground">{k}</dt><dd className="min-w-0 break-words font-medium">{v || "—"}</dd></div>)}</dl>
+      <dl className="mt-4 space-y-3 text-sm">{[["Mobile", f.mobile], ["Floor", f.floor], ["Family members", f.members_count ? `${f.members_count}` : null], ["Parking slot", f.parking_slot], ["Vehicle", f.vehicle_type ? vehicleLabel[f.vehicle_type] ?? f.vehicle_type : null], ["Vehicle numbers", f.vehicle_numbers], ["House tax number", f.house_tax_number], ["Aadhaar", f.aadhaar_number ? `XXXX XXXX ${f.aadhaar_number.slice(-4)}` : null]].map(([k, v]) => <div key={k} className="flex flex-wrap justify-between gap-3"><dt className="text-muted-foreground">{k}</dt><dd className="min-w-0 break-words font-medium">{v || "—"}</dd></div>)}</dl>
       <p className="mt-3 text-xs text-muted-foreground">To change flat number or Aadhaar, ask the committee.</p>
     </Panel>)}</>;
 }
 
 function EditForm({ flat, onDone }: { flat: Details; onDone: () => Promise<void> }) {
-  const [v, setV] = useState({ mobile: flat.mobile ?? "", floor: flat.floor ?? "", parking: flat.parking_slot ?? "", type: flat.vehicle_type ?? "none", numbers: flat.vehicle_numbers ?? "", tax: flat.house_tax_number ?? "" });
+  const [v, setV] = useState({ mobile: flat.mobile ?? "", floor: flat.floor ?? "", members: flat.members_count ? String(flat.members_count) : "", parking: flat.parking_slot ?? "", type: flat.vehicle_type ?? "none", numbers: flat.vehicle_numbers ?? "", tax: flat.house_tax_number ?? "" });
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const set = (k: keyof typeof v) => (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>) => setV({ ...v, [k]: e.target.value });
@@ -53,10 +55,13 @@ function EditForm({ flat, onDone }: { flat: Details; onDone: () => Promise<void>
     <form className="mt-4 grid gap-3 sm:grid-cols-2" onSubmit={async (e) => { e.preventDefault(); setBusy(true); setError("");
       const cleanedMobile = v.mobile.replace(/\D/g, "");
       if (cleanedMobile.length !== 10) { setBusy(false); setError("Mobile must be 10 digits."); return; }
+      const parsedMembers = v.members.trim() ? parseMembersCount(v.members) : null;
+      if (v.members.trim() && parsedMembers === null) { setBusy(false); setError("Family members must be between 1 and 50."); return; }
       try {
         await updateDoc(doc(getFirebaseFirestore(), "flats", flat.id), {
           mobile: cleanedMobile,
           floor: v.floor.trim() || null,
+          members_count: parsedMembers,
           parking_slot: v.parking.trim() || null,
           vehicle_type: v.type,
           vehicle_numbers: v.type === "none" ? null : v.numbers.trim() || null,
@@ -71,6 +76,7 @@ function EditForm({ flat, onDone }: { flat: Details; onDone: () => Promise<void>
       } }}>
       <label className="text-sm">Mobile<Input inputMode="numeric" maxLength={10} required value={v.mobile} onChange={set("mobile")} /></label>
       <label className="text-sm">Floor<Input maxLength={20} value={v.floor} onChange={set("floor")} /></label>
+      <label className="text-sm">Family members<Input type="number" inputMode="numeric" min={1} max={50} placeholder="e.g. 4" value={v.members} onChange={set("members")} /></label>
       <label className="text-sm">Parking slot<Input maxLength={30} value={v.parking} onChange={set("parking")} /></label>
       <label className="text-sm">Vehicle<select className="mt-1 h-10 w-full rounded-md border border-input bg-background px-3" value={v.type} onChange={set("type")}>{Object.entries(vehicleLabel).map(([k, l]) => <option key={k} value={k}>{l}</option>)}</select></label>
       {v.type !== "none" && <label className="text-sm sm:col-span-2">Vehicle numbers<Input maxLength={120} placeholder="e.g. TS09AB1234, TS07CD5678" value={v.numbers} onChange={set("numbers")} /></label>}
