@@ -291,34 +291,6 @@ function buildSections(
     ];
   }
 
-  if (role === "treasurer") {
-    return [
-      {
-        title: "Society Finance & Records",
-        subtitle: "Finance desk",
-        tiles: [
-          { label: "Finances", shortLabel: "Finances", icon: Landmark, to: "/fund", tone: "navy" },
-          { label: "Flats & Residents", shortLabel: "Flats", icon: DoorOpen, to: "/flats", tone: "sky" },
-          { label: "Documents", shortLabel: "Documents", icon: Files, to: "/documents", tone: "emerald" },
-          { label: "Managing Committee", shortLabel: "Committee", icon: Award, to: "/committee", tone: "indigo" },
-        ],
-      },
-      {
-        title: "Community & Operations",
-        subtitle: "Society",
-        tiles: [
-          { label: "Society Care", shortLabel: "Care", icon: PhoneCall, to: "/directory", tone: "sky-soft" },
-          { label: "Equipment & AMC", shortLabel: "Equipment", icon: Wrench, to: "/equipment", tone: "amber-soft" },
-          { label: "Announcements", shortLabel: "Notices", icon: Megaphone, to: "/announcements", tone: "rose-circle" },
-          { label: "Complaints", shortLabel: "Complaints", icon: MessageSquare, to: "/complaints", tone: "orange-circle", badgeCount: pendingComplaints },
-          { label: "Polls & Voting", shortLabel: "Polls", icon: Vote, to: "/polls", tone: "cyan-circle" },
-          { label: "Settings", shortLabel: "Settings", icon: Settings, to: "/settings", tone: "slate-circle" },
-        ],
-      },
-      buildPersonalSection(houseTaxDueCount),
-    ];
-  }
-
   if (isCommittee(role)) {
     return [
       {

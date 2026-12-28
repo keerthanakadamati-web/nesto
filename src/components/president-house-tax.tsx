@@ -37,7 +37,8 @@ export function PresidentHouseTax({
   standalone?: boolean;
 }) {
   const { role, name } = useSessionRole();
-  const visible = role === "president" || role === "secretary" || role === "admin";
+  const visible = isCommittee(role);
+  const canRemind = role === "president" || role === "secretary" || role === "admin";
   const [expanded, setExpanded] = useState(true);
   const showRows = standalone || expanded;
   const [filter, setFilter] = useState<"all" | "unpaid" | "paid">("all");
@@ -249,7 +250,7 @@ export function PresidentHouseTax({
                             <CheckCircle2 className="size-3.5" />
                             Done
                           </span>
-                        ) : (
+                        ) : canRemind ? (
                           <div className="flex flex-wrap justify-end gap-1.5">
                             {r.residentUserId ? (
                               <Button
@@ -275,6 +276,8 @@ export function PresidentHouseTax({
                               </a>
                             ) : null}
                           </div>
+                        ) : (
+                          <span className="text-xs text-muted-foreground">View only</span>
                         )}
                       </td>
                     </tr>
@@ -297,7 +300,7 @@ export function HouseTaxTrackerPage() {
   const navigate = useNavigate();
   const isTenantView = role === "resident" && !portal.loading && portal.mode === "tenant";
   const isOwnerResident = role === "resident" && !isTenantView;
-  const allowed = role === "president" || role === "secretary" || role === "admin" || isOwnerResident;
+  const allowed = isCommittee(role) || isOwnerResident;
   const [flats, setFlats] = useState<SocietyHouseTaxFlat[]>([]);
   const [resolvedSocietyId, setResolvedSocietyId] = useState<string | null>(societyId ?? null);
   const [ready, setReady] = useState(false);

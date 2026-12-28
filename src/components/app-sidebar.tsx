@@ -63,25 +63,7 @@ function Navigation() {
       { label: "Technical Support", icon: LifeBuoy, to: "/support" },
       { label: "Website Renewal", icon: BadgeCheck, to: "/license" },
     ]
-  ) : role === "treasurer" ? [
-    { label: "Home", icon: Home, to: home },
-    { label: "Dashboard", icon: LayoutDashboard, to: home, summaryView: true },
-    { label: "My Flat & Maintenance", icon: UserRound, to: "/my-maintenance" },
-    { label: "My Receipts", icon: Receipt, to: "/my-payments" },
-    { label: "My House Tax", icon: Building2, to: "/my-house-tax" },
-    { label: "My Daily Expenses", icon: Wallet, to: "/daily-expenses" },
-    { label: "Flats & Residents", icon: DoorOpen, to: "/flats" },
-    { label: "Announcements", icon: Megaphone, to: "/announcements" },
-    { label: "Maintenance", icon: HandCoins, to: "/maintenance" },
-    { label: "Finances", icon: Landmark, to: "/fund" },
-    { label: "Complaints", icon: MessageSquare, to: "/complaints" },
-    { label: "Documents", icon: Files, to: "/documents" },
-    { label: "Proposals / History", icon: History, to: "/approvals" },
-    { label: "Society Care", icon: PhoneCall, to: "/directory" },
-    { label: "Equipment & AMC", icon: Wrench, to: "/equipment" },
-    { label: "Polls & Voting", icon: Vote, to: "/polls" },
-    { label: "Managing Committee", icon: Award, to: "/committee" },
-  ] : isCommittee(role) ? [
+  ) : isCommittee(role) ? [
     { label: "Home", icon: Home, to: home },
     { label: "Dashboard", icon: LayoutDashboard, to: home, summaryView: true },
     { label: "My Flat & Maintenance", icon: UserRound, to: "/my-maintenance" },

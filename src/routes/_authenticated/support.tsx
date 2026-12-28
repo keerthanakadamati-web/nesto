@@ -130,7 +130,25 @@ function SupportPage() {
   useEffect(() => { if (!file) { setPreview(""); return; } const u = URL.createObjectURL(file); setPreview(u); return () => URL.revokeObjectURL(u); }, [file]);
 
   if (loading) return <PageLoader title="Loading support…" />;
-  if (!canRaise && !isAdmin) return <main className="p-6"><p>Technical support is available for the President and Secretary.</p></main>;
+  if (!canRaise && !isAdmin) {
+    return (
+      <main className="mx-auto max-w-2xl px-4 py-8">
+        <div className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
+          <div className="flex items-center gap-3 text-[#13234a]">
+            <div className="flex size-10 items-center justify-center rounded-xl bg-emerald-50 text-emerald-700">
+              <LifeBuoy className="size-5" />
+            </div>
+            <div>
+              <h1 className="text-lg font-bold">Technical Support</h1>
+              <p className="text-sm text-muted-foreground">
+                Support tickets can be submitted by the society President or Secretary.
+              </p>
+            </div>
+          </div>
+        </div>
+      </main>
+    );
+  }
 
   const pick = (f: File | undefined) => {
     if (!f) return;
