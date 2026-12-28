@@ -1,11 +1,13 @@
+import { parseMembersCount } from "./flat-registration";
+
 export const FLAT_COLUMNS = [
   "Flat Number", "Floor", "Owner or Tenant", "Owner Name", "Tenant Name", "Mobile Number",
-  "Parking Slot", "Vehicle Type (2/4/Both/None)", "Vehicle Numbers", "House Tax Assessment Number (optional)", "Aadhaar Number", "Owner Login Email (optional)",
+  "Parking Slot", "Vehicle Type (2/4/Both/None)", "Vehicle Numbers", "House Tax Assessment Number (optional)", "Aadhaar Number", "Owner Login Email (optional)", "Family Members (optional)",
 ] as const;
 
 export type FlatImportRow = {
   flat_number: string; floor: string; occupancy: "owner" | "tenant"; owner_name: string; tenant_name: string;
-  mobile: string; parking_slot: string; vehicle_type: string; vehicle_numbers: string; house_tax_number: string; aadhaar_number: string; email: string;
+  mobile: string; parking_slot: string; vehicle_type: string; vehicle_numbers: string; house_tax_number: string; aadhaar_number: string; email: string; members_count: number | null;
 };
 export type ParsedRow = { line: number; row: FlatImportRow; errors: string[] };
 
@@ -31,10 +33,13 @@ export function parseFlatGrid(grid: unknown[][]): ParsedRow[] {
     const get = (k: number) => { const c = idx[k] ?? -1; return c < 0 ? "" : s(cells[c]); };
     if (cells.every((c) => s(c) === "")) return;
     const occRaw = get(2).toLowerCase();
+    const rawMembers = get(12);
+    const parsedMembers = rawMembers ? parseMembersCount(rawMembers) : null;
     const row: FlatImportRow = {
       flat_number: get(0), floor: get(1), occupancy: occRaw.startsWith("t") ? "tenant" : "owner",
       owner_name: get(3), tenant_name: get(4), mobile: get(5).replace(/\D/g, ""), parking_slot: get(6),
       vehicle_type: vehicle(get(7)), vehicle_numbers: get(8).toUpperCase(), house_tax_number: get(9), aadhaar_number: get(10).replace(/\s|-/g, ""), email: get(11).toLowerCase(),
+      members_count: parsedMembers,
     };
     const errors: string[] = [];
     if (!row.flat_number) errors.push("Flat number missing");
@@ -48,6 +53,7 @@ export function parseFlatGrid(grid: unknown[][]): ParsedRow[] {
     if (!/^\d{12}$/.test(row.aadhaar_number)) errors.push("Aadhaar must be 12 digits");
     if (row.email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(row.email)) errors.push("Login email is not valid");
     if (get(7) && !row.vehicle_type) errors.push("Vehicle type must be 2, 4, Both or None");
+    if (rawMembers && parsedMembers === null) errors.push("Family members must be 1 to 50");
     out.push({ line: i + 2, row, errors });
   });
   return out;

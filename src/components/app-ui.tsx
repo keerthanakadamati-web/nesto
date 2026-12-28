@@ -1,4 +1,5 @@
 import type { ReactNode } from "react";
+import { createPortal } from "react-dom";
 
 import { STATUS_LABEL } from "@/lib/format";
 import { cn } from "@/lib/utils";
@@ -257,9 +258,9 @@ export function Modal({
   children: ReactNode;
   onClose: () => void;
 }) {
-  return (
+  const overlay = (
     <div className="fixed inset-0 z-50 flex items-end justify-center bg-[#0f172a]/50 p-4 backdrop-blur-xs sm:items-center">
-      <div role="dialog" aria-modal="true" aria-label={title} className="max-h-[90vh] w-full max-w-lg overflow-y-auto rounded-2xl border border-slate-200 bg-white p-5 shadow-xl sm:p-6">
+      <div role="dialog" aria-modal="true" aria-label={title} className="max-h-[90vh] w-full max-w-lg overflow-y-auto rounded-2xl border border-slate-200 bg-white p-5 text-slate-900 shadow-xl sm:p-6">
         <div className="flex items-start justify-between gap-4">
           <h3 className="font-display text-xl font-bold tracking-tight text-[#13234a] sm:text-2xl">{title}</h3>
           <QuietButton onClick={onClose}>Close</QuietButton>
@@ -268,6 +269,7 @@ export function Modal({
       </div>
     </div>
   );
+  return typeof document !== "undefined" ? createPortal(overlay, document.body) : overlay;
 }
 
 export function Notice({ tone, children }: { tone: "error" | "ok"; children: ReactNode }) {

@@ -29,4 +29,13 @@ describe("owner login email column", () => {
   it("makes a password with flat number, symbol and digits", () => {
     expect(mtp("A-101", () => 0)).toBe("FlatA101#1000aa");
   });
+  it("parses optional Family Members column when present and validates range 1..50", () => {
+    const base = ["101", "1", "Owner", "Ram", "", "9876543210", "", "", "", "", "123412341234", "ram@mail.com"];
+    const rows = pfg([[...FC], [...base, "4"], ["102", ...base.slice(1), "0"], ["103", ...base.slice(1), ""]]);
+    expect(rows[0]?.row.members_count).toBe(4);
+    expect(rows[0]?.errors).toEqual([]);
+    expect(rows[1]?.errors).toContain("Family members must be 1 to 50");
+    expect(rows[2]?.row.members_count).toBeNull();
+    expect(rows[2]?.errors).toEqual([]);
+  });
 });

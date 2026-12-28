@@ -12,7 +12,7 @@ type LoginResult = { flat: string; name: string; email: string; password: string
 
 export async function downloadFlatTemplate() {
   const XLSX = await import("xlsx");
-  const ws = XLSX.utils.aoa_to_sheet([[...FLAT_COLUMNS], ["101", "1st Floor", "Owner", "Ramesh Kumar", "", "9876543210", "P-01", "4", "TS09AB1234", "", "123412341234", "ramesh@example.com"], ["102", "1st Floor", "Tenant", "Sita Devi", "Anil Rao", "9876500000", "P-02", "2", "TS10CD5678", "HT-5521", "432143214321", "sita@example.com"]]);
+  const ws = XLSX.utils.aoa_to_sheet([[...FLAT_COLUMNS], ["101", "1st Floor", "Owner", "Ramesh Kumar", "", "9876543210", "P-01", "4", "TS09AB1234", "", "123412341234", "ramesh@example.com", "4"], ["102", "1st Floor", "Tenant", "Sita Devi", "Anil Rao", "9876500000", "P-02", "2", "TS10CD5678", "HT-5521", "432143214321", "sita@example.com", "3"]]);
   ws["!cols"] = FLAT_COLUMNS.map((c) => ({ wch: Math.max(14, c.length + 2) }));
   const wb = XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wb, ws, "Flats");
   XLSX.writeFile(wb, "Flats-Upload-Template.xlsx");
@@ -81,9 +81,10 @@ export function FlatExcelImport({ societyId, societyName, onClose, onDone }: { s
       }
       const now = new Date().toISOString();
       for (const item of good) {
-        const { email, owner_name, occupancy, ...rest } = item.row;
+        const { email, owner_name, occupancy, members_count, ...rest } = item.row;
         const canonical = {
           ...rest,
+          ...(members_count !== null ? { members_count } : {}),
           society_id: societyId,
           resident_name: owner_name,
           owner_email: email || null,

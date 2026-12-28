@@ -3,6 +3,7 @@ import { Link } from "@tanstack/react-router";
 import { Bell, Check, Copy, Download, ExternalLink, MessageCircle, X } from "lucide-react";
 import { collection, doc, getDoc, getDocs, getDocsFromServer, query, updateDoc, where } from "firebase/firestore";
 import { Notice, Panel } from "@/components/app-ui";
+import { FlatExcelExportModal } from "@/components/flat-excel-export-modal";
 import { Button } from "@/components/ui/button";
 import { getFirebaseFirestore, getFirebaseUser } from "@/integrations/firebase/client";
 import { fetchUserRole, useSessionRole } from "@/lib/session";
@@ -32,6 +33,7 @@ export function FlatRegistrations({
   const [society, setSociety] = useState<{ slug: string; name: string } | null>(null);
   const approve = useServerFn(approveFlatRegistration);
   const [msg, setMsg] = useState<{ tone: "ok" | "error"; text: string } | null>(null);
+  const [exportOpen, setExportOpen] = useState(false);
   const load = useCallback(async () => {
     try {
       const db = getFirebaseFirestore();
@@ -148,12 +150,25 @@ export function FlatRegistrations({
       setMsg({ tone: "error", text: "Could not update. Please try again." });
     }
   }
-  async function exportExcel() {
-    const XLSX = await import("xlsx");
-    const sheet = XLSX.utils.json_to_sheet(rows.map((r) => ({ "Flat": r.flat_number, "Floor": r.floor ?? "", "Owner": r.owner_name, "Mobile": r.mobile, "Email": r.owner_email ?? "", "Lives here": r.occupancy === "owner" ? "Owner" : "Tenant", "Family members": r.members_count ?? "", "Tenant": r.tenant_name ?? "", "Tenant mobile": r.tenant_phone ?? "", "Tenant email": r.tenant_email ?? "", "Parking": r.parking_slot ?? "", "Vehicle": r.vehicle_type ?? "", "Vehicle numbers": r.vehicle_numbers ?? "", "House tax no.": r.house_tax_number ?? "", "Aadhaar": maskAadhaar(r.aadhaar_number), "Status": r.status, "Sent on": String(r.created_at ?? "").slice(0, 10) })));
-    const book = XLSX.utils.book_new(); XLSX.utils.book_append_sheet(book, sheet, "Flat details");
-    XLSX.writeFile(book, `${(society?.name ?? "Apartment-Society").replace(/\s+/g, "-")}-flat-details.xlsx`);
-  }
+  const exportRows = rows.map((r) => ({
+    flat_number: r.flat_number,
+    owner_name: r.owner_name,
+    floor: r.floor,
+    mobile: r.mobile,
+    owner_email: r.owner_email,
+    occupancy: r.occupancy,
+    members_count: r.members_count ?? null,
+    tenant_name: r.tenant_name,
+    tenant_phone: r.tenant_phone,
+    tenant_email: r.tenant_email ?? null,
+    parking_slot: r.parking_slot,
+    vehicle_type: r.vehicle_type,
+    vehicle_numbers: r.vehicle_numbers,
+    house_tax_number: r.house_tax_number,
+    aadhaar_number: maskAadhaar(r.aadhaar_number),
+    status: r.status,
+    created_at: r.created_at,
+  }));
 
   if (mode === "approvals") {
     if (!pending.length && !proposalCount && !msg) return null;
@@ -212,8 +227,18 @@ export function FlatRegistrations({
         {link && <Button asChild><a href={whatsappInvite(society?.name ?? "Apartment Society", link)} target="_blank" rel="noreferrer"><MessageCircle />Share on WhatsApp</a></Button>}
         {link && <Button variant="outline" onClick={() => { void navigator.clipboard.writeText(link); setMsg({ tone: "ok", text: "Link copied." }); }}><Copy />Copy link</Button>}
         {localPath && <Button asChild variant="outline"><a href={localPath} target="_blank" rel="noreferrer"><ExternalLink />Open form</a></Button>}
-        {rows.length > 0 && <Button variant="outline" onClick={exportExcel}><Download />Download Excel</Button>}
+        {rows.length > 0 && <Button variant="outline" onClick={() => setExportOpen(true)}><Download />Download Excel</Button>}
       </div>
+      {exportOpen && (
+        <FlatExcelExportModal
+          title="Download flat details (Excel)"
+          sheetName="Flat details"
+          fileName={`${(society?.name ?? "Apartment-Society").replace(/\s+/g, "-")}-flat-details.xlsx`}
+          rows={exportRows}
+          includeSubmissionMeta
+          onClose={() => setExportOpen(false)}
+        />
+      )}
       <p className="mt-3 text-sm"><b>{pending.length}</b> waiting · <b>{rows.filter((r) => r.status === "imported").length}</b> added</p>
       {msg && <Notice tone={msg.tone}>{msg.text}</Notice>}
       {pending.length > 0 && <ul className="mt-3 divide-y divide-border">{pending.map((r) => (
