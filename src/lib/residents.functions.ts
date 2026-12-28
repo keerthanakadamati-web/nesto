@@ -278,10 +278,13 @@ export const approveFlatRegistration = createServerFn({ method: "POST" })
   .middleware([requireFirebaseAuth])
   .inputValidator((data: unknown) => z.object({ id: z.string().min(1) }).parse(data))
   .handler(async ({ data, context }) => {
-    const caller = await requireRegistrationManager(context.firebaseToken, context.userId);
-    const reg = await fsGetDoc(context.firebaseToken, `flat_registrations/${data.id}`);
+    const [caller, reg] = await Promise.all([
+      requireRegistrationManager(context.firebaseToken, context.userId),
+      fsGetDoc(context.firebaseToken, `flat_registrations/${data.id}`),
+    ]);
     if (!reg) throw new Error("Submission not found.");
     if (reg["status"] === "imported") throw new Error("This submission has already been imported.");
+    if (reg["status"] === "importing") throw new Error("This flat is already being added. Please wait a moment.");
 
     const now = new Date().toISOString();
     const flatNumber = String(reg["flat_number"] ?? "").trim();
@@ -289,6 +292,10 @@ export const approveFlatRegistration = createServerFn({ method: "POST" })
     if ((caller.role === "president" || caller.role === "secretary") && !belongsToSociety(societyId, caller.societyId)) {
       throw new Error("This submission belongs to another society.");
     }
+    await fsPatchDoc(context.firebaseToken, `flat_registrations/${data.id}`, {
+      status: "importing",
+      updated_at: now,
+    });
 
     // Secretaries lack direct Firebase Auth Cloud Function & `user_roles` client write access, so use worker admin REST.
     const useAdminRestPath = caller.role === "secretary";
@@ -349,26 +356,36 @@ export const approveFlatRegistration = createServerFn({ method: "POST" })
         : "";
     const tenantPhone = occupancy === "rented" ? String(reg["tenant_phone"] ?? "").trim() : "";
 
-    const allFlats = await fsQueryEqual(context.firebaseToken, "flats", "society_id", societyId);
+    const [allFlats, limit] = await Promise.all([
+      fsQueryEqual(context.firebaseToken, "flats", "society_id", societyId),
+      getSocietyFlatLimit(context.firebaseToken, societyId),
+    ]);
     const flat = allFlats.find(
       (f) =>
         belongsToSociety(f["society_id"], societyId) &&
         normalizeFlatKey(f["flat_number"]) === normalizeFlatKey(flatNumber),
     );
     if (flat) {
+      await fsPatchDoc(context.firebaseToken, `flat_registrations/${data.id}`, {
+        status: "pending",
+        updated_at: new Date().toISOString(),
+      }).catch(() => {});
       throw new Error(
         `Duplicate flat: Flat ${flatNumber} already exists in Flats & Residents. Reject this duplicate submission instead.`,
       );
     }
-    let flatId = "";
-    if (!flatId) {
-      const limit = await getSocietyFlatLimit(context.firebaseToken, societyId);
-      if (limit !== null) {
-        const societyFlats = allFlats.filter((f) => belongsToSociety(f["society_id"], societyId));
-        if (societyFlats.length >= limit) {
-          throw new Error(`Flat limit reached (${limit} flats). Ask Admin to increase total flats.`);
-        }
+    if (limit !== null) {
+      const societyFlats = allFlats.filter((f) => belongsToSociety(f["society_id"], societyId));
+      if (societyFlats.length >= limit) {
+        await fsPatchDoc(context.firebaseToken, `flat_registrations/${data.id}`, {
+          status: "pending",
+          updated_at: new Date().toISOString(),
+        }).catch(() => {});
+        throw new Error(`Flat limit reached (${limit} flats). Ask Admin to increase total flats.`);
       }
+    }
+    let flatId = "";
+    try {
       flatId = await fsAddDoc(context.firebaseToken, "flats", {
         society_id: societyId,
         flat_number: flatNumber,
@@ -391,6 +408,12 @@ export const approveFlatRegistration = createServerFn({ method: "POST" })
         created_at: now,
         updated_at: now,
       });
+    } catch (err) {
+      await fsPatchDoc(context.firebaseToken, `flat_registrations/${data.id}`, {
+        status: "pending",
+        updated_at: new Date().toISOString(),
+      }).catch(() => {});
+      throw err;
     }
     await fsPatchDoc(context.firebaseToken, `flat_registrations/${data.id}`, {
       status: "imported",

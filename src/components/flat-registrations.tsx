@@ -1,6 +1,6 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { Link } from "@tanstack/react-router";
-import { Bell, Check, Copy, Download, ExternalLink, MessageCircle, X } from "lucide-react";
+import { Bell, Check, Copy, Download, ExternalLink, Loader2, MessageCircle, X } from "lucide-react";
 import { collection, doc, getDoc, getDocs, getDocsFromServer, query, updateDoc, where } from "firebase/firestore";
 import { Notice, Panel } from "@/components/app-ui";
 import { FlatExcelExportModal } from "@/components/flat-excel-export-modal";
@@ -36,6 +36,8 @@ export function FlatRegistrations({
   const approve = useServerFn(approveFlatRegistration);
   const [msg, setMsg] = useState<{ tone: "ok" | "error"; text: string } | null>(null);
   const [exportOpen, setExportOpen] = useState(false);
+  const [busyId, setBusyId] = useState<string | null>(null);
+  const busyRef = useRef(false);
   const load = useCallback(async () => {
     try {
       const db = getFirebaseFirestore();
@@ -122,48 +124,72 @@ export function FlatRegistrations({
   ).size;
 
   async function decide(id: string, ok: boolean) {
-    if (ok) {
-      try {
-        const r = await approve({ data: { id } });
-        const ownerPart =
-          r.login === "created"
-            ? `Owner login created: ${r.email} (password: owner mobile)`
-            : r.login === "linked-existing"
-              ? `Linked to owner ${r.email} (existing password kept)`
-              : r.login === "exists"
-                ? "Owner already had a login"
-                : r.login === "no-email"
-                  ? "No owner email given (use Create login)"
-                  : (r.error ?? "Owner login failed");
-        const tenantPart =
-          r.tenantLogin === "created"
-            ? `Tenant login created: ${r.tenantEmail} (password: tenant mobile)`
-            : r.tenantLogin === "linked-existing"
-              ? `Tenant linked to ${r.tenantEmail} (existing password kept)`
-              : r.tenantLogin === "exists"
-                ? "Tenant login already exists"
-                : r.tenantLogin === "failed"
-                  ? (r.tenantError ?? "Tenant login failed")
-                  : "";
-        const hasError = r.login === "failed" || r.tenantLogin === "failed";
-        setMsg({
-          tone: hasError ? "error" : "ok",
-          text: `${r.flatExisted ? "Matched existing flat" : "Flat added"}. ${ownerPart}${tenantPart ? ` · ${tenantPart}` : ""}.`,
-        });
-      } catch (e) { setMsg({ tone: "error", text: e instanceof Error && /15|limit|capacity|flats|duplicate/i.test(e.message) ? e.message : "Could not add. Please try again." }); }
-      await load();
-      await onApproved?.();
-      window.dispatchEvent(new Event("registrations-changed"));
-      return;
-    }
+    if (busyRef.current) return;
+    busyRef.current = true;
+    setBusyId(id);
+    setMsg(null);
     try {
-      await updateDoc(doc(getFirebaseFirestore(), "flat_registrations", id), { status: "rejected", updated_at: new Date().toISOString() });
-      setMsg({ tone: "ok", text: "Removed from list." });
-      await load();
-      await onApproved?.();
-      window.dispatchEvent(new Event("registrations-changed"));
-    } catch {
-      setMsg({ tone: "error", text: "Could not update. Please try again." });
+      if (ok) {
+        try {
+          const r = await approve({ data: { id } });
+          setRows((prev) =>
+            prev.map((row) => (row.id === id ? { ...row, status: "imported" } : row)),
+          );
+          const ownerPart =
+            r.login === "created"
+              ? `Owner login created: ${r.email} (password: owner mobile)`
+              : r.login === "linked-existing"
+                ? `Linked to owner ${r.email} (existing password kept)`
+                : r.login === "exists"
+                  ? "Owner already had a login"
+                  : r.login === "no-email"
+                    ? "No owner email given (use Create login)"
+                    : (r.error ?? "Owner login failed");
+          const tenantPart =
+            r.tenantLogin === "created"
+              ? `Tenant login created: ${r.tenantEmail} (password: tenant mobile)`
+              : r.tenantLogin === "linked-existing"
+                ? `Tenant linked to ${r.tenantEmail} (existing password kept)`
+                : r.tenantLogin === "exists"
+                  ? "Tenant login already exists"
+                  : r.tenantLogin === "failed"
+                    ? (r.tenantError ?? "Tenant login failed")
+                    : "";
+          const hasError = r.login === "failed" || r.tenantLogin === "failed";
+          setMsg({
+            tone: hasError ? "error" : "ok",
+            text: `${r.flatExisted ? "Matched existing flat" : "Flat added"}. ${ownerPart}${tenantPart ? ` · ${tenantPart}` : ""}.`,
+          });
+        } catch (e) {
+          setMsg({
+            tone: "error",
+            text:
+              e instanceof Error && /15|limit|capacity|flats|duplicate|already/i.test(e.message)
+                ? e.message
+                : "Could not add. Please try again.",
+          });
+        }
+        await Promise.all([load(), onApproved?.()]);
+        window.dispatchEvent(new Event("registrations-changed"));
+        return;
+      }
+      try {
+        await updateDoc(doc(getFirebaseFirestore(), "flat_registrations", id), {
+          status: "rejected",
+          updated_at: new Date().toISOString(),
+        });
+        setRows((prev) =>
+          prev.map((row) => (row.id === id ? { ...row, status: "rejected" } : row)),
+        );
+        setMsg({ tone: "ok", text: "Removed from list." });
+        await Promise.all([load(), onApproved?.()]);
+        window.dispatchEvent(new Event("registrations-changed"));
+      } catch {
+        setMsg({ tone: "error", text: "Could not update. Please try again." });
+      }
+    } finally {
+      busyRef.current = false;
+      setBusyId(null);
     }
   }
   const exportRows = rows.map((r) => ({
@@ -232,8 +258,15 @@ export function FlatRegistrations({
                 </div>
                 {canImport && (
                   <div className="flex gap-2">
-                    {!isDup && <Button size="sm" onClick={() => decide(r.id, true)}><Check />Add flat</Button>}
-                    <Button size="sm" variant="outline" onClick={() => decide(r.id, false)}><X />{isDup ? "Reject duplicate" : "Reject"}</Button>
+                    {!isDup && (
+                      <Button size="sm" disabled={busyId !== null} onClick={() => decide(r.id, true)}>
+                        {busyId === r.id ? <Loader2 className="animate-spin" /> : <Check />}
+                        {busyId === r.id ? "Adding…" : "Add flat"}
+                      </Button>
+                    )}
+                    <Button size="sm" variant="outline" disabled={busyId !== null} onClick={() => decide(r.id, false)}>
+                      <X />{isDup ? "Reject duplicate" : "Reject"}
+                    </Button>
                   </div>
                 )}
               </li>
@@ -296,11 +329,12 @@ export function FlatRegistrations({
                           type="button"
                           size="sm"
                           variant="outline"
+                          disabled={busyId !== null}
                           onClick={() => void decide(entry.id, false)}
                           className="h-7 px-2.5 text-xs text-rose-700 hover:bg-rose-50"
                         >
                           <X className="size-3.5" />
-                          Remove duplicate
+                          {busyId === entry.id ? "Removing…" : "Remove duplicate"}
                         </Button>
                       ) : idx === 0 ? (
                         <span className="rounded-full bg-emerald-50 px-2 py-0.5 text-[10px] font-bold text-emerald-700">
@@ -330,7 +364,19 @@ export function FlatRegistrations({
               )}
             </div>
             <p className="text-muted-foreground">{r.mobile}{r.owner_email ? ` · ${r.owner_email}` : ""} · {r.occupancy === "owner" ? "Owner lives here" : `Tenant: ${r.tenant_name}${r.tenant_email ? ` (${r.tenant_email})` : ""}`}{r.members_count ? ` · ${r.members_count} ${r.members_count === 1 ? "member" : "members"}` : ""} · Aadhaar {maskAadhaar(r.aadhaar_number)}{r.vehicle_numbers ? ` · ${r.vehicle_numbers}` : ""}</p></div>
-          {canImport && <div className="flex gap-2">{!isDup && <Button size="sm" onClick={() => decide(r.id, true)}><Check />Add flat</Button>}<Button size="sm" variant="outline" onClick={() => decide(r.id, false)}><X />{isDup ? "Reject duplicate" : "Reject"}</Button></div>}
+          {canImport && (
+            <div className="flex gap-2">
+              {!isDup && (
+                <Button size="sm" disabled={busyId !== null} onClick={() => decide(r.id, true)}>
+                  {busyId === r.id ? <Loader2 className="animate-spin" /> : <Check />}
+                  {busyId === r.id ? "Adding…" : "Add flat"}
+                </Button>
+              )}
+              <Button size="sm" variant="outline" disabled={busyId !== null} onClick={() => decide(r.id, false)}>
+                <X />{isDup ? "Reject duplicate" : "Reject"}
+              </Button>
+            </div>
+          )}
         </li>);
       })}</ul>}
     </Panel>
