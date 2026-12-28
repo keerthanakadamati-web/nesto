@@ -3,7 +3,7 @@ import { useServerFn } from "@tanstack/react-start";
 import { DashboardReports } from "@/components/dashboard-reports";
 import { CommitteeBoard } from "@/components/committee-board";
 import { PageLoader } from "@/components/page-loader";
-import { BarChart3, BellRing, ChevronDown, ChevronLeft, ChevronRight, ChevronUp, FileSpreadsheet, Landmark, Users } from "lucide-react";
+import { BarChart3, BellRing, CheckCircle2, ChevronDown, ChevronLeft, ChevronRight, ChevronUp, FileSpreadsheet, Landmark, Users } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Bar, BarChart, CartesianGrid, XAxis, YAxis } from "recharts";
 
@@ -46,7 +46,7 @@ import { canConfirmPayments, canDecidePayment, canSubmitChanges, isCommittee, ro
 import { saveAdministrativeChange } from "@/lib/approval";
 import { loadBillingConfiguration, loadSocietySettings, saveSocietySettings } from "@/lib/configuration";
 import { loadSocietyDocs } from "@/lib/society-db";
-import { maintenanceStatement } from "@/lib/maintenance";
+import { flatMonthCollectionBreakdown, maintenanceStatement } from "@/lib/maintenance";
 import { rateForMonth, type MaintenanceRate, type MaintenanceBill } from "@/lib/billing-config";
 import { clampAccountingMonth, expenseAccountingMonth, MIN_ACCOUNTING_MONTH, periodCutoff, societyDate } from "@/lib/accounting-date";
 import { submitPayment } from "@/lib/payment-submission";
@@ -121,16 +121,18 @@ export function CommitteeConsole({ view }: { view: "overview" | "flats" | "owner
   const [annual, setAnnual] = useState(false);
   const [openOverviewSections, setOpenOverviewSections] = useState<{
     unpaid: boolean;
+    prevCleared: boolean;
     trend: boolean;
     reports: boolean;
     board: boolean;
   }>({
     unpaid: true,
+    prevCleared: false,
     trend: false,
     reports: false,
     board: false,
   });
-  const toggleOverviewSection = (key: "unpaid" | "trend" | "reports" | "board") =>
+  const toggleOverviewSection = (key: "unpaid" | "prevCleared" | "trend" | "reports" | "board") =>
     setOpenOverviewSections((prev) => ({ ...prev, [key]: !prev[key] }));
   const shownTrend = annual ? trend : trend.slice(-6);
   const [rates, setRates] = useState<MaintenanceRate[]>([]);
@@ -302,19 +304,27 @@ export function CommitteeConsole({ view }: { view: "overview" | "flats" | "owner
 
   const [selY, selM] = ym.split("-").map(Number);
   const fyMonth = rateForMonth(rates, ym).fy_start_month;
+  const confirmedPays = paysAll.map((p) => ({ ...p, status: "confirmed" }));
   // Same issued charges and approved rates as the account views, at the selected month.
   const monthAccounts = accounts.map((a) => {
-    const statement = maintenanceStatement(a, paysAll.map((p) => ({ ...p, status: "confirmed" })), ym, rates, bills);
-    return { ...a, ...statement, current_month_amount: statement.billed };
+    const statement = maintenanceStatement(a, confirmedPays, ym, rates, bills);
+    const breakdown = flatMonthCollectionBreakdown(a, confirmedPays, ym, rates, bills);
+    return { ...a, ...statement, ...breakdown, current_month_amount: statement.billed };
   });
   const totalFlats = monthAccounts.length;
   const paidCount = monthAccounts.filter((a) => a.billed > 0 && a.currentOutstanding === 0).length;
-  const pendingCount = monthAccounts.filter((a) => a.currentOutstanding > 0).length;
+  const pendingCount = monthAccounts.filter((a) => a.outstanding > 0).length;
   const monthOutstanding = monthAccounts.reduce(
     (sum, a) => sum + a.currentOutstanding,
     0,
   );
   const totalOutstanding = monthAccounts.reduce((sum, a) => sum + Number(a.outstanding), 0);
+  const collectedForCurrent = monthAccounts.reduce((sum, a) => sum + a.paidForCurrent, 0);
+  const collectedForPrevDues = monthAccounts.reduce((sum, a) => sum + a.clearedPrevious, 0);
+  const collectedAdvance = Math.max(0, collected - collectedForCurrent - collectedForPrevDues);
+  const prevClearedAccounts = monthAccounts.filter((a) => a.clearedPrevious > 0);
+  const monthShort = monthName(ym).split(" ")[0] ?? ym;
+  const canViewPrevClearedList = isCommittee(role);
 
   const maxYm = clampAccountingMonth(societyDate().slice(0, 7));
   function shiftMonth(delta: number) {
@@ -324,7 +334,7 @@ export function CommitteeConsole({ view }: { view: "overview" | "flats" | "owner
   }
 
   const displaySocietyName = formatSocietyName(societyName);
-  const unpaidAccounts = monthAccounts.filter((a) => a.currentOutstanding > 0);
+  const unpaidAccounts = monthAccounts.filter((a) => a.outstanding > 0);
   const priorArrears = Math.max(0, totalOutstanding - monthOutstanding);
   const corpusNet = fund ? fund.balance - fund.opening : 0;
   const totalAdvanceCredit = monthAccounts.reduce((sum, a) => sum + a.credit, 0);
@@ -569,16 +579,33 @@ export function CommitteeConsole({ view }: { view: "overview" | "flats" | "owner
                   </div>
                 </div>
 
-                <div className="min-w-0 flex-1 space-y-1.5 sm:hidden">
-                  <div className="flex items-center justify-between gap-2 text-xs">
-                    <span className="text-slate-500">Collected</span>
-                    <strong className="text-emerald-700">{rupees(collected)}</strong>
+                <div className="min-w-0 flex-1 space-y-2 sm:hidden">
+                  <div>
+                    <div className="flex items-center justify-between gap-2 text-xs">
+                      <span className="text-slate-500">Collected</span>
+                      <strong className="text-emerald-700">{rupees(collected)}</strong>
+                    </div>
+                    {collected > 0 ? (
+                      <p className="text-right text-[10px] text-slate-500">
+                        {monthShort} {rupees(collectedForCurrent)}
+                        {collectedForPrevDues > 0 ? ` · Prev ${rupees(collectedForPrevDues)}` : ""}
+                        {collectedAdvance > 0 ? ` · Adv ${rupees(collectedAdvance)}` : ""}
+                      </p>
+                    ) : null}
                   </div>
-                  <div className="flex items-center justify-between gap-2 text-xs">
-                    <span className="text-slate-500">Pending Due</span>
-                    <strong className={totalOutstanding > 0 ? "text-amber-700" : "text-emerald-700"}>
-                      {rupees(totalOutstanding)}
-                    </strong>
+                  <div>
+                    <div className="flex items-center justify-between gap-2 text-xs">
+                      <span className="text-slate-500">Pending Due</span>
+                      <strong className={totalOutstanding > 0 ? "text-amber-700" : "text-emerald-700"}>
+                        {rupees(totalOutstanding)}
+                      </strong>
+                    </div>
+                    {totalOutstanding > 0 ? (
+                      <p className="text-right text-[10px] text-slate-500">
+                        {monthShort} {rupees(monthOutstanding)}
+                        {priorArrears > 0 ? ` · Carried fwd ${rupees(priorArrears)}` : ""}
+                      </p>
+                    ) : null}
                   </div>
                   <div className="flex items-center justify-between gap-2 text-xs">
                     <span className="text-slate-500">Month Spent</span>
@@ -593,12 +620,21 @@ export function CommitteeConsole({ view }: { view: "overview" | "flats" | "owner
 
               <div className="hidden flex-1 grid-cols-2 gap-3 sm:grid lg:grid-cols-4">
                 <div className="rounded-xl bg-emerald-50/70 p-3 ring-1 ring-emerald-100">
-                  <p className="text-xs font-medium text-emerald-800">Collected ({monthName(ym).split(" ")[0]})</p>
+                  <p className="text-xs font-medium text-emerald-800">Collected ({monthShort})</p>
                   <p className="mt-1 text-lg font-extrabold text-emerald-900">{rupees(collected)}</p>
+                  <p className="mt-0.5 text-[11px] font-medium text-emerald-800/80">
+                    {monthShort}: {rupees(collectedForCurrent)}
+                    {collectedForPrevDues > 0 ? ` · Prev cleared: ${rupees(collectedForPrevDues)}` : ""}
+                    {collectedAdvance > 0 ? ` · Adv: ${rupees(collectedAdvance)}` : ""}
+                  </p>
                 </div>
                 <div className={`rounded-xl p-3 ring-1 ${totalOutstanding > 0 ? "bg-amber-50/80 ring-amber-200" : "bg-emerald-50/70 ring-emerald-100"}`}>
-                  <p className={`text-xs font-medium ${totalOutstanding > 0 ? "text-amber-900" : "text-emerald-800"}`}>Total Outstanding</p>
+                  <p className={`text-xs font-medium ${totalOutstanding > 0 ? "text-amber-900" : "text-emerald-800"}`}>Total Pending Due</p>
                   <p className={`mt-1 text-lg font-extrabold ${totalOutstanding > 0 ? "text-amber-900" : "text-emerald-900"}`}>{rupees(totalOutstanding)}</p>
+                  <p className={`mt-0.5 text-[11px] font-medium ${totalOutstanding > 0 ? "text-amber-900/80" : "text-emerald-800/80"}`}>
+                    {monthShort}: {rupees(monthOutstanding)}
+                    {priorArrears > 0 ? ` · Carried fwd: ${rupees(priorArrears)}` : ""}
+                  </p>
                 </div>
                 <div className="rounded-xl bg-slate-50 p-3 ring-1 ring-slate-200/80">
                   <p className="text-xs font-medium text-slate-600">Expenses This Month</p>
@@ -614,9 +650,11 @@ export function CommitteeConsole({ view }: { view: "overview" | "flats" | "owner
             <div className="mt-3 flex flex-wrap items-center gap-x-3 gap-y-1 border-t border-slate-100 pt-2.5 text-[11px] text-slate-500">
               <span>As of {shortDate(periodCutoff(ym))}</span>
               <span>·</span>
-              <span>This month due: <strong className="text-slate-700">{rupees(monthOutstanding)}</strong></span>
+              <span>{monthShort} due: <strong className="text-slate-700">{rupees(monthOutstanding)}</strong></span>
               <span>·</span>
-              <span>Prior arrears: <strong className="text-slate-700">{rupees(priorArrears)}</strong></span>
+              <span>Carried forward: <strong className="text-slate-700">{rupees(priorArrears)}</strong></span>
+              <span>·</span>
+              <span>Prev cleared ({prevClearedAccounts.length}): <strong className="text-emerald-700">{rupees(collectedForPrevDues)}</strong></span>
               <span>·</span>
               <span>Advance credit: <strong className="text-slate-700">{rupees(totalAdvanceCredit)}</strong></span>
               {fund?.openingRecorded ? (
@@ -651,7 +689,9 @@ export function CommitteeConsole({ view }: { view: "overview" | "flats" | "owner
                   </p>
                   <p className="truncate text-xs text-slate-500">
                     {unpaidAccounts.length > 0
-                      ? `${rupees(monthOutstanding)} unpaid · Tap to notify owners`
+                      ? priorArrears > 0
+                        ? `${rupees(totalOutstanding)} total (${rupees(monthOutstanding)} ${monthShort} + ${rupees(priorArrears)} carried forward)`
+                        : `${rupees(totalOutstanding)} unpaid · Tap to notify owners`
                       : `All flats paid for ${monthName(ym)}`}
                   </p>
                 </div>
@@ -678,7 +718,7 @@ export function CommitteeConsole({ view }: { view: "overview" | "flats" | "owner
                             flatNumber: a.flat_number,
                             recipientUserId: a.resident_user_id,
                             month: ym,
-                            amount: a.currentOutstanding,
+                            amount: a.outstanding,
                             senderName: name,
                             senderRole: role,
                           });
@@ -738,7 +778,9 @@ export function CommitteeConsole({ view }: { view: "overview" | "flats" | "owner
                                 ) : null}
                               </div>
                               <p className="text-xs font-semibold text-amber-700">
-                                Due {rupees(a.currentOutstanding)}
+                                {a.previous > 0
+                                  ? `Total Due ${rupees(a.outstanding)} (Carried fwd ${rupees(a.previous)} + ${monthShort} ${rupees(a.currentOutstanding)})`
+                                  : `Due ${rupees(a.currentOutstanding)}`}
                               </p>
                             </div>
                           </div>
@@ -759,7 +801,7 @@ export function CommitteeConsole({ view }: { view: "overview" | "flats" | "owner
                                     flatNumber: a.flat_number,
                                     recipientUserId: a.resident_user_id,
                                     month: ym,
-                                    amount: a.currentOutstanding,
+                                    amount: a.outstanding,
                                     senderName: name,
                                     senderRole: role,
                                   });
@@ -814,6 +856,96 @@ export function CommitteeConsole({ view }: { view: "overview" | "flats" | "owner
               </div>
             ) : null}
           </div>
+
+          {/* Accordion 2: Previous Dues Cleared in Selected Month (President / Secretary / Admin) */}
+          {canViewPrevClearedList ? (
+            <div className="overflow-hidden rounded-2xl border border-slate-200/90 bg-white shadow-sm">
+              <button
+                type="button"
+                aria-expanded={openOverviewSections.prevCleared}
+                onClick={() => toggleOverviewSection("prevCleared")}
+                className="flex w-full items-center justify-between gap-2 px-4 py-3.5 text-left"
+              >
+                <div className="flex min-w-0 flex-1 items-center gap-3">
+                  <div className="flex size-10 shrink-0 items-center justify-center rounded-full bg-emerald-50 text-emerald-600">
+                    <CheckCircle2 className="size-5" />
+                  </div>
+                  <div className="min-w-0">
+                    <p className="text-sm font-bold text-[#13234a]">
+                      Previous Dues Cleared ({prevClearedAccounts.length} {prevClearedAccounts.length === 1 ? "Flat" : "Flats"})
+                    </p>
+                    <p className="truncate text-xs text-slate-500">
+                      {prevClearedAccounts.length > 0
+                        ? `${rupees(collectedForPrevDues)} received in ${monthShort} toward earlier months · Tap to view`
+                        : `No prior arrears cleared during ${monthName(ym)}`}
+                    </p>
+                  </div>
+                </div>
+                {openOverviewSections.prevCleared ? (
+                  <ChevronUp className="size-4 shrink-0 text-slate-400" />
+                ) : (
+                  <ChevronDown className="size-4 shrink-0 text-slate-400" />
+                )}
+              </button>
+
+              {openOverviewSections.prevCleared ? (
+                <div className="border-t border-slate-100 px-4 pb-4 pt-2">
+                  {prevClearedAccounts.length > 0 ? (
+                    <ul className="max-h-80 divide-y divide-slate-100 overflow-y-auto pr-1">
+                      {prevClearedAccounts.map((a) => {
+                        const prevClearedFully = a.previousRemaining === 0;
+                        const allCleared = prevClearedFully && a.currentRemaining === 0;
+                        return (
+                          <li key={a.id} className="flex flex-wrap items-center justify-between gap-3 py-2.5">
+                            <div className="flex min-w-0 items-center gap-2.5">
+                              <div className="flex size-8 shrink-0 items-center justify-center rounded-lg bg-emerald-50 text-xs font-extrabold text-emerald-800">
+                                {a.flat_number}
+                              </div>
+                              <div className="min-w-0">
+                                <div className="flex flex-wrap items-center gap-1.5">
+                                  <p className="truncate text-sm font-semibold text-slate-800">
+                                    {a.resident_name || `Flat ${a.flat_number}`}
+                                  </p>
+                                  <span
+                                    className={`rounded-md px-1.5 py-0.5 text-[10px] font-semibold ${
+                                      allCleared
+                                        ? "bg-emerald-50 text-emerald-700"
+                                        : prevClearedFully
+                                          ? "bg-sky-50 text-sky-700"
+                                          : "bg-amber-50 text-amber-800"
+                                    }`}
+                                  >
+                                    {allCleared ? "All Clear" : prevClearedFully ? "Prev Cleared" : "Partial Prev"}
+                                  </span>
+                                </div>
+                                <p className="text-xs text-slate-600">
+                                  Cleared <strong className="text-emerald-700">{rupees(a.clearedPrevious)}</strong> prev
+                                  {a.paidForCurrent > 0 ? ` + ${rupees(a.paidForCurrent)} ${monthShort}` : ""}
+                                  {a.paidAsAdvance > 0 ? ` + ${rupees(a.paidAsAdvance)} adv` : ""}
+                                  {a.previousRemaining > 0
+                                    ? ` · ${rupees(a.previousRemaining)} prev left`
+                                    : a.currentRemaining > 0
+                                      ? ` · ${rupees(a.currentRemaining)} ${monthShort} due`
+                                      : ""}
+                                </p>
+                              </div>
+                            </div>
+                            <span className="shrink-0 rounded-lg bg-emerald-50 px-2.5 py-1 text-xs font-bold text-emerald-800">
+                              Paid {rupees(a.paidInMonth)}
+                            </span>
+                          </li>
+                        );
+                      })}
+                    </ul>
+                  ) : (
+                    <p className="rounded-xl bg-slate-50 px-4 py-4 text-center text-sm text-slate-500">
+                      No payments received toward previous months during {monthName(ym)}.
+                    </p>
+                  )}
+                </div>
+              ) : null}
+            </div>
+          ) : null}
 
           {/* Accordion 3: 6-Month & Annual Trend */}
           <div className="overflow-hidden rounded-2xl border border-slate-200/90 bg-white shadow-sm">

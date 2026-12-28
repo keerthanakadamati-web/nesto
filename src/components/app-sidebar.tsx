@@ -134,10 +134,10 @@ function Navigation() {
   return (
     <Sidebar collapsible="icon" aria-label="Main navigation">
       <SidebarHeader className="border-b border-sidebar-border px-1 py-2">
-        <div className="flex min-h-14 items-center justify-center group-data-[collapsible=icon]:px-0">
-          <BrandMark className="hidden size-10 group-data-[collapsible=icon]:block" />
-          <div className="logo-3d-sparkle group-data-[collapsible=icon]:hidden">
-            <BrandLogo sparkle className="h-24 w-auto" />
+        <div className="flex min-h-14 min-w-0 items-center justify-center px-1 group-data-[collapsible=icon]:px-0">
+          <BrandMark className="hidden size-9 group-data-[collapsible=icon]:block" />
+          <div className="min-w-0 max-w-full group-data-[collapsible=icon]:hidden">
+            <BrandLogo className="h-16 max-w-full w-auto sm:h-20" />
           </div>
           {isMobile && <Button variant="ghost" size="icon" className="ml-auto shrink-0 text-sidebar-foreground hover:bg-sidebar-accent hover:text-sidebar-accent-foreground" aria-label="Close menu" onClick={() => setOpenMobile(false)}><X /></Button>}
         </div>

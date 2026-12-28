@@ -6,7 +6,7 @@ export function loadPdfLogoDataUrl(): Promise<string | null> {
     return Promise.resolve(null);
   }
   if (!cachedLogoPromise) {
-    cachedLogoPromise = fetch("/sadancloud-logo.png")
+    cachedLogoPromise = fetch("/sadancloud-logo.png?v=3")
       .then((res) => (res.ok ? res.blob() : null))
       .then((blob) => {
         if (!blob) return null;

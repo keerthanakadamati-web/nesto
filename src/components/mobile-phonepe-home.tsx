@@ -766,9 +766,9 @@ export function MobilePhonePeHeader() {
               </div>
             ) : null}
             <div className="relative z-10 flex items-center justify-between gap-2">
-              <div className="flex min-w-0 items-center gap-2.5">
-                <div className="flex size-11 shrink-0 items-center justify-center rounded-xl bg-white p-[2px] shadow-sm sm:size-12">
-                  <BrandMark className="size-10 sm:size-11" />
+              <div className="flex min-w-0 flex-1 items-center gap-2.5">
+                <div className="flex h-12 w-[68px] shrink-0 items-center justify-center overflow-hidden rounded-xl bg-white p-[3px] shadow-sm sm:h-14 sm:w-20 sm:p-1">
+                  <BrandMark className="h-full w-full" />
                 </div>
                 <div className="min-w-0">
                   <div className="truncate text-xs font-extrabold uppercase tracking-wide text-sky-200">

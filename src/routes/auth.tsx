@@ -491,10 +491,10 @@ function AuthPage() {
       {/* PhonePe Classic Deep Navy Header */}
       <header className="relative z-10 rounded-b-[28px] bg-gradient-to-br from-[#13234a] via-[#193168] to-[#122854] px-4 pb-16 pt-6 text-white shadow-md sm:px-6 sm:pb-20 sm:pt-8">
         <div className="mx-auto max-w-md">
-          <div className="flex items-center justify-between gap-3">
-            <div className="flex min-w-0 items-center gap-3">
-              <div className="flex size-12 shrink-0 items-center justify-center rounded-2xl bg-white p-[2px] shadow-md sm:size-14">
-                <BrandMark className="size-11 sm:size-13" />
+          <div className="flex flex-wrap items-center justify-between gap-2.5 sm:flex-nowrap sm:gap-3">
+            <div className="flex min-w-0 flex-1 items-center gap-2.5 sm:gap-3">
+              <div className="flex h-12 w-[72px] shrink-0 items-center justify-center overflow-hidden rounded-xl bg-white p-[3px] shadow-md sm:h-14 sm:w-[86px] sm:rounded-2xl sm:p-1">
+                <BrandMark className="h-full w-full" />
               </div>
               <div className="min-w-0">
                 <div className="truncate text-sm font-extrabold uppercase tracking-wide text-white">
@@ -506,7 +506,7 @@ function AuthPage() {
               </div>
             </div>
             {targetSociety ? (
-              <span className="shrink-0 rounded-full border border-white/25 bg-white/15 px-3 py-1 text-xs font-bold text-sky-100 backdrop-blur-sm">
+              <span className="max-w-full shrink-0 truncate rounded-full border border-white/25 bg-white/15 px-3 py-1 text-xs font-bold text-sky-100 backdrop-blur-sm sm:max-w-[50%]">
                 {formatSocietyName(targetSociety.name)}
               </span>
             ) : (
