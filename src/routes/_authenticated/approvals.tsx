@@ -391,7 +391,7 @@ function Approvals() {
               <div>
                 <p className="font-semibold">Flat {p.flat_number} · {rupees(p.amount)}</p>
                 <p className="text-xs text-muted-foreground">
-                  {p.method === "upi" ? "UPI / PhonePe" : "Cash"} · Reference {p.reference || "—"} · {shortDate(p.paid_on)}
+                  {p.method === "upi" ? "UPI" : "Cash"} · Reference {p.reference || "—"} · {shortDate(p.paid_on)}
                 </p>
               </div>
               <div className="flex flex-wrap gap-2">

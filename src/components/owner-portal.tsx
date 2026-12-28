@@ -587,7 +587,7 @@ export function OwnerPortal({ view }: { view: OwnerView }) {
                   : "Nothing due right now"}
             </PrimaryButton>
             <p className="mt-3 text-center text-xs text-muted-foreground">
-              Pay by UPI, then enter the reference number so the committee can confirm it.
+              Pay online to the society UPI ID, then share the payment screenshot &amp; Transaction ID so the committee can confirm it.
             </p>
               {!isTenantView ? (
                 <p className="mt-2 text-center text-xs text-muted-foreground">
@@ -913,13 +913,6 @@ function PayModal({
   // UPI IDs look like name@bank; a trailing ".com" etc. makes UPI apps reject the payment.
   const upiId = (settings?.upi_id?.trim() || "").replace(/^(.+@[a-z0-9]+)\.[a-z.]+$/i, "$1");
   const payeeDisplay = settings?.payee_name || societyName || "Society Maintenance";
-  const query = `pa=${encodeURIComponent(upiId)}&pn=${encodeURIComponent(
-    payeeDisplay,
-  )}&am=${encodeURIComponent(Number(amount || 0).toFixed(2))}&cu=INR&tn=${encodeURIComponent(
-    `Maintenance ${account.flat_number}`,
-  )}`;
-  const upiLink = upiId ? `upi://pay?${query}` : "";
-  const phonePeLink = upiId ? `phonepe://pay?${query}` : "";
 
   async function pickProof(f: File | null) {
     setProof(f);
@@ -1108,7 +1101,7 @@ function PayModal({
             onClick={() => { setMethod(m); setError(""); }}
             className={`rounded-2xl px-4 py-2.5 text-sm font-semibold ring-1 ring-border ${method === m ? "bg-sidebar-accent text-sidebar-accent-foreground ring-sidebar-border" : "bg-card text-foreground"}`}
           >
-            {m === "upi" ? "UPI / PhonePe" : "Cash"}
+            {m === "upi" ? "UPI (Online)" : "Cash"}
           </button>
         ))}
       </div>
@@ -1118,9 +1111,14 @@ function PayModal({
         </Notice>
       ) : upiId ? (
         <div className="rounded-2xl bg-muted p-4 ring-1 ring-border">
-          <p className="text-sm text-muted-foreground">Pay to this UPI ID</p>
-          <div className="mt-1 flex items-center justify-between gap-2">
-            <p className="break-all font-mono text-lg font-semibold">{upiId}</p>
+          <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+            Pay online to this society UPI ID
+          </p>
+          <div className="mt-1.5 flex items-center justify-between gap-2">
+            <div className="min-w-0">
+              <p className="break-all font-mono text-lg font-semibold text-[#13234a]">{upiId}</p>
+              <p className="text-xs text-muted-foreground">Payee: {payeeDisplay}</p>
+            </div>
             <button
               type="button"
               aria-label="Copy UPI ID"
@@ -1139,23 +1137,17 @@ function PayModal({
               <span>{copied ? "Copied" : "Copy"}</span>
             </button>
           </div>
-          <div className="mt-3 flex flex-wrap gap-2">
-            <a
-              href={upiLink}
-              className="inline-flex rounded-2xl bg-secondary px-4 py-2.5 text-sm font-semibold text-secondary-foreground"
-            >
-              Open UPI app
-            </a>
-            <a
-              href={phonePeLink}
-              className="inline-flex rounded-2xl border border-sidebar-border bg-sidebar-accent px-4 py-2.5 text-sm font-semibold text-sidebar-accent-foreground"
-            >
-              Pay with PhonePe
-            </a>
+          <div className="mt-3 rounded-xl border border-sky-200 bg-sky-50/80 px-3 py-2.5 text-xs leading-relaxed text-slate-700">
+            <p className="font-semibold text-[#13234a]">How to pay &amp; share screenshot:</p>
+            <ol className="mt-1 list-inside list-decimal space-y-0.5">
+              <li>
+                Copy the UPI ID above and pay <strong>{rupees(Number(amount) || 0)}</strong> online using any UPI app (Google Pay, PhonePe, Paytm, BHIM, etc.).
+              </li>
+              <li>
+                Upload the payment screenshot below (the payment date &amp; Transaction ID will auto-fill) and submit for Treasurer confirmation.
+              </li>
+            </ol>
           </div>
-          <p className="mt-2 text-xs text-muted-foreground">
-            Works on your phone. If the app doesn't open, copy the UPI ID above and pay from any UPI app. After paying, come back and enter the reference number below.
-          </p>
         </div>
       ) : (
         <Notice tone="error">

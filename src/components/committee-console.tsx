@@ -400,7 +400,7 @@ export function CommitteeConsole({ view }: { view: "overview" | "flats" | "owner
                     · {rupees(p.amount)}
                   </p>
                   <p className="text-xs text-muted-foreground">
-                    {p.method === "upi" ? "UPI / PhonePe" : "Cash"} · Reference {p.reference || "—"} · {shortDate(p.paid_on)}
+                    {p.method === "upi" ? "UPI" : "Cash"} · Reference {p.reference || "—"} · {shortDate(p.paid_on)}
                   </p>
                   {canConfirmPayments(role) && !canDecide ? (
                     <p className="mt-1 text-xs font-medium text-clay-deep">
@@ -1440,7 +1440,7 @@ export function CashForm({
               onClick={() => setMethod(m)}
               className={`rounded-2xl px-4 py-2.5 text-sm font-semibold ring-1 ring-border ${method === m ? "bg-sidebar-accent text-sidebar-accent-foreground ring-sidebar-border" : "bg-card text-foreground"}`}
             >
-              {m === "cash" ? "Cash" : "UPI / PhonePe"}
+              {m === "cash" ? "Cash" : "UPI"}
             </button>
           ))}
         </div>
