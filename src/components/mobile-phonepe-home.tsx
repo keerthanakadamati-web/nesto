@@ -109,8 +109,23 @@ type PhonePeTile = {
 type PhonePeSection = {
   title: string;
   subtitle?: string;
+  personal?: boolean;
   tiles: PhonePeTile[];
 };
+
+function buildPersonalSection(houseTaxDueCount: number): PhonePeSection {
+  return {
+    title: "My Flat & Personal",
+    subtitle: "Your Own",
+    personal: true,
+    tiles: [
+      { label: "My Flat & Maintenance", shortLabel: "My Bills", icon: UserRound, to: "/my-maintenance", tone: "sky" },
+      { label: "My Receipts", shortLabel: "My Receipts", icon: Receipt, to: "/my-payments", tone: "emerald" },
+      { label: "My House Tax", shortLabel: "My House Tax", icon: Building2, to: "/my-house-tax", tone: "indigo", badgeCount: houseTaxDueCount },
+      { label: "My Daily Expenses", shortLabel: "Daily Exp", icon: Wallet, to: "/daily-expenses", tone: "blue-circle" },
+    ],
+  };
+}
 
 const TONE_CLASSES: Record<TileTone, string> = {
   navy: "rounded-2xl bg-[#13234a] text-white shadow-sm",
@@ -278,69 +293,50 @@ function buildSections(
   if (role === "treasurer") {
     return [
       {
-        title: "Accounts & Money",
+        title: "Society Finance & Records",
         subtitle: "Finance desk",
         tiles: [
           { label: "Finances", shortLabel: "Finances", icon: Landmark, to: "/fund", tone: "navy" },
-          { label: "My Flat & Maintenance", shortLabel: "My Bills", icon: UserRound, to: "/my-maintenance", tone: "sky" },
-          { label: "My Receipts", shortLabel: "My Receipts", icon: Receipt, to: "/my-payments", tone: "emerald" },
-          { label: "My House Tax", shortLabel: "My House Tax", icon: Building2, to: "/my-house-tax", tone: "indigo", badgeCount: houseTaxDueCount },
+          { label: "Flats & Residents", shortLabel: "Flats", icon: DoorOpen, to: "/flats", tone: "sky" },
+          { label: "Documents", shortLabel: "Documents", icon: Files, to: "/documents", tone: "emerald" },
+          { label: "Managing Committee", shortLabel: "Committee", icon: Award, to: "/committee", tone: "indigo" },
         ],
       },
       {
-        title: "Society & Records",
-        subtitle: "4 quick tools",
+        title: "Community & Operations",
+        subtitle: "Society",
         tiles: [
-          { label: "Flats & Residents", shortLabel: "Flats", icon: DoorOpen, to: "/flats", tone: "amber-soft" },
-          { label: "Documents", shortLabel: "Documents", icon: Files, to: "/documents", tone: "violet-soft" },
           { label: "Society Care", shortLabel: "Care", icon: PhoneCall, to: "/directory", tone: "sky-soft" },
-          { label: "Equipment & AMC", shortLabel: "Equipment", icon: Wrench, to: "/equipment", tone: "emerald-soft" },
-        ],
-      },
-      {
-        title: "Community & Setup",
-        subtitle: "Personal & ops",
-        tiles: [
-          { label: "My Daily Expenses", shortLabel: "Daily Exp", icon: Wallet, to: "/daily-expenses", tone: "blue-circle" },
+          { label: "Equipment & AMC", shortLabel: "Equipment", icon: Wrench, to: "/equipment", tone: "amber-soft" },
           { label: "Announcements", shortLabel: "Notices", icon: Megaphone, to: "/announcements", tone: "rose-circle" },
           { label: "Complaints", shortLabel: "Complaints", icon: MessageSquare, to: "/complaints", tone: "orange-circle", badgeCount: pendingComplaints },
           { label: "Polls & Voting", shortLabel: "Polls", icon: Vote, to: "/polls", tone: "cyan-circle" },
-          { label: "Managing Committee", shortLabel: "Committee", icon: Award, to: "/committee", tone: "teal-circle" },
           { label: "Settings", shortLabel: "Settings", icon: Settings, to: "/settings", tone: "slate-circle" },
         ],
       },
+      buildPersonalSection(houseTaxDueCount),
     ];
   }
 
   if (isCommittee(role)) {
     return [
       {
-        title: "Accounts & Money",
-        subtitle: "4 quick tools",
+        title: "Society Money & Records",
+        subtitle: "Society",
         tiles: [
           { label: "House Tax Tracker", shortLabel: "House Tax Tracker", icon: Building2, to: "/house-tax", tone: "navy" },
           { label: "Finances", shortLabel: "Finances", icon: Landmark, to: "/fund", tone: "sky" },
-          { label: "My Flat & Maintenance", shortLabel: "My Bills", icon: UserRound, to: "/my-maintenance", tone: "emerald" },
-          { label: "My Receipts", shortLabel: "My Receipts", icon: Receipt, to: "/my-payments", tone: "indigo" },
-        ],
-      },
-      {
-        title: "Flat & Society Records",
-        subtitle: "4 quick tools",
-        tiles: [
-          { label: "My House Tax", shortLabel: "My House Tax", icon: Building2, to: "/my-house-tax", tone: "amber-soft", badgeCount: houseTaxDueCount },
-          { label: "My Daily Expenses", shortLabel: "Daily Exp", icon: Wallet, to: "/daily-expenses", tone: "violet-soft" },
-          { label: "Flats & Residents", shortLabel: "Flats", icon: DoorOpen, to: "/flats", tone: "sky-soft" },
-          { label: "Documents", shortLabel: "Documents", icon: Files, to: "/documents", tone: "emerald-soft" },
+          { label: "Flats & Residents", shortLabel: "Flats", icon: DoorOpen, to: "/flats", tone: "emerald" },
+          { label: "Documents", shortLabel: "Documents", icon: Files, to: "/documents", tone: "indigo" },
         ],
       },
       {
         title: "Care & Governance",
         subtitle: "Services",
         tiles: [
-          { label: "Society Care", shortLabel: "Care", icon: PhoneCall, to: "/directory", tone: "teal-circle" },
-          { label: "Equipment & AMC", shortLabel: "Equipment", icon: Wrench, to: "/equipment", tone: "cyan-circle" },
-          { label: "Managing Committee", shortLabel: "Committee", icon: Award, to: "/committee", tone: "blue-circle" },
+          { label: "Society Care", shortLabel: "Care", icon: PhoneCall, to: "/directory", tone: "sky-soft" },
+          { label: "Equipment & AMC", shortLabel: "Equipment", icon: Wrench, to: "/equipment", tone: "amber-soft" },
+          { label: "Managing Committee", shortLabel: "Committee", icon: Award, to: "/committee", tone: "violet-soft" },
           { label: "Technical Support", shortLabel: "Support", icon: LifeBuoy, to: "/support", tone: "emerald-soft" },
         ],
       },
@@ -354,6 +350,7 @@ function buildSections(
           { label: "Settings", shortLabel: "Settings", icon: Settings, to: "/settings", tone: "slate-circle" },
         ],
       },
+      buildPersonalSection(houseTaxDueCount),
     ];
   }
 
@@ -1072,12 +1069,24 @@ export function MobilePhonePeHeader() {
               {sections.map((section) => (
                 <section
                   key={section.title}
-                  className="rounded-2xl border border-slate-200/80 bg-white px-3.5 py-4 shadow-sm sm:p-5"
+                  className={`rounded-2xl border px-3.5 py-4 shadow-sm sm:p-5 ${
+                    section.personal
+                      ? "border-emerald-200 bg-gradient-to-b from-emerald-50/50 to-white"
+                      : "border-slate-200/80 bg-white"
+                  }`}
                 >
                   <div className="mb-3.5 flex items-center justify-between gap-2 px-1">
                     <h2 className="text-[13px] font-bold text-slate-800 sm:text-sm">{section.title}</h2>
                     {section.subtitle ? (
-                      <span className="text-[11px] font-semibold text-slate-500 sm:text-xs">{section.subtitle}</span>
+                      <span
+                        className={`text-[11px] font-semibold sm:text-xs ${
+                          section.personal
+                            ? "rounded-full bg-emerald-100 px-2.5 py-0.5 font-bold text-emerald-800"
+                            : "text-slate-500"
+                        }`}
+                      >
+                        {section.subtitle}
+                      </span>
                     ) : null}
                   </div>
                   <div className="grid grid-cols-4 gap-2 text-center sm:gap-3">
