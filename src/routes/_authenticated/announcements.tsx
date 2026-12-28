@@ -1,10 +1,21 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { Mic, RotateCcw, Square, Trash2, Upload, Volume2 } from "lucide-react";
 
 import { addDoc, updateDoc } from "firebase/firestore";
 import { AnnouncementCard, AUDIENCE_OPTIONS, CATEGORIES, isElectedMember, isOldAnnouncement, loadAnnouncements, type Announcement, type AnnouncementAudience } from "@/components/announcements-ui";
 import { Field, Modal, Notice, PageHero, Panel, PrimaryButton, QuietButton } from "@/components/app-ui";
 import { Button } from "@/components/ui/button";
+import {
+  deleteAnnouncementVoice,
+  formatVoiceDuration,
+  loadAnnouncementVoiceUrl,
+  MAX_VOICE_DURATION_SEC,
+  normalizeRecordedAudio,
+  pickRecorderMimeType,
+  uploadAnnouncementVoice,
+  validateVoiceFile,
+} from "@/lib/announcement-voice";
 import { societyCol, societyDocRef } from "@/lib/society-db";
 import { backupAndDelete } from "@/lib/recycle-bin";
 import { fetchUserRole, useSessionRole } from "@/lib/session";
@@ -219,11 +230,207 @@ function AnnouncementForm({
   const [error, setError] = useState("");
   const [saving, setSaving] = useState(false);
 
+  // Voice message state (recorded/uploaded blob or kept existing Storage voice_path)
+  const [recording, setRecording] = useState(false);
+  const [processingAudio, setProcessingAudio] = useState(false);
+  const [elapsedSec, setElapsedSec] = useState(0);
+  const [voiceError, setVoiceError] = useState("");
+  const [pendingVoice, setPendingVoice] = useState<{
+    blob: Blob;
+    previewUrl: string;
+    durationSec: number;
+    fileName?: string;
+  } | null>(null);
+  const [keptVoicePath, setKeptVoicePath] = useState<string | null>(initial?.voice_path ?? null);
+  const [keptVoiceUrl, setKeptVoiceUrl] = useState<string>("");
+  const [keptDurationSec, setKeptDurationSec] = useState<number>(initial?.voice_duration_sec ?? 0);
+
+  const recorderRef = useRef<MediaRecorder | null>(null);
+  const streamRef = useRef<MediaStream | null>(null);
+  const chunksRef = useRef<BlobPart[]>([]);
+  const timerRef = useRef<number | null>(null);
+  const elapsedRef = useRef(0);
+  const fileInputRef = useRef<HTMLInputElement | null>(null);
+
+  useEffect(() => {
+    let active = true;
+    if (!keptVoicePath) {
+      setKeptVoiceUrl("");
+      return;
+    }
+    loadAnnouncementVoiceUrl(keptVoicePath)
+      .then((u) => {
+        if (active) setKeptVoiceUrl(u);
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, [keptVoicePath]);
+
+  const stopRecordingTracks = useCallback(() => {
+    if (timerRef.current !== null) {
+      window.clearInterval(timerRef.current);
+      timerRef.current = null;
+    }
+    streamRef.current?.getTracks().forEach((t) => t.stop());
+    streamRef.current = null;
+  }, []);
+
+  useEffect(() => {
+    return () => {
+      if (recorderRef.current && recorderRef.current.state !== "inactive") {
+        try {
+          recorderRef.current.stop();
+        } catch {
+          // ignore
+        }
+      }
+      stopRecordingTracks();
+    };
+  }, [stopRecordingTracks]);
+
+  useEffect(() => {
+    const url = pendingVoice?.previewUrl;
+    return () => {
+      if (url) URL.revokeObjectURL(url);
+    };
+  }, [pendingVoice?.previewUrl]);
+
+  async function startRecording() {
+    setVoiceError("");
+    if (typeof navigator === "undefined" || !navigator.mediaDevices?.getUserMedia || typeof MediaRecorder === "undefined") {
+      setVoiceError("Voice recording is not supported in this browser. You can upload an audio file instead.");
+      return;
+    }
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      streamRef.current = stream;
+      const mimeType = pickRecorderMimeType();
+      const recorder = mimeType ? new MediaRecorder(stream, { mimeType }) : new MediaRecorder(stream);
+      recorderRef.current = recorder;
+      chunksRef.current = [];
+      elapsedRef.current = 0;
+      setElapsedSec(0);
+      setRecording(true);
+
+      recorder.ondataavailable = (ev) => {
+        if (ev.data && ev.data.size > 0) chunksRef.current.push(ev.data);
+      };
+
+      recorder.onstop = async () => {
+        stopRecordingTracks();
+        setRecording(false);
+        const rawType = recorder.mimeType || mimeType || "audio/webm";
+        const rawBlob = new Blob(chunksRef.current, { type: rawType });
+        chunksRef.current = [];
+        if (rawBlob.size === 0) {
+          setVoiceError("No audio captured. Please try recording again.");
+          return;
+        }
+        setProcessingAudio(true);
+        try {
+          const normalized = await normalizeRecordedAudio(rawBlob, Math.max(1, elapsedRef.current));
+          const previewUrl = URL.createObjectURL(normalized.blob);
+          setPendingVoice({
+            blob: normalized.blob,
+            previewUrl,
+            durationSec: normalized.durationSec,
+            fileName: `voice-note.${normalized.ext}`,
+          });
+          setKeptVoicePath(null);
+        } catch {
+          setVoiceError("Could not process your recording. Please try again.");
+        } finally {
+          setProcessingAudio(false);
+        }
+      };
+
+      recorder.start(250);
+      timerRef.current = window.setInterval(() => {
+        elapsedRef.current += 1;
+        setElapsedSec(elapsedRef.current);
+        if (elapsedRef.current >= MAX_VOICE_DURATION_SEC && recorder.state !== "inactive") {
+          recorder.stop();
+        }
+      }, 1000);
+    } catch {
+      stopRecordingTracks();
+      setRecording(false);
+      setVoiceError("Microphone access denied or unavailable. Allow mic access or upload an audio file.");
+    }
+  }
+
+  function stopRecording() {
+    if (recorderRef.current && recorderRef.current.state !== "inactive") {
+      recorderRef.current.stop();
+    }
+  }
+
+  function pickAudioFile(file: File | undefined) {
+    if (!file) return;
+    setVoiceError("");
+    const err = validateVoiceFile(file);
+    if (err) {
+      setVoiceError(err);
+      return;
+    }
+    const previewUrl = URL.createObjectURL(file);
+    const probe = new Audio(previewUrl);
+    probe.addEventListener("loadedmetadata", () => {
+      if (Number.isFinite(probe.duration) && probe.duration > 0) {
+        setPendingVoice((prev) =>
+          prev && prev.previewUrl === previewUrl
+            ? { ...prev, durationSec: Math.round(probe.duration) }
+            : prev,
+        );
+      }
+    });
+    setPendingVoice({
+      blob: file,
+      previewUrl,
+      durationSec: 1,
+      fileName: file.name,
+    });
+    setKeptVoicePath(null);
+  }
+
+  function clearVoice() {
+    setVoiceError("");
+    setPendingVoice(null);
+    setKeptVoicePath(null);
+    setKeptDurationSec(0);
+    if (fileInputRef.current) fileInputRef.current.value = "";
+  }
+
   async function save(e: React.FormEvent) {
     e.preventDefault();
     if (!title.trim()) return setError("Please enter a title.");
+    if (recording) return setError("Stop recording before saving the announcement.");
     setSaving(true);
     setError("");
+    const resolvedSocietyId = sessionSocietyId ?? (userId ? (await fetchUserRole(userId)).societyId : null);
+    let voicePath: string | null = keptVoicePath;
+    let voiceDurationSec: number | null = keptVoicePath ? keptDurationSec || null : null;
+
+    if (pendingVoice) {
+      try {
+        const uploaded = await uploadAnnouncementVoice(
+          resolvedSocietyId,
+          pendingVoice.blob,
+          pendingVoice.durationSec,
+          pendingVoice.fileName,
+        );
+        voicePath = uploaded.path;
+        voiceDurationSec = uploaded.durationSec;
+      } catch (uploadErr) {
+        setSaving(false);
+        return setError(
+          uploadErr instanceof Error ? uploadErr.message : "Could not upload voice message. Please try again.",
+        );
+      }
+    }
+
     const row = {
       title: title.trim(),
       category,
@@ -234,15 +441,19 @@ function AnnouncementForm({
       location: location.trim() || null,
       expires_on: expires || null,
       published,
+      voice_path: voicePath,
+      voice_duration_sec: voiceDurationSec,
       updated_at: new Date().toISOString(),
     };
     const { error: err } = await saveAdministrativeChange(
       { module: "announcements", action: initial ? "update" : "create", key: initial?.id, values: row },
       async () => {
-        const resolvedSocietyId = sessionSocietyId ?? (userId ? (await fetchUserRole(userId)).societyId : null);
         let annId = initial?.id ?? "";
         if (initial) {
           await updateDoc(societyDocRef("announcements", initial.id, resolvedSocietyId), row);
+          if (initial.voice_path && initial.voice_path !== voicePath) {
+            void deleteAnnouncementVoice(initial.voice_path);
+          }
         } else {
           const added = await addDoc(societyCol("announcements", resolvedSocietyId), {
             ...row,
@@ -258,7 +469,7 @@ function AnnouncementForm({
             societyId: resolvedSocietyId ?? null,
             audience: row.audience,
             title: row.audience === "committee" ? "Committee notice" : "New announcement",
-            body: row.title,
+            body: voicePath ? `Voice message: ${row.title}` : row.title,
           });
         }
         return { error: null };
@@ -314,6 +525,75 @@ function AnnouncementForm({
           <span className="text-sm font-medium text-muted-foreground">Description</span>
           <textarea className={inputClass} rows={4} value={description} onChange={(e) => setDescription(e.target.value)} />
         </label>
+        <div className="rounded-2xl border border-slate-200/90 bg-slate-50/70 p-3.5">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <span className="inline-flex items-center gap-1.5 text-sm font-medium text-[#13234a]">
+              <Volume2 className="size-4 text-sky-600" aria-hidden="true" />
+              Voice message (optional)
+            </span>
+            <span className="text-xs text-muted-foreground">Up to {MAX_VOICE_DURATION_SEC}s</span>
+          </div>
+          <input
+            ref={fileInputRef}
+            type="file"
+            accept="audio/*,.mp3,.m4a,.wav,.aac,.ogg,.webm"
+            className="hidden"
+            onChange={(e) => pickAudioFile(e.target.files?.[0])}
+          />
+          {recording ? (
+            <div className="mt-3 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-rose-200 bg-rose-50 px-3 py-2.5">
+              <div className="flex items-center gap-2 text-sm font-semibold text-rose-700">
+                <span className="size-2.5 animate-pulse rounded-full bg-rose-600" />
+                Recording… {formatVoiceDuration(elapsedSec)} / {formatVoiceDuration(MAX_VOICE_DURATION_SEC)}
+              </div>
+              <Button type="button" size="sm" variant="destructive" onClick={stopRecording}>
+                <Square className="size-3.5 fill-current" />
+                Stop
+              </Button>
+            </div>
+          ) : processingAudio ? (
+            <p className="mt-3 text-xs font-medium text-slate-600">Preparing voice message for all phones…</p>
+          ) : pendingVoice || keptVoicePath ? (
+            <div className="mt-3 space-y-2.5">
+              {(pendingVoice?.previewUrl || keptVoiceUrl) ? (
+                <audio
+                  controls
+                  src={pendingVoice?.previewUrl || keptVoiceUrl}
+                  className="h-10 w-full"
+                />
+              ) : (
+                <p className="text-xs text-muted-foreground">Loading existing voice note…</p>
+              )}
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <span className="text-xs font-medium text-slate-600">
+                  Duration: {formatVoiceDuration(pendingVoice ? pendingVoice.durationSec : keptDurationSec)}
+                </span>
+                <div className="flex flex-wrap gap-2">
+                  <Button type="button" size="sm" variant="outline" onClick={() => void startRecording()}>
+                    <RotateCcw className="size-3.5" />
+                    Re-record
+                  </Button>
+                  <Button type="button" size="sm" variant="outline" className="text-destructive" onClick={clearVoice}>
+                    <Trash2 className="size-3.5" />
+                    Remove
+                  </Button>
+                </div>
+              </div>
+            </div>
+          ) : (
+            <div className="mt-3 flex flex-wrap gap-2">
+              <Button type="button" size="sm" variant="outline" onClick={() => void startRecording()}>
+                <Mic className="size-4 text-rose-600" />
+                Record voice note
+              </Button>
+              <Button type="button" size="sm" variant="outline" onClick={() => fileInputRef.current?.click()}>
+                <Upload className="size-4 text-sky-700" />
+                Upload audio
+              </Button>
+            </div>
+          )}
+          {voiceError ? <p className="mt-2 text-xs font-medium text-destructive">{voiceError}</p> : null}
+        </div>
         <div className="grid gap-4 sm:grid-cols-2">
           <Field label="Date" type="date" value={date} onChange={(e) => setDate(e.target.value)} required />
           <Field label="Time" type="time" value={time} onChange={(e) => setTime(e.target.value)} />
@@ -331,8 +611,8 @@ function AnnouncementForm({
           {audience === "committee" ? "Publish (committee members can see it)" : "Publish (owners can see it)"}
         </label>
         <Notice tone="error">{error}</Notice>
-        <PrimaryButton type="submit" disabled={saving} className="w-full">
-          {saving ? "Saving…" : "Save announcement"}
+        <PrimaryButton type="submit" disabled={saving || recording || processingAudio} className="w-full">
+          {saving ? "Saving…" : recording ? "Stop recording to save" : processingAudio ? "Preparing audio…" : "Save announcement"}
         </PrimaryButton>
       </form>
     </Modal>
