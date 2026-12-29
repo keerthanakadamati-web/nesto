@@ -1,4 +1,3 @@
-import { PaymentProofModal, type PaymentProofTarget } from "@/components/payment-proof-modal";
 import { PageLoader } from "@/components/page-loader";
 import { useCallback, useEffect, useState } from "react";
 import { Link, useNavigate } from "@tanstack/react-router";
@@ -8,8 +7,8 @@ import { Field, Modal, Notice, PageHero, Panel, QuietButton, StatusPill, Tile } 
 import { Account, Payment, CashForm, FlatForm, LoginForm, SettingsForm } from "@/components/committee-console";
 import { collection, doc, getDocs, query, updateDoc, where } from "firebase/firestore";
 import { getFirebaseFirestore, getFirebaseUser } from "@/integrations/firebase/client";
-import { canConfirmPayments, canDecidePayment, canSubmitChanges, isCommittee, roleLabel } from "@/lib/permissions";
-import { fetchUserRole, loadTreasurerUserIds, refreshSessionInfo, useSessionRole } from "@/lib/session";
+import { canConfirmPayments, canSubmitChanges, isCommittee, roleLabel } from "@/lib/permissions";
+import { fetchUserRole, refreshSessionInfo, useSessionRole } from "@/lib/session";
 import { loadSocietyDocs } from "@/lib/society-db";
 import { belongsToSociety } from "@/lib/society-scope";
 import { ProfileNameForm } from "@/components/profile-name-form";
@@ -17,7 +16,7 @@ import { PushSettings } from "@/components/push-settings";
 import { MyFlatDetails } from "@/components/my-flat-details";
 import { SignOutPanel } from "@/components/sign-out-panel";
 import { saveAdministrativeChange } from "@/lib/approval";
-import { fyLabel, fyStartOf, monthName, rupees, shortDate } from "@/lib/format";
+import { monthName, rupees, shortDate } from "@/lib/format";
 import { maintenanceStatement, monthBounds } from "@/lib/maintenance";
 import { downloadReceipt, downloadStatement } from "@/lib/receipt";
 import { MaintenanceSettings } from "@/components/maintenance-settings";
@@ -34,7 +33,6 @@ import { FlatRegistrations } from "@/components/flat-registrations";
 import { PresidentFlatTools } from "@/components/president-flat-register";
 import { PilotAcknowledgments } from "@/components/pilot-acknowledgments";
 import { settingsSections } from "@/lib/settings-access";
-import { triggerPush } from "@/lib/push-client";
 import { backupAndDelete } from "@/lib/recycle-bin";
 import { summarizeSocietyMembers } from "@/lib/flat-excel-export";
 import { useActiveSocietySlug } from "@/lib/society-url";
@@ -91,7 +89,6 @@ export function AdministrativePage({ page }: { page: Page }) {
   const [message, setMessage] = useState("");
   const [flats, setFlats] = useState<Flat[]>([]);
   const [payments, setPayments] = useState<Payment[]>([]);
-  const [treasurerIds, setTreasurerIds] = useState<Set<string>>(() => new Set());
   const [settings, setSettings] = useState<SocietyConfiguration | null>(null);
   const [rates, setRates] = useState<MaintenanceRate[]>([]);
   const [bills, setBills] = useState<MaintenanceBill[]>([]);
@@ -99,15 +96,13 @@ export function AdministrativePage({ page }: { page: Page }) {
   const [month, setMonth] = useState(maxMonth);
   const [search, setSearch] = useState("");
   const [status, setStatus] = useState("all");
-  const [flatId, setFlatId] = useState("all");
   const [editing, setEditing] = useState<Flat | "new" | null>(null);
   const [cash, setCash] = useState<Flat | null>(null);
   const [forcePickOpen, setForcePickOpen] = useState(false);
   const [forceSearch, setForceSearch] = useState("");
   const [login, setLogin] = useState<Flat | null>(null);
   const [manage, setManage] = useState<Flat | null>(null);
-  const [details, setDetails] = useState<Flat | Payment | null>(null);
-  const [proofTarget, setProofTarget] = useState<PaymentProofTarget | null>(null);
+  const [details, setDetails] = useState<Flat | null>(null);
   const [busy, setBusy] = useState(false);
   const load = useCallback(async () => {
     setError("");
@@ -120,16 +115,14 @@ export function AdministrativePage({ page }: { page: Page }) {
         societyId = socSnap?.docs[0]?.id ?? null;
       }
       setResolvedSocId(societyId);
-      const [configuration, flatDocs, paymentDocs, loadedSettings, loadedTreasurerIds] = await Promise.all([
+      const [configuration, flatDocs, paymentDocs, loadedSettings] = await Promise.all([
         page === "settings" ? Promise.resolve({ rates: [], bills: [] }) : loadBillingConfiguration(societyId),
         page === "settings" || !societyId ? Promise.resolve([]) : loadSocietyDocs("flats", societyId, { fromServer: true }),
         finance && societyId ? loadSocietyDocs("payments", societyId, { fromServer: true }) : Promise.resolve([]),
         page === "settings" || page === "payments" ? loadSocietySettings(societyId) : Promise.resolve(null),
-        finance && societyId ? loadTreasurerUserIds(societyId) : Promise.resolve(new Set<string>()),
       ]);
       setRates(configuration.rates);
       setBills(configuration.bills);
-      setTreasurerIds(loadedTreasurerIds);
       if (flatDocs.length > 0 || (page !== "settings" && societyId)) {
         const list = flatDocs
           .filter((d) => belongsToSociety(d.data()["society_id"], societyId))
@@ -181,30 +174,10 @@ export function AdministrativePage({ page }: { page: Page }) {
       setMessage("Submitted for President approval.");
     }
   }
-  async function decide(payment: Payment, confirmed: boolean) {
-    setBusy(true);
-    try {
-      const db = getFirebaseFirestore();
-      await updateDoc(doc(db, "payments", payment.id), {
-        status: confirmed ? "confirmed" : "rejected",
-        updated_at: new Date().toISOString(),
-      });
-      triggerPush({ eventType: "payment_decided", eventId: payment.id });
-      setMessage(confirmed ? "Payment confirmed." : "Payment marked not received.");
-      await load();
-    } catch (err) {
-      setError(err instanceof Error ? err.message : "Could not update payment.");
-    } finally {
-      setBusy(false);
-    }
-  }
   if (!ready) return <PageLoader title={`Loading ${page}…`} subtitle="Fetching society records" />;
-  const { start, next } = monthBounds(month);
+  const { next } = monthBounds(month);
   const rows = flats.map((f) => ({ ...f, flat_number: String(f.flat_number ?? "").trim(), ...maintenanceStatement(f, payments, month, rates, bills) })).filter((f) => `${f.flat_number} ${f.resident_name ?? ""} ${finance && role === "treasurer" ? "" : (f.tenant_name ?? "")}`.toLowerCase().includes(search.toLowerCase()) && (page !== "maintenance" || status === "all" || f.status === status));
-  const transactions = payments.filter((p) => (!month || p.paid_on >= start && p.paid_on < next) && (flatId === "all" || p.flat_id === flatId) && (status === "all" || p.status === status));
-  const selectedFlat = details && "flat_number" in details ? details : undefined;
-  const selectedPayment = details && "flat_id" in details ? details : undefined;
-  const paymentFlat = selectedPayment ? flats.find((f) => f.id === selectedPayment.flat_id) : undefined;
+  const selectedFlat = details;
   const suspects = suspectedPaymentGroups(payments);
   const sections = settingsSections(role, settings !== null);
   const forceFlatOptions =
@@ -270,14 +243,15 @@ export function AdministrativePage({ page }: { page: Page }) {
       {sections.apartment && settings && <Panel><GeneralSettings settings={settings} rates={rates} onSaved={load} writable={writable} role={role} /></Panel>}
       <SignOutPanel />
     </> : <>
-      <Panel className="p-4 sm:p-5">
-        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-          {finance && <Field label="Month and year" type="month" min={MIN_ACCOUNTING_MONTH} max={maxMonth} value={month} onChange={(e) => { if (e.target.value) setMonth(clampAccountingMonth(e.target.value, maxMonth)); }} />}
-          {page !== "payments" && <Field label="Search flat or owner" value={search} onChange={(e) => setSearch(e.target.value)} />}
-          {page === "payments" && <Selector label="Flat" value={flatId} onChange={setFlatId} options={[{ value: "all", label: "All flats" }, ...flats.map((f) => ({ value: f.id, label: f.flat_number }))]} />}
-          {finance && <Selector label="Payment status" value={status} onChange={setStatus} options={[{ value: "all", label: "All statuses" }, ...(page === "payments" ? [{ value: "confirmed", label: "Confirmed" }, { value: "pending", label: "Pending confirmation" }, { value: "rejected", label: "Not received" }] : [{ value: "paid", label: "Paid" }, { value: "partial", label: "Partially Paid" }, { value: "outstanding", label: "Unpaid" }])]} />}
-        </div>
-      </Panel>
+      {page !== "payments" && (
+        <Panel className="p-4 sm:p-5">
+          <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+            {finance && <Field label="Month and year" type="month" min={MIN_ACCOUNTING_MONTH} max={maxMonth} value={month} onChange={(e) => { if (e.target.value) setMonth(clampAccountingMonth(e.target.value, maxMonth)); }} />}
+            <Field label="Search flat or owner" value={search} onChange={(e) => setSearch(e.target.value)} />
+            {finance && <Selector label="Payment status" value={status} onChange={setStatus} options={[{ value: "all", label: "All statuses" }, { value: "paid", label: "Paid" }, { value: "partial", label: "Partially Paid" }, { value: "outstanding", label: "Unpaid" }]} />}
+          </div>
+        </Panel>
+      )}
       {page === "maintenance" && <div className="grid gap-4 sm:grid-cols-3"><Tile label="Monthly bills" value={rupees(rows.reduce((t, f) => t + f.billed, 0))} /><Tile label="Carried-forward dues remaining" value={rupees(rows.reduce((t, f) => t + f.previous, 0))} /><Tile label="Outstanding" value={rupees(rows.reduce((t, f) => t + f.outstanding, 0))} tone="clay" /></div>}
       {page === "flats" && (() => {
         const s = summarizeSocietyMembers(flats);
@@ -301,7 +275,6 @@ export function AdministrativePage({ page }: { page: Page }) {
       })()}
       {page === "payments" ? <>
         {suspects.length > 0 && <Panel><h2 className="text-lg font-bold text-[#13234a] sm:text-xl">Possible duplicate payments</h2><p className="mt-2 text-sm text-muted-foreground">Review the receipts below. These may be separate payments; all records remain included in totals and nothing has been changed.</p><ul className="mt-3 divide-y divide-slate-100">{suspects.map((group) => <li key={group[0]?.id} className="py-3 text-sm">Flat {flats.find((f) => f.id === group[0]?.flat_id)?.flat_number ?? "—"} · {rupees(group[0]?.amount)} each · {shortDate(group[0]?.paid_on)} · {group.map((p) => p.receipt_no).join(" / ")}</li>)}</ul></Panel>}
-        <Panel><h2 className="text-lg font-bold text-[#13234a] sm:text-xl">Payment transactions</h2><div className="mt-3 overflow-x-auto"><table className="w-full text-left text-sm"><thead className="border-b border-slate-200 text-slate-500"><tr>{["Flat / owner", "Date", "Amount", "Method", "Status", "Actions"].map((h) => <th key={h} className="p-3">{h}</th>)}</tr></thead><tbody>{transactions.map((p) => { const f = flats.find((f) => f.id === p.flat_id); return <tr key={p.id} className="border-b border-slate-100"><td className="p-3">{f?.flat_number ?? "—"}<span className="block text-muted-foreground">{f?.resident_name}</span></td><td className="p-3 whitespace-nowrap">{shortDate(p.paid_on)}</td><td className="p-3 whitespace-nowrap font-semibold">{rupees(p.amount)}</td><td className="p-3">{p.method === "upi" ? "UPI" : "Cash"}</td><td className="p-3"><StatusPill status={p.status} /></td><td className="p-3"><div className="flex flex-wrap gap-2"><Button variant="outline" onClick={() => setDetails(p)}>Details</Button>{p.method === "upi" && <Button variant="outline" onClick={() => setProofTarget({ paymentId: p.id, flatId: p.flat_id, paidOn: p.paid_on, ...(f?.flat_number ? { flatNumber: f.flat_number } : {}), amount: p.amount, reference: p.reference })}>View proof</Button>}{p.status === "confirmed" && f && <Button variant="outline" onClick={() => receipt(p, f, societyName)}>Receipt</Button>}{p.status === "pending" && canDecidePayment(role, { recorded_by: p.recorded_by, flat_owner_user_id: f?.resident_user_id, flat_tenant_user_id: f?.tenant_user_id, requires_president_approval: p.requires_president_approval }, userId, treasurerIds) && <><Button disabled={busy} onClick={() => decide(p, true)}>Confirm</Button><Button variant="outline" disabled={busy} onClick={() => decide(p, false)}>Not received</Button></>}</div></td></tr>; })}</tbody></table>{!transactions.length && <p className="py-6 text-muted-foreground">No payments for this selection.</p>}</div></Panel>
         {canConfirmPayments(role) && <Panel><h2 className="text-lg font-bold text-[#13234a] sm:text-xl">Payment configuration</h2><SettingsForm settings={settings ?? { upi_id: "", payee_name: "" }} onSaved={load} /></Panel>}
         {canConfirmPayments(role) && <MaintenanceSettings settings={settings ?? ({} as SocietyConfiguration)} rates={rates} onSaved={load} writable={canConfirmPayments(role)} />}
       </> : <Panel><div className="divide-y divide-slate-100">{!rows.length && <p className="py-6 text-muted-foreground">No matching flats.</p>}{rows.map((f) => <article key={f.id} className="grid items-start gap-4 py-4 first:pt-0 last:pb-0 md:grid-cols-[0.6fr_1.4fr_auto]"><p className="font-bold text-[#13234a]">{f.flat_number}</p><div>
@@ -375,8 +348,6 @@ export function AdministrativePage({ page }: { page: Page }) {
   )}
   {cash && <CashForm flat={cash} onClose={() => setCash(null)} onSaved={saved} />}{login && <LoginForm flat={login} onClose={() => setLogin(null)} onSaved={() => saved("Flat login linked.")} />}{manage && <ManageLoginForm flat={manage} onClose={() => setManage(null)} onSaved={() => saved("Login updated.")} />}
   {selectedFlat && <Modal title={`Maintenance · ${selectedFlat.flat_number}`} onClose={() => setDetails(null)}><p>{monthName(month)} · Outstanding {rupees(maintenanceStatement(selectedFlat, payments, month, rates, bills).outstanding)}</p><h4 className="mt-4 font-semibold">Payment history</h4><ul className="divide-y divide-border">{payments.filter((p) => p.flat_id === selectedFlat.id && p.paid_on < next).map((p) => <li key={p.id} className="flex flex-wrap justify-between gap-2 py-3"><span>{shortDate(p.paid_on)} · {rupees(p.amount)} · {p.status}</span>{p.status === "confirmed" && <QuietButton onClick={() => receipt(p, selectedFlat, societyName)}>Receipt</QuietButton>}</li>)}</ul></Modal>}
-  {selectedPayment && <Modal title="Payment details" onClose={() => setDetails(null)}><dl className="space-y-3 text-sm">{[["Flat", paymentFlat?.flat_number], ["Date", shortDate(selectedPayment.paid_on)], ["Amount", rupees(selectedPayment.amount)], ["Method", selectedPayment.method], ["Status", selectedPayment.status], ["Month covered", selectedPayment.month_covered], ["Reference", selectedPayment.reference], ["Receipt number", selectedPayment.status === "confirmed" ? selectedPayment.receipt_no : "Not issued"], ["Notes", selectedPayment.notes]].map(([label, value]) => <div key={label}><dt className="text-muted-foreground">{label}</dt><dd className="break-words">{value || "—"}</dd></div>)}</dl>{selectedPayment.method === "upi" && <div className="mt-5"><Button variant="outline" onClick={() => { setDetails(null); setProofTarget({ paymentId: selectedPayment.id, flatId: selectedPayment.flat_id, paidOn: selectedPayment.paid_on, ...(paymentFlat?.flat_number ? { flatNumber: paymentFlat.flat_number } : {}), amount: selectedPayment.amount, reference: selectedPayment.reference }); }}>View payment screenshot</Button></div>}</Modal>}
-  <PaymentProofModal target={proofTarget} onClose={() => setProofTarget(null)} />
   </main>;
 }
 

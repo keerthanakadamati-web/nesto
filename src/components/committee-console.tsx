@@ -1,9 +1,8 @@
 import { useNavigate } from "@tanstack/react-router";
 import { useServerFn } from "@tanstack/react-start";
 import { DashboardReports } from "@/components/dashboard-reports";
-import { CommitteeBoard } from "@/components/committee-board";
 import { PageLoader } from "@/components/page-loader";
-import { BarChart3, BellRing, CheckCircle2, ChevronDown, ChevronLeft, ChevronRight, ChevronUp, FileSpreadsheet, Landmark, Users } from "lucide-react";
+import { BarChart3, BellRing, CheckCircle2, ChevronDown, ChevronLeft, ChevronRight, ChevronUp, FileSpreadsheet, Landmark } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Bar, BarChart, CartesianGrid, XAxis, YAxis } from "recharts";
 
@@ -126,15 +125,13 @@ export function CommitteeConsole({ view }: { view: "overview" | "flats" | "owner
     prevCleared: boolean;
     trend: boolean;
     reports: boolean;
-    board: boolean;
   }>({
     unpaid: true,
     prevCleared: false,
     trend: false,
     reports: false,
-    board: false,
   });
-  const toggleOverviewSection = (key: "unpaid" | "prevCleared" | "trend" | "reports" | "board") =>
+  const toggleOverviewSection = (key: "unpaid" | "prevCleared" | "trend" | "reports") =>
     setOpenOverviewSections((prev) => ({ ...prev, [key]: !prev[key] }));
   const shownTrend = annual ? trend : trend.slice(-6);
   const [rates, setRates] = useState<MaintenanceRate[]>([]);
@@ -1067,38 +1064,6 @@ export function CommitteeConsole({ view }: { view: "overview" | "flats" | "owner
             {openOverviewSections.reports ? (
               <div className="border-t border-slate-100 px-4 pb-4">
                 <DashboardReports mode={annual ? "yearly" : "monthly"} />
-              </div>
-            ) : null}
-          </div>
-
-          {/* Accordion 5: Managing Committee Board */}
-          <div className="overflow-hidden rounded-2xl border border-slate-200/90 bg-white shadow-sm">
-            <button
-              type="button"
-              aria-expanded={openOverviewSections.board}
-              onClick={() => toggleOverviewSection("board")}
-              className="flex w-full items-center justify-between gap-3 px-4 py-3.5 text-left transition hover:bg-slate-50"
-            >
-              <div className="flex min-w-0 items-center gap-3">
-                <div className="flex size-10 shrink-0 items-center justify-center rounded-full bg-violet-50 text-violet-700">
-                  <Users className="size-5" />
-                </div>
-                <div className="min-w-0">
-                  <p className="text-sm font-bold text-[#13234a]">Managing Committee Board</p>
-                  <p className="truncate text-xs text-slate-500">
-                    President, Secretary &amp; Treasurer directory
-                  </p>
-                </div>
-              </div>
-              {openOverviewSections.board ? (
-                <ChevronUp className="size-4 shrink-0 text-slate-400" />
-              ) : (
-                <ChevronDown className="size-4 shrink-0 text-slate-400" />
-              )}
-            </button>
-            {openOverviewSections.board ? (
-              <div className="border-t border-slate-100 p-3">
-                <CommitteeBoard />
               </div>
             ) : null}
           </div>
