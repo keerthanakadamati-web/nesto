@@ -3,6 +3,8 @@ import { Eye, EyeOff, Download } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { FlatExcelExportModal } from "@/components/flat-excel-export-modal";
 import type { FlatExportRecord } from "@/lib/flat-excel-export";
+import { revealSocietyAadhaarBatch } from "@/lib/crypto.functions";
+import { logSecurityEventClient } from "@/lib/security-client";
 import { useSessionRole } from "@/lib/session";
 import { loadSocietyDocs } from "@/lib/society-db";
 import { belongsToSociety } from "@/lib/society-scope";
@@ -29,15 +31,28 @@ export function PresidentFlatTools({ onReveal, hero = false }: { onReveal: (map:
 
   async function toggle() {
     if (shown) { onReveal(null); setShown(false); return; }
+    if (!societyId) return;
     setBusy(true); setError("");
-    try { const rows = await fetchRegister(societyId); onReveal(Object.fromEntries(rows.filter((r) => r.aadhaar_number).map((r) => [r.id, r.aadhaar_number as string]))); setShown(true); }
+    try {
+      const { aadhaarByFlatId } = await revealSocietyAadhaarBatch({ data: { societyId } });
+      onReveal(aadhaarByFlatId);
+      setShown(true);
+    }
     catch (e) { setError((e as Error).message); }
     setBusy(false);
   }
   async function openExport() {
     setBusy(true); setError("");
     try {
-      const rows = await fetchRegister(societyId);
+      const [rows, revealed] = await Promise.all([
+        fetchRegister(societyId),
+        societyId ? revealSocietyAadhaarBatch({ data: { societyId } }).catch(() => ({ aadhaarByFlatId: {} as Record<string, string> })) : Promise.resolve({ aadhaarByFlatId: {} as Record<string, string> }),
+      ]);
+      void logSecurityEventClient({
+        eventType: "register_exported",
+        societyId,
+        detail: `Prepared flat register export (${rows.length} flats)`,
+      });
       setExportRows(
         rows.map((r) => ({
           flat_number: r.flat_number,
@@ -54,7 +69,7 @@ export function PresidentFlatTools({ onReveal, hero = false }: { onReveal: (map:
           vehicle_type: r.vehicle_type,
           vehicle_numbers: r.vehicle_numbers,
           house_tax_number: r.house_tax_number,
-          aadhaar_number: r.aadhaar_number,
+          aadhaar_number: revealed.aadhaarByFlatId[r.id] ?? r.aadhaar_number,
         })),
       );
     } catch (e) { setError((e as Error).message); }

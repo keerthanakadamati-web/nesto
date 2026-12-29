@@ -16,6 +16,8 @@ import { clearPilotTermsCache, fetchUserPilotTermsStatus, requiresPilotAcceptanc
 import { clearSessionCache, fetchUserRole, loadSessionInfo } from "@/lib/session";
 import { filterApartmentChoices, validateSocietyLogin, type ApartmentChoice } from "@/lib/society-scope";
 import { societyPath } from "@/lib/society-url";
+import { logSecurityEventClient } from "@/lib/security-client";
+import { checkLoginRateLimit } from "@/lib/security.functions";
 
 export const Route = createFileRoute("/auth")({
   ssr: false,
@@ -398,7 +400,22 @@ function AuthPage() {
         await sendPasswordResetEmail(getFirebaseAuth(), email.trim(), {
           url: `${window.location.origin}/reset-password`,
         });
+        void logSecurityEventClient({
+          eventType: "password_reset_requested",
+          societyId: targetSociety?.id ?? null,
+          targetEmail: email.trim(),
+          detail: "Password reset link requested",
+        });
         setOk("If this email is registered, you’ll receive a password-reset link. Please check your inbox and spam folder.");
+        return;
+      }
+
+      const rateCheck = await checkLoginRateLimit({ data: { email: email.trim() } }).catch(() => ({
+        locked: false,
+        retryAfterSec: 0,
+      }));
+      if (rateCheck.locked) {
+        setError(`Too many failed attempts. Please wait ${Math.ceil(rateCheck.retryAfterSec / 60)} minute(s) before trying again.`);
         return;
       }
 
@@ -447,6 +464,13 @@ function AuthPage() {
           origin: typeof window !== "undefined" ? window.location.origin : null,
         });
         if (!check.allowed) {
+          void logSecurityEventClient({
+            eventType: "wrong_society_login",
+            severity: "warn",
+            societyId: resolvedTargetSociety?.id ?? societyId ?? null,
+            targetEmail: email.trim(),
+            detail: `Blocked login across society boundary (${resolvedTargetSociety?.id ?? "root"} vs ${societyId ?? "none"})`,
+          });
           await signOut(getFirebaseAuth());
           clearSessionCache();
           setError(check.message);
@@ -454,6 +478,12 @@ function AuthPage() {
           return;
         }
       }
+      void logSecurityEventClient({
+        eventType: "login_success",
+        societyId: resolvedTargetSociety?.id ?? societyId ?? null,
+        targetEmail: email.trim(),
+        detail: `Signed in as ${role ?? "user"}`,
+      });
       const roleSnap = await getDoc(doc(getFirebaseFirestore(), "user_roles", result.user.uid)).catch(() => null);
       if (roleSnap?.exists() && roleSnap.data()["must_change_password"] === true) {
         setMode("first_password");
@@ -476,6 +506,13 @@ function AuthPage() {
     } catch (err) {
       const msg = err instanceof Error ? err.message : "";
       if (/invalid-credential|wrong-password|user-not-found|invalid-email/i.test(msg)) {
+        void logSecurityEventClient({
+          eventType: "login_failed",
+          severity: "warn",
+          societyId: targetSociety?.id ?? null,
+          targetEmail: email.trim(),
+          detail: "Invalid email or password login attempt",
+        });
         setError("Incorrect login");
       } else {
         setError(msg.replace(/^Firebase:\s*/i, "") || "Something went wrong. Please try again.");

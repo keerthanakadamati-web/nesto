@@ -6,40 +6,14 @@ service firebase.storage {
       return request.auth != null;
     }
 
-    match /payment-proofs/{allPaths=**} {
-      allow read: if isSignedIn();
-      allow write: if isSignedIn() && request.resource.size <= 5 * 1024 * 1024;
+    function isSafeImage() {
+      return request.resource.contentType.matches('image/(jpeg|jpg|png|webp|gif|heic|heif)');
     }
 
-    match /complaint-photos/{allPaths=**} {
-      allow read: if isSignedIn();
-      allow write: if isSignedIn() && request.resource.size <= 5 * 1024 * 1024;
-    }
-
-    match /apartment-event-photos/{allPaths=**} {
-      allow read: if isSignedIn();
-      allow write: if isSignedIn() && request.resource.size <= 10 * 1024 * 1024;
-      allow delete: if isSignedIn();
-    }
-
-    match /legal-documents/{allPaths=**} {
-      allow read, delete: if isSignedIn();
-      allow write: if isSignedIn() && request.resource.size <= 15 * 1024 * 1024;
-    }
-
-    match /expense-documents/{allPaths=**} {
-      allow read, delete: if isSignedIn();
-      allow write: if isSignedIn() && request.resource.size <= 15 * 1024 * 1024;
-    }
-
-    match /society-documents/{allPaths=**} {
-      allow read, delete: if isSignedIn();
-      allow write: if isSignedIn() && request.resource.size <= 15 * 1024 * 1024;
-    }
-
-    match /pilot-acknowledgments/{roleGroup}/{userId}/{allPaths=**} {
-      allow read: if isSignedIn();
-      allow write: if isSignedIn() && request.auth.uid == userId && request.resource.size <= 1 * 1024 * 1024;
+    function isSafeDocumentOrMedia() {
+      return request.resource.contentType.matches(
+        '(image/(jpeg|jpg|png|webp|gif|heic|heif)|application/pdf|audio/(wav|x-wav|mpeg|mp3|mp4|aac|ogg|webm)|video/webm|text/csv|application/vnd\\.openxmlformats-officedocument\\.spreadsheetml\\.sheet|application/vnd\\.ms-excel)'
+      );
     }
 
     function isStorageAdmin() {
@@ -53,6 +27,17 @@ service firebase.storage {
       );
     }
 
+    function isCommitteeUser() {
+      return isSignedIn() && (
+        request.auth.token.get('role', '') in ['admin', 'president', 'secretary', 'treasurer'] ||
+        (firestore.exists(/databases/(default)/documents/user_roles/$(request.auth.uid)) && (
+          firestore.get(/databases/(default)/documents/user_roles/$(request.auth.uid)).data.get('role', '') in ['admin', 'president', 'secretary', 'treasurer'] ||
+          (firestore.get(/databases/(default)/documents/user_roles/$(request.auth.uid)).data.get('roles', []) is list &&
+           firestore.get(/databases/(default)/documents/user_roles/$(request.auth.uid)).data.get('roles', []).hasAny(['admin', 'president', 'secretary', 'treasurer']))
+        ))
+      );
+    }
+
     function belongsToSociety(societyId) {
       return isSignedIn() && (
         isStorageAdmin() ||
@@ -62,9 +47,45 @@ service firebase.storage {
       );
     }
 
+    match /payment-proofs/{allPaths=**} {
+      allow read: if isSignedIn();
+      allow write: if isSignedIn() && isSafeImage() && request.resource.size <= 5 * 1024 * 1024;
+    }
+
+    match /complaint-photos/{allPaths=**} {
+      allow read: if isSignedIn();
+      allow write: if isSignedIn() && isSafeImage() && request.resource.size <= 5 * 1024 * 1024;
+    }
+
+    match /apartment-event-photos/{allPaths=**} {
+      allow read: if isSignedIn();
+      allow write, delete: if isCommitteeUser() && (request.method == 'delete' || (isSafeImage() && request.resource.size <= 10 * 1024 * 1024));
+    }
+
+    match /legal-documents/{allPaths=**} {
+      allow read: if isSignedIn();
+      allow write, delete: if isCommitteeUser() && (request.method == 'delete' || (isSafeDocumentOrMedia() && request.resource.size <= 15 * 1024 * 1024));
+    }
+
+    match /expense-documents/{allPaths=**} {
+      allow read: if isSignedIn();
+      allow write, delete: if isCommitteeUser() && (request.method == 'delete' || (isSafeDocumentOrMedia() && request.resource.size <= 15 * 1024 * 1024));
+    }
+
+    match /society-documents/{allPaths=**} {
+      allow read: if isSignedIn();
+      allow write, delete: if isCommitteeUser() && (request.method == 'delete' || (isSafeDocumentOrMedia() && request.resource.size <= 15 * 1024 * 1024));
+    }
+
+    match /pilot-acknowledgments/{roleGroup}/{userId}/{allPaths=**} {
+      allow read: if isSignedIn();
+      allow write: if isSignedIn() && request.auth.uid == userId && request.resource.size <= 1 * 1024 * 1024;
+    }
+
     match /societies/{societyId}/{allPaths=**} {
-      allow read, delete: if belongsToSociety(societyId);
-      allow create, update: if belongsToSociety(societyId) && request.resource.size <= 15 * 1024 * 1024;
+      allow read: if belongsToSociety(societyId);
+      allow delete: if isCommitteeUser() && belongsToSociety(societyId);
+      allow create, update: if belongsToSociety(societyId) && isSafeDocumentOrMedia() && request.resource.size <= 15 * 1024 * 1024;
     }
 
     match /{allPaths=**} {

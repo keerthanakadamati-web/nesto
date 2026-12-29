@@ -4,6 +4,8 @@ import { collection, doc, getDoc, getDocs, query, where } from "firebase/firesto
 import { getFirebaseFirestore } from "@/integrations/firebase/client";
 import { isAnnouncementVisibleSince, isOldAnnouncement } from "@/lib/accounting-date";
 import { formatVoiceDuration, loadAnnouncementVoiceUrl } from "@/lib/announcement-voice";
+import { getSocietyEncryptionKeys } from "@/lib/crypto.functions";
+import { decryptTextWithKey, isEncryptedPayload } from "@/lib/pii-crypto";
 import { shortDate } from "@/lib/format";
 import { loadSocietyDocs } from "@/lib/society-db";
 export { isAnnouncementVisibleSince, isOldAnnouncement };
@@ -131,7 +133,22 @@ export async function loadAnnouncements(
       const byEvent = String(b.event_date ?? "").localeCompare(String(a.event_date ?? ""));
       return byEvent !== 0 ? byEvent : String(b.created_at ?? "").localeCompare(String(a.created_at ?? ""));
     });
-  return limit ? rows.slice(0, limit) : rows;
+  const finalRows = limit ? rows.slice(0, limit) : rows;
+  if (viewer.isCommittee && finalRows.some((r) => isEncryptedPayload(r.description))) {
+    try {
+      const { piiKey } = await getSocietyEncryptionKeys({ data: { ...(societyId ? { societyId } : {}) } });
+      if (piiKey) {
+        for (const r of finalRows) {
+          if (isEncryptedPayload(r.description)) {
+            r.description = await decryptTextWithKey(r.description, piiKey).catch(() => r.description);
+          }
+        }
+      }
+    } catch {
+      // Keep ciphertext fallback if key endpoint is temporarily unavailable
+    }
+  }
+  return finalRows;
 }
 
 export function AnnouncementCard({ a }: { a: Announcement }) {

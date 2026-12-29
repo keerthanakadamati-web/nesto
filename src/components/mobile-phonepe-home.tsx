@@ -19,6 +19,7 @@ import {
   PhoneCall,
   Receipt,
   Settings,
+  ShieldCheck,
   UserRound,
   Users,
   Vote,
@@ -79,6 +80,7 @@ export type PhonePeDestination =
   | "/committee"
   | "/profile"
   | "/support"
+  | "/security"
   | "/demo";
 
 type TileTone =
@@ -172,6 +174,7 @@ const ROUTE_TITLES: Partial<Record<string, string>> = {
   "/gallery": "Gallery",
   "/polls": "Polls & Voting",
   "/support": "Technical Support",
+  "/security": "Security Monitor",
   "/societies": "All Societies",
   "/license": "Website Renewal",
   "/settings": "Settings",
@@ -250,6 +253,13 @@ function buildSections(
             icon: Building2,
             to: "/demo",
             tone: "indigo",
+          },
+          {
+            label: "24/7 Security",
+            shortLabel: "Security",
+            icon: ShieldCheck,
+            to: "/security",
+            tone: "rose-circle",
           },
         ],
       },

@@ -403,6 +403,8 @@ export const approveFlatRegistration = createServerFn({ method: "POST" })
         vehicle_numbers: reg["vehicle_numbers"] ?? null,
         house_tax_number: reg["house_tax_number"] ?? null,
         aadhaar_number: reg["aadhaar_number"] ?? null,
+        ...(typeof reg["aadhaar_last4"] === "string" ? { aadhaar_last4: reg["aadhaar_last4"] } : {}),
+        ...(typeof reg["aadhaar_encrypted"] === "string" ? { aadhaar_encrypted: reg["aadhaar_encrypted"] } : {}),
         billing_start: now.slice(0, 7),
         resident_user_id: null,
         created_at: now,

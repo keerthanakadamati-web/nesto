@@ -1,6 +1,6 @@
 import { Link } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
-import { Building2, LifeBuoy, BadgeCheck } from "lucide-react";
+import { Building2, LifeBuoy, BadgeCheck, ShieldCheck } from "lucide-react";
 import { collection, doc, getCountFromServer, getDoc, query, where } from "firebase/firestore";
 import { getFirebaseFirestore } from "@/integrations/firebase/client";
 import { useSessionRole } from "@/lib/session";
@@ -60,6 +60,15 @@ export function AdminHome() {
           ? "bg-amber-50 text-amber-700"
           : "bg-emerald-50 text-emerald-700",
     },
+    {
+      label: "24/7 Security",
+      value: "Monitor",
+      note: "Logins, uptime & AES encryption",
+      icon: ShieldCheck,
+      to: "/security" as const,
+      accent: "border-t-rose-500",
+      iconClass: "bg-rose-50 text-rose-700",
+    },
   ];
   return (
     <main className="mx-auto max-w-6xl space-y-6 px-3 py-4 sm:px-4 md:px-10 md:py-8">
@@ -68,7 +77,7 @@ export function AdminHome() {
         title={`Admin Overview · ${name ?? "Admin"}`}
         subtitle="Manage client societies, app billing receipts, expenses, and website subscription renewals."
       />
-      <div className="grid gap-3 sm:grid-cols-3 md:gap-4">
+      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4 md:gap-4">
         {cards.map(({ label, value, note, icon: Icon, to, accent, iconClass }) => (
           <Link
             key={label}

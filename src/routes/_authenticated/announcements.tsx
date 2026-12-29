@@ -24,6 +24,8 @@ import { usePortalMode } from "@/lib/portal-mode";
 import { triggerPush } from "@/lib/push-client";
 import { canSubmitChanges, isCommittee } from "@/lib/permissions";
 import { saveAdministrativeChange } from "@/lib/approval";
+import { getSocietyEncryptionKeys } from "@/lib/crypto.functions";
+import { encryptTextWithKey } from "@/lib/pii-crypto";
 
 export const Route = createFileRoute("/_authenticated/announcements")({
   head: () => ({
@@ -424,11 +426,24 @@ function AnnouncementForm({
       }
     }
 
+    const effectiveAudience = canTargetCommittee ? audience : "all";
+    let storedDescription = description.trim();
+    if (effectiveAudience === "committee" && storedDescription && resolvedSocietyId) {
+      try {
+        const { piiKey } = await getSocietyEncryptionKeys({ data: { societyId: resolvedSocietyId } });
+        if (piiKey) {
+          storedDescription = await encryptTextWithKey(storedDescription, piiKey);
+        }
+      } catch {
+        // Fallback safely if key retrieval fails
+      }
+    }
+
     const row = {
       title: title.trim(),
       category,
-      audience: canTargetCommittee ? audience : "all",
-      description: description.trim(),
+      audience: effectiveAudience,
+      description: storedDescription,
       event_date: date,
       event_time: time || null,
       location: location.trim() || null,
@@ -502,6 +517,7 @@ function AnnouncementForm({
             </div>
             <p className="mt-1.5 text-xs text-muted-foreground">
               {AUDIENCE_OPTIONS.find((o) => o.value === audience)?.hint}
+              {audience === "committee" ? " (AES-256-GCM encrypted notice text)" : ""}
             </p>
           </div>
         ) : null}

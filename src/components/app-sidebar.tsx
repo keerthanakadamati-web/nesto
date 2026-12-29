@@ -1,7 +1,7 @@
 import { Link, useLocation, useNavigate, useRouterState } from "@tanstack/react-router";
 import { VoiceAssistant } from "@/components/voice-assistant";
 import { useEffect, useState, type ReactNode } from "react";
-import { LayoutDashboard, Home, Users, DoorOpen, UserRound, Megaphone, HandCoins, MessageSquare, Files, LogOut, X, Landmark, History, Settings, PanelLeftClose, PanelLeftOpen, PhoneCall, Vote, BadgeCheck, LifeBuoy, KeyRound, Wallet, Building2, Award, Receipt, Wrench, type LucideIcon } from "lucide-react";
+import { LayoutDashboard, Home, Users, DoorOpen, UserRound, Megaphone, HandCoins, MessageSquare, Files, LogOut, X, Landmark, History, Settings, PanelLeftClose, PanelLeftOpen, PhoneCall, Vote, BadgeCheck, LifeBuoy, KeyRound, Wallet, Building2, Award, Receipt, Wrench, ShieldCheck, type LucideIcon } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
 import { Field, Modal, Notice, PrimaryButton } from "@/components/app-ui";
@@ -19,7 +19,7 @@ import { formatSocietyName } from "@/lib/format";
 import { settingsDestination } from "@/lib/settings-access";
 import { societyPath, stripSocietySlug, useActiveSocietySlug } from "@/lib/society-url";
 
-type Destination = "/societies" | "/license" | "/polls" | "/equipment" | "/directory" | "/gallery" | "/storage" | "/complaints" | "/documents" | "/owners" | "/tenants" | "/maintenance" | "/payments" | "/settings" | "/reports" | "/approvals" | "/dashboard" | "/my-flat" | "/expenses" | "/daily-expenses" | "/flats" | "/house-tax" | "/my-house-tax" | "/fund" | "/my-maintenance" | "/my-payments" | "/my-tenants" | "/announcements" | "/committee" | "/profile" | "/support" | "/demo";
+type Destination = "/societies" | "/license" | "/polls" | "/equipment" | "/directory" | "/gallery" | "/storage" | "/complaints" | "/documents" | "/owners" | "/tenants" | "/maintenance" | "/payments" | "/settings" | "/reports" | "/approvals" | "/dashboard" | "/my-flat" | "/expenses" | "/daily-expenses" | "/flats" | "/house-tax" | "/my-house-tax" | "/fund" | "/my-maintenance" | "/my-payments" | "/my-tenants" | "/announcements" | "/committee" | "/profile" | "/support" | "/security" | "/demo";
 type MenuItem = { label: string; icon: LucideIcon; to?: Destination | undefined; summaryView?: boolean };
 
 function Navigation() {
@@ -60,6 +60,7 @@ function Navigation() {
     ] : [
       { label: "Home", icon: Home, to: "/dashboard" },
       { label: "Dashboard", icon: LayoutDashboard, to: "/dashboard", summaryView: true },
+      { label: "24/7 Security", icon: ShieldCheck, to: "/security" },
       { label: "Technical Support", icon: LifeBuoy, to: "/support" },
       { label: "Website Renewal", icon: BadgeCheck, to: "/license" },
     ]

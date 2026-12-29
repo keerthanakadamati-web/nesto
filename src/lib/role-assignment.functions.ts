@@ -2,7 +2,8 @@ import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
 import { requireFirebaseAuth } from "@/integrations/firebase/auth-middleware";
 import { lookupFirebaseAuthUser } from "@/integrations/firebase/auth-admin.server";
-import { adminAuthSetCustomClaims } from "@/integrations/firebase/admin-rest.server";
+import { adminAuthSetCustomClaims, adminFsCreateDoc } from "@/integrations/firebase/admin-rest.server";
+import { maskEmailForLog } from "@/lib/security-monitor";
 import { fsAddDoc, fsGetDoc, fsPatchDoc } from "@/integrations/firebase/firestore-rest.server";
 import { linkUnlinkedFlatsForUser } from "@/lib/flat-link.server";
 import { assignableRoles, normalizeEmail } from "@/lib/account-actions";
@@ -72,6 +73,19 @@ export const assignRoleByEmail = createServerFn({ method: "POST" })
           }).catch(() => []);
         }
       }
+      await adminFsCreateDoc("security_events", crypto.randomUUID(), {
+        event_type: "role_changed",
+        severity: "warn",
+        society_id: callerSocietyId,
+        actor_uid: context.userId,
+        actor_role: callerRole,
+        target_hint: maskEmailForLog(data.email),
+        ip_hash: null,
+        country: null,
+        user_agent: null,
+        detail: `${pending ? "Proposed" : "Changed"} role to ${data.role}`,
+        created_at: new Date().toISOString(),
+      }).catch(() => {});
       return { ok: true, pending, error: "" };
     } catch {
       return { ok: false, pending: false, error: "Could not change this role. Please try again." };

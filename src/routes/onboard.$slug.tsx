@@ -10,6 +10,7 @@ import { useServerFn } from "@tanstack/react-start";
 import { parseMembersCount, validateRegistration, type Registration } from "@/lib/flat-registration";
 import { notifyFlatRegistrationSubmitted } from "@/lib/push.functions";
 import { checkFlatRegistrationDuplicate } from "@/lib/residents.functions";
+import { sealOnboardAadhaar } from "@/lib/crypto.functions";
 
 export const Route = createFileRoute("/onboard/$slug")({
   head: () => ({
@@ -68,6 +69,10 @@ function Onboard() {
         setBusy(false);
         return;
       }
+      const cleanAadhaar = v.aadhaar_number.replace(/\s/g, "");
+      const sealedAadhaar = await sealOnboardAadhaar({
+        data: { societyId, aadhaar: cleanAadhaar },
+      });
       const docRef = await addDoc(collection(getFirebaseFirestore(), "flat_registrations"), {
         ...v,
         flat_number: v.flat_number.trim(),
@@ -82,7 +87,9 @@ function Onboard() {
         parking_slot: v.parking_slot.trim(),
         vehicle_numbers: v.vehicle_numbers.trim(),
         house_tax_number: v.house_tax_number.trim(),
-        aadhaar_number: v.aadhaar_number.replace(/\s/g, ""),
+        aadhaar_number: sealedAadhaar.masked,
+        aadhaar_last4: sealedAadhaar.aadhaar_last4,
+        aadhaar_encrypted: sealedAadhaar.aadhaar_encrypted,
         society_id: societyId,
         status: "pending",
         created_at: new Date().toISOString(),

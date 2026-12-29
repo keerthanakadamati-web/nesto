@@ -210,6 +210,40 @@ export async function adminFsQueryEqual(
   return out;
 }
 
+export async function adminFsQuerySince(
+  collectionPath: string,
+  field: string,
+  minValue: string,
+  limit = 250,
+): Promise<Array<Record<string, unknown>>> {
+  const token = await getAdminAccessToken();
+  const res = await fetch(`${BASE_URL}:runQuery`, {
+    method: "POST",
+    headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
+    body: JSON.stringify({
+      structuredQuery: {
+        from: [{ collectionId: collectionPath }],
+        where: {
+          fieldFilter: {
+            field: { fieldPath: field },
+            op: "GREATER_THAN_OR_EQUAL",
+            value: { stringValue: minValue },
+          },
+        },
+        orderBy: [{ field: { fieldPath: field }, direction: "DESCENDING" }],
+        limit,
+      },
+    }),
+  });
+  if (!res.ok) throw new Error(`Firestore QUERY ${collectionPath} failed (${res.status})`);
+  const rows = (await res.json()) as Array<{ document?: { name: string; fields?: Record<string, FirestoreValue> } }>;
+  const out: Array<Record<string, unknown>> = [];
+  for (const row of rows) {
+    if (row.document) out.push(fromDoc(row.document));
+  }
+  return out;
+}
+
 export async function adminFsDeleteDoc(docPath: string): Promise<void> {
   const token = await getAdminAccessToken();
   const res = await fetch(`${BASE_URL}/${docPath}`, {
