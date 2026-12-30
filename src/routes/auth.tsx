@@ -1,9 +1,10 @@
 import { BrandMark } from "@/components/brand-logo";
-import { createFileRoute, useNavigate } from "@tanstack/react-router";
+import { createFileRoute, redirect, useNavigate } from "@tanstack/react-router";
 import { useEffect, useRef, useState } from "react";
 import { Building2, Download, Lock, Mail, X } from "lucide-react";
 
 import { Notice, PrimaryButton, QuietButton } from "@/components/app-ui";
+import { PageLoader } from "@/components/page-loader";
 import { getFirebaseAuth, getFirebaseFirestore, getFirebaseUser } from "@/integrations/firebase/client";
 import { sendPasswordResetEmail, signInWithEmailAndPassword, signOut, updatePassword } from "firebase/auth";
 import { collection, doc, getDoc, getDocs, query, updateDoc, where } from "firebase/firestore";
@@ -25,6 +26,29 @@ export const Route = createFileRoute("/auth")({
     ...(s["society"] ? { society: String(s["society"]) } : {}),
     ...(s["install"] ? { install: String(s["install"]) } : {}),
   }),
+  beforeLoad: async ({ search }) => {
+    const user = await getFirebaseUser().catch(() => null);
+    if (!user) return { initialMode: "signin" as const };
+    const [roleSnap, pilotTerms, info] = await Promise.all([
+      getDoc(doc(getFirebaseFirestore(), "user_roles", user.uid)).catch(() => null),
+      fetchUserPilotTermsStatus(user.uid).catch(() => null),
+      loadSessionInfo().catch(() => null),
+    ]);
+    if (roleSnap?.exists() && roleSnap.data()["must_change_password"] === true) {
+      return { initialMode: "first_password" as const };
+    }
+    if (pilotTerms && requiresPilotAcceptance(pilotTerms)) {
+      throw redirect({ to: "/pilot-terms", replace: true });
+    }
+    const role = info?.role ?? null;
+    const target = isCommittee(role) ? "/dashboard" : "/my-flat";
+    if (role === "admin") {
+      throw redirect({ to: target, replace: true });
+    }
+    const slug = info?.societySlug ?? search.society ?? null;
+    throw redirect({ to: societyPath(target, slug) as never, replace: true });
+  },
+  pendingComponent: () => <PageLoader title="Opening SadanCloud…" />,
   head: () => ({
     meta: [
       { title: "Sign in — SadanCloud" },
@@ -169,6 +193,8 @@ type InstallPromptEvent = Event & {
 function AuthPage() {
   const navigate = useNavigate();
   const { society: societySlug, install: installParam } = Route.useSearch();
+  const routeCtx = Route.useRouteContext() as { initialMode?: "signin" | "first_password" } | undefined;
+  const initialMode = routeCtx?.initialMode ?? "signin";
   const [targetSociety, setTargetSociety] = useState<{ id: string; slug: string; name: string } | null>(null);
   const [apartments, setApartments] = useState<ApartmentChoice[]>([]);
   const [apartmentsLoaded, setApartmentsLoaded] = useState(false);
@@ -176,7 +202,7 @@ function AuthPage() {
   const [apartmentOpen, setApartmentOpen] = useState(false);
   const apartmentBoxRef = useRef<HTMLDivElement | null>(null);
   const submittingRef = useRef(false);
-  const [mode, setMode] = useState<"signin" | "forgot" | "first_password">("signin");
+  const [mode, setMode] = useState<"signin" | "forgot" | "first_password">(initialMode);
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [newPassword, setNewPassword] = useState("");
@@ -184,7 +210,11 @@ function AuthPage() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [redirectUrl, setRedirectUrl] = useState<string | null>(null);
-  const [ok, setOk] = useState("");
+  const [ok, setOk] = useState(
+    initialMode === "first_password"
+      ? "Welcome! For your security, please set a new password before continuing."
+      : "",
+  );
   const [installPrompt, setInstallPrompt] = useState<InstallPromptEvent | null>(null);
   const [installedStandalone, setInstalledStandalone] = useState(false);
   const [installHint, setInstallHint] = useState("");
