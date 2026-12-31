@@ -23,6 +23,7 @@ export type UserDuesSummary = {
   hasFlat: boolean;
   flatCount: number;
   primaryFlatNumber: string | null;
+  flatNumbers: string[];
   totalOutstanding: number;
   totalCredit: number;
   dueDate: string | null;
@@ -66,6 +67,7 @@ export function summarizeUserFlatsDue(
       hasFlat: false,
       flatCount: 0,
       primaryFlatNumber: null,
+      flatNumbers: [],
       totalOutstanding: 0,
       totalCredit: 0,
       dueDate: null,
@@ -95,6 +97,7 @@ export function summarizeUserFlatsDue(
     hasFlat: true,
     flatCount: sorted.length,
     primaryFlatNumber: sorted[0]?.flat_number ?? null,
+    flatNumbers: Array.from(new Set(sorted.map((f) => f.flat_number.trim()).filter(Boolean))),
     totalOutstanding,
     totalCredit,
     dueDate: dueDateWithDebt ?? fallbackDueDate,
@@ -102,8 +105,17 @@ export function summarizeUserFlatsDue(
   };
 }
 
-/** Formats the compact flat badge inside the mobile due-balance strip. */
-export function formatFlatStripBadge(primaryFlatNumber: string | null, flatCount: number): string {
+/** Formats the flat badge inside the home due-balance strip, listing multiple flat numbers visibly. */
+export function formatFlatStripBadge(
+  primaryFlatNumber: string | null,
+  flatCount: number,
+  flatNumbers: readonly string[] = [],
+): string {
+  const clean = flatNumbers.map((n) => n.trim()).filter(Boolean);
+  if (clean.length > 0) {
+    if (clean.length <= 4) return clean.join(", ");
+    return `${clean.slice(0, 4).join(", ")} +${clean.length - 4}`;
+  }
   if (!primaryFlatNumber) return "—";
   return flatCount > 1 ? `${primaryFlatNumber}+${flatCount - 1}` : primaryFlatNumber;
 }
@@ -144,6 +156,7 @@ export async function loadMobileHomeSummary(params: {
       hasFlat: false,
       flatCount: 0,
       primaryFlatNumber: null,
+      flatNumbers: [],
       totalOutstanding: 0,
       totalCredit: 0,
       dueDate: null,

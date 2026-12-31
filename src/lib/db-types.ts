@@ -23,6 +23,9 @@ export interface ComplaintRow {
   submitted_at: string;
   title: string;
   updated_at: string;
+  voice_path?: string | null;
+  voice_duration_sec?: number | null;
+  voice_transcript?: string | null;
 }
 
 export interface ComplaintEventRow {
@@ -36,6 +39,8 @@ export interface ComplaintEventRow {
   proposal_id: string | null;
   proposed_values: Json | null;
   request_id: string | null;
+  voice_path?: string | null;
+  voice_duration_sec?: number | null;
 }
 
 export interface ChangeProposalRow {

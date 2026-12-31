@@ -1,5 +1,15 @@
 import { describe, expect, it } from "vitest";
-import { belongsToSociety, extractRole, filterApartmentChoices, filterTenantVisiblePayments, validateSocietyLogin } from "./society-scope";
+import {
+  belongsToSociety,
+  clearPinnedSociety,
+  extractRole,
+  filterApartmentChoices,
+  filterTenantVisiblePayments,
+  readPinnedSociety,
+  reconcilePinnedSociety,
+  savePinnedSociety,
+  validateSocietyLogin,
+} from "./society-scope";
 
 describe("society-scope helpers", () => {
   it("extracts highest-privilege role from role or roles array", () => {
@@ -129,5 +139,27 @@ describe("society-scope helpers", () => {
     expect(filterApartmentChoices(list, "hill view residency block a").map((a) => a.slug)).toEqual(["hill-view-a"]);
     expect(filterApartmentChoices(list, "hill-view").map((a) => a.slug)).toEqual(["hill-view-a", "hill-view-b"]);
     expect(filterApartmentChoices(list, "archived")).toEqual([]);
+  });
+
+  it("pins, clears, and reconciles the default society across active apartments", () => {
+    clearPinnedSociety();
+    expect(readPinnedSociety()).toBeNull();
+
+    savePinnedSociety({ id: "s1", slug: "labanyaenclave", name: "Labanya Enclave" });
+    expect(readPinnedSociety()).toEqual({ id: "s1", slug: "labanyaenclave", name: "Labanya Enclave" });
+
+    const list = [
+      { id: "s1", slug: "labanyaenclave", name: "Labanya Enclave Phase 1", city: "Visakhapatnam", status: "active" },
+      { id: "s9", slug: "old-soc", name: "Archived Apt", city: "Pune", status: "archived" },
+    ];
+    expect(reconcilePinnedSociety(readPinnedSociety(), list)).toEqual({
+      id: "s1",
+      slug: "labanyaenclave",
+      name: "Labanya Enclave Phase 1",
+    });
+    expect(reconcilePinnedSociety({ id: "s9", slug: "old-soc", name: "Archived Apt" }, list)).toBeNull();
+
+    clearPinnedSociety();
+    expect(readPinnedSociety()).toBeNull();
   });
 });

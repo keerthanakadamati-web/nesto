@@ -44,10 +44,15 @@ export function PushSettings({ userId }: { userId: string }) {
       if (actionInFlightRef.current) return;
       if (document.visibilityState === "visible") void recheckDevice();
     };
+    const onStatusChanged = () => {
+      if (!actionInFlightRef.current) void recheckDevice();
+    };
     window.addEventListener("focus", onVisible);
+    window.addEventListener("push-status-changed", onStatusChanged);
     document.addEventListener("visibilitychange", onVisible);
     return () => {
       window.removeEventListener("focus", onVisible);
+      window.removeEventListener("push-status-changed", onStatusChanged);
       document.removeEventListener("visibilitychange", onVisible);
     };
   }, [recheckDevice]);

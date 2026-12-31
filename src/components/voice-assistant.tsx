@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
-import { Link, useNavigate } from "@tanstack/react-router";
-import { Mic, MicOff, Send, Volume2, VolumeX, X } from "lucide-react";
-import { addDoc, collection, doc, getDoc, getDocs, query, where } from "firebase/firestore";
+import { Link, useLocation, useNavigate } from "@tanstack/react-router";
+import { MessageCircle, Mic, MicOff, Send, Volume2, VolumeX, X } from "lucide-react";
+import { addDoc, collection, doc, getDoc, getDocs, limit, onSnapshot, orderBy, query, where } from "firebase/firestore";
 import { Button } from "@/components/ui/button";
 import { getFirebaseFirestore, getFirebaseUser } from "@/integrations/firebase/client";
 import {
@@ -13,11 +13,14 @@ import {
   type AssistantReply,
 } from "@/lib/assistant.functions";
 import { pickBestRecognitionAlternative, resolveAssistantDestination } from "@/lib/assistant-logic";
+import { NainaAgentIcon } from "@/components/naina-icon";
+import { SadanChatPanel } from "@/components/sadan-chat-panel";
+import { getSocietyChatSeenAt, markSocietyChatSeen } from "@/lib/chat";
 import { triggerPush } from "@/lib/push-client";
 import { safeLocalGet, safeLocalSet } from "@/lib/safe-storage";
 import { fetchUserRole, useSessionRole } from "@/lib/session";
 import { usePortalMode } from "@/lib/portal-mode";
-import { useActiveSocietySlug } from "@/lib/society-url";
+import { societyPath, stripSocietySlug, useActiveSocietySlug } from "@/lib/society-url";
 
 type Msg = {
   from: "you" | "helper";
@@ -176,33 +179,44 @@ function blobToBase64(blob: Blob): Promise<string> {
   });
 }
 
-function NainaAgentIcon({ className = "size-9" }: { className?: string }) {
+function SadanChatNainaOrbIcon({ className = "size-10" }: { className?: string }) {
   return (
-    <svg className={className} viewBox="3 4 26 24" fill="none" aria-hidden="true">
+    <svg className={className} viewBox="0 0 40 40" fill="none" aria-hidden="true">
       <path
-        d="M6.5 16C6.5 10.75 10.75 6.5 16 6.5C21.25 6.5 25.5 10.75 25.5 16"
-        stroke="#ffffff"
-        strokeWidth="2.3"
+        d="M9 18C9 11.9 13.9 7 20 7C26.1 7 31 11.9 31 18C31 24.1 26.1 29 20 29H15.5L10.5 32.5V26.8C9.55 24.3 9 21.3 9 18Z"
+        fill="#ffffff"
+      />
+      <path
+        d="M12.5 18C12.5 13.6 15.8 10.5 20 10.5C24.2 10.5 27.5 13.6 27.5 18"
+        stroke="#0284c7"
+        strokeWidth="2.4"
         strokeLinecap="round"
       />
-      <rect x="4.5" y="14" width="4.4" height="7.6" rx="2.2" fill="#38bdf8" />
-      <rect x="23.1" y="14" width="4.4" height="7.6" rx="2.2" fill="#38bdf8" />
-      <path d="M25.2 21.6C25.2 24.3 22 26 18.2 26H16.5" stroke="#ffffff" strokeWidth="2.1" strokeLinecap="round" />
-      <circle cx="15.4" cy="26" r="1.8" fill="#fbbf24" />
-      <path d="M12.2 16.4C13.5 18.1 18.5 18.1 19.8 16.4" stroke="#ffffff" strokeWidth="2.1" strokeLinecap="round" />
+      <rect x="10.5" y="16" width="3.5" height="6" rx="1.75" fill="#0284c7" />
+      <rect x="26" y="16" width="3.5" height="6" rx="1.75" fill="#0284c7" />
+      <circle cx="17" cy="18.5" r="1.5" fill="#13234a" className="animate-sadan-dot-1" />
+      <circle cx="20" cy="18.5" r="1.5" fill="#13234a" className="animate-sadan-dot-2" />
+      <circle cx="23" cy="18.5" r="1.5" fill="#13234a" className="animate-sadan-dot-3" />
     </svg>
   );
 }
 
 export function VoiceAssistant() {
   const navigate = useNavigate();
+  const { pathname: rawPathname } = useLocation();
   const slug = useActiveSocietySlug();
-  const { name, role } = useSessionRole();
+  const cleanPathname = stripSocietySlug(rawPathname, slug);
+  const { name, role, userId, societyId } = useSessionRole();
   const portal = usePortalMode();
   const isTenantView = role === "resident" && portal.mode === "tenant";
   const firstName = (name ?? "").trim().split(/\s+/)[0] ?? "";
 
-  const [open, setOpen] = useState(false);
+  const [overlay, setOverlay] = useState<"none" | "naina" | "chat">("none");
+  const open = overlay === "naina";
+  const setOpen = (next: boolean) => setOverlay(next ? "naina" : "none");
+  const [launcherMenuOpen, setLauncherMenuOpen] = useState(false);
+  const [unreadChatCount, setUnreadChatCount] = useState(0);
+  const launcherBoxRef = useRef<HTMLDivElement | null>(null);
   const [text, setText] = useState("");
   const [lang, setLang] = useState<AssistantLang>(readInitialLang);
   const [listening, setListening] = useState(false);
@@ -922,19 +936,178 @@ export function VoiceAssistant() {
 
   const copy = UI_COPY[lang];
 
-  if (!open) {
+  useEffect(() => {
+    if (!societyId || !userId) {
+      setUnreadChatCount(0);
+      return;
+    }
+    const db = getFirebaseFirestore();
+    let latestRows: Array<{ sender_uid: string; created_at: string }> = [];
+    const recomputeUnread = () => {
+      if (cleanPathname === "/chat") {
+        setUnreadChatCount(0);
+        return;
+      }
+      const lastSeen = getSocietyChatSeenAt(societyId, userId);
+      const count = latestRows.filter(
+        (m) => m.sender_uid !== userId && (!lastSeen || m.created_at > lastSeen),
+      ).length;
+      setUnreadChatCount(count);
+    };
+
+    const q = query(
+      collection(db, "societies", societyId, "chat_rooms", "general", "messages"),
+      orderBy("created_at", "desc"),
+      limit(9),
+    );
+    const unsub = onSnapshot(
+      q,
+      (snap) => {
+        latestRows = snap.docs.map((d) => ({
+          sender_uid: String(d.data()["sender_uid"] ?? ""),
+          created_at: String(d.data()["created_at"] ?? ""),
+        }));
+        recomputeUnread();
+      },
+      () => {
+        setUnreadChatCount(0);
+      },
+    );
+    const onSeen = () => recomputeUnread();
+    window.addEventListener("chat-seen-changed", onSeen);
+    return () => {
+      unsub();
+      window.removeEventListener("chat-seen-changed", onSeen);
+    };
+  }, [societyId, userId, cleanPathname]);
+
+  useEffect(() => {
+    const onOpenChat = () => {
+      if (!societyId) return;
+      if (userId) markSocietyChatSeen(societyId, userId);
+      setLauncherMenuOpen(false);
+      stopSpeaking();
+      setOverlay("chat");
+    };
+    const onOpenNaina = () => {
+      setLauncherMenuOpen(false);
+      unlockAudio();
+      setOverlay("naina");
+    };
+    window.addEventListener("open-sadan-chat", onOpenChat);
+    window.addEventListener("open-naina-drawer", onOpenNaina);
+    return () => {
+      window.removeEventListener("open-sadan-chat", onOpenChat);
+      window.removeEventListener("open-naina-drawer", onOpenNaina);
+    };
+  }, [societyId, userId]);
+
+  useEffect(() => {
+    if (!launcherMenuOpen) return;
+    const handleOutside = (ev: MouseEvent) => {
+      if (launcherBoxRef.current && !launcherBoxRef.current.contains(ev.target as Node)) {
+        setLauncherMenuOpen(false);
+      }
+    };
+    const handleKey = (ev: KeyboardEvent) => {
+      if (ev.key === "Escape") setLauncherMenuOpen(false);
+    };
+    document.addEventListener("mousedown", handleOutside);
+    document.addEventListener("keydown", handleKey);
+    return () => {
+      document.removeEventListener("mousedown", handleOutside);
+      document.removeEventListener("keydown", handleKey);
+    };
+  }, [launcherMenuOpen]);
+
+  if (overlay === "chat" && societyId) {
     return (
-      <Button
-        className="fixed bottom-20 right-4 z-40 size-14 rounded-full bg-[#13234a] p-0 text-white shadow-lg ring-2 ring-[#38bdf8]/60 hover:bg-[#193168] [&_svg]:size-9 md:bottom-5 md:right-5"
-        aria-label="Open Naina"
-        title="Ask Naina"
-        onClick={() => {
-          unlockAudio();
-          setOpen(true);
-        }}
+      <div className="fixed bottom-20 right-3 z-40 flex h-[min(590px,78vh)] w-[min(400px,calc(100vw-1.5rem))] flex-col overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-2xl md:bottom-4 md:right-4 md:h-[min(600px,82vh)]">
+        <SadanChatPanel
+          mode="drawer"
+          onClose={() => setOverlay("none")}
+          onSwitchToNaina={() => {
+            unlockAudio();
+            setOverlay("naina");
+          }}
+          onExpandFull={() => {
+            setOverlay("none");
+            void navigate({ to: societyPath("/chat", slug) as never });
+          }}
+        />
+      </div>
+    );
+  }
+
+  if (!open) {
+    const canOpenChat = Boolean(societyId) && cleanPathname !== "/chat";
+    if (cleanPathname === "/chat") return null;
+    return (
+      <div
+        ref={launcherBoxRef}
+        className="fixed bottom-20 right-4 z-40 flex flex-col items-end gap-2.5 md:bottom-5 md:right-5"
       >
-        <NainaAgentIcon className="size-9" />
-      </Button>
+        {launcherMenuOpen && canOpenChat ? (
+          <div className="flex flex-col items-end gap-2">
+            <button
+              type="button"
+              onClick={() => {
+                setLauncherMenuOpen(false);
+                if (societyId && userId) markSocietyChatSeen(societyId, userId);
+                setOverlay("chat");
+              }}
+              className="flex min-h-11 items-center gap-2.5 rounded-2xl border border-teal-200 bg-[#ecfeff] px-4 py-2.5 text-sm font-extrabold text-[#13234a] shadow-lg transition hover:bg-teal-50"
+            >
+              <MessageCircle className="size-4 text-teal-700" />
+              <span>SADANCHAT</span>
+              {unreadChatCount > 0 ? (
+                <span className="rounded-full bg-amber-400 px-2 py-0.5 text-xs font-extrabold text-[#13234a]">
+                  {unreadChatCount > 9 ? "9+" : unreadChatCount}
+                </span>
+              ) : null}
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setLauncherMenuOpen(false);
+                unlockAudio();
+                setOpen(true);
+              }}
+              className="flex min-h-11 items-center gap-2 rounded-2xl border border-sky-200 bg-white px-3.5 py-2 text-sm font-extrabold text-[#13234a] shadow-lg transition hover:bg-sky-50"
+            >
+              <span className="flex size-6 items-center justify-center rounded-full bg-[#13234a] ring-1 ring-[#38bdf8]/60">
+                <NainaAgentIcon className="size-4" />
+              </span>
+              <span>Naina</span>
+            </button>
+          </div>
+        ) : null}
+        <button
+          type="button"
+          className="relative flex size-14 items-center justify-center rounded-full focus:outline-none"
+          aria-label={canOpenChat ? "Open SADANCHAT or Naina" : "Open Naina"}
+          aria-expanded={launcherMenuOpen}
+          title={canOpenChat ? "SADANCHAT & Naina" : "Naina"}
+          onClick={() => {
+            if (!canOpenChat) {
+              unlockAudio();
+              setOpen(true);
+              return;
+            }
+            setLauncherMenuOpen((prev) => !prev);
+          }}
+        >
+          <span className="animate-sadan-orb-ring pointer-events-none absolute inset-0 rounded-full bg-teal-400/50" />
+          <span className="relative flex size-14 items-center justify-center rounded-full bg-gradient-to-br from-[#0f766e] to-[#13234a] text-white shadow-xl ring-2 ring-white transition hover:brightness-110">
+            <SadanChatNainaOrbIcon className="size-10" />
+            {unreadChatCount > 0 && canOpenChat ? (
+              <span className="absolute -right-0.5 -top-0.5 flex min-w-5 items-center justify-center rounded-full bg-amber-400 px-1 py-0.5 text-[11px] font-extrabold leading-none text-[#13234a] ring-2 ring-white">
+                {unreadChatCount > 9 ? "9+" : unreadChatCount}
+              </span>
+            ) : null}
+          </span>
+        </button>
+      </div>
     );
   }
 
@@ -947,7 +1120,21 @@ export function VoiceAssistant() {
           </span>
           <p className="font-semibold">Naina</p>
         </div>
-        <div className="flex items-center gap-2">
+        <div className="flex items-center gap-1.5">
+          {societyId && cleanPathname !== "/chat" ? (
+            <button
+              type="button"
+              onClick={() => {
+                stopSpeaking();
+                if (userId) markSocietyChatSeen(societyId, userId);
+                setOverlay("chat");
+              }}
+              className="inline-flex items-center gap-1 rounded-full bg-teal-50 px-2.5 py-1 text-[11px] font-extrabold text-teal-800 ring-1 ring-teal-200 hover:bg-teal-100"
+            >
+              <MessageCircle className="size-3" />
+              <span>SADANCHAT</span>
+            </button>
+          ) : null}
           <select
             aria-label="Voice language"
             className="rounded-md border border-input bg-card px-2 py-1 text-xs"

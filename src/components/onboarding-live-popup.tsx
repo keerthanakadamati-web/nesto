@@ -1,10 +1,10 @@
 import { useEffect, useRef, useState } from "react";
 import { useNavigate } from "@tanstack/react-router";
-import { BellRing, UserPlus, X } from "lucide-react";
+import { UserPlus, X } from "lucide-react";
 import { collection, onSnapshot, query, where } from "firebase/firestore";
 import { Button } from "@/components/ui/button";
 import { getFirebaseFirestore } from "@/integrations/firebase/client";
-import { enableThisDevice, isThisDeviceEnabled, playNotificationSound, showLocalDeviceNotification, unlockNotificationAudio } from "@/lib/push-client";
+import { playNotificationSound, showLocalDeviceNotification } from "@/lib/push-client";
 import { useSessionRole } from "@/lib/session";
 import { belongsToSociety } from "@/lib/society-scope";
 import { societyPath, useActiveSocietySlug } from "@/lib/society-url";
@@ -25,23 +25,12 @@ export function OnboardingLivePopup() {
   const activeSlug = useActiveSocietySlug();
   const navigate = useNavigate();
   const [popups, setPopups] = useState<OnboardingPopupItem[]>([]);
-  const [pushReady, setPushReady] = useState(false);
-  const [pushEnabled, setPushEnabled] = useState(false);
-  const [enablingPush, setEnablingPush] = useState(false);
   const seenIdsRef = useRef<Set<string>>(new Set());
   const initialLoadedRef = useRef(false);
   const slugRef = useRef(activeSlug);
   slugRef.current = activeSlug;
 
   const isEligible = !loading && Boolean(userId) && Boolean(societyId) && (role === "president" || role === "secretary");
-
-  useEffect(() => {
-    if (!isEligible) return;
-    if (typeof window !== "undefined" && "Notification" in window && "serviceWorker" in navigator) {
-      setPushReady(true);
-      void isThisDeviceEnabled().then(setPushEnabled).catch(() => {});
-    }
-  }, [isEligible]);
 
   useEffect(() => {
     if (!isEligible || !societyId) {
@@ -140,30 +129,6 @@ export function OnboardingLivePopup() {
               >
                 Review &amp; Approve →
               </Button>
-              {pushReady && !pushEnabled && userId ? (
-                <Button
-                  type="button"
-                  size="sm"
-                  variant="outline"
-                  disabled={enablingPush}
-                  className="h-8 rounded-full px-3 text-xs"
-                  onClick={async () => {
-                    setEnablingPush(true);
-                    unlockNotificationAudio();
-                    try {
-                      await enableThisDevice(userId);
-                      setPushEnabled(true);
-                    } catch {
-                      // Ignore permission denial.
-                    } finally {
-                      setEnablingPush(false);
-                    }
-                  }}
-                >
-                  <BellRing className="mr-1 size-3.5" />
-                  {enablingPush ? "Turning on…" : "Turn on device alerts"}
-                </Button>
-              ) : null}
             </div>
           </div>
           <button

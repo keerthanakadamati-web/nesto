@@ -1,7 +1,7 @@
 import { Link, useLocation, useNavigate, useRouterState } from "@tanstack/react-router";
 import { VoiceAssistant } from "@/components/voice-assistant";
 import { useEffect, useState, type ReactNode } from "react";
-import { LayoutDashboard, Home, Users, DoorOpen, UserRound, Megaphone, HandCoins, MessageSquare, Files, LogOut, X, Landmark, History, Settings, PanelLeftClose, PanelLeftOpen, PhoneCall, Vote, BadgeCheck, LifeBuoy, KeyRound, Wallet, Building2, Award, Receipt, Wrench, ShieldCheck, type LucideIcon } from "lucide-react";
+import { LayoutDashboard, Home, Users, DoorOpen, UserRound, Megaphone, HandCoins, MessageCircle, MessageSquare, Files, LogOut, X, Landmark, History, Settings, PanelLeftClose, PanelLeftOpen, PhoneCall, Vote, BadgeCheck, LifeBuoy, KeyRound, Wallet, Building2, Award, Receipt, Wrench, ShieldCheck, type LucideIcon } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
 import { Field, Modal, Notice, PrimaryButton } from "@/components/app-ui";
@@ -11,6 +11,7 @@ import { OnboardingLivePopup } from "@/components/onboarding-live-popup";
 import { usePortalMode } from "@/lib/portal-mode";
 import { isCommittee, roleLabel } from "@/lib/permissions";
 import { MobilePhonePeHeader, PhonePeBottomNav } from "@/components/mobile-phonepe-home";
+import { ChatLivePopup } from "@/components/chat-live-popup";
 import { LicenseGate } from "@/components/license-gate";
 import { FinanceTabs, FINANCE_PATHS } from "@/components/finance-tabs";
 import { BrandLogo, BrandMark } from "@/components/brand-logo";
@@ -19,7 +20,7 @@ import { formatSocietyName } from "@/lib/format";
 import { settingsDestination } from "@/lib/settings-access";
 import { societyPath, stripSocietySlug, useActiveSocietySlug } from "@/lib/society-url";
 
-type Destination = "/societies" | "/license" | "/polls" | "/equipment" | "/directory" | "/gallery" | "/storage" | "/complaints" | "/documents" | "/owners" | "/tenants" | "/maintenance" | "/payments" | "/settings" | "/reports" | "/approvals" | "/dashboard" | "/my-flat" | "/expenses" | "/daily-expenses" | "/flats" | "/house-tax" | "/my-house-tax" | "/fund" | "/my-maintenance" | "/my-payments" | "/my-tenants" | "/announcements" | "/committee" | "/profile" | "/support" | "/security" | "/demo";
+type Destination = "/societies" | "/license" | "/polls" | "/equipment" | "/directory" | "/gallery" | "/storage" | "/chat" | "/complaints" | "/documents" | "/owners" | "/tenants" | "/maintenance" | "/payments" | "/settings" | "/reports" | "/approvals" | "/dashboard" | "/my-flat" | "/expenses" | "/daily-expenses" | "/flats" | "/house-tax" | "/my-house-tax" | "/fund" | "/my-maintenance" | "/my-payments" | "/my-tenants" | "/announcements" | "/committee" | "/profile" | "/support" | "/security" | "/demo";
 type MenuItem = { label: string; icon: LucideIcon; to?: Destination | undefined; summaryView?: boolean };
 
 function Navigation() {
@@ -41,6 +42,7 @@ function Navigation() {
     { label: "Bills", icon: HandCoins, to: "/my-maintenance" },
     { label: "Receipts", icon: Receipt, to: "/my-payments" },
     { label: "Announcements", icon: Megaphone, to: "/announcements" },
+    { label: "SADANCHAT", icon: MessageCircle, to: "/chat" },
   ] : role === "admin" ? (
     activeSlug ? [
       { label: "Home", icon: Home, to: "/dashboard" },
@@ -48,6 +50,7 @@ function Navigation() {
       { label: "Flats & Residents", icon: DoorOpen, to: "/flats" },
       { label: "House Tax", icon: Building2, to: "/house-tax" },
       { label: "Announcements", icon: Megaphone, to: "/announcements" },
+      { label: "SADANCHAT", icon: MessageCircle, to: "/chat" },
       { label: "Maintenance", icon: HandCoins, to: "/maintenance" },
       { label: "Finances", icon: Landmark, to: "/fund" },
       { label: "Complaints", icon: MessageSquare, to: "/complaints" },
@@ -74,6 +77,7 @@ function Navigation() {
     { label: "Flats & Residents", icon: DoorOpen, to: "/flats" },
     { label: "House Tax", icon: Building2, to: "/house-tax" },
     { label: "Announcements", icon: Megaphone, to: "/announcements" },
+    { label: "SADANCHAT", icon: MessageCircle, to: "/chat" },
     { label: "Maintenance", icon: HandCoins, to: "/maintenance" },
     { label: "Finances", icon: Landmark, to: "/fund" },
     { label: "Complaints", icon: MessageSquare, to: "/complaints" },
@@ -90,6 +94,7 @@ function Navigation() {
     { label: "Maintenance", icon: HandCoins, to: "/my-maintenance" },
     { label: "My Daily Expenses", icon: Wallet, to: "/daily-expenses" },
     { label: "Announcements", icon: Megaphone, to: "/announcements" },
+    { label: "SADANCHAT", icon: MessageCircle, to: "/chat" },
     { label: "Tenants", icon: Users, to: "/my-tenants" },
     { label: "Complaints", icon: MessageSquare, to: "/complaints" },
     { label: "Documents", icon: Files, to: "/documents" },
@@ -267,6 +272,7 @@ export function AppSidebarLayout({ children }: { children: ReactNode }) {
       pathname !== "/my-maintenance" &&
       pathname !== "/my-payments" &&
       pathname !== "/announcements" &&
+      pathname !== "/chat" &&
       pathname !== "/auth" &&
       pathname !== "/pilot-terms" &&
       pathname !== "/reset-password"
@@ -294,6 +300,7 @@ export function AppSidebarLayout({ children }: { children: ReactNode }) {
         </div>
         <PhonePeBottomNav />
         <OnboardingLivePopup />
+        <ChatLivePopup />
         <VoiceAssistant />
       </div>
     </SidebarProvider>

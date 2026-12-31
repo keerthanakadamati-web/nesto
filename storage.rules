@@ -57,6 +57,22 @@ service firebase.storage {
       allow write: if isSignedIn() && isSafeImage() && request.resource.size <= 5 * 1024 * 1024;
     }
 
+    match /complaint-audio/{societyId}/{allPaths=**} {
+      allow read: if belongsToSociety(societyId);
+      allow delete: if isCommitteeUser() && belongsToSociety(societyId);
+      allow create, update: if belongsToSociety(societyId) &&
+        request.resource.contentType.matches('audio/(wav|x-wav|mpeg|mp3|mp4|aac|ogg|webm)') &&
+        request.resource.size <= 5 * 1024 * 1024;
+    }
+
+    match /chat-audio/{societyId}/{allPaths=**} {
+      allow read: if belongsToSociety(societyId);
+      allow delete: if isCommitteeUser() && belongsToSociety(societyId);
+      allow create, update: if belongsToSociety(societyId) &&
+        request.resource.contentType.matches('audio/(wav|x-wav|mpeg|mp3|mp4|aac|ogg|webm)') &&
+        request.resource.size <= 2 * 1024 * 1024;
+    }
+
     match /apartment-event-photos/{allPaths=**} {
       allow read: if isSignedIn();
       allow write, delete: if isCommitteeUser() && (request.method == 'delete' || (isSafeImage() && request.resource.size <= 10 * 1024 * 1024));

@@ -1,5 +1,11 @@
 export const MAX_VOICE_DURATION_SEC = 90;
 export const MAX_VOICE_BYTES = 5 * 1024 * 1024;
+export const CHAT_VOICE_SAMPLE_RATE = 8000;
+export const CHAT_MAX_VOICE_DURATION_SEC = 60;
+export const CHAT_MAX_VOICE_BYTES = 2 * 1024 * 1024;
+export const CHAT_VOICE_RETENTION_DAYS = 45;
+export const COMPLAINT_VOICE_SAMPLE_RATE = 8000;
+export const COMPLAINT_MAX_VOICE_DURATION_SEC = 60;
 
 const TARGET_WAV_SAMPLE_RATE = 16000;
 const ALLOWED_AUDIO_EXT_RE = /\.(mp3|m4a|wav|aac|ogg|opus|webm|mp4)$/i;
@@ -37,6 +43,30 @@ export function announcementVoiceStoragePath(
   const safeSoc = (societyId ?? "").trim() || "s1";
   const cleanExt = ext.replace(/[^a-z0-9]/gi, "").toLowerCase() || "wav";
   return `societies/${safeSoc}/announcements/${fileId}.${cleanExt}`;
+}
+
+export function chatVoiceStoragePath(
+  societyId: string | null | undefined,
+  roomId: string,
+  msgId: string,
+  ext: string,
+): string {
+  const safeSoc = (societyId ?? "").trim() || "s1";
+  const safeRoom = roomId.replace(/[^a-z0-9_-]/gi, "_");
+  const cleanExt = ext.replace(/[^a-z0-9]/gi, "").toLowerCase() || "wav";
+  return `chat-audio/${safeSoc}/${safeRoom}/${msgId}.${cleanExt}`;
+}
+
+export function complaintVoiceStoragePath(
+  societyId: string | null | undefined,
+  complaintId: string,
+  fileId: string,
+  ext: string,
+): string {
+  const safeSoc = (societyId ?? "").trim() || "s1";
+  const safeComplaint = complaintId.replace(/[^a-z0-9_-]/gi, "_");
+  const cleanExt = ext.replace(/[^a-z0-9]/gi, "").toLowerCase() || "wav";
+  return `complaint-audio/${safeSoc}/${safeComplaint}/${fileId}.${cleanExt}`;
 }
 
 /** Chooses a fallback MediaRecorder MIME type for browsers where live PCM capture isn't used. */
@@ -137,15 +167,23 @@ function extensionFromMimeOrName(mimeType: string, fileName?: string): string {
   return match?.[1]?.toLowerCase() || "wav";
 }
 
+export type VoiceCaptureOptions = {
+  targetSampleRate?: number;
+  maxBytes?: number;
+};
+
 /**
  * Converts recorded audio (`webm`, `ogg`, or Chromium fragmented `mp4`) into standard
- * 16 kHz mono 16-bit PCM WAV so every phone (iPhone Safari + Android Chrome + Desktop) plays cleanly.
+ * mono 16-bit PCM WAV so every phone (iPhone Safari + Android Chrome + Desktop) plays cleanly.
  */
 export async function normalizeRecordedAudio(
   blob: Blob,
   fallbackDurationSec: number,
   alwaysConvertRecorded = false,
+  options: VoiceCaptureOptions = {},
 ): Promise<{ blob: Blob; ext: string; durationSec: number }> {
+  const targetRate = options.targetSampleRate ?? TARGET_WAV_SAMPLE_RATE;
+  const maxBytes = options.maxBytes ?? MAX_VOICE_BYTES;
   const mime = (blob.type || "").toLowerCase();
   const skipConvert = !alwaysConvertRecorded && (mime.includes("wav") || mime.includes("mpeg") || mime.includes("mp3"));
 
@@ -167,12 +205,12 @@ export async function normalizeRecordedAudio(
             mono[i] = mono[i]! + data[i]! / channels;
           }
         }
-        const resampled = downsampleFloat32(mono, decoded.sampleRate, TARGET_WAV_SAMPLE_RATE);
+        const resampled = downsampleFloat32(mono, decoded.sampleRate, targetRate);
         const wavBlob = encodeMonoWav(
           resampled,
-          Math.min(decoded.sampleRate, TARGET_WAV_SAMPLE_RATE),
+          Math.min(decoded.sampleRate, targetRate),
         );
-        if (wavBlob.size <= MAX_VOICE_BYTES) {
+        if (wavBlob.size <= maxBytes) {
           return {
             blob: wavBlob,
             ext: "wav",
@@ -200,10 +238,15 @@ export type UniversalVoiceRecorder = {
 };
 
 /**
- * Captures universal 16 kHz mono 16-bit PCM WAV directly via Web Audio API
+ * Captures universal mono 16-bit PCM WAV directly via Web Audio API
  * (eliminating Chromium fMP4 / WebM incompatibility on iOS Safari), with MediaRecorder fallback.
  */
-export function startUniversalVoiceCapture(stream: MediaStream): UniversalVoiceRecorder {
+export function startUniversalVoiceCapture(
+  stream: MediaStream,
+  options: VoiceCaptureOptions = {},
+): UniversalVoiceRecorder {
+  const targetRate = options.targetSampleRate ?? TARGET_WAV_SAMPLE_RATE;
+  const maxBytes = options.maxBytes ?? MAX_VOICE_BYTES;
   const AudioCtx =
     typeof window !== "undefined"
       ? window.AudioContext || (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext
@@ -214,7 +257,7 @@ export function startUniversalVoiceCapture(stream: MediaStream): UniversalVoiceR
   let processor: ScriptProcessorNode | null = null;
   let muteGain: GainNode | null = null;
   const pcmChunks: Float32Array[] = [];
-  let capturedRate = TARGET_WAV_SAMPLE_RATE;
+  let capturedRate = targetRate;
 
   if (AudioCtx) {
     try {
@@ -222,7 +265,7 @@ export function startUniversalVoiceCapture(stream: MediaStream): UniversalVoiceR
       if (ctx.state === "suspended") {
         void ctx.resume().catch(() => {});
       }
-      capturedRate = ctx.sampleRate || TARGET_WAV_SAMPLE_RATE;
+      capturedRate = ctx.sampleRate || targetRate;
       source = ctx.createMediaStreamSource(stream);
       processor = ctx.createScriptProcessor(4096, 1, 1);
       muteGain = ctx.createGain();
@@ -316,20 +359,38 @@ export function startUniversalVoiceCapture(stream: MediaStream): UniversalVoiceR
         const merged = concatFloat32Chunks(pcmChunks);
         const hasSignal = merged.some((v) => Math.abs(v) > 0.0001);
         if (hasSignal && merged.length > 0) {
-          const resampled = downsampleFloat32(merged, capturedRate, TARGET_WAV_SAMPLE_RATE);
-          const outRate = Math.min(capturedRate, TARGET_WAV_SAMPLE_RATE);
+          const resampled = downsampleFloat32(merged, capturedRate, targetRate);
+          const outRate = Math.min(capturedRate, targetRate);
           const wavBlob = encodeMonoWav(resampled, outRate);
           const actualDuration = Math.max(1, Math.round(merged.length / capturedRate || fallbackDurationSec));
-          if (wavBlob.size <= MAX_VOICE_BYTES) {
+          if (wavBlob.size <= maxBytes) {
             return { blob: wavBlob, ext: "wav", durationSec: actualDuration };
           }
         }
       }
 
       if (!fallbackBlob || fallbackBlob.size === 0) return null;
-      return normalizeRecordedAudio(fallbackBlob, fallbackDurationSec, true);
+      return normalizeRecordedAudio(fallbackBlob, fallbackDurationSec, true, options);
     },
   };
+}
+
+export async function uploadVoiceAtPath(
+  path: string,
+  blob: Blob,
+  durationSec: number,
+  maxBytes: number = MAX_VOICE_BYTES,
+  fileName?: string,
+): Promise<{ path: string; durationSec: number }> {
+  if (blob.size > maxBytes) {
+    const mb = Math.round((maxBytes / (1024 * 1024)) * 10) / 10;
+    throw new Error(`Voice recording exceeds the ${mb} MB upload limit.`);
+  }
+  const { getStorage, ref, uploadBytes } = await import("firebase/storage");
+  const ext = extensionFromMimeOrName(blob.type || "", fileName);
+  const contentType = blob.type || (ext === "wav" ? "audio/wav" : ext === "mp3" ? "audio/mpeg" : "audio/mp4");
+  await uploadBytes(ref(getStorage(), path), blob, { contentType });
+  return { path, durationSec: Math.max(1, Math.round(durationSec)) };
 }
 
 export async function uploadAnnouncementVoice(
@@ -338,19 +399,13 @@ export async function uploadAnnouncementVoice(
   durationSec: number,
   fileName?: string,
 ): Promise<{ path: string; durationSec: number }> {
-  if (blob.size > MAX_VOICE_BYTES) {
-    throw new Error("Voice recording exceeds the 5 MB upload limit.");
-  }
-  const { getStorage, ref, uploadBytes } = await import("firebase/storage");
   const ext = extensionFromMimeOrName(blob.type || "", fileName);
   const id =
     typeof crypto !== "undefined" && typeof crypto.randomUUID === "function"
       ? crypto.randomUUID()
       : `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
   const path = announcementVoiceStoragePath(societyId, id, ext);
-  const contentType = blob.type || (ext === "wav" ? "audio/wav" : ext === "mp3" ? "audio/mpeg" : "audio/mp4");
-  await uploadBytes(ref(getStorage(), path), blob, { contentType });
-  return { path, durationSec: Math.max(1, Math.round(durationSec)) };
+  return uploadVoiceAtPath(path, blob, durationSec, MAX_VOICE_BYTES, fileName);
 }
 
 export async function loadAnnouncementVoiceUrl(voicePath: string): Promise<string> {

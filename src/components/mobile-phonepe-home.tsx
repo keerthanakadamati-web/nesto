@@ -56,6 +56,7 @@ export type PhonePeDestination =
   | "/directory"
   | "/gallery"
   | "/storage"
+  | "/chat"
   | "/complaints"
   | "/documents"
   | "/owners"
@@ -145,40 +146,6 @@ const TONE_CLASSES: Record<TileTone, string> = {
   "teal-circle": "rounded-full bg-teal-50 text-teal-700",
   "blue-circle": "rounded-full bg-blue-50 text-blue-700",
   "slate-circle": "rounded-full bg-slate-100 text-slate-700",
-};
-
-const ROUTE_TITLES: Partial<Record<string, string>> = {
-  "/dashboard": "Dashboard",
-  "/my-flat": "My Flat",
-  "/my-maintenance": "Maintenance & Receipts",
-  "/my-payments": "My Payments",
-  "/my-tenants": "My Tenants",
-  "/maintenance": "Maintenance",
-  "/payments": "Payments",
-  "/house-tax": "House Tax Tracker",
-  "/my-house-tax": "My House Tax",
-  "/fund": "Finances & Fund",
-  "/expenses": "Expenses",
-  "/daily-expenses": "My Daily Expenses",
-  "/reports": "Reports",
-  "/approvals": "Proposals & Approvals",
-  "/flats": "Flats & Residents",
-  "/owners": "Owners",
-  "/tenants": "Tenants",
-  "/announcements": "Announcements",
-  "/committee": "Managing Committee",
-  "/complaints": "Complaints",
-  "/documents": "Documents",
-  "/directory": "Society Care",
-  "/equipment": "Equipment & AMC",
-  "/gallery": "Gallery",
-  "/polls": "Polls & Voting",
-  "/support": "Technical Support",
-  "/security": "Security Monitor",
-  "/societies": "All Societies",
-  "/license": "Website Renewal",
-  "/settings": "Settings",
-  "/profile": "Profile",
 };
 
 function buildSections(
@@ -691,15 +658,6 @@ export function MobilePhonePeHeader() {
     }
   }
 
-  const pageTitle = isSummaryView
-    ? isCommittee(role)
-      ? "Dashboard"
-      : "My Flat"
-    : pathname === "/house-tax" && !isCommittee(role)
-      ? "House Tax"
-      : pathname === "/my-payments" && isTenantView
-        ? "Receipts"
-        : (ROUTE_TITLES[pathname] ?? "SadanCloud");
   const isPlatformAdminHome = role === "admin" && !activeSlug && !isTenantView;
   const adminStats = summary?.adminPlatform ?? null;
   const adminLicenseWarning = Boolean(
@@ -855,12 +813,12 @@ export function MobilePhonePeHeader() {
                     </div>
                   ) : summary?.hasFlat ? (
                     <div className="flex min-w-0 items-center gap-2.5">
-                      <div className="flex h-10 min-w-11 shrink-0 flex-col items-center justify-center rounded-xl border border-white/25 bg-white/15 px-2">
+                      <div className="flex min-h-10 min-w-11 max-w-[140px] shrink-0 flex-col items-center justify-center rounded-xl border border-white/25 bg-white/15 px-2.5 py-1">
                         <span className="text-[8px] font-semibold uppercase tracking-wider text-sky-200 leading-none">
-                          Flat
+                          {summary.flatCount > 1 ? "Flats" : "Flat"}
                         </span>
-                        <span className="mt-0.5 whitespace-nowrap text-xs font-extrabold text-white leading-none">
-                          {formatFlatStripBadge(summary.primaryFlatNumber, summary.flatCount)}
+                        <span className="mt-0.5 truncate whitespace-nowrap text-xs font-extrabold text-white leading-none">
+                          {formatFlatStripBadge(summary.primaryFlatNumber, summary.flatCount, summary.flatNumbers)}
                         </span>
                       </div>
                       <div className="min-w-0">
@@ -1063,16 +1021,11 @@ export function MobilePhonePeHeader() {
                       const active =
                         (pathname === to && (summaryView ? isSummaryView : !isSummaryView)) ||
                         (to === "/fund" && FINANCE_PATHS.includes(pathname));
-                      return (
-                        <Link
-                          key={label}
-                          to={societyPath(to, activeSlug) as never}
-                          search={(summaryView ? { view: "summary" } : undefined) as never}
-                          aria-label={label}
-                          className={`flex flex-col items-center gap-2 rounded-2xl px-1 py-2 transition-transform active:scale-95 sm:p-3 ${
-                            active ? "bg-sky-50 ring-1 ring-sky-200" : "hover:bg-slate-50"
-                          }`}
-                        >
+                      const tileClassName = `flex flex-col items-center gap-2 rounded-2xl px-1 py-2 transition-transform active:scale-95 sm:p-3 ${
+                        active ? "bg-sky-50 ring-1 ring-sky-200" : "hover:bg-slate-50"
+                      }`;
+                      const tileBody = (
+                        <>
                           <div
                             className={`relative flex size-14 items-center justify-center sm:size-16 ${TONE_CLASSES[tone]}`}
                           >
@@ -1086,6 +1039,30 @@ export function MobilePhonePeHeader() {
                           <span className="line-clamp-2 text-xs font-semibold leading-snug text-slate-700 sm:text-[13px]">
                             {shortLabel}
                           </span>
+                        </>
+                      );
+                      if (to === "/chat") {
+                        return (
+                          <button
+                            key={label}
+                            type="button"
+                            aria-label={label}
+                            onClick={() => window.dispatchEvent(new Event("open-sadan-chat"))}
+                            className={tileClassName}
+                          >
+                            {tileBody}
+                          </button>
+                        );
+                      }
+                      return (
+                        <Link
+                          key={label}
+                          to={societyPath(to, activeSlug) as never}
+                          search={(summaryView ? { view: "summary" } : undefined) as never}
+                          aria-label={label}
+                          className={tileClassName}
+                        >
+                          {tileBody}
                         </Link>
                       );
                     })}
@@ -1096,34 +1073,19 @@ export function MobilePhonePeHeader() {
           )}
           </div>
         </div>
-      ) : (
-        /* Compact Sub-Page Header (One-Tap Return to Icon Home on Mobile & Desktop) */
-        <header
-          style={currentFestival ? { background: currentFestival.headerGradient } : undefined}
-          className="sticky top-0 z-20 bg-[#13234a] px-3 text-white shadow-sm md:px-6"
-        >
-          <div className="mx-auto flex h-14 max-w-5xl items-center gap-2">
-            <Button
-              asChild
-              variant="ghost"
-              size="sm"
-              className="h-9 gap-1 rounded-xl px-2 text-white hover:bg-white/15 hover:text-white"
-            >
-              <Link
-                to={societyPath(home, activeSlug) as never}
-                search={{ view: undefined } as never}
-                aria-label="Back to Home"
-              >
-                <ArrowLeft className="size-4" />
-                <span className="text-xs font-semibold">Home</span>
-              </Link>
-            </Button>
-            <div className="min-w-0 flex-1 text-center">
-              <div className="truncate text-sm font-bold leading-tight">{pageTitle}</div>
-            </div>
-            <NotificationBell className="size-9 rounded-full bg-white/10 text-white hover:bg-white/20 hover:text-white" />
-          </div>
-        </header>
+      ) : pathname === "/chat" ? null : (
+        /* Minimal Top-Left Back Arrow (bottom tabs already handle primary navigation) */
+        <div className="mx-auto flex w-full max-w-6xl items-center px-3 pt-2.5 md:px-10 md:pt-4">
+          <Link
+            to={societyPath(home, activeSlug) as never}
+            search={{ view: undefined } as never}
+            aria-label="Back to Home"
+            title="Back to Home"
+            className="inline-flex size-9 items-center justify-center rounded-full border border-slate-200/90 bg-white text-[#13234a] shadow-xs transition hover:bg-slate-50 active:scale-95"
+          >
+            <ArrowLeft className="size-4" />
+          </Link>
+        </div>
       )}
 
       {tenantPickOpen ? (

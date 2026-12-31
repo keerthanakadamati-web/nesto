@@ -18,6 +18,7 @@ import { Route as SlugIndexRouteImport } from './routes/$slug/index'
 import { Route as SlugSplatRouteImport } from './routes/$slug/$'
 import { Route as AuthenticatedAnnouncementsRouteImport } from './routes/_authenticated/announcements'
 import { Route as AuthenticatedApprovalsRouteImport } from './routes/_authenticated/approvals'
+import { Route as AuthenticatedChatRouteImport } from './routes/_authenticated/chat'
 import { Route as AuthenticatedCommitteeRouteImport } from './routes/_authenticated/committee'
 import { Route as AuthenticatedComplaintsRouteImport } from './routes/_authenticated/complaints'
 import { Route as AuthenticatedDailyExpensesRouteImport } from './routes/_authenticated/daily-expenses'
@@ -100,6 +101,11 @@ const AuthenticatedAnnouncementsRoute =
 const AuthenticatedApprovalsRoute = AuthenticatedApprovalsRouteImport.update({
   id: '/approvals',
   path: '/approvals',
+  getParentRoute: () => AuthenticatedRouteRoute,
+} as any)
+const AuthenticatedChatRoute = AuthenticatedChatRouteImport.update({
+  id: '/chat',
+  path: '/chat',
   getParentRoute: () => AuthenticatedRouteRoute,
 } as any)
 const AuthenticatedCommitteeRoute = AuthenticatedCommitteeRouteImport.update({
@@ -308,6 +314,7 @@ export interface FileRoutesByFullPath {
   '/$slug/$': typeof SlugSplatRoute
   '/announcements': typeof AuthenticatedAnnouncementsRoute
   '/approvals': typeof AuthenticatedApprovalsRoute
+  '/chat': typeof AuthenticatedChatRoute
   '/committee': typeof AuthenticatedCommitteeRoute
   '/complaints': typeof AuthenticatedComplaintsRoute
   '/daily-expenses': typeof AuthenticatedDailyExpensesRoute
@@ -356,6 +363,7 @@ export interface FileRoutesByTo {
   '/$slug/$': typeof SlugSplatRoute
   '/announcements': typeof AuthenticatedAnnouncementsRoute
   '/approvals': typeof AuthenticatedApprovalsRoute
+  '/chat': typeof AuthenticatedChatRoute
   '/committee': typeof AuthenticatedCommitteeRoute
   '/complaints': typeof AuthenticatedComplaintsRoute
   '/daily-expenses': typeof AuthenticatedDailyExpensesRoute
@@ -406,6 +414,7 @@ export interface FileRoutesById {
   '/$slug/$': typeof SlugSplatRoute
   '/_authenticated/announcements': typeof AuthenticatedAnnouncementsRoute
   '/_authenticated/approvals': typeof AuthenticatedApprovalsRoute
+  '/_authenticated/chat': typeof AuthenticatedChatRoute
   '/_authenticated/committee': typeof AuthenticatedCommitteeRoute
   '/_authenticated/complaints': typeof AuthenticatedComplaintsRoute
   '/_authenticated/daily-expenses': typeof AuthenticatedDailyExpensesRoute
@@ -456,6 +465,7 @@ export interface FileRouteTypes {
     | '/$slug/$'
     | '/announcements'
     | '/approvals'
+    | '/chat'
     | '/committee'
     | '/complaints'
     | '/daily-expenses'
@@ -504,6 +514,7 @@ export interface FileRouteTypes {
     | '/$slug/$'
     | '/announcements'
     | '/approvals'
+    | '/chat'
     | '/committee'
     | '/complaints'
     | '/daily-expenses'
@@ -553,6 +564,7 @@ export interface FileRouteTypes {
     | '/$slug/$'
     | '/_authenticated/announcements'
     | '/_authenticated/approvals'
+    | '/_authenticated/chat'
     | '/_authenticated/committee'
     | '/_authenticated/complaints'
     | '/_authenticated/daily-expenses'
@@ -674,6 +686,13 @@ declare module '@tanstack/react-router' {
       path: '/approvals'
       fullPath: '/approvals'
       preLoaderRoute: typeof AuthenticatedApprovalsRouteImport
+      parentRoute: typeof AuthenticatedRouteRoute
+    }
+    '/_authenticated/chat': {
+      id: '/_authenticated/chat'
+      path: '/chat'
+      fullPath: '/chat'
+      preLoaderRoute: typeof AuthenticatedChatRouteImport
       parentRoute: typeof AuthenticatedRouteRoute
     }
     '/_authenticated/committee': {
@@ -948,6 +967,7 @@ declare module '@tanstack/react-router' {
 interface AuthenticatedRouteRouteChildren {
   AuthenticatedAnnouncementsRoute: typeof AuthenticatedAnnouncementsRoute
   AuthenticatedApprovalsRoute: typeof AuthenticatedApprovalsRoute
+  AuthenticatedChatRoute: typeof AuthenticatedChatRoute
   AuthenticatedCommitteeRoute: typeof AuthenticatedCommitteeRoute
   AuthenticatedComplaintsRoute: typeof AuthenticatedComplaintsRoute
   AuthenticatedDailyExpensesRoute: typeof AuthenticatedDailyExpensesRoute
@@ -984,6 +1004,7 @@ interface AuthenticatedRouteRouteChildren {
 const AuthenticatedRouteRouteChildren: AuthenticatedRouteRouteChildren = {
   AuthenticatedAnnouncementsRoute: AuthenticatedAnnouncementsRoute,
   AuthenticatedApprovalsRoute: AuthenticatedApprovalsRoute,
+  AuthenticatedChatRoute: AuthenticatedChatRoute,
   AuthenticatedCommitteeRoute: AuthenticatedCommitteeRoute,
   AuthenticatedComplaintsRoute: AuthenticatedComplaintsRoute,
   AuthenticatedDailyExpensesRoute: AuthenticatedDailyExpensesRoute,

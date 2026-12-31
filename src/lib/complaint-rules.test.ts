@@ -1,5 +1,14 @@
 import { describe, expect, it } from "vitest";
-import { canUploadResolutionPhoto, isSupportedRawPhoto, maxComplaintPhotoBytes, maxRawComplaintPhotoBytes, resolutionPhotoPrefix, validateComplaintPhoto } from "./complaint-rules";
+import {
+  canUploadResolutionPhoto,
+  complaintProgressStep,
+  isSupportedRawPhoto,
+  maxComplaintPhotoBytes,
+  maxRawComplaintPhotoBytes,
+  resolutionPhotoPrefix,
+  resolveEasyComplaintSubmission,
+  validateComplaintPhoto,
+} from "./complaint-rules";
 
 describe("complaint resolution photo rules", () => {
   it("allows resolution photo upload for committee roles on Resolved complaints", () => {
@@ -32,5 +41,41 @@ describe("complaint resolution photo rules", () => {
 
   it("stores resolution photos under the complaint resolution folder", () => {
     expect(resolutionPhotoPrefix("abc-123")).toBe("abc-123/resolution");
+  });
+
+  it("maps statuses to a 3-step visual progress tracker and allows voice/photo quick complaints", () => {
+    expect(complaintProgressStep("Submitted").step).toBe(1);
+    expect(complaintProgressStep("In Progress").step).toBe(2);
+    expect(complaintProgressStep("Resolved")).toEqual({ step: 3, reopened: false, label: "Fixed" });
+    expect(complaintProgressStep("Reopened").reopened).toBe(true);
+
+    const voiceOnly = resolveEasyComplaintSubmission({
+      flatId: "f101",
+      title: "",
+      description: "",
+      category: "Water",
+      requestId: "req-1",
+      hasVoice: true,
+      hasPhoto: false,
+    });
+    expect(voiceOnly).toEqual({
+      ok: true,
+      flatId: "f101",
+      title: "Water issue",
+      description: "Water issue (voice note attached)",
+      category: "Water",
+      requestId: "req-1",
+    });
+
+    const empty = resolveEasyComplaintSubmission({
+      flatId: "f101",
+      title: "",
+      description: "",
+      category: "Water",
+      requestId: "req-2",
+      hasVoice: false,
+      hasPhoto: false,
+    });
+    expect(empty.ok).toBe(false);
   });
 });

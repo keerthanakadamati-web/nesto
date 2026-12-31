@@ -244,6 +244,57 @@ export async function adminFsQuerySince(
   return out;
 }
 
+export async function adminFsQueryUntil(
+  collectionPath: string,
+  field: string,
+  maxValue: string,
+  limit = 100,
+): Promise<Array<Record<string, unknown>>> {
+  const token = await getAdminAccessToken();
+  const res = await fetch(`${BASE_URL}:runQuery`, {
+    method: "POST",
+    headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
+    body: JSON.stringify({
+      structuredQuery: {
+        from: [{ collectionId: collectionPath }],
+        where: {
+          fieldFilter: {
+            field: { fieldPath: field },
+            op: "LESS_THAN_OR_EQUAL",
+            value: { stringValue: maxValue },
+          },
+        },
+        orderBy: [{ field: { fieldPath: field }, direction: "ASCENDING" }],
+        limit,
+      },
+    }),
+  });
+  if (!res.ok) throw new Error(`Firestore QUERY ${collectionPath} failed (${res.status})`);
+  const rows = (await res.json()) as Array<{ document?: { name: string; fields?: Record<string, FirestoreValue> } }>;
+  const out: Array<Record<string, unknown>> = [];
+  for (const row of rows) {
+    if (row.document) out.push(fromDoc(row.document));
+  }
+  return out;
+}
+
+export async function adminStorageDeleteObject(
+  objectPath: string,
+  bucketName = process.env["VITE_FIREBASE_STORAGE_BUCKET"] || `${PROJECT_ID}.firebasestorage.app`,
+): Promise<boolean> {
+  const clean = objectPath.replace(/^\/+/, "");
+  if (!clean) return false;
+  const token = await getCloudPlatformAccessToken();
+  const url = `https://storage.googleapis.com/storage/v1/b/${encodeURIComponent(bucketName)}/o/${encodeURIComponent(clean)}`;
+  const res = await fetch(url, {
+    method: "DELETE",
+    headers: { Authorization: `Bearer ${token}` },
+  });
+  if (res.status === 404) return false;
+  if (!res.ok) throw new Error(`Storage DELETE ${clean} failed (${res.status})`);
+  return true;
+}
+
 export async function adminFsDeleteDoc(docPath: string): Promise<void> {
   const token = await getAdminAccessToken();
   const res = await fetch(`${BASE_URL}/${docPath}`, {

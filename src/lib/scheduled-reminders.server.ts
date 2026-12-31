@@ -2,6 +2,7 @@ import { defineTask } from "nitro/task";
 import { adminFsCreateDoc, adminFsGetDoc, adminFsListCollection } from "@/integrations/firebase/admin-rest.server";
 import { evaluateMaintenanceReminderWindow } from "@/lib/reminder-window";
 import { planSocietyDailyReminders } from "@/lib/scheduled-reminders";
+import { runScheduledChatAudioCleanup } from "@/lib/chat-cleanup.server";
 import { runScheduledSecurityMonitor } from "@/lib/scheduled-security.server";
 import { listEnabledPushSubscriptions, sendPushToUsers } from "@/lib/web-push.server";
 
@@ -127,14 +128,16 @@ export default defineTask({
     description: "Send scheduled maintenance and house-tax Web Push reminders for active societies.",
   },
   async run() {
-    const [reminders, security] = await Promise.allSettled([
+    const [reminders, security, chatCleanup] = await Promise.allSettled([
       runScheduledDailyReminders(),
       runScheduledSecurityMonitor(),
+      runScheduledChatAudioCleanup(),
     ]);
     return {
       result: {
         reminders: reminders.status === "fulfilled" ? reminders.value : { error: String(reminders.reason) },
         security: security.status === "fulfilled" ? security.value : { error: String(security.reason) },
+        chatCleanup: chatCleanup.status === "fulfilled" ? chatCleanup.value : { error: String(chatCleanup.reason) },
       },
     };
   },

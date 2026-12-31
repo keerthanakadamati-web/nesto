@@ -18,6 +18,7 @@ const LazyDashboard = lazyRoute(() => import("@/routes/_authenticated/dashboard"
 const PAGES: Record<string, LazyExoticComponent<ComponentType>> = {
   announcements: lazyRoute(() => import("@/routes/_authenticated/announcements")),
   approvals: lazyRoute(() => import("@/routes/_authenticated/approvals")),
+  chat: lazyRoute(() => import("@/routes/_authenticated/chat")),
   committee: lazyRoute(() => import("@/routes/_authenticated/committee")),
   complaints: lazyRoute(() => import("@/routes/_authenticated/complaints")),
   "daily-expenses": lazyRoute(() => import("@/routes/_authenticated/daily-expenses")),

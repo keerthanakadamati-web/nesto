@@ -28,7 +28,17 @@ import { maintenanceStatement } from "@/lib/maintenance";
 import { evaluateHouseTaxReminder, normalizePaidCycles } from "@/lib/house-tax";
 import { evaluateMaintenanceReminderWindow } from "@/lib/reminder-window";
 import { monthName } from "@/lib/format";
-import { enableThisDevice, isThisDeviceEnabled, playNotificationSound, pushSupport, showLocalDeviceNotification, triggerPush, unlockNotificationAudio } from "@/lib/push-client";
+import {
+  disableThisDevice,
+  enableThisDevice,
+  isThisDeviceEnabled,
+  playNotificationSound,
+  pushSupport,
+  showLocalDeviceNotification,
+  triggerPush,
+  unlockNotificationAudio,
+  type PushSupport,
+} from "@/lib/push-client";
 import { publishAutoReminderAlerts, type AutoReminderBannerItem } from "@/components/reminder-alert";
 import { Button } from "@/components/ui/button";
 import { societyPath, useActiveSocietySlug } from "@/lib/society-url";
@@ -476,10 +486,10 @@ export function NotificationBell({ className }: { className?: string }) {
   const key = `nl-read-${userId}`;
   const [open, setOpen] = useState(false);
   const [tab, setTab] = useState<"unread" | "all">("all");
-  const [devicePushReady, setDevicePushReady] = useState(false);
-  const [devicePushEnabled, setDevicePushEnabled] = useState(true);
+  const [devicePushSupport, setDevicePushSupport] = useState<PushSupport | null>(null);
+  const [devicePushEnabled, setDevicePushEnabled] = useState(false);
   const [enablingPush, setEnablingPush] = useState(false);
-  const [pushEnableMsg, setPushEnableMsg] = useState("");
+  const [pushEnableMsg, setPushEnableMsg] = useState<{ tone: "ok" | "warn"; text: string } | null>(null);
   const box = useRef<HTMLDivElement>(null);
   const portalRef = useRef<HTMLDivElement>(null);
   const seenUnreadIdsRef = useRef<Set<string> | null>(null);
@@ -488,12 +498,100 @@ export function NotificationBell({ className }: { className?: string }) {
 
   useEffect(() => {
     if (loading || !userId) return;
-    const support = pushSupport();
-    setDevicePushReady(support === "ready");
-    if (support === "ready") {
-      void isThisDeviceEnabled().then(setDevicePushEnabled).catch(() => {});
-    }
+    let active = true;
+    const syncPush = () => {
+      const support = pushSupport();
+      if (!active) return;
+      setDevicePushSupport(support);
+      if (support === "ready") {
+        void isThisDeviceEnabled()
+          .then((enabled) => {
+            if (active) setDevicePushEnabled(enabled);
+          })
+          .catch(() => {});
+      } else {
+        setDevicePushEnabled(false);
+      }
+    };
+    syncPush();
+    const onVisible = () => {
+      if (document.visibilityState === "visible") syncPush();
+    };
+    window.addEventListener("push-status-changed", syncPush);
+    window.addEventListener("focus", syncPush);
+    document.addEventListener("visibilitychange", onVisible);
+    return () => {
+      active = false;
+      window.removeEventListener("push-status-changed", syncPush);
+      window.removeEventListener("focus", syncPush);
+      document.removeEventListener("visibilitychange", onVisible);
+    };
   }, [loading, userId, open]);
+
+  async function enableAllNotifications() {
+    if (!userId) return;
+    setEnablingPush(true);
+    setPushEnableMsg(null);
+    unlockNotificationAudio();
+    try {
+      const support = pushSupport();
+      setDevicePushSupport(support);
+      if (support === "blocked") {
+        setPushEnableMsg({
+          tone: "warn",
+          text: "Blocked in browser settings. Tap the lock/tune icon in your browser bar → Permissions → Notifications → Allow, then tap Check & enable.",
+        });
+        return;
+      }
+      await enableThisDevice(userId);
+      setDevicePushSupport("ready");
+      setDevicePushEnabled(true);
+      playNotificationSound();
+      setPushEnableMsg({
+        tone: "ok",
+        text: "All alerts ON — SADANCHAT messages, notices, bills, complaints & approvals.",
+      });
+    } catch (e) {
+      const nextSupport = pushSupport();
+      setDevicePushSupport(nextSupport);
+      const why = e instanceof Error ? e.message : "";
+      if (why === "blocked" || nextSupport === "blocked") {
+        setPushEnableMsg({
+          tone: "warn",
+          text: "Blocked in browser settings. Tap the lock/tune icon in your browser bar → Permissions → Notifications → Allow.",
+        });
+      } else if (why === "dismissed") {
+        setPushEnableMsg({
+          tone: "warn",
+          text: "Tap Allow when your browser asks so SADANCHAT & society alerts can arrive.",
+        });
+      } else {
+        setPushEnableMsg({
+          tone: "warn",
+          text: why || "Could not turn on alerts. Please try again.",
+        });
+      }
+    } finally {
+      setEnablingPush(false);
+    }
+  }
+
+  async function disableAllNotifications() {
+    setEnablingPush(true);
+    setPushEnableMsg(null);
+    try {
+      await disableThisDevice();
+      setDevicePushEnabled(false);
+      setPushEnableMsg({
+        tone: "warn",
+        text: "Device push alerts paused. Tap Enable All anytime to turn chats & updates back on.",
+      });
+    } catch {
+      setPushEnableMsg({ tone: "warn", text: "Could not pause alerts right now." });
+    } finally {
+      setEnablingPush(false);
+    }
+  }
 
   useEffect(() => {
     if (!open) return;
@@ -574,13 +672,14 @@ export function NotificationBell({ className }: { className?: string }) {
     <div ref={box} className="relative">
         <Button
           aria-expanded={open}
-          onClick={() =>
+          onClick={() => {
+            unlockNotificationAudio();
             setOpen((v) => {
               const next = !v;
               if (next) setTab(unread > 0 ? "unread" : "all");
               return next;
-            })
-          }
+            });
+          }}
           variant="ghost"
           size="icon"
           className={`relative ${className ?? ""}`}
@@ -662,39 +761,83 @@ export function NotificationBell({ className }: { className?: string }) {
                   </button>
                 </div>
 
-                {devicePushReady && !devicePushEnabled && (
-                  <div className="border-b border-slate-100 bg-sky-50/75 px-4 py-2.5 text-xs">
+                {devicePushSupport === "ready" && !devicePushEnabled ? (
+                  <div className="border-b border-sky-100 bg-sky-50/90 px-4 py-2.5 text-xs">
+                    <div className="flex items-center justify-between gap-2.5">
+                      <div className="min-w-0">
+                        <p className="font-extrabold text-[#13234a]">Turn on all alerts (1 tap)</p>
+                        <p className="text-[11px] text-slate-600">
+                          SADANCHAT messages, notices, bills, complaints &amp; approvals
+                        </p>
+                      </div>
+                      <Button
+                        type="button"
+                        size="sm"
+                        disabled={enablingPush}
+                        onClick={() => void enableAllNotifications()}
+                        className="h-8 shrink-0 rounded-full bg-[#13234a] px-3 text-xs font-bold text-white hover:bg-[#1a3166]"
+                      >
+                        <BellRing className="mr-1 size-3.5" />
+                        {enablingPush ? "Turning on…" : "Enable All"}
+                      </Button>
+                    </div>
+                    {pushEnableMsg ? (
+                      <p className={`mt-1.5 font-medium ${pushEnableMsg.tone === "ok" ? "text-emerald-700" : "text-amber-900"}`}>
+                        {pushEnableMsg.text}
+                      </p>
+                    ) : null}
+                  </div>
+                ) : devicePushSupport === "ready" && devicePushEnabled ? (
+                  <div className="border-b border-emerald-100 bg-emerald-50/80 px-4 py-2 text-xs">
                     <div className="flex items-center justify-between gap-2">
-                      <span className="font-medium text-slate-800">Get pop-up alerts on this screen</span>
+                      <span className="inline-flex items-center gap-1.5 font-bold text-emerald-900">
+                        <BellRing className="size-3.5 shrink-0 text-emerald-700" />
+                        All alerts ON · SADANCHAT, bills, notices &amp; approvals
+                      </span>
+                      <button
+                        type="button"
+                        disabled={enablingPush}
+                        onClick={() => void disableAllNotifications()}
+                        className="shrink-0 text-[11px] font-semibold text-slate-500 underline-offset-2 hover:text-slate-800 hover:underline"
+                      >
+                        {enablingPush ? "…" : "Turn off"}
+                      </button>
+                    </div>
+                    {pushEnableMsg ? (
+                      <p className={`mt-1 font-medium ${pushEnableMsg.tone === "ok" ? "text-emerald-700" : "text-amber-900"}`}>
+                        {pushEnableMsg.text}
+                      </p>
+                    ) : null}
+                  </div>
+                ) : devicePushSupport === "blocked" ? (
+                  <div className="border-b border-amber-200 bg-amber-50/90 px-4 py-2.5 text-xs text-amber-950">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="font-bold">Notifications blocked in Chrome</span>
                       <Button
                         type="button"
                         size="sm"
                         variant="outline"
                         disabled={enablingPush}
-                        onClick={async () => {
-                          setEnablingPush(true);
-                          setPushEnableMsg("");
-                          unlockNotificationAudio();
-                          try {
-                            await enableThisDevice(userId);
-                            setDevicePushEnabled(true);
-                            playNotificationSound();
-                            setPushEnableMsg("Pop-up alerts turned on for this device.");
-                          } catch (e) {
-                            const why = e instanceof Error ? e.message : "";
-                            setPushEnableMsg(why === "blocked" ? "Notifications are blocked in browser settings." : "Could not enable notifications.");
-                          } finally {
-                            setEnablingPush(false);
-                          }
-                        }}
+                        onClick={() => void enableAllNotifications()}
+                        className="h-7 shrink-0 rounded-full border-amber-300 bg-white px-2.5 text-[11px] font-bold text-amber-950"
                       >
-                        <BellRing className="mr-1 size-3.5" />
-                        {enablingPush ? "Turning on…" : "Turn on"}
+                        Check &amp; enable
                       </Button>
                     </div>
-                    {pushEnableMsg ? <p className="mt-1 text-slate-600">{pushEnableMsg}</p> : null}
+                    <p className="mt-1 text-[11px] text-amber-900">
+                      {pushEnableMsg?.text ??
+                        "Tap the lock/tune icon in your browser address bar → Permissions → Notifications → Allow to get SADANCHAT & society alerts."}
+                    </p>
                   </div>
-                )}
+                ) : devicePushSupport === "ios-install" ? (
+                  <div className="border-b border-slate-100 bg-sky-50/75 px-4 py-2 text-[11px] font-medium text-slate-700">
+                    Add SadanCloud to your Home Screen to turn on SADANCHAT &amp; society alerts.
+                  </div>
+                ) : pushEnableMsg ? (
+                  <div className="border-b border-slate-100 bg-slate-50 px-4 py-2 text-xs text-slate-700">
+                    {pushEnableMsg.text}
+                  </div>
+                ) : null}
 
                 <div className="max-h-[60vh] space-y-2 overflow-y-auto p-3">
                   {shownItems.length === 0 ? (

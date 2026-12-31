@@ -283,6 +283,33 @@
   animation: hi-five-hand 1.15s cubic-bezier(0.22, 1, 0.36, 1) 1, hi-five-idle 4s ease-in-out 1.4s infinite;
 }
 
+@keyframes sadan-orb-ring {
+  0% { transform: scale(0.95); opacity: 0.55; }
+  75% { transform: scale(1.26); opacity: 0; }
+  100% { transform: scale(1.26); opacity: 0; }
+}
+
+@keyframes sadan-chat-dot {
+  0%, 60%, 100% { transform: translateY(0); opacity: 0.65; }
+  30% { transform: translateY(-2px); opacity: 1; }
+}
+
+.animate-sadan-orb-ring {
+  animation: sadan-orb-ring 2.4s cubic-bezier(0.22, 1, 0.36, 1) infinite;
+}
+
+.animate-sadan-dot-1 {
+  animation: sadan-chat-dot 1.4s ease-in-out infinite;
+}
+
+.animate-sadan-dot-2 {
+  animation: sadan-chat-dot 1.4s 0.2s ease-in-out infinite;
+}
+
+.animate-sadan-dot-3 {
+  animation: sadan-chat-dot 1.4s 0.4s ease-in-out infinite;
+}
+
 @media print {
   body.print-committee-only *:not(:has([data-print-committee])):not([data-print-committee]):not([data-print-committee] *) {
     display: none !important;

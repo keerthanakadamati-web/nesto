@@ -46,6 +46,7 @@ const pushEventSchema = z.object({
     "house_tax_reminder",
     "report_submitted",
     "report_decided",
+    "chat_message",
   ]),
   eventId: z.string().min(1),
   societyId: z.string().nullable().optional(),
@@ -304,6 +305,51 @@ export const notifyPushEvent = createServerFn({ method: "POST" })
             title: data.title || "Financial report updated",
             body: data.body || "Your submitted financial report has an update.",
             url: "/dashboard",
+          },
+          { eventType: data.eventType, eventId: data.eventId },
+        );
+      }
+
+      if (data.eventType === "chat_message") {
+        const parts = data.eventId.split("__");
+        const roomId = parts[1] ?? "general";
+        let targets: string[] = [];
+        if (roomId === "committee") {
+          targets = await usersByRoles(["president", "secretary", "treasurer", "admin"], effectiveSoc);
+        } else if (roomId.startsWith("direct_") && roomId.length > 7) {
+          const flatId = roomId.slice("direct_".length);
+          if (callerRole === "resident") {
+            targets = await usersByRoles(["president", "secretary", "treasurer", "admin"], effectiveSoc);
+          } else {
+            const flat =
+              (await adminFsGetDoc(`societies/${effectiveSoc}/flats/${flatId}`).catch(() => null)) ??
+              (await adminFsGetDoc(`flats/${flatId}`).catch(() => null));
+            const ownerUid = typeof flat?.["resident_user_id"] === "string" ? flat["resident_user_id"] : "";
+            const tenantUid = typeof flat?.["tenant_user_id"] === "string" ? flat["tenant_user_id"] : "";
+            targets = [ownerUid, tenantUid].filter((uid) => uid.length > 0 && uid !== context.userId);
+          }
+        } else {
+          const [flats, subFlats, committeeUsers] = await Promise.all([
+            adminFsListCollection("flats").catch(() => []),
+            effectiveSoc ? adminFsListCollection(`societies/${effectiveSoc}/flats`).catch(() => []) : Promise.resolve([]),
+            usersByRoles(["president", "secretary", "treasurer"], effectiveSoc),
+          ]);
+          const flatUsers = [...flats, ...subFlats]
+            .filter((f) => belongsToSociety(f["society_id"], effectiveSoc))
+            .flatMap((f) =>
+              roomId === "owners"
+                ? [f["resident_user_id"]]
+                : [f["resident_user_id"], f["tenant_user_id"]],
+            )
+            .filter((v): v is string => typeof v === "string" && v.length > 0 && v !== context.userId);
+          targets = Array.from(new Set([...flatUsers, ...committeeUsers]));
+        }
+        return await sendPushToUsers(
+          targets,
+          {
+            title: data.title || "New SADANCHAT message",
+            body: data.body || "You have a new message.",
+            url: "/chat",
           },
           { eventType: data.eventType, eventId: data.eventId },
         );

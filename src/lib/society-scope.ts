@@ -1,4 +1,13 @@
 import type { Role } from "@/lib/permissions";
+import { safeLocalGet, safeLocalRemove, safeLocalSet } from "@/lib/safe-storage";
+
+const PINNED_SOCIETY_KEY = "sadan:pinned-society";
+
+export type PinnedSociety = {
+  id: string;
+  slug: string;
+  name: string;
+};
 
 const ROLE_ORDER: Exclude<Role, null>[] = ["admin", "president", "secretary", "treasurer", "resident"];
 
@@ -128,4 +137,55 @@ export function filterTenantVisiblePayments<
     }
     return true;
   });
+}
+
+/** Reads the last non-admin society pinned on this device as the default login apartment. */
+export function readPinnedSociety(): PinnedSociety | null {
+  const raw = safeLocalGet(PINNED_SOCIETY_KEY);
+  if (!raw) return null;
+  try {
+    const parsed = JSON.parse(raw) as Partial<PinnedSociety>;
+    const id = typeof parsed?.id === "string" ? parsed.id.trim() : "";
+    const slug = typeof parsed?.slug === "string" ? parsed.slug.trim() : "";
+    const name = typeof parsed?.name === "string" ? parsed.name.trim() : "";
+    if (!id || !slug || !name) return null;
+    return { id, slug, name };
+  } catch {
+    return null;
+  }
+}
+
+/** Saves the signed-in society cleanly so future opens pre-fill it by default. */
+export function savePinnedSociety(society: PinnedSociety): void {
+  const id = society.id.trim();
+  const slug = society.slug.trim();
+  const name = society.name.trim();
+  if (!id || !slug || !name) return;
+  safeLocalSet(PINNED_SOCIETY_KEY, JSON.stringify({ id, slug, name }));
+}
+
+/** Clears the locally pinned society so a user or Super Admin can pick another apartment. */
+export function clearPinnedSociety(): void {
+  safeLocalRemove(PINNED_SOCIETY_KEY);
+}
+
+/** Validates a locally pinned society against loaded active societies and refreshes its name/slug. */
+export function reconcilePinnedSociety(
+  pinned: PinnedSociety | null,
+  apartments: readonly ApartmentChoice[],
+): PinnedSociety | null {
+  if (!pinned) return null;
+  const match = apartments.find(
+    (a) =>
+      a.slug.trim().length > 0 &&
+      a.status !== "inactive" &&
+      a.status !== "archived" &&
+      (a.id === pinned.id || a.slug.toLowerCase() === pinned.slug.toLowerCase()),
+  );
+  if (!match) return null;
+  return {
+    id: match.id,
+    slug: match.slug.trim(),
+    name: match.name.trim(),
+  };
 }

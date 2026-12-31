@@ -16,6 +16,7 @@ describe("summarizeUserFlatsDue", () => {
       hasFlat: false,
       flatCount: 0,
       primaryFlatNumber: null,
+      flatNumbers: [],
       totalOutstanding: 0,
       totalCredit: 0,
       dueDate: null,
@@ -35,6 +36,7 @@ describe("summarizeUserFlatsDue", () => {
     expect(res.hasFlat).toBe(true);
     expect(res.flatCount).toBe(2);
     expect(res.primaryFlatNumber).toBe("101");
+    expect(res.flatNumbers).toEqual(["101", "302"]);
     expect(res.totalOutstanding).toBe(3000);
     expect(res.status).toBe("due");
     expect(res.dueDate).toBe("2026-12-10");
@@ -53,9 +55,11 @@ describe("summarizeUserFlatsDue", () => {
 });
 
 describe("formatFlatStripBadge", () => {
-  it("formats single and multi-flat labels cleanly", () => {
+  it("formats single and multi-flat labels visibly", () => {
     expect(formatFlatStripBadge(null, 0)).toBe("—");
-    expect(formatFlatStripBadge("302", 1)).toBe("302");
+    expect(formatFlatStripBadge("302", 1, ["302"])).toBe("302");
+    expect(formatFlatStripBadge("303", 2, ["303", "304"])).toBe("303, 304");
+    expect(formatFlatStripBadge("101", 5, ["101", "102", "201", "301", "302"])).toBe("101, 102, 201, 301 +1");
     expect(formatFlatStripBadge("101", 3)).toBe("101+2");
   });
 });

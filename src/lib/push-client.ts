@@ -209,6 +209,9 @@ export async function enableThisDevice(userId: string): Promise<void> {
     { merge: true },
   );
   setCachedDeviceState(userId, json.endpoint);
+  if (typeof window !== "undefined") {
+    window.dispatchEvent(new Event("push-status-changed"));
+  }
 }
 
 /** Shows one local OS/browser notification per day per reminder tag when device permission is granted. */
@@ -267,6 +270,9 @@ export async function disableThisDevice(): Promise<void> {
     }
   }
   await sub.unsubscribe().catch(() => undefined);
+  if (typeof window !== "undefined") {
+    window.dispatchEvent(new Event("push-status-changed"));
+  }
 }
 
 /** Fire-and-forget push notification for app events. */

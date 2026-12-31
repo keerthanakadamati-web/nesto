@@ -15,7 +15,15 @@ import { formatSocietyName } from "@/lib/format";
 import { societyDate, societyDateFromTimestamp } from "@/lib/accounting-date";
 import { clearPilotTermsCache, fetchUserPilotTermsStatus, requiresPilotAcceptance } from "@/lib/pilot-terms";
 import { clearSessionCache, fetchUserRole, loadSessionInfo } from "@/lib/session";
-import { filterApartmentChoices, validateSocietyLogin, type ApartmentChoice } from "@/lib/society-scope";
+import {
+  clearPinnedSociety,
+  filterApartmentChoices,
+  readPinnedSociety,
+  reconcilePinnedSociety,
+  savePinnedSociety,
+  validateSocietyLogin,
+  type ApartmentChoice,
+} from "@/lib/society-scope";
 import { societyPath } from "@/lib/society-url";
 import { logSecurityEventClient } from "@/lib/security-client";
 import { checkLoginRateLimit } from "@/lib/security.functions";
@@ -195,7 +203,9 @@ function AuthPage() {
   const { society: societySlug, install: installParam } = Route.useSearch();
   const routeCtx = Route.useRouteContext() as { initialMode?: "signin" | "first_password" } | undefined;
   const initialMode = routeCtx?.initialMode ?? "signin";
-  const [targetSociety, setTargetSociety] = useState<{ id: string; slug: string; name: string } | null>(null);
+  const [targetSociety, setTargetSociety] = useState<{ id: string; slug: string; name: string } | null>(() =>
+    societySlug ? null : readPinnedSociety(),
+  );
   const [apartments, setApartments] = useState<ApartmentChoice[]>([]);
   const [apartmentsLoaded, setApartmentsLoaded] = useState(false);
   const [apartmentSearch, setApartmentSearch] = useState("");
@@ -326,6 +336,7 @@ function AuthPage() {
   }
 
   function clearApartment() {
+    clearPinnedSociety();
     setError("");
     setRedirectUrl(null);
     setApartmentSearch("");
@@ -348,7 +359,7 @@ function AuthPage() {
   useEffect(() => {
     let active = true;
     if (!societySlug) {
-      setTargetSociety(null);
+      setTargetSociety(readPinnedSociety());
       return;
     }
     getDocs(query(collection(getFirebaseFirestore(), "societies"), where("slug", "==", societySlug)))
@@ -366,6 +377,20 @@ function AuthPage() {
       .catch(() => { if (active) setTargetSociety(null); });
     return () => { active = false; };
   }, [societySlug]);
+
+  useEffect(() => {
+    if (societySlug || !apartmentsLoaded) return;
+    const pinned = readPinnedSociety();
+    if (!pinned) return;
+    const reconciled = reconcilePinnedSociety(pinned, apartments);
+    if (!reconciled) {
+      clearPinnedSociety();
+      setTargetSociety(null);
+    } else if (reconciled.name !== pinned.name || reconciled.slug !== pinned.slug) {
+      savePinnedSociety(reconciled);
+      setTargetSociety(reconciled);
+    }
+  }, [societySlug, apartmentsLoaded, apartments]);
 
   async function routeByRole(userId: string, overrideSlug?: string | null) {
     const { role } = await fetchUserRole(userId);
@@ -514,6 +539,13 @@ function AuthPage() {
         targetEmail: email.trim(),
         detail: `Signed in as ${role ?? "user"}`,
       });
+      if (role !== "admin" && resolvedTargetSociety) {
+        savePinnedSociety({
+          id: resolvedTargetSociety.id,
+          slug: resolvedTargetSociety.slug,
+          name: formatSocietyName(resolvedTargetSociety.name),
+        });
+      }
       const roleSnap = await getDoc(doc(getFirebaseFirestore(), "user_roles", result.user.uid)).catch(() => null);
       if (roleSnap?.exists() && roleSnap.data()["must_change_password"] === true) {
         setMode("first_password");

@@ -308,10 +308,38 @@ service cloud.firestore {
       }
 
       match /{subcol}/{docId} {
-        allow read: if !(subcol in ['personal_expenses', 'personal_expense_budgets', 'complaint_notifications', 'financial_reports', 'resident_messages']) &&
+        allow read: if !(subcol in ['personal_expenses', 'personal_expense_budgets', 'complaint_notifications', 'financial_reports', 'resident_messages', 'chat_rooms']) &&
           belongsToCallerSociety(societyId);
-        allow write: if !(subcol in ['personal_expenses', 'personal_expense_budgets', 'complaint_notifications', 'financial_reports', 'resident_messages', 'society_poll_votes']) &&
+        allow write: if !(subcol in ['personal_expenses', 'personal_expense_budgets', 'complaint_notifications', 'financial_reports', 'resident_messages', 'society_poll_votes', 'chat_rooms']) &&
           isCommittee() && belongsToCallerSociety(societyId);
+      }
+
+      match /chat_rooms/{roomId} {
+        function canReadRoom() {
+          return belongsToCallerSociety(societyId) && (
+            roomId == 'general' ||
+            roomId == 'owners' ||
+            (roomId == 'committee' && isCommittee()) ||
+            (roomId.size() > 7 && roomId[0:7] == 'direct_' && (isCommittee() || isFlatMember(roomId[7:roomId.size()], societyId)))
+          );
+        }
+
+        allow read: if canReadRoom();
+        allow write: if isCommittee() && belongsToCallerSociety(societyId);
+
+        match /messages/{msgId} {
+          allow read: if canReadRoom();
+          allow create: if canReadRoom() &&
+            request.resource.data.get('sender_uid', '') == request.auth.uid;
+          allow update: if canReadRoom() && (
+            isCommittee() ||
+            request.resource.data.diff(resource.data).affectedKeys().hasOnly(['reactions'])
+          );
+          allow delete: if canReadRoom() && (
+            isCommittee() ||
+            resource.data.get('sender_uid', '') == request.auth.uid
+          );
+        }
       }
     }
 
@@ -714,6 +742,13 @@ service cloud.firestore {
         isValidMirrorRow(request.resource.data) &&
         false;
       allow delete: if false;
+    }
+
+    match /chat_audio_index/{docId} {
+      allow create: if isAuthenticated() &&
+        request.resource.data.get('sender_uid', '') == request.auth.uid &&
+        docMatchesCallerSociety(request.resource.data);
+      allow read, update, delete: if isAdmin();
     }
 
     match /security_events/{docId} {

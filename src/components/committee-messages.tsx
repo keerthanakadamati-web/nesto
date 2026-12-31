@@ -77,6 +77,14 @@ export function CommitteeMessagesCard({ userId }: { userId: string }) {
               <Button asChild size="sm">
                 <Link to="/my-maintenance">Pay now</Link>
               </Button>
+              <Button
+                type="button"
+                size="sm"
+                variant="outline"
+                onClick={() => window.dispatchEvent(new Event("open-sadan-chat"))}
+              >
+                Reply in SADANCHAT
+              </Button>
               {!m.read_at ? (
                 <QuietButton
                   onClick={async () => {
