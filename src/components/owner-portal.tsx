@@ -1,6 +1,7 @@
 import { MyFlatDetails } from "@/components/my-flat-details";
 import { SignOutPanel } from "@/components/sign-out-panel";
 import { PageLoader } from "@/components/page-loader";
+import { Button } from "@/components/ui/button";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { ArrowRight, Check, CheckCircle2, Clock, Copy, Download, ReceiptText, XCircle } from "lucide-react";
@@ -345,7 +346,7 @@ export function OwnerPortal({ view }: { view: OwnerView }) {
             eyebrow={isTenantView ? "Tenant portal" : "Owner portal"}
             title={
               view === "profile"
-                ? "Settings"
+                ? "My Profile"
                 : view === "maintenance"
                   ? "Maintenance & Receipts"
                   : view === "payments"
@@ -356,7 +357,7 @@ export function OwnerPortal({ view }: { view: OwnerView }) {
             }
             subtitle={
               view === "profile"
-                ? "Account details, owner PIN & notification preferences"
+                ? "Personal profile, flat details & notification preferences"
                 : (societyName ?? "Your apartment").toUpperCase()
             }
           />

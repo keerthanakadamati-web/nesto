@@ -49,14 +49,14 @@ const CONTENT_SECURITY_POLICY = [
   "base-uri 'self'",
   "object-src 'none'",
   "frame-ancestors 'none'",
-  "script-src 'self' 'unsafe-inline' 'wasm-unsafe-eval' https://apis.google.com https://www.gstatic.com https://cdn.jsdelivr.net",
+  "script-src 'self' 'unsafe-inline' 'wasm-unsafe-eval' https://apis.google.com https://www.google.com https://www.gstatic.com https://cdn.jsdelivr.net",
   "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
   "font-src 'self' data: https://fonts.gstatic.com",
   "img-src 'self' data: blob: https://firebasestorage.googleapis.com https://*.firebasestorage.app https://lh3.googleusercontent.com",
   "media-src 'self' data: blob: https://firebasestorage.googleapis.com https://*.firebasestorage.app",
-  "connect-src 'self' https://*.googleapis.com https://*.firebaseio.com https://*.firebaseapp.com https://*.firebasestorage.app https://*.cloudfunctions.net https://cdn.jsdelivr.net https://connector-gateway.lovable.dev wss://*.firebaseio.com",
+  "connect-src 'self' https://*.googleapis.com https://www.google.com https://*.firebaseio.com https://*.firebaseapp.com https://*.firebasestorage.app https://*.cloudfunctions.net https://cdn.jsdelivr.net https://connector-gateway.lovable.dev wss://*.firebaseio.com",
   "worker-src 'self' blob:",
-  "frame-src 'self' https://*.firebaseapp.com https://accounts.google.com",
+  "frame-src 'self' https://*.firebaseapp.com https://accounts.google.com https://www.google.com https://recaptcha.google.com",
 ].join("; ");
 
 function withSecurityHeaders(response: Response): Response {

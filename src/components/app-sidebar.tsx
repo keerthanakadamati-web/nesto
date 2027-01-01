@@ -177,13 +177,13 @@ function Navigation() {
             <div className="min-w-0 flex-1"><p className="truncate text-sm font-semibold">{isTenantView ? "Tenant" : (name ?? "Name not set")}</p>
             <p className="text-xs text-sidebar-foreground/70">{isTenantView ? "Tenant view" : roleLabel(role)}</p></div>
             {!isTenantView && (
-              <Button asChild variant="ghost" size="icon" className="shrink-0 text-sidebar-foreground hover:bg-sidebar-accent hover:text-sidebar-accent-foreground"><Link to={societyPath(settingsDestination(role), activeSlug) as never} aria-label="Settings" title="Settings" onClick={() => setOpenMobile(false)}><Settings className="size-4" /></Link></Button>
+              <Button asChild variant="ghost" size="icon" className="shrink-0 text-sidebar-foreground hover:bg-sidebar-accent hover:text-sidebar-accent-foreground"><Link to={societyPath(settingsDestination(role), activeSlug) as never} aria-label={isCommittee(role) ? "Settings" : "My Profile"} title={isCommittee(role) ? "Settings" : "My Profile"} onClick={() => setOpenMobile(false)}><Settings className="size-4" /></Link></Button>
             )}
           </div>
         )}
         <SidebarMenu>
           {!isTenantView && (
-            <SidebarMenuItem className="hidden group-data-[collapsible=icon]:block"><SidebarMenuButton asChild tooltip="Settings" isActive={pathname === settingsDestination(role)}><Link to={societyPath(settingsDestination(role), activeSlug) as never} aria-label="Settings" onClick={() => setOpenMobile(false)}><Settings /></Link></SidebarMenuButton></SidebarMenuItem>
+            <SidebarMenuItem className="hidden group-data-[collapsible=icon]:block"><SidebarMenuButton asChild tooltip={isCommittee(role) ? "Settings" : "My Profile"} isActive={pathname === settingsDestination(role)}><Link to={societyPath(settingsDestination(role), activeSlug) as never} aria-label={isCommittee(role) ? "Settings" : "My Profile"} onClick={() => setOpenMobile(false)}><Settings /></Link></SidebarMenuButton></SidebarMenuItem>
           )}
           {portal.isTenantEligible && (
             <SidebarMenuItem>

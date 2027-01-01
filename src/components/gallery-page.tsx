@@ -99,7 +99,9 @@ export function GalleryPage() {
         setProgress(`${file.name}: optimizing…`); const optimized = await optimizeGalleryImage(file);
         const id = crypto.randomUUID();
         const slug = active.event_name.toLowerCase().replace(/[^a-z0-9]+/g, "-").slice(0, 50) || "event";
-        const prefix = `apartment-event-photos/${active.event_date.slice(0, 4)}/${slug}-${active.id}/${id}`;
+        const prefix = societyId
+          ? `societies/${societyId}/apartment-event-photos/${active.event_date.slice(0, 4)}/${slug}-${active.id}/${id}`
+          : `apartment-event-photos/${active.event_date.slice(0, 4)}/${slug}-${active.id}/${id}`;
         setProgress(`${file.name}: uploading…`);
         const imgRef = ref(storage, `${prefix}.jpg`);
         const thumbRef = ref(storage, `${prefix}-thumb.jpg`);

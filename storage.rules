@@ -38,6 +38,14 @@ service firebase.storage {
       );
     }
 
+    function callerSocietyId() {
+      return request.auth.token.get('society_id', '') != ''
+        ? request.auth.token.get('society_id', '')
+        : (firestore.exists(/databases/(default)/documents/user_roles/$(request.auth.uid))
+          ? firestore.get(/databases/(default)/documents/user_roles/$(request.auth.uid)).data.get('society_id', '')
+          : '');
+    }
+
     function belongsToSociety(societyId) {
       return isSignedIn() && (
         isStorageAdmin() ||
@@ -47,14 +55,45 @@ service firebase.storage {
       );
     }
 
-    match /payment-proofs/{allPaths=**} {
-      allow read: if isSignedIn();
-      allow write: if isSignedIn() && isSafeImage() && request.resource.size <= 5 * 1024 * 1024;
+    function flatBelongsToCallerSociety(flatId) {
+      return isSignedIn() && (
+        isStorageAdmin() ||
+        (firestore.exists(/databases/(default)/documents/flats/$(flatId)) &&
+         belongsToSociety(firestore.get(/databases/(default)/documents/flats/$(flatId)).data.get('society_id', 's1'))) ||
+        (callerSocietyId() != '' &&
+         firestore.exists(/databases/(default)/documents/societies/$(callerSocietyId())/flats/$(flatId)))
+      );
     }
 
-    match /complaint-photos/{allPaths=**} {
-      allow read: if isSignedIn();
-      allow write: if isSignedIn() && isSafeImage() && request.resource.size <= 5 * 1024 * 1024;
+    function complaintBelongsToCallerSociety(complaintId) {
+      return isSignedIn() && (
+        isStorageAdmin() ||
+        (firestore.exists(/databases/(default)/documents/complaints/$(complaintId)) &&
+         belongsToSociety(firestore.get(/databases/(default)/documents/complaints/$(complaintId)).data.get('society_id', 's1'))) ||
+        (callerSocietyId() != '' &&
+         firestore.exists(/databases/(default)/documents/societies/$(callerSocietyId())/complaints/$(complaintId)))
+      );
+    }
+
+    function expenseBelongsToCallerSociety(docId) {
+      return isSignedIn() && (
+        isStorageAdmin() ||
+        (firestore.exists(/databases/(default)/documents/expenses/$(docId)) &&
+         belongsToSociety(firestore.get(/databases/(default)/documents/expenses/$(docId)).data.get('society_id', 's1'))) ||
+        (firestore.exists(/databases/(default)/documents/recurring_entries/$(docId)) &&
+         isCommitteeUser() &&
+         belongsToSociety(firestore.get(/databases/(default)/documents/recurring_entries/$(docId)).data.get('society_id', 's1')))
+      );
+    }
+
+    match /payment-proofs/{ym}/{flatId}/{allPaths=**} {
+      allow read: if flatBelongsToCallerSociety(flatId);
+      allow write: if flatBelongsToCallerSociety(flatId) && isSafeImage() && request.resource.size <= 5 * 1024 * 1024;
+    }
+
+    match /complaint-photos/{complaintId}/{allPaths=**} {
+      allow read: if complaintBelongsToCallerSociety(complaintId);
+      allow write: if complaintBelongsToCallerSociety(complaintId) && isSafeImage() && request.resource.size <= 5 * 1024 * 1024;
     }
 
     match /complaint-audio/{societyId}/{allPaths=**} {
@@ -74,34 +113,64 @@ service firebase.storage {
     }
 
     match /apartment-event-photos/{allPaths=**} {
-      allow read: if isSignedIn();
-      allow write, delete: if isCommitteeUser() && (request.method == 'delete' || (isSafeImage() && request.resource.size <= 10 * 1024 * 1024));
+      allow read: if belongsToSociety('s1');
+      allow write, delete: if isCommitteeUser() && belongsToSociety('s1') && (request.method == 'delete' || (isSafeImage() && request.resource.size <= 10 * 1024 * 1024));
     }
 
     match /legal-documents/{allPaths=**} {
-      allow read: if isSignedIn();
-      allow write, delete: if isCommitteeUser() && (request.method == 'delete' || (isSafeDocumentOrMedia() && request.resource.size <= 15 * 1024 * 1024));
+      allow read: if belongsToSociety('s1');
+      allow write, delete: if isCommitteeUser() && belongsToSociety('s1') && (request.method == 'delete' || (isSafeDocumentOrMedia() && request.resource.size <= 15 * 1024 * 1024));
     }
 
-    match /expense-documents/{allPaths=**} {
-      allow read: if isSignedIn();
-      allow write, delete: if isCommitteeUser() && (request.method == 'delete' || (isSafeDocumentOrMedia() && request.resource.size <= 15 * 1024 * 1024));
+    match /expense-documents/{docId}/{allPaths=**} {
+      allow read: if expenseBelongsToCallerSociety(docId);
+      allow write, delete: if isCommitteeUser() && expenseBelongsToCallerSociety(docId) && (request.method == 'delete' || (isSafeDocumentOrMedia() && request.resource.size <= 15 * 1024 * 1024));
     }
 
     match /society-documents/{allPaths=**} {
-      allow read: if isSignedIn();
-      allow write, delete: if isCommitteeUser() && (request.method == 'delete' || (isSafeDocumentOrMedia() && request.resource.size <= 15 * 1024 * 1024));
+      allow read: if belongsToSociety('s1');
+      allow write, delete: if isCommitteeUser() && belongsToSociety('s1') && (request.method == 'delete' || (isSafeDocumentOrMedia() && request.resource.size <= 15 * 1024 * 1024));
     }
 
     match /pilot-acknowledgments/{roleGroup}/{userId}/{allPaths=**} {
-      allow read: if isSignedIn();
+      allow read: if isStorageAdmin() || (isSignedIn() && request.auth.uid == userId);
       allow write: if isSignedIn() && request.auth.uid == userId && request.resource.size <= 1 * 1024 * 1024;
     }
 
-    match /societies/{societyId}/{allPaths=**} {
+    match /societies/{societyId}/recurring-documents/{allPaths=**} {
+      allow read, delete: if isCommitteeUser() && belongsToSociety(societyId);
+      allow create, update: if isCommitteeUser() && belongsToSociety(societyId) && isSafeDocumentOrMedia() && request.resource.size <= 15 * 1024 * 1024;
+    }
+
+    match /societies/{societyId}/expense-documents/{allPaths=**} {
       allow read: if belongsToSociety(societyId);
       allow delete: if isCommitteeUser() && belongsToSociety(societyId);
-      allow create, update: if belongsToSociety(societyId) && isSafeDocumentOrMedia() && request.resource.size <= 15 * 1024 * 1024;
+      allow create, update: if isCommitteeUser() && belongsToSociety(societyId) && isSafeDocumentOrMedia() && request.resource.size <= 15 * 1024 * 1024;
+    }
+
+    match /societies/{societyId}/legal-documents/{allPaths=**} {
+      allow read: if belongsToSociety(societyId);
+      allow delete: if isCommitteeUser() && belongsToSociety(societyId);
+      allow create, update: if isCommitteeUser() && belongsToSociety(societyId) && isSafeDocumentOrMedia() && request.resource.size <= 15 * 1024 * 1024;
+    }
+
+    match /societies/{societyId}/documents/{allPaths=**} {
+      allow read: if belongsToSociety(societyId);
+      allow delete: if isCommitteeUser() && belongsToSociety(societyId);
+      allow create, update: if isCommitteeUser() && belongsToSociety(societyId) && isSafeDocumentOrMedia() && request.resource.size <= 15 * 1024 * 1024;
+    }
+
+    match /societies/{societyId}/apartment-event-photos/{allPaths=**} {
+      allow read: if belongsToSociety(societyId);
+      allow delete: if isCommitteeUser() && belongsToSociety(societyId);
+      allow create, update: if isCommitteeUser() && belongsToSociety(societyId) && isSafeImage() && request.resource.size <= 10 * 1024 * 1024;
+    }
+
+    match /societies/{societyId}/{folder}/{allPaths=**} {
+      allow read: if !(folder in ['recurring-documents']) && belongsToSociety(societyId);
+      allow delete: if isCommitteeUser() && belongsToSociety(societyId);
+      allow create, update: if !(folder in ['recurring-documents', 'expense-documents', 'legal-documents', 'documents', 'apartment-event-photos']) &&
+        belongsToSociety(societyId) && isSafeDocumentOrMedia() && request.resource.size <= 15 * 1024 * 1024;
     }
 
     match /{allPaths=**} {

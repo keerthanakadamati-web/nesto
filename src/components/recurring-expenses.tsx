@@ -39,7 +39,9 @@ async function uploadAttachment(entryId: string, file: File, societyId?: string 
   try {
     const { getDownloadURL, getStorage, ref, uploadBytes } = await import("firebase/storage");
     const safe = file.name.replace(/[^a-zA-Z0-9._-]/g, "_");
-    const path = `expense-documents/${entryId}/${crypto.randomUUID()}-${safe}`;
+    const path = societyId
+      ? `societies/${societyId}/recurring-documents/${entryId}/${crypto.randomUUID()}-${safe}`
+      : `expense-documents/${entryId}/${crypto.randomUUID()}-${safe}`;
     const storageRef = ref(getStorage(), path);
     const contentType = file.type || (/\.pdf$/i.test(file.name) ? "application/pdf" : "application/octet-stream");
     await uploadBytes(storageRef, file, { contentType });

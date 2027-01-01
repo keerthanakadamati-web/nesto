@@ -325,7 +325,7 @@ function buildSections(
         { label: "Managing Committee", shortLabel: "Committee", icon: Award, to: "/committee", tone: "blue-circle" },
         { label: "Society Care", shortLabel: "Care", icon: PhoneCall, to: "/directory", tone: "teal-circle" },
         { label: "Equipment & AMC", shortLabel: "Equipment", icon: Wrench, to: "/equipment", tone: "violet-soft" },
-        { label: "Settings", shortLabel: "Settings", icon: Settings, to: "/profile", tone: "slate-circle" },
+        { label: "My Profile", shortLabel: "My Profile", icon: UserRound, to: "/profile", tone: "slate-circle" },
       ],
     },
   ];

@@ -70,9 +70,9 @@ function Onboard() {
         return;
       }
       const cleanAadhaar = v.aadhaar_number.replace(/\s/g, "");
-      const sealedAadhaar = await sealOnboardAadhaar({
-        data: { societyId, aadhaar: cleanAadhaar },
-      });
+      const sealedAadhaar = cleanAadhaar
+        ? await sealOnboardAadhaar({ data: { societyId, aadhaar: cleanAadhaar } })
+        : null;
       const docRef = await addDoc(collection(getFirebaseFirestore(), "flat_registrations"), {
         ...v,
         flat_number: v.flat_number.trim(),
@@ -87,9 +87,13 @@ function Onboard() {
         parking_slot: v.parking_slot.trim(),
         vehicle_numbers: v.vehicle_numbers.trim(),
         house_tax_number: v.house_tax_number.trim(),
-        aadhaar_number: sealedAadhaar.masked,
-        aadhaar_last4: sealedAadhaar.aadhaar_last4,
-        aadhaar_encrypted: sealedAadhaar.aadhaar_encrypted,
+        aadhaar_number: sealedAadhaar ? sealedAadhaar.masked : null,
+        ...(sealedAadhaar
+          ? {
+              aadhaar_last4: sealedAadhaar.aadhaar_last4,
+              aadhaar_encrypted: sealedAadhaar.aadhaar_encrypted,
+            }
+          : {}),
         society_id: societyId,
         status: "pending",
         created_at: new Date().toISOString(),
@@ -153,29 +157,8 @@ function Onboard() {
                 />
               </div>
             )}
-            <Field
-              label="Family members living in flat *"
-              type="number"
-              inputMode="numeric"
-              min={1}
-              max={50}
-              required
-              placeholder="e.g. 4"
-              value={v.members_count}
-              onChange={set("members_count")}
-              hint={
-                v.occupancy === "rented"
-                  ? "Total tenant / household members living in this flat."
-                  : "Total family members living in this flat."
-              }
-            />
-            <div className="grid grid-cols-2 gap-3"><Field label="Parking slot" value={v.parking_slot} onChange={set("parking_slot")} maxLength={30} />
-              <label className="block"><span className="text-sm font-medium text-muted-foreground">Vehicle</span>
-                <select className={selectClass} value={v.vehicle_type} onChange={set("vehicle_type")}><option value="none">None</option><option value="2-wheeler">2-wheeler</option><option value="4-wheeler">4-wheeler</option><option value="both">Both</option></select></label></div>
-            {v.vehicle_type !== "none" && <Field label="Vehicle numbers" placeholder="e.g. AP 31 AB 1234" value={v.vehicle_numbers} onChange={set("vehicle_numbers")} maxLength={120} />}
-            <Field label="House tax assessment number (optional)" value={v.house_tax_number} onChange={set("house_tax_number")} maxLength={40} />
-            <Field label="Aadhaar number *" required inputMode="numeric" value={v.aadhaar_number} onChange={set("aadhaar_number")} maxLength={14} hint="12 digits. Kept private and shown only as XXXX XXXX 1234." />
             {error && <Notice tone="error">{error}</Notice>}
+            <p className="text-xs text-muted-foreground">Family members, parking, vehicle, house tax &amp; Aadhaar details can be updated anytime in My Profile after approval.</p>
             <Button type="submit" className="w-full" disabled={busy}>{busy ? "Sending…" : "Send details"}</Button>
           </form>
         </Panel>

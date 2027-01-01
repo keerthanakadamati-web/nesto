@@ -29,8 +29,11 @@ export function validateRegistration(v: Registration): string | null {
   if (!MOBILE.test(v.mobile.trim())) return "Please enter a valid 10-digit mobile number.";
   if (!v.owner_email.trim()) return "Please enter the owner email address.";
   if (!EMAIL.test(v.owner_email.trim())) return "Please enter a valid email address.";
-  if (parseMembersCount(v.members_count) === null) return "Please enter the number of family members (1 to 50).";
-  if (!/^\d{12}$/.test(v.aadhaar_number.replace(/\s/g, ""))) return "Aadhaar number must be 12 digits.";
+  if (v.members_count.trim() && parseMembersCount(v.members_count) === null) {
+    return "Please enter the number of family members (1 to 50).";
+  }
+  const cleanAadhaar = v.aadhaar_number.replace(/\s/g, "");
+  if (cleanAadhaar && !/^\d{12}$/.test(cleanAadhaar)) return "Aadhaar number must be 12 digits.";
   if (v.occupancy === "rented") {
     if (!v.tenant_name.trim()) return "Please enter the tenant name.";
     if (!MOBILE.test(v.tenant_phone.trim())) return "Please enter a valid 10-digit tenant mobile number.";
@@ -77,7 +80,10 @@ export function findDuplicateRegistrationGroups<
   return groups.sort((a, b) => a.flatNumber.localeCompare(b.flatNumber, undefined, { numeric: true }));
 }
 
-export const maskAadhaar = (a: string) => `XXXX XXXX ${a.slice(-4)}`;
+export const maskAadhaar = (a?: string | null) => {
+  const clean = (a ?? "").trim();
+  return clean ? `XXXX XXXX ${clean.slice(-4)}` : "";
+};
 export function whatsappInvite(societyName: string, link: string) {
   const text = [
     `🏢 *${societyName} – Flat Details*`,

@@ -207,7 +207,7 @@ export function FlatRegistrations({
     vehicle_type: r.vehicle_type,
     vehicle_numbers: r.vehicle_numbers,
     house_tax_number: r.house_tax_number,
-    aadhaar_number: maskAadhaar(r.aadhaar_number),
+    aadhaar_number: r.aadhaar_number ? maskAadhaar(r.aadhaar_number) : null,
     status: r.status,
     created_at: r.created_at,
   }));
@@ -253,7 +253,7 @@ export function FlatRegistrations({
                     )}
                   </div>
                   <p className="text-muted-foreground">
-                    {r.mobile}{r.owner_email ? ` · ${r.owner_email}` : ""} · {r.occupancy === "owner" ? "Owner lives here" : `Tenant: ${r.tenant_name}${r.tenant_email ? ` (${r.tenant_email})` : ""}`}{r.members_count ? ` · ${r.members_count} ${r.members_count === 1 ? "member" : "members"}` : ""} · Aadhaar {maskAadhaar(r.aadhaar_number)}{r.vehicle_numbers ? ` · ${r.vehicle_numbers}` : ""}
+                    {r.mobile}{r.owner_email ? ` · ${r.owner_email}` : ""} · {r.occupancy === "owner" ? "Owner lives here" : `Tenant: ${r.tenant_name}${r.tenant_email ? ` (${r.tenant_email})` : ""}`}{r.members_count ? ` · ${r.members_count} ${r.members_count === 1 ? "member" : "members"}` : ""}{r.aadhaar_number ? ` · Aadhaar ${maskAadhaar(r.aadhaar_number)}` : ""}{r.vehicle_numbers ? ` · ${r.vehicle_numbers}` : ""}
                   </p>
                 </div>
                 {canImport && (
@@ -363,7 +363,7 @@ export function FlatRegistrations({
                 </span>
               )}
             </div>
-            <p className="text-muted-foreground">{r.mobile}{r.owner_email ? ` · ${r.owner_email}` : ""} · {r.occupancy === "owner" ? "Owner lives here" : `Tenant: ${r.tenant_name}${r.tenant_email ? ` (${r.tenant_email})` : ""}`}{r.members_count ? ` · ${r.members_count} ${r.members_count === 1 ? "member" : "members"}` : ""} · Aadhaar {maskAadhaar(r.aadhaar_number)}{r.vehicle_numbers ? ` · ${r.vehicle_numbers}` : ""}</p></div>
+            <p className="text-muted-foreground">{r.mobile}{r.owner_email ? ` · ${r.owner_email}` : ""} · {r.occupancy === "owner" ? "Owner lives here" : `Tenant: ${r.tenant_name}${r.tenant_email ? ` (${r.tenant_email})` : ""}`}{r.members_count ? ` · ${r.members_count} ${r.members_count === 1 ? "member" : "members"}` : ""}{r.aadhaar_number ? ` · Aadhaar ${maskAadhaar(r.aadhaar_number)}` : ""}{r.vehicle_numbers ? ` · ${r.vehicle_numbers}` : ""}</p></div>
           {canImport && (
             <div className="flex gap-2">
               {!isDup && (

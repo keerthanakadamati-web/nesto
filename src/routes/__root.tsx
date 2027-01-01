@@ -10,6 +10,7 @@ import {
 import { useEffect, useState, type ReactNode } from "react";
 
 import appCss from "../styles.css?url";
+import { ensureFirebaseAppCheck } from "../integrations/firebase/client";
 import { reportLovableError } from "../lib/lovable-error-reporting";
 import { safeSessionGet, safeSessionSet } from "../lib/safe-storage";
 
@@ -161,6 +162,7 @@ function RootComponent() {
   const [isPreview, setIsPreview] = useState(false);
 
   useEffect(() => {
+    ensureFirebaseAppCheck();
     setIsPreview(window.location.hostname.includes("sadan-preview"));
     const onPreload = (event: Event) => { event.preventDefault(); reloadOnceForStaleChunk(); };
     const onRejection = (event: PromiseRejectionEvent) => {

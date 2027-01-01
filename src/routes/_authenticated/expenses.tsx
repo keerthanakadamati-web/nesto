@@ -469,7 +469,9 @@ async function uploadExpenseBill(expenseId: string, file: File, societyId?: stri
   try {
     const { getDownloadURL, getStorage, ref, uploadBytes } = await import("firebase/storage");
     const safe = file.name.replace(/[^a-zA-Z0-9._-]/g, "_");
-    const path = `expense-documents/${expenseId}/${crypto.randomUUID()}-${safe}`;
+    const path = societyId
+      ? `societies/${societyId}/expense-documents/${expenseId}/${crypto.randomUUID()}-${safe}`
+      : `expense-documents/${expenseId}/${crypto.randomUUID()}-${safe}`;
     const storageRef = ref(getStorage(), path);
     const contentType = file.type || (/\.pdf$/i.test(file.name) ? "application/pdf" : "application/octet-stream");
     await uploadBytes(storageRef, file, { contentType });

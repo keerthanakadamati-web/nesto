@@ -1,4 +1,5 @@
 import { getApp, getApps, initializeApp } from "firebase/app";
+import { initializeAppCheck, ReCaptchaEnterpriseProvider, type AppCheck } from "firebase/app-check";
 import {
   browserLocalPersistence,
   browserPopupRedirectResolver,
@@ -38,17 +39,58 @@ if (missingFirebaseConfig.length) {
   throw new Error(`Missing Firebase configuration: ${missingFirebaseConfig.join(", ")}`);
 }
 
+const DEFAULT_RECAPTCHA_ENTERPRISE_SITE_KEY = "6LcEZTMuAAAAABxaQOkJypuxR_77PwWjD28dNjGT";
+
 const firebaseApp = getApps().some((app) => app.name === "[DEFAULT]")
   ? getApp()
   : initializeApp(firebaseConfig);
 
+let appCheckInstance: AppCheck | null = null;
+let appCheckAttempted = false;
 let authInstance: Auth | null = null;
 let firestoreInstance: Firestore | null = null;
+
+function isLoopbackHost(hostname: string) {
+  return hostname === "localhost" || hostname === "127.0.0.1" || hostname === "::1" || hostname === "[::1]";
+}
+
+/**
+ * Initializes Firebase App Check (reCAPTCHA Enterprise) once in non-loopback browsers.
+ * Safe no-op during SSR and local E2E runs unless VITE_ENABLE_LOCAL_APP_CHECK is enabled.
+ */
+export function ensureFirebaseAppCheck(): AppCheck | null {
+  if (typeof window === "undefined") return null;
+  if (appCheckInstance) return appCheckInstance;
+  if (appCheckAttempted) return null;
+  appCheckAttempted = true;
+
+  const allowLocal = import.meta.env["VITE_ENABLE_LOCAL_APP_CHECK"] === "true";
+  if (!allowLocal && isLoopbackHost(window.location.hostname)) {
+    return null;
+  }
+
+  const siteKey = (
+    import.meta.env["VITE_FIREBASE_APP_CHECK_KEY"] ||
+    DEFAULT_RECAPTCHA_ENTERPRISE_SITE_KEY
+  ).trim();
+  if (!siteKey) return null;
+
+  try {
+    appCheckInstance = initializeAppCheck(firebaseApp, {
+      provider: new ReCaptchaEnterpriseProvider(siteKey),
+      isTokenAutoRefreshEnabled: true,
+    });
+  } catch (error) {
+    console.warn("Firebase App Check initialization skipped:", error);
+  }
+  return appCheckInstance;
+}
 
 export function getFirebaseAuth() {
   if (typeof window === "undefined") {
     throw new Error("Firebase Authentication is only available in the browser.");
   }
+  ensureFirebaseAppCheck();
   if (!authInstance) {
     try {
       authInstance = initializeAuth(firebaseApp, {
@@ -68,6 +110,7 @@ export function getFirebaseAuth() {
 }
 
 export function getFirebaseFirestore() {
+  ensureFirebaseAppCheck();
   if (!firestoreInstance) {
     if (typeof window !== "undefined") {
       try {
